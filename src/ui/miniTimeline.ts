@@ -7,6 +7,7 @@
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
 import { h, replaceChildren } from './dom';
+import { errorCauses } from './diagnose';
 import { actorShape, failLabel, shortActionLabel } from './labels';
 import type { Session } from './session';
 import type { TimelineState } from './timeline';
@@ -195,7 +196,8 @@ export class MiniTimeline {
       }
       if (n === ts.failBeat) cls += ' failbeat';
       if (n === ts.inspectBeat) cls += ' inspect';
-      cells.push(h('span', { class: cls }, `${n}${mark}`));
+      const why = r && r.errorAdded ? errorCauses(L, r).join(' · ') : '';
+      cells.push(h('span', { class: cls, title: why ? `${n}박 오차 +4: ${why}` : null }, `${n}${mark}`));
     }
     const descParts: string[] = [];
     L.actors.forEach((a, i) => {
@@ -257,9 +259,11 @@ export class MiniTimeline {
     });
     replaceChildren(this.grid, cells);
     const failR = ts.failBeat !== null ? s.report(ts.failBeat) : undefined;
+    const curR = ts.cursor > 0 ? s.report(ts.cursor) : undefined;
+    const curWhy = curR?.errorAdded ? ` ${ts.cursor}박 오차 +4: ${errorCauses(L, curR).join(' · ')}.` : '';
     this.grid.setAttribute(
       'aria-label',
-      `박자 미니 타임라인 ${start}~${end}박. 현재 ${ts.cursor}박(${clockLabel(L, ts.cursor)}), 계획 ${planIdx}박: ${descParts.join(', ')}.${
+      `박자 미니 타임라인 ${start}~${end}박. 현재 ${ts.cursor}박(${clockLabel(L, ts.cursor)}), 계획 ${planIdx}박: ${descParts.join(', ')}.${curWhy}${
         failR?.failures.length ? ` 실패 ${ts.failBeat}박: ${failR.failures.map((f) => failLabel(L, f.reason)).join(', ')}.` : ''
       } 탭한 위치의 박과 배우를 고릅니다. 좌우 화살표로 계획 박 이동, Enter 는 전체 타임라인.`,
     );

@@ -5,12 +5,16 @@
  * 빌드 미리보기 서버(vite preview, 4173)를 스스로 띄우고(이미 떠 있으면 재사용) Playwright Chromium 으로
  * D6(터치 첫 플레이)·D2/D1/D4/D5 화면판·레이아웃(L-*)·세 패널 동시 표시(P-*, 팀장 해석 '한눈에' = 동시에 보임, 세 패널 모두 ≥ 60%)·
  * 3단계 규칙 화면판(N-*: 안내 틀린 칸 R-12.12, 교대 전 퇴장 STILL_BOUND R-5.10, 걸쇠 유지 실패 R-7.4b)·입력(I-*)을 자동 실행·단언한다.
+ * 4단계 추가: N-3b(드래그를 다른 배우·제자리에 놓기), N-6(잠금 전 걸쇠 유지 실패 +4 표시, R-7.4b 확장), N-7(리허설 2 소개 카드 진입 방향),
+ *   N-8(교대 실패 처방: 연결 안 된 장치·멈춘 바퀴, R-12.6), D3-UI-3(이동 미리보기 노출 예상 = 엔진 판정), D6-9(O-1 리허설 2 [N박 보기]),
+ *   L-10(O-7 미리보기 꼬리표가 있으면 겹침 이름표 숨김), L-11(O-8 미리보기 줄의 '◉ +10 노출 예상'이 휴대폰 판정 줄 안에 보이는지 — 밖이면 WARN).
+ *   N-3(결함 F4)은 4단계 UX 수정 뒤 PASS 가 기대값. 스크린샷은 CSS 애니메이션을 멈춰(animations:'disabled') 찍어 같은 화면이면 같은 바이트.
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
  *   --no-shots    스크린샷(docs/qa/*.png)을 찍지 않는다(일시정지도 하지 않고 순수 연속 재생).
  *   --no-build    서버를 직접 띄울 때 `vite build` 를 건너뛴다(dist/ 를 그대로 씀).
- *   --only=a,b    일부 묶음만: d6, drag, d2, main, fail, judge, bound, hold, d5, layout, keys, webkit
+ *   --only=a,b    일부 묶음만: d6, drag, d2, main, fail, judge, bound, hold, reh2, d5, layout, keys, webkit
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -412,7 +416,8 @@ async function resample(buf, w, h, post) {
 async function shot(page, name, caption) {
   if (NO_SHOTS) return;
   await settle(page, 80);
-  const buf = await page.screenshot({ type: 'png' });
+  // CSS 애니메이션(안내 강조 tutPulse 등 무한 반복)은 Playwright 'disabled' 로 멈춰 찍는다 — 같은 화면이면 실행마다 같은 바이트(4단계: 02·03·19 가 실행마다 달랐음)
+  const buf = await page.screenshot({ type: 'png', animations: 'disabled' });
   const dpr = await page.evaluate(() => devicePixelRatio);
   const vp = page.viewportSize();
   let out = buf;
@@ -571,6 +576,7 @@ async function scenarioD6() {
     const r4 = await g(page, () => window.__game.report(4));
     const auto4 = r4?.actions.find((a) => a.actorId === 'maknae');
     const cue4 = r4?.cueChecks?.[0];
+    await sleep(400); // 한 박 애니메이션(70ms×4)이 끝난 정지 장면을 찍는다
     await shot(page, '03-D6-4박-필수박-자동연기-pixel7', '4박(● 필수 박): 예약 없이 두면 막내가 자리에서 자동으로 하품 — 안내 마지막 단계');
     record(
       'D6-5',
@@ -963,7 +969,17 @@ async function scenarioBound() {
   console.log('\n[R-5.10] 교대 전 퇴장(STILL_BOUND) — Pixel 7');
   const env = envLabel(PIXEL7);
   let { ctx, page } = await openPage(PIXEL7, 'bound');
-  const toastNow = () => g(page, () => [document.getElementById('toast')?.textContent ?? '', document.querySelector('.flash')?.textContent ?? ''].filter(Boolean).join(' / '));
+  // 알림(#toast)과 예약 줄의 확인 문구(.flash)를 따로 읽는다 — 새 예약이 생기면 .flash 가 '✓ N박 …'으로 바뀐다
+  const toastOnly = () => g(page, () => document.getElementById('toast')?.textContent?.trim() ?? '');
+  const flashOnly = () => g(page, () => document.querySelector('.flash')?.textContent?.trim() ?? '');
+  const clearToast = () =>
+    g(page, () => {
+      const t = document.getElementById('toast');
+      if (t) {
+        t.textContent = '';
+        t.classList.remove('show'); // 글자만 비우고 'show' 를 남기면 빈 알림 상자가 스크린샷에 찍힌다
+      }
+    });
   let stage = 'N-2';
   try {
     // (N-2) 계획에 든 교대 전 퇴장 예약(main-no-handover = A 에서 8박 교대만 뺌, 11박 트랩) → 행동 바·타임라인 표시 → 'N박 교대로'로 해소
@@ -1078,11 +1094,14 @@ async function scenarioBound() {
     await waitGame(page, () => window.__game.ui().planBeat === 2);
     await settle(page);
     const isTarget = await g(page, () => (window.__game.targets() ?? []).some((t) => t.kind === 'exit'));
+    const flashBefore = await flashOnly();
+    await clearToast();
     await tapTarget(page, { kind: 'exit', exitId: 'trap' });
     await sleep(250);
-    const tapMsg = await toastNow();
+    const tapMsg = await toastOnly();
+    const flashTap = await flashOnly();
     const pTap = await planList(page);
-    await shot(page, '21-N3-교대전-트랩탭-pixel7', '교대 전(턱 역할을 쥔 채) 2박에 트랩을 탭한 직후 — 거부 사유 대신 이웃 칸 이동이 예약되는지 확인');
+    await shot(page, '21-N3-교대전-트랩탭-pixel7', "교대 전(턱 역할을 쥔 채) 2박에 트랩을 탭한 직후 — 예약 없이 「갈 수 없음: 🔒 턱 역할을 쥔 채 퇴장 불가 — 4박(●)에 교대한 뒤 퇴장」 알림(결함 F4 수정 확인)");
     const tapBad = pTap.filter((e) => e.beat === 2 && e.actor === 'maknae');
     // 드래그: 2박 예약을 지우고 막내 아이콘을 트랩 문으로 끌어 놓기
     await g(page, () => {
@@ -1092,31 +1111,129 @@ async function scenarioBound() {
     });
     await settle(page);
     const cdp = await ctx.newCDPSession(page);
+    const touchDrag = async (a, b, path = null) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] });
+      const pts = path ?? Array.from({ length: 12 }, (_, i) => ({ x: a.x + ((b.x - a.x) * (i + 1)) / 12, y: a.y + ((b.y - a.y) * (i + 1)) / 12 }));
+      for (const p of pts) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x, y: p.y }] });
+        await sleep(16);
+      }
+      await sleep(80);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(300);
+    };
     const a = await g(page, () => window.__game.point({ kind: 'actor', actorId: 'maknae' }));
     const b = await g(page, () => window.__game.point({ kind: 'exit', exitId: 'trap' }));
     const c23 = await g(page, () => window.__game.point({ kind: 'cell', cell: { r: 2, c: 3 } }));
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] });
-    for (let i = 1; i <= 12; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + ((b.x - a.x) * i) / 12, y: a.y + ((b.y - a.y) * i) / 12 }] });
-      await sleep(16);
-    }
-    await sleep(80);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await sleep(300);
-    const dragMsg = await toastNow();
+    await clearToast();
+    await touchDrag(a, b);
+    const dragMsg = await toastOnly();
+    const flashDrag = await flashOnly();
     const pDrag = await planList(page);
     const dragBad = pDrag.filter((e) => e.beat === 2 && e.actor === 'maknae');
-    const n3ok = !isTarget && !tapBad.length && /역할을 쥔 채 퇴장 불가/.test(tapMsg) && !dragBad.length && /역할을 쥔 채 퇴장 불가/.test(dragMsg);
+    const n3ok =
+      !isTarget &&
+      !tapBad.length &&
+      /역할을 쥔 채 퇴장 불가/.test(tapMsg) &&
+      /교대한 뒤 퇴장|먼저 \d+박/.test(tapMsg) &&
+      !dragBad.length &&
+      /역할을 쥔 채 퇴장 불가/.test(dragMsg) &&
+      !/✓ 2박/.test(flashTap) &&
+      !/✓ 2박/.test(flashDrag);
     record(
       'N-3',
-      '교대 전에 트랩을 탭·드래그 → 거부 사유 문구, 엉뚱한 예약 없음',
+      '교대 전에 트랩을 탭·드래그 → 거부 사유 문구, 엉뚱한 예약 없음(결함 F4 회귀)',
       env,
       n3ok ? 'PASS' : 'FAIL',
-      `1박 통로 이동 예약 뒤 2박: 트랩 후보 ${isTarget ? '있음' : '없음'}; 트랩 탭 → 알림 「${tapMsg || '없음'}」, 2박 계획 [${shortPlan(tapBad) || '없음'}]; ` +
-        `막내→트랩 드래그 → 알림 「${dragMsg || '없음'}」, 2박 계획 [${shortPlan(dragBad) || '없음'}]` +
+      `1박 통로 이동 예약 뒤 2박: 트랩 후보 ${isTarget ? '있음' : '없음'}; 트랩 탭 → 알림 「${tapMsg || '없음'}」, 2박 계획 [${shortPlan(tapBad) || '없음'}], 예약 줄 「${flashTap || flashBefore || '-'}」; ` +
+        `막내→트랩 드래그 → 알림 「${dragMsg || '없음'}」, 2박 계획 [${shortPlan(dragBad) || '없음'}], 예약 줄 「${flashDrag || '(확인 문구 사라짐 — 새 예약 없음)'}」` +
         (tapBad.length || dragBad.length
-          ? ` — 트랩 문(${Math.round(b.x)},${Math.round(b.y)})이 후보 칸 3레일·4열 중심(${Math.round(c23.x)},${Math.round(c23.y)})에서 ${Math.round(Math.hypot(b.x - c23.x, b.y - c23.y))}px, 출구가 후보가 아니면 가장 가까운 후보 칸으로 스냅·드롭됨(결함, src/ui/play.ts onCanvasTap 3단계·dropTarget)`
+          ? ` — 트랩 문(${Math.round(b.x)},${Math.round(b.y)})이 후보 칸 3레일·4열 중심(${Math.round(c23.x)},${Math.round(c23.y)})에서 ${Math.round(Math.hypot(b.x - c23.x, b.y - c23.y))}px, 출구가 후보가 아닌데 가장 가까운 후보 칸으로 스냅·드롭됨(F4 재발, src/ui/play.ts·backstage.ts resolvePointer)`
           : ''),
+    );
+
+    // (N-3b) 드래그 일반화: 막내를 다른 배우(둘째) 아이콘·제자리에 놓으면 예약 없음(앞의 것은 사유 알림, 뒤의 것은 조용히 취소)
+    stage = 'N-3b';
+    const resetBeat1 = async () => {
+      await g(page, () => {
+        window.__game.setPlan({ levelId: 'main', entries: [] });
+        window.__game.select('maknae');
+        window.__game.planBeat(1);
+      });
+      await settle(page);
+      await clearToast();
+    };
+    await resetBeat1();
+    const pm = await g(page, () => window.__game.point({ kind: 'actor', actorId: 'maknae' }));
+    const pd = await g(page, () => window.__game.point({ kind: 'actor', actorId: 'dul' }));
+    await touchDrag(pm, pd);
+    const onDul = { msg: await toastOnly(), plan: await planList(page) };
+    await resetBeat1();
+    const pm2 = await g(page, () => window.__game.point({ kind: 'actor', actorId: 'maknae' }));
+    // 손가락이 조금 움직였다가(드래그로 인식) 제자리로 돌아와 놓음
+    await touchDrag(pm2, pm2, [[6, 0], [14, 0], [22, 4], [12, 2], [2, 1], [0, 0]].map(([dx, dy]) => ({ x: pm2.x + dx, y: pm2.y + dy })));
+    const onSelf = { msg: await toastOnly(), plan: await planList(page) };
+    record(
+      'N-3b',
+      '드래그 일반화: 막내를 둘째 아이콘에 놓기 → 사유 알림·예약 없음 / 제자리에 놓기 → 취소·예약 없음',
+      env,
+      onDul.plan.length === 0 && /놓을 수 없음/.test(onDul.msg) && onSelf.plan.length === 0 ? 'PASS' : 'FAIL',
+      `1박, 막내→둘째 아이콘: 알림 「${onDul.msg || '없음'}」, 계획 ${onDul.plan.length}건${onDul.plan.length ? ` [${shortPlan(onDul.plan)}]` : ''}; 막내 끌었다 제자리: 알림 「${onSelf.msg || '없음'}」, 계획 ${onSelf.plan.length}건${onSelf.plan.length ? ` [${shortPlan(onSelf.plan)}]` : ''}`,
+    );
+
+    // (N-8) 교대 실패 처방(R-12.6 연결 장치 마스크): 못 없는 집게(A 에서 2박 못 고정만 뺌) / 바퀴가 멈춘 집게(main-frozen-jaw)
+    stage = 'N-8';
+    await g(page, () => window.__game.load('main'));
+    const fixRows = [];
+    for (const which of ['nonail', 'frozen']) {
+      await g(
+        page,
+        (which) => {
+          if (which === 'nonail') {
+            const p = window.__game.solutions().find((s) => s.id === 'main-A').plan;
+            p.entries = p.entries.filter((e) => !(e.beat === 2 && e.actor === 'maknae'));
+            window.__game.setPlan(p);
+          } else window.__game.setPlan(window.__game.solutions().find((s) => s.id === 'main-frozen-jaw').plan);
+          window.__game.select(null);
+          window.__game.goto(19);
+        },
+        which,
+      );
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await settle(page);
+      await page.tap('[data-testid=btn-step]');
+      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
+      await settle(page);
+      const fp2 = await readFailPanel(page);
+      const h8 = await g(page, () => window.__game.report(8)?.handovers?.[0] ?? null);
+      if (which === 'nonail') await shot(page, '25-N8-교대실패-못없는집게-처방-pixel7', "못을 걸지 않은 집게: 8박 교대 실패 원인 '연결 안 된 빨래집게(장치로 치지 않음)', 고칠 것 '교대 전 빈 박에 못·캠으로 바퀴에 연결' [7박 보기]");
+      let go7 = null;
+      if (fp2.diag.some((d) => d.go === 'diag-go-7')) {
+        await page.locator('[data-testid=diag-go-7]').first().tap();
+        await settle(page);
+        go7 = await g(page, () => window.__game.ui());
+      }
+      fixRows.push({ which, fp: fp2, h8, go7 });
+    }
+    const [nn, fz] = fixRows;
+    const nnOk =
+      nn.h8 && !nn.h8.ok && Math.max(...nn.h8.deviceIoU) === 0 &&
+      nn.fp.diag.some((d) => d.kind === '원인' && /8박 막내 교대 실패/.test(d.text) && /연결 안 된 빨래집게\(2레일·1열\)\(장치로 치지 않음\)/.test(d.text) && d.go === 'diag-go-8') &&
+      nn.fp.diag.some((d) => d.kind === '고칠 것' && /신호가 없어 장치로 치지 않음/.test(d.text) && /못·캠으로 바퀴에 연결/.test(d.text) && d.go === 'diag-go-7') &&
+      nn.go7?.selectedActor === 'maknae' && nn.go7?.planBeat === 7;
+    const fzOk =
+      fz.h8 && !fz.h8.ok &&
+      fz.fp.diag.some((d) => d.kind === '원인' && /바퀴가 멈춘 빨래집게\(2레일·1열\)/.test(d.text) && d.go === 'diag-go-8') &&
+      fz.fp.diag.some((d) => d.kind === '고칠 것' && /바퀴가 멈춰 있음/.test(d.text) && /가동/.test(d.text) && /다음 박부터 효력/.test(d.text) && d.go === 'diag-go-7') &&
+      fz.go7?.selectedActor === 'maknae' && fz.go7?.planBeat === 7;
+    const fixStr = (r, name) =>
+      `${name}: ${r.fp.beat}박 멈춤, 8박 교대 장치 IoU ${r.h8 ? r.h8.deviceIoU.map(fix2).join('/') : '-'}; ${diagStr({ diag: r.fp.diag.filter((d) => /교대/.test(d.text)) })}; [7박 보기] → ${r.go7 ? `${r.go7.selectedActor}·계획 박 ${r.go7.planBeat}` : '버튼 없음'}`;
+    record(
+      'N-8',
+      '교대 실패 처방(R-12.6): 못 없는 집게 → 연결 안 됨·못·캠 연결 / 멈춘 바퀴 → 바퀴 가동, 둘 다 [7박 보기]',
+      env,
+      nnOk && fzOk ? 'PASS' : 'FAIL',
+      `${fixStr(nn, 'A − 2박 못')} / ${fixStr(fz, 'main-frozen-jaw')}`,
     );
   } catch (e) {
     record('N-x', '교대 전 퇴장 확인 중 예외', env, 'FAIL', `[${stage}] ${String(e.message).split('\n')[0]}`);
@@ -1144,6 +1261,13 @@ async function scenarioHold() {
     const fp = await readFailPanel(page);
     const rep = await g(page, () => window.__game.report(46));
     const hold = rep?.cueChecks.find((c) => c.kind === 'hold' && c.roleId === 'jaw');
+    // 4단계(R-7.4b 잠금 전 확장): 잠금 전 42박도 턱 걸쇠 유지 실패 +4(실패 기록 없음), 끝까지 판정하면 의심 116(POST_EXIT_CUE + SUSPICION)
+    const rep42 = await g(page, () => window.__game.report(42));
+    const out = await g(page, () => {
+      const o = window.__game.outcome();
+      return { susp: o.suspicionFinal, reasons: [...new Set(o.failures.map((f) => f.reason))].sort().join(','), first: o.failures[0] ? `${o.failures[0].beat}박 ${o.failures[0].reason}` : '-' };
+    });
+    const pre42ok = rep42 && rep42.errorAdded === 4 && rep42.failures.length === 0 && rep42.cueChecks.some((c) => c.kind === 'hold' && c.roleId === 'jaw' && !c.ok);
     await shot(page, '22-N4-걸쇠유지실패-46박-pixel7', "대조군 main-double-yawn(턱 바퀴 주기 2): 잠금 뒤 46박(턱 빈 박) 턱이 '제자리'를 못 지킴 — 원인 3박 막내 바퀴 주기, 세부 자세 2/4(q1)");
     // '3박 보기' → 막내·3박 계획(조정)이 열림
     let go3 = null;
@@ -1162,20 +1286,334 @@ async function scenarioHold() {
       fp.pressedQ.includes('2/4') &&
       fp.judge.some((j) => /^hold:✕/.test(j) && /턱 제자리/.test(j)) &&
       hold && !hold.ok && hold.ious.length === 4 &&
-      go3?.selectedActor === 'maknae' && go3?.planBeat === 3;
+      go3?.selectedActor === 'maknae' && go3?.planBeat === 3 &&
+      pre42ok && out.susp === 116 && out.reasons === 'POST_EXIT_CUE,SUSPICION' && out.first === '46박 POST_EXIT_CUE';
     record(
       'N-4',
       '걸쇠 유지 실패 대조군(main-double-yawn) → 실패 패널에 배우·박·제자리 원인',
       env,
       ok ? 'PASS' : 'FAIL',
       `4× 재생 ${sec}초 → ${fp.beat}박 멈춤 「${fp.h2}」 머리 「${fp.heads.join(' / ')}」 메시지 「${fp.msgs.join(' / ')}」; ${diagStr(fp)}; 세부 자세 ${fp.pressedQ.join(',')} 자동 선택; 판정 막대 ${fp.judge.join(' · ')}; ` +
-        `46박 hold 큐 ious(q0~q3) ${hold ? hold.ious.map(fix2).join('/') : '-'}; [3박 보기] → 선택 ${go3?.selectedActor} · 계획 박 ${go3?.planBeat} · 예약 줄 "${go3?.entry ?? ''}"`,
+        `46박 hold 큐 ious(q0~q3) ${hold ? hold.ious.map(fix2).join('/') : '-'}; [3박 보기] → 선택 ${go3?.selectedActor} · 계획 박 ${go3?.planBeat} · 예약 줄 "${go3?.entry ?? ''}"; ` +
+        `잠금 전 42박 오차 +${rep42?.errorAdded ?? '-'}·실패 기록 ${rep42?.failures.length ?? '-'}건(hold 턱 ${rep42?.cueChecks.find((c) => c.kind === 'hold')?.ious.map(fix2).join('/') ?? '-'}); 끝까지 판정 의심 ${out.susp}, 사유 ${out.reasons}, 첫 실패 ${out.first}`,
     );
   } catch (e) {
     record('N-4', '걸쇠 유지 실패 패널 확인 중 예외', env, 'FAIL', String(e.message).split('\n')[0]);
   } finally {
     await closePage(ctx, page);
   }
+}
+
+/**
+ * N-6 (R-7.4b 4단계 확장): 잠금 전 빈 박에 창 안 장치가 움직이면 걸쇠 유지 검사 — 실패는 +4 만(POST_EXIT_CUE 아님).
+ * main-early-double-yawn 6박(턱), main-flap-wing 12박(날개)을 '한 박'으로 진행해 판정 막대·타임라인 머리 칸·미니 타임라인을 읽는다.
+ */
+async function scenarioPreLockHold() {
+  console.log('\n[R-7.4b 확장] 잠금 전 걸쇠 유지 실패 +4 — Pixel 7');
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'prelock');
+  const rows = [];
+  try {
+    await fresh(page);
+    const CASES = [
+      { sol: 'main-early-double-yawn', beat: 6, role: '턱', roleId: 'jaw', susp: 28 },
+      { sol: 'main-flap-wing', beat: 12, role: '날개', roleId: 'wing', susp: 56 },
+    ];
+    for (const c of CASES) {
+      await g(page, () => window.__game.load('main'));
+      await g(page, (id) => window.__game.setPlan(window.__game.solutions().find((s) => s.id === id).plan), c.sol);
+      await g(page, (n) => window.__game.goto(n), c.beat - 1);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await settle(page);
+      await page.tap('[data-testid=btn-step]');
+      await waitGame(page, (n) => window.__game.beat() === n, c.beat);
+      await sleep(400); // 한 박 애니메이션 뒤 정지 장면
+      const ui = await g(page, (n) => {
+        const hd = document.querySelector(`[data-testid=tl-head-${n}]`);
+        const mini = document.querySelector('[data-testid=mini-grid]');
+        const miniCell = [...(mini?.querySelectorAll('[title]') ?? [])].find((x) => x.getAttribute('title').startsWith(`${n}박 `));
+        return {
+          judge: [...document.querySelectorAll('[data-testid=judge-line] .j-item')].map((x) => ({ cue: x.getAttribute('data-cue'), text: x.textContent.trim(), title: x.getAttribute('title') ?? '' })),
+          judgeAll: document.querySelector('[data-testid=judge-line]')?.textContent ?? '',
+          headLabel: hd?.getAttribute('aria-label') ?? '',
+          headTitle: hd?.getAttribute('title') ?? '',
+          headText: hd?.textContent ?? '',
+          miniLabel: mini?.getAttribute('aria-label') ?? '',
+          miniTitle: miniCell?.getAttribute('title') ?? '',
+          failPanel: !!document.querySelector('[data-testid=fail-panel]'),
+          gauge: document.querySelector('[data-testid=gauge]')?.textContent?.trim() ?? '',
+        };
+      }, c.beat);
+      const rep = await g(page, (n) => window.__game.report(n), c.beat);
+      const locked = await g(page, () => window.__game.state().locked);
+      const hold = rep.cueChecks.find((x) => x.kind === 'hold' && x.roleId === c.roleId);
+      // 타임라인 머리 칸 탭 → 그 박 보기(가장 나쁜 세부 자세 자동 선택)
+      await page.locator(`[data-testid=tl-head-${c.beat}]`).scrollIntoViewIfNeeded();
+      await settle(page);
+      await page.tap(`[data-testid=tl-head-${c.beat}]`).catch(() => {});
+      await settle(page);
+      const pressed = await g(page, () => [...document.querySelectorAll('.inspect-bar [aria-pressed=true]')].map((x) => x.textContent.trim()));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      if (c.sol === 'main-early-double-yawn') await shot(page, '23-N6-잠금전-제자리실패-6박-pixel7', "잠금 전 6박(턱 빈 박)에 집게가 하품(main-early-double-yawn): 판정 막대 '✕ 턱 제자리 0.49 — 빈 박(○)엔 멈춰 있어야 함', 의심 +4, 실패 패널 없음");
+      const o = await g(page, () => {
+        const x = window.__game.outcome();
+        return { success: x.success, susp: x.suspicionFinal, post: x.postExitCueFailures.length, fails: x.failures.length };
+      });
+      const holdItem = ui.judge.find((j) => j.cue === 'hold' && /^✕/.test(j.text));
+      const noPost = (t) => !/퇴장 뒤|POST_EXIT_CUE|마지막 퇴장/.test(t);
+      const ok =
+        !locked &&
+        rep.errorAdded === 4 &&
+        rep.failures.length === 0 &&
+        hold && !hold.ok && hold.ious.length === 4 &&
+        holdItem && new RegExp(`${c.role} 제자리 ${fix2(Math.min(...hold.ious))} — 빈 박\\(○\\)엔 멈춰 있어야 함`).test(holdItem.text) &&
+        ui.judge.some((j) => /^의심 \+4 →/.test(j.text)) &&
+        new RegExp(`오차 \\+4\\(${c.role} 제자리 [0-9.]+: 빈 박에 움직임\\)`).test(ui.headLabel) &&
+        /\+4/.test(ui.headText) &&
+        new RegExp(`${c.beat}박 오차 \\+4: ${c.role} 제자리`).test(ui.miniLabel) &&
+        !ui.failPanel &&
+        noPost(ui.judgeAll) && noPost(ui.headLabel) && noPost(ui.miniLabel) &&
+        pressed.includes('2/4') &&
+        o.success && o.susp === c.susp && o.post === 0 && o.fails === 0;
+      rows.push({ c, ok, ui, rep, hold, holdItem, pressed, o, locked });
+    }
+    record(
+      'N-6',
+      '잠금 전 걸쇠 유지 실패(R-7.4b 확장): 판정 막대 ✕ 제자리·의심 +4·타임라인 까닭, POST_EXIT_CUE 문구 없음',
+      env,
+      rows.length === 2 && rows.every((r) => r.ok) ? 'PASS' : 'FAIL',
+      rows
+        .map(
+          (r) =>
+            `${r.c.sol} ${r.c.beat}박(잠금 ${r.locked ? '뒤' : '전'}): 판정 막대 「${r.holdItem?.text ?? '없음'}」(title ${r.holdItem?.title ?? '-'}), 「${r.ui.judge.find((j) => /^의심/.test(j.text))?.text ?? '-'}」, 실패 패널 ${r.ui.failPanel ? '뜸' : '없음'}; ` +
+            `타임라인 머리 "${r.ui.headText}" aria「${r.ui.headLabel}」; 미니 칸 title「${r.ui.miniTitle}」; 엔진 오차 +${r.rep.errorAdded}·실패 ${r.rep.failures.length}·hold ${r.hold ? r.hold.ious.map(fix2).join('/') : '-'}; 머리 칸 탭 → 세부 자세 ${r.pressed.join(',') || '없음'}; 끝까지 ${r.o.success ? '성공' : '실패'} 의심 ${r.o.susp}(기대 ${r.c.susp}), POST_EXIT_CUE ${r.o.post}`,
+        )
+        .join(' / '),
+    );
+  } catch (e) {
+    record('N-6', '잠금 전 걸쇠 유지 표시 확인 중 예외', env, 'FAIL', `${String(e.message).split('\n')[0]} (완료 ${rows.length}/2)`);
+  } finally {
+    await closePage(ctx, page);
+  }
+}
+
+/**
+ * 리허설 2 화면판(4단계):
+ *  N-7  소개 카드 둘째 문장에 진입 방향(막내 자리 3레일·2열 → 대각선 → 통로 2레일·3열) — Pixel 7·Galaxy S9+ 에서 스크롤 없이 보이는가
+ *  D3-UI-3 이동 예약 미리보기의 노출 예상 = 그 박을 실제 진행한 엔진 판정(재감사 R6: 박 끝 자세가 아니라 네 서브포즈 최대값)
+ *  L-10 (O-7) 미리보기 꼬리표가 있는 동안 겹침 이름표 '관객 스크린' 숨김(세로·휴대폰 가로)
+ *  D6-9 (O-1) reh2-twice 실패 패널 원인 줄 [4박 보기] → 막내 선택
+ */
+async function scenarioReh2() {
+  console.log('\n[리허설 2] 소개 카드 진입 방향·미리보기 노출 예상·O-1·O-7');
+  // N-7
+  const briefRows = [];
+  for (const spec of [PIXEL7, { device: 'Galaxy S9+' }]) {
+    const { ctx, page } = await openPage(spec, `brief-${spec.device}`);
+    try {
+      await fresh(page);
+      await page.tap('[data-testid=stage-rehearsal2]');
+      await page.waitForSelector('[data-testid=briefing]');
+      await settle(page);
+      const b = await g(page, () => {
+        const card = document.querySelector('[data-testid=briefing]');
+        const lis = [...card.querySelectorAll('.briefing-list li')];
+        const li = lis[1];
+        const r = li?.getBoundingClientRect();
+        const de = document.documentElement;
+        return {
+          h2: card.querySelector('h2')?.textContent ?? '',
+          n: lis.length,
+          text: li?.textContent ?? '',
+          inView: !!r && r.top >= 0 && r.bottom <= innerHeight,
+          rect: r ? [Math.round(r.top), Math.round(r.bottom)] : null,
+          innerH: innerHeight,
+          hscroll: Math.max(de.scrollWidth, document.body.scrollWidth) > innerWidth,
+          level: window.__game.levelId(),
+        };
+      });
+      if (spec === PIXEL7) await shot(page, '24-N7-리허설2-소개-진입방향-pixel7', "리허설 2 소개 카드: 둘째 문장 '막내 자리(3레일·2열)에서 곧장 대각선으로 통로(2레일·3열)에 들어가라'");
+      const ok = b.level === 'rehearsal2' && /대각선/.test(b.text) && /3레일·2열/.test(b.text) && /2레일·3열/.test(b.text) && b.inView && !b.hscroll;
+      briefRows.push({ spec, ok, b });
+    } catch (e) {
+      briefRows.push({ spec, ok: false, b: null, err: String(e.message).split('\n')[0] });
+    } finally {
+      await closePage(ctx, page);
+    }
+  }
+  record(
+    'N-7',
+    "리허설 2 소개 카드에 진입 방향 안내('대각선', '3레일·2열' → '2레일·3열')",
+    briefRows.map((r) => envLabel(r.spec)).join(' / '),
+    briefRows.every((r) => r.ok) ? 'PASS' : 'FAIL',
+    briefRows
+      .map((r) =>
+        r.b
+          ? `${r.spec.device}: 「${r.b.h2}」 ${r.b.n}문장 중 둘째 「${r.b.text}」 — 화면 안 ${r.b.inView}(${r.b.rect?.join('~')}/${r.b.innerH}px, 스크롤 없이), 가로 스크롤 ${r.b.hscroll ? '있음' : '없음'}`
+          : `${r.spec.device}: 예외 ${r.err}`,
+      )
+      .join(' / '),
+  );
+
+  // D3-UI-3 · L-10 · D6-9
+  const env = envLabel(PIXEL7);
+  const ghostRows = [];
+  for (const spec of [PIXEL7, { device: 'Pixel 7 landscape' }]) {
+    const { ctx, page } = await openPage(spec, `reh2-${spec.device}`);
+    try {
+      await fresh(page);
+      await g(page, () => window.__game.load('rehearsal2'));
+      await settle(page);
+      const prevRows = [];
+      for (const beat of spec === PIXEL7 ? [4, 6] : [4]) {
+        await g(
+          page,
+          (b) => {
+            window.__game.setPlan({ levelId: 'rehearsal2', entries: [] });
+            window.__game.select('maknae');
+            window.__game.planBeat(b);
+          },
+          beat,
+        );
+        await settle(page);
+        const titleVis = () =>
+          g(page, () => {
+            const sp = document.querySelector('.screen-panel');
+            const t = sp?.querySelector(':scope > .panel-title');
+            return { ghost: sp?.getAttribute('data-ghost') ?? null, title: t ? getComputedStyle(t).display !== 'none' : null, mode: window.__game.ui().mode };
+          });
+        const before = await titleVis();
+        await tapTarget(page, { kind: 'cell', cell: { r: 1, c: 2 } });
+        await waitGame(page, (b) => (window.__game.plan()?.entries ?? []).some((e) => e.beat === b && e.actor === 'maknae' && e.action.type === 'move'), beat);
+        await settle(page);
+        const line = await g(page, () => document.querySelector('[data-testid=preview-line]')?.textContent?.trim() ?? '');
+        const after = await titleVis();
+        if (spec === PIXEL7 && beat === 4) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await shot(page, '26-D3-리허설2-미리보기-노출예상-4박-pixel7', "리허설 2: 4박(날개 쉬는 박)에 막내를 통로로 예약하면 미리보기 줄 '노출 최대 37% ◉ +10 노출 예상(막내)' — 진행 결과와 같은 값");
+        }
+        const eng = await g(page, (b) => {
+          window.__game.goto(b);
+          const r = window.__game.report(b);
+          window.__game.goto(0);
+          return { maxExp: r.maxExposure, exp: r.exposureAdded, err: r.errorAdded };
+        }, beat);
+        const m = line.match(/노출 최대 (\d+)%/);
+        const shownPct = m ? Number(m[1]) : null;
+        const ok =
+          shownPct === Math.round(eng.maxExp * 100) &&
+          (eng.exp > 0 ? new RegExp(`◉ \\+${eng.exp} 노출 예상\\(막내\\)`).test(line) : !/◉/.test(line)) &&
+          (eng.err > 0 ? /△ \+4 오차 예상/.test(line) : !/오차 예상/.test(line));
+        prevRows.push({ beat, line, eng, ok, before, after });
+      }
+      ghostRows.push({ spec, prevRows });
+      if (spec === PIXEL7) {
+        record(
+          'D3-UI-3',
+          '이동 예약 미리보기의 노출 예상 = 그 박을 진행한 엔진 판정(리허설 2 통로 진입 4박·6박)',
+          env,
+          prevRows.length === 2 && prevRows.every((r) => r.ok) && prevRows[0].eng.exp === 10 && prevRows[1].eng.exp === 0 ? 'PASS' : 'FAIL',
+          prevRows.map((r) => `${r.beat}박 막내 → 2레일·3열: 미리보기 「${r.line}」 / 진행 결과 노출 ${r.eng.maxExp.toFixed(3)}·+${r.eng.exp}·오차 +${r.eng.err}`).join(' / '),
+        );
+        // D6-9 (O-1): reh2-twice 실패 패널 → 원인 줄 [4박 보기] → 막내 선택
+        await g(page, () => {
+          window.__game.setPlan(window.__game.solutions().find((s) => s.id === 'reh2-twice').plan);
+          window.__game.select(null);
+        });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await settle(page);
+        await page.tap('[data-testid=btn-play]');
+        await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+        await settle(page);
+        const fp = await readFailPanel(page);
+        const cause4 = fp.diag.find((d) => d.kind === '원인' && d.go === 'diag-go-4');
+        let ui = null;
+        if (cause4) {
+          await page.locator('[data-testid=diag-go-4]').first().tap();
+          await settle(page);
+          ui = await g(page, () => window.__game.ui());
+        }
+        record(
+          'D6-9',
+          '(O-1) 리허설 2 실패 패널 노출 원인 줄 [4박 보기] → 드러난 배우(막내) 선택',
+          env,
+          cause4 && /막내/.test(cause4.text) && ui?.selectedActor === 'maknae' && ui?.planBeat === 4 ? 'PASS' : 'FAIL',
+          `reh2-twice ${fp.beat}박 멈춤; ${diagStr(fp)}; [4박 보기] → 선택 ${ui?.selectedActor ?? '-'} · 계획 박 ${ui?.planBeat ?? '-'}`,
+        );
+      }
+    } catch (e) {
+      record(spec === PIXEL7 ? 'D3-UI-3' : 'L-10', `리허설 2 화면판 예외(${spec.device})`, envLabel(spec), 'FAIL', String(e.message).split('\n')[0]);
+    } finally {
+      await closePage(ctx, page);
+    }
+  }
+  // L-11 (O-8): 미리보기 줄의 핵심 경고('노출 최대 N%'·'◉ +10 노출 예상')가 스크롤 없이 판정 줄의 보이는 칸 안에 있는가.
+  //   판정 줄은 가로로 넘치면 스크롤된다(overflow auto) — 글자는 있지만 화면 밖이면 WARN(판정·조작과 무관, 스크린 그림자로는 보임)
+  const visRows = [];
+  for (const spec of [PIXEL7, { device: 'Galaxy S9+' }, LAYOUTS.find((l) => l.id === 'L-4'), { device: 'Pixel 7 landscape' }, { device: 'iPad (gen 7)' }]) {
+    const { ctx, page } = await openPage(spec, `prevvis-${spec.device ?? 'custom'}`);
+    try {
+      await fresh(page);
+      await g(page, () => window.__game.load('rehearsal2'));
+      await g(page, () => {
+        window.__game.setPlan({ levelId: 'rehearsal2', entries: [] });
+        window.__game.select('maknae');
+        window.__game.planBeat(4);
+      });
+      await settle(page);
+      await tapTarget(page, { kind: 'cell', cell: { r: 1, c: 2 } });
+      await waitGame(page, () => (window.__game.plan()?.entries ?? []).some((e) => e.beat === 4 && e.action.type === 'move'));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await settle(page);
+      const m = await g(page, () => {
+        const host = document.querySelector('[data-testid=judge-line]');
+        const hb = host.getBoundingClientRect();
+        const find = (needle) => {
+          const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = w.nextNode())) {
+            const i = n.textContent.indexOf(needle);
+            if (i < 0) continue;
+            const r = document.createRange();
+            r.setStart(n, i);
+            r.setEnd(n, i + needle.length);
+            const b = r.getBoundingClientRect();
+            return { l: Math.round(b.left), r: Math.round(b.right), vis: b.left >= hb.left - 1 && b.right <= Math.min(hb.right, innerWidth) + 1 };
+          }
+          return null;
+        };
+        return { exp: find('노출 최대'), warn: find('◉ +10'), box: [Math.round(hb.left), Math.round(hb.right)], sw: host.scrollWidth, cw: host.clientWidth, mode: window.__game.ui().mode };
+      });
+      visRows.push({ spec, m });
+    } catch (e) {
+      visRows.push({ spec, m: null, err: String(e.message).split('\n')[0] });
+    } finally {
+      await closePage(ctx, page);
+    }
+  }
+  const hidden = visRows.filter((r) => !r.m || !r.m.warn?.vis);
+  record(
+    'L-11',
+    "(O-8) 미리보기 줄의 '◉ +10 노출 예상'이 스크롤 없이 판정 줄 안에 보이는가(리허설 2, 4박 통로 예약 직후)",
+    visRows.map((r) => envLabel(r.spec)).join(' / '),
+    visRows.some((r) => !r.m) ? 'FAIL' : hidden.length ? 'WARN' : 'PASS',
+    visRows
+      .map((r) =>
+        r.m
+          ? `${r.spec.device ?? '360×740'}(${r.m.mode}): 판정 줄 보이는 칸 x ${r.m.box[0]}~${r.m.box[1]}(내용 ${r.m.sw}/${r.m.cw}px), '노출 최대' x ${r.m.exp?.l}~${r.m.exp?.r} ${r.m.exp?.vis ? '보임' : '밖'}, '◉ +10' x ${r.m.warn?.l}~${r.m.warn?.r} ${r.m.warn?.vis ? '보임' : '밖(가로 스크롤해야 보임)'}`
+          : `${r.spec.device ?? '360×740'}: 예외 ${r.err}`,
+      )
+      .join(' / '),
+  );
+
+  const gAll = ghostRows.flatMap((r) => r.prevRows.map((p) => ({ dev: r.spec.device, ...p })));
+  record(
+    'L-10',
+    "(O-7) 미리보기 꼬리표가 있는 동안 겹침 이름표 '관객 스크린' 숨김 — 세로(narrow)·휴대폰 가로(land)",
+    ghostRows.map((r) => envLabel(r.spec)).join(' / '),
+    gAll.length >= 2 && gAll.every((p) => p.before.ghost === '0' && p.before.title === true && p.after.ghost === '1' && p.after.title === false) ? 'PASS' : 'FAIL',
+    gAll.map((p) => `${p.dev} ${p.beat}박(${p.after.mode}): 예약 전 data-ghost=${p.before.ghost}·이름표 ${p.before.title ? '보임' : '숨김'} → 예약 뒤 data-ghost=${p.after.ghost}·이름표 ${p.after.title ? '보임' : '숨김'}`).join(' / '),
+  );
 }
 
 /** D3·D4 화면판: 서서 달리기 노출 표시 / 날개 아래 걷기, 브라우저 엔진으로 저장 해법 전부 재판정 */
@@ -1203,12 +1641,22 @@ async function scenarioJudge() {
     const b = rows.find((r) => r.id === 'main-B');
     const wp = rows.find((r) => r.id === 'main-wrong-phase');
     const nl = rows.find((r) => r.id === 'main-no-latch');
+    // 4단계 규칙(R-7.4b 잠금 전 확장·R-12.6 연결 장치 마스크)이 정한 의심 값 — Node(vitest D4·verify)와 같아야 함
+    const SUSP_WANT = { 'main-A': 8, 'main-B': 12, 'main-double-yawn': 116, 'main-wrong-phase': 208, 'main-early-double-yawn': 28, 'main-flap-wing': 56 };
+    const suspBad = Object.entries(SUSP_WANT).filter(([id, v]) => rows.find((r) => r.id === id)?.susp !== v);
+    const suspStr = Object.keys(SUSP_WANT)
+      .map((id) => {
+        const r = rows.find((x) => x.id === id);
+        return `${id.replace('main-', '')} ${r ? `${r.success ? '성공' : `실패(${r.reasons})`} 의심 ${r.susp}` : '없음'}`;
+      })
+      .join(' · ');
     record(
       'D4-UI-1',
-      '브라우저 엔진으로 저장 해법 전부 재판정(통과/실패 기대)',
+      '브라우저 엔진으로 저장 해법 전부 재판정(통과/실패 기대, 4단계 의심 값)',
       env,
-      mism.length === 0 && rows.length > 0 ? 'PASS' : 'FAIL',
-      `해법 ${rows.length}개 중 기대 불일치 ${mism.length}${mism.length ? ` [${mism.map((m) => m.id).join(', ')}]` : ''}; main-A 성공 의심 ${a?.susp} 인사 ${a?.bow} 퇴장 ${Object.values(a?.exits ?? {}).join('/')}; main-B 성공 ${b?.success} 의심 ${b?.susp} 인사 ${b?.bow} 퇴장 ${Object.values(b?.exits ?? {}).join('/')}; 잘못된 위상 ${wp?.success ? '성공' : '실패'}(${wp?.reasons}, 의심 ${wp?.susp}); 래치 미설치 ${nl?.success ? '성공' : '실패'}(${nl?.reasons}, 인사 ${nl?.bow})`,
+      mism.length === 0 && rows.length === 22 && suspBad.length === 0 ? 'PASS' : 'FAIL',
+      `해법 ${rows.length}개(기대 22) 중 기대 불일치 ${mism.length}${mism.length ? ` [${mism.map((m) => m.id).join(', ')}]` : ''}; 의심 ${suspStr}${suspBad.length ? ` — 기대와 다름: ${suspBad.map(([id, v]) => `${id} 기대 ${v}`).join(', ')}` : ''}; ` +
+        `main-A 인사 ${a?.bow} 퇴장 ${Object.values(a?.exits ?? {}).join('/')}; main-B 성공 ${b?.success} 인사 ${b?.bow} 퇴장 ${Object.values(b?.exits ?? {}).join('/')}; 잘못된 위상 ${wp?.success ? '성공' : '실패'}(${wp?.reasons}); 래치 미설치 ${nl?.success ? '성공' : '실패'}(${nl?.reasons}, 인사 ${nl?.bow})`,
     );
 
     // D3: 같은 배우를 곧바로 세우기(main-run-straight 9박) — 노출 표시
@@ -1591,7 +2039,11 @@ async function main() {
     if (want('fail')) await scenarioFail();
     if (want('judge')) await scenarioJudge();
     if (want('bound')) await scenarioBound();
-    if (want('hold')) await scenarioHold();
+    if (want('hold')) {
+      await scenarioHold();
+      await scenarioPreLockHold();
+    }
+    if (want('reh2')) await scenarioReh2();
     if (want('d5')) await scenarioD5();
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) await scenarioKeys();

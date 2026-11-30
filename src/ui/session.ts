@@ -271,7 +271,7 @@ export class Session {
     return null;
   }
 
-  /** 미리보기: 계획 박에 후보 행동을 적용한 다음 박 끝(구조) */
+  /** 미리보기: 계획 박에 후보 행동을 적용한 다음 박 끝. report 는 엔진 판정(judge=true) 그대로 — 노출·윤곽·큐 예상이 진행 결과와 같은 값 */
   preview(actorId: ActorId, action: Action | null, beat = this.planBeat): PreviewResult | null {
     if (beat < 1 || beat > this.total) return null;
     const key = `${beat}|${action ? actorId + '|' + JSON.stringify(action) : '-'}`;
@@ -287,7 +287,8 @@ export class Session {
     const acts: BeatActions = { ...actionsForBeat(this.plan, beat) };
     if (action) acts[actorId] = action;
     try {
-      const { state, report } = stepBeat(this.level, prev, acts, { judge: false });
+      // 판정까지 계산한다(박 하나, 수 ms): 노출은 박 끝 자세가 아니라 네 서브포즈 최대값이라 끝 장면만으로는 예측이 틀릴 수 있다(재감사 R6)
+      const { state, report } = stepBeat(this.level, prev, acts, { judge: true });
       const res = report.actions.find((a) => a.actorId === actorId);
       return {
         state,

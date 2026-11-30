@@ -11,6 +11,10 @@ describe('해법 회귀 — 저장된 해법·대조군의 기대(통과/실패)
   it('해법 목록: 종합 무대 독립 해법 2개(main-A·main-B)와 레벨마다 통과 해법 1개 이상, id 중복 없음', () => {
     const ids = SOLUTIONS.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+    // 4단계: 잠금 전 걸쇠 유지 대조군(main-early-double-yawn·main-flap-wing, 둘 다 통과·+4 누적) 추가로 22개 = 통과 11 · 실패 11 (npm run verify 와 같은 수)
+    expect(SOLUTIONS.length).toBe(22);
+    expect(SOLUTIONS.filter((s) => s.expect === 'pass').length).toBe(11);
+    expect(ids).toEqual(expect.arrayContaining(['main-early-double-yawn', 'main-flap-wing']));
     expect(SOLUTIONS.find((s) => s.id === 'main-A')?.expect).toBe('pass');
     expect(SOLUTIONS.find((s) => s.id === 'main-B')?.expect).toBe('pass');
     for (const lv of LEVELS) {

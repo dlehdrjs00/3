@@ -5,7 +5,8 @@
  *  F6 1걸음 달리기 엄폐(문서화한 기하 성질)            F7 결정적 삼각함수만(R-1.4)
  *  F9 날개 n≡2 q0 의 목표∩창 = 0 (문서화한 기하 성질)
  * 재감사(3단계):
- *  RA3 교대 실패 안내 — 창 안의 신호 없는 장치(연결 없음·바퀴 정지)를 이름·칸으로 알린다(판정 불변, R-5.8·R-12.6)
+ *  RA3 교대 실패 안내 — 창 안의 연결 안 된 장치·바퀴 멈춘 장치를 이름·칸으로 알린다(R-5.8·R-12.6).
+ *      4단계(R-12.6 대안 B): 장치 마스크 = 고정물 아님 ∧ 신호가 연결된 작동기 → 감사 S1·S2(연결 안 된 예비 장치)는 이제 성공.
  *  RA4 걸쇠 유지 큐(kind 'hold')의 ious 는 q0~q3 순, 필수 큐(kind 'required')는 지정 서브포즈 순 — UI 가 최악 자세를 고를 때의 계약
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -164,11 +165,12 @@ describe('F2 턱 지정 자세는 활짝(q1)과 닫힘(q3) — 벌린 채 얼린
   });
 });
 
-describe('F3 (제안 R-7.4b) 잠금 뒤 비필수 박에도 역할 부위는 걸쇠 자세를 지킨다', () => {
+describe('F3 (R-7.4b) 빈 박에도 역할 부위는 걸쇠 자세를 지킨다 — 잠금 뒤 모든 빈 박, 잠금 전은 창 안 장치가 움직인 빈 박', () => {
   const lv = getLevel('main');
 
-  it('감사 E3(턱 2박마다 하품): 필수 박은 다 맞아도 잠금 뒤 46박부터 POST_EXIT_CUE', () => {
+  it('감사 E3(턱 2박마다 하품): 잠금 전 6·10·…·42박은 +4 만, 잠금 뒤 46박부터 POST_EXIT_CUE', () => {
     const r = simulate(lv, planOf('main', VARIANTS.doubleYawn));
+    expect(r.reports[5]!.errorAdded).toBe(4); // 6박: 턱 바퀴 첫 발화(5박 가동) — 교대 전이어도 검사
     expect(r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')!.ok).toBe(true);
     // 잠금 전 빈 박도 창 안 장치가 움직이면 걸쇠 유지 검사 → +4 (POST_EXIT_CUE 는 잠금 뒤만)
     expect(r.reports[9]!.errorAdded).toBe(4);
@@ -320,53 +322,66 @@ describe('F7 결정적 삼각함수만 쓴다 (R-1.4)', () => {
   });
 });
 
-describe('RA3 교대 실패 안내: 창 안의 신호 없는 장치 (R-5.8 장치 마스크 = 고정물 아닌 모든 작동기, R-12.6)', () => {
+describe('RA3 교대 실패 안내·장치 마스크 (R-5.8, R-12.6 대안 B: 고정물 아님 ∧ 신호가 연결된 작동기)', () => {
   const lv = getLevel('main');
   const ho8 = (items: Parameters<typeof planOf>[1]) => {
     const r = simulate(lv, planOf('main', items));
     return { r, ho: r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')! };
   };
 
-  it('못을 안 건 집게: 8박 교대 실패 사유에 "연결 안 된 빨래집게(2레일·1열)" + 처방', () => {
+  it('못을 안 건 집게: 장치 마스크가 비어 q1·q3 IoU 0 → 8박 교대 실패, 사유 꼬리 "연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음) — 못·캠 연결"', () => {
     const { ho } = ho8(editItems(MAIN_A_ITEMS, [[2, 'maknae']]));
     expect(ho.ok).toBe(false);
-    expect(ho.reason).toContain('장치 그림자 q1');
-    expect(ho.reason).toContain('연결 안 된 빨래집게(2레일·1열)');
-    expect(ho.reason).toContain('못·캠 연결 또는 창 밖으로 옮기기');
+    // R-12.6 대안 B: 턱 창에 닿는 장치는 연결 안 된 집게뿐 → D = ∅ → IoU(D,Tp) = 0 (Tp 는 비어 있지 않음)
+    expect(ho.deviceIoU).toEqual([0, 0]);
+    expect(ho.roleIoU.every((x) => x >= 0.8)).toBe(true);
+    expect(ho.reason).toBe(
+      '턱: 장치 그림자 q1 IoU 0.00 < 0.80, 장치 그림자 q3 IoU 0.00 < 0.80 · 턱 창 안 장치: 연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음) — 못·캠 연결',
+    );
   });
 
   it('가동하지 않은 바퀴: "바퀴가 멈춘 빨래집게" + 가동 처방 / 벌린 채 얼린 턱도 같은 안내', () => {
+    const tail = ' · 턱 창 안 장치: 바퀴가 멈춘 빨래집게(2레일·1열) — 바퀴 가동(다음 박부터 효력)';
     const { ho } = ho8(editItems(MAIN_A_ITEMS, [[5, 'maknae']]));
     expect(ho.ok).toBe(false);
-    expect(ho.reason).toContain('바퀴가 멈춘 빨래집게(2레일·1열)');
-    expect(ho.reason).toContain('바퀴 가동');
+    // 연결은 됐으므로 장치 마스크에 든다(R-12.6) — 얼어 있는 닫힌 집게가 q1 에 0.13
+    expect(ho.reason).toBe(`턱: 장치 그림자 q1 IoU 0.13 < 0.80${tail}`);
     const frozen = ho8(VARIANTS.frozenJaw).ho;
     expect(frozen.ok).toBe(false);
-    expect(frozen.reason).toContain('바퀴가 멈춘 빨래집게');
+    expect(frozen.reason).toBe(`턱: 장치 그림자 q3 IoU 0.14 < 0.80${tail}`);
   });
 
-  it('감사 S1·S2(예비 장치가 머리 그림자 속에 숨음): 판정은 R-12.6 문자 그대로 실패, 사유가 숨은 장치를 지목한다', () => {
-    // 관객 화면 전체 IoU 0.99 로 정상이지만 장치 마스크에는 예비 장치가 섞인다(R-12.6). 계약 변경 요청(재감사 R3) 채택 시 기대가 바뀐다.
+  it('감사 S1·S2(연결 안 된 예비 장치가 머리 그림자 속에 숨음): R-12.6 대안 B 로 장치 마스크에서 빠져 교대 성공·결과 success', () => {
+    // 관객 화면 전체 IoU 0.99 로 정상. 3단계(옛 R-12.6)에서는 예비 장치가 장치 마스크에 섞여 교대 실패였다(재감사 R3).
+    const A = ho8(MAIN_A_ITEMS);
     const s1 = ho8(editItems(MAIN_A_ITEMS, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]));
+    expect(s1.r.states[7]!.actuators.jawFan).toBeDefined(); // 예비 장치는 무대에 있다
     expect(s1.r.reports[7]!.minIoU).toBeGreaterThan(0.95);
-    expect(s1.ho.ok).toBe(false);
-    expect(s1.ho.reason).toContain('연결 안 된 턱 부채(3레일·1열)');
-    expect(s1.ho.reason).not.toContain('빨래집게'); // 연결·가동된 집게는 지목하지 않는다
+    expect(s1.ho.ok).toBe(true);
+    expect(s1.ho.reason).toBeUndefined();
+    expect(s1.ho.deviceIoU).toEqual(A.ho.deviceIoU); // 예비 장치를 뺀 장치 마스크 = A 와 같다
+    expect(s1.r.outcome.success).toBe(true);
+    expect(s1.r.outcome.suspicionFinal).toBe(8);
+    const B = simulate(lv, sol('main-B').plan).reports[7]!.handovers.find((h) => h.roleId === 'jaw')!;
     const s2r = simulate(lv, planOf('main', editItems(MAIN_B_ITEMS, [], [[6, 'maknae', { type: 'install', tool: 'clamp', cell: CELLS.clampRight }]])));
     const s2 = s2r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')!;
-    expect(s2.ok).toBe(false);
-    expect(s2.reason).toContain('연결 안 된 빨래집게(2레일·1열)');
-    expect(s2.reason).not.toContain('턱 부채');
+    expect(s2r.states[7]!.actuators.clamp).toBeDefined();
+    expect(s2.ok).toBe(true);
+    expect(s2.reason).toBeUndefined();
+    expect(s2.deviceIoU).toEqual(B.deviceIoU);
+    expect(s2r.outcome.success).toBe(true);
+    expect(s2r.outcome.suspicionFinal).toBe(12);
   });
 
   it('신호가 살아 있는 장치의 실패(잘못된 위상·작은 집게)에는 안내를 붙이지 않고, 성공한 교대에는 사유가 없다', () => {
     const wp = ho8(VARIANTS.wrongPhase).ho;
     expect(wp.ok).toBe(false);
-    expect(wp.reason).not.toContain('신호 없는');
+    expect(wp.reason).toBe('턱: 장치 그림자 q1 IoU 0.13 < 0.80');
+    expect(wp.reason).not.toContain('창 안 장치');
     const small = sol('reh1-small-clamp');
     const sr = simulate(getLevel('rehearsal1'), small.plan).reports[7]!.handovers[0]!;
     expect(sr.ok).toBe(false);
-    expect(sr.reason).not.toContain('신호 없는');
+    expect(sr.reason).not.toContain('창 안 장치');
     for (const id of ['main-A', 'main-B']) {
       const r = simulate(lv, sol(id).plan);
       for (const rep of r.reports) for (const h of rep.handovers) expect(h.reason, `${id} ${rep.beat}박`).toBeUndefined();

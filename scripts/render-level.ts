@@ -8,12 +8,18 @@
  * 한 장에 박마다 한 줄: 서브포즈 q0~q3 의 관객 스크린 + 맨 오른쪽에 무대 뒤 도면(그 박 끝 상태).
  * 스크린 색: 검정 = 실제 그림자 S, 파랑 선 = 목표 T 윤곽, 빨강 = 누락(T∖S), 주황 = 돌출(S∖T),
  * 자홍 = 배우 노출 픽셀, 초록 테두리 = 부위 판정 창, 배우·장치 윤곽은 각자 색 점선.
- * 머리글: 박·q·전체 IoU·최대 노출(배우)·부위 창 IoU.
+ * 머리글 1줄: 박·q·전체 IoU·최대 노출(배우)·부위 창 IoU(부위 id 앞 두 글자 + 값, 관객 그림자 S 전체 기준 — 필수 박 큐가 쓰는 값).
+ * 머리글 2줄: HOLD = 그 박 판정 보고서(cueChecks, kind 'hold')의 걸쇠 유지 IoU 를 그 서브포즈 값으로 그대로 옮긴 것
+ *   (역할 id 앞 두 글자 + 값, 0.80 미만이면 X·빨강). 걸쇠 유지는 H = 연결된 비고정 작동기 ∪ 역할 소품 그림자만 재므로(R-7.4b·R-12.6)
+ *   몸·머리 그림자가 섞이는 1줄 부위 창 IoU 와 다르다(예: main-double-yawn 46박 q1 = 1줄 JA0.57, 2줄 HOLD JA0.14X — 판정은 0.14).
+ *   빈 박에만 있고, 잠금 전에는 창 안 장치가 그 박에 움직인 빈 박에만 있다. 기록이 없는 박은 'HOLD -'.
+ * 도면 위 꼬리표: SUS 의심(박 끝) +오차+노출, 직전 박 끝에 무대가 잠겼으면 LOCK(이 박 걸쇠 유지 실패 = POST_EXIT_CUE).
  */
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import {
+  CUE_IOU_MIN,
   MASK_H,
   MASK_W,
   actionsForBeat,
@@ -26,6 +32,7 @@ import {
   sceneOfState,
   simulate,
   windowToPixels,
+  type BeatReport,
   type LevelData,
   type Plan,
   type Scene,
@@ -329,11 +336,28 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
+/**
+ * 서브포즈 q 의 걸쇠 유지 꼬리표(머리글 2줄): 판정 보고서 값 그대로(재계산하지 않음 — UI·verify 와 같은 수치).
+ * 반환 bad = 이 q 에서 0.80 미만인 역할이 있음.
+ */
+export function holdLabel(rep: BeatReport | undefined, q: Subpose): { text: string; bad: boolean } {
+  const holds = rep ? rep.cueChecks.filter((c) => c.kind === 'hold') : [];
+  if (!holds.length) return { text: 'HOLD -', bad: false };
+  let bad = false;
+  const parts = holds.map((c) => {
+    const v = c.ious[q]!;
+    const fail = !(v >= CUE_IOU_MIN);
+    if (fail) bad = true;
+    return `${c.roleId.slice(0, 2)}${v.toFixed(2)}${fail ? 'X' : ''}`;
+  });
+  return { text: `HOLD ${parts.join(' ')}`, bad };
+}
+
 export function renderSheet(level: LevelData, plan: Plan, beats: number[], qs: Subpose[], scale: number): Img {
   const res = simulate(level, plan, { untilBeat: Math.max(0, ...beats) });
   const pw = MASK_W * scale;
   const ph = MASK_H * scale;
-  const head = 10;
+  const head = 17;
   const planW = 300;
   const cols = beats.every((b) => b === 0) ? 1 : qs.length;
   const sheet = new Img(cols * (pw + 4) + planW + 4, beats.length * (ph + head + 4), [200, 195, 185]);
@@ -351,9 +375,11 @@ export function renderSheet(level: LevelData, plan: Plan, beats: number[], qs: S
         const { img, label } = screenPanel(level, sceneAt(level, prev, acts, b, q), scale);
         sheet.blit(img, k * (pw + 4), y0 + head);
         sheet.text(k * (pw + 4) + 2, y0 + 2, `B${b} ${label}`, COL.text);
+        const hl = holdLabel(rep, q);
+        sheet.text(k * (pw + 4) + 2, y0 + 9, hl.text, hl.bad ? [200, 30, 30] : COL.text);
       });
       if (rep) {
-        const tag = `SUS${rep.suspicionAfter} +${rep.errorAdded}+${rep.exposureAdded}`;
+        const tag = `SUS${rep.suspicionAfter} +${rep.errorAdded}+${rep.exposureAdded}${prev.locked ? ' LOCK' : ''}`;
         sheet.text(cols * (pw + 4) + 2, y0 + 2, tag, rep.errorAdded || rep.exposureAdded ? [200, 30, 30] : COL.text);
       }
     }

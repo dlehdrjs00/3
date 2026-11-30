@@ -91,6 +91,52 @@ export function worstCueSubpose(level: LevelData, cc: CueCheck): { q: number; io
   return q === undefined ? null : { q, iou: cc.ious[k]! };
 }
 
+/**
+ * 교대 실패 사유(HandoverCheck.reason)의 장치 안내 꼬리(엔진 stuckDeviceHint, R-12.6) 읽기:
+ *   " · 턱 창 안 장치: 연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음), 바퀴가 멈춘 …(…) — 못·캠 연결 / 바퀴 가동(다음 박부터 효력)"
+ * 꼬리가 없으면 null.
+ */
+export function handoverDeviceHint(reason: string | undefined): { part: string; unlinked: string[]; stopped: string[] } | null {
+  if (!reason) return null;
+  const m = / · (\S+) 창 안 장치: (.+?) — [^—]+$/.exec(reason);
+  if (!m) return null;
+  const unlinked: string[] = [];
+  const stopped: string[] = [];
+  for (const it of m[2]!.split(', ')) {
+    const u = /^연결 안 된 (.+?)\(장치로 치지 않음\)$/.exec(it);
+    if (u) unlinked.push(u[1]!);
+    else if (it.startsWith('바퀴가 멈춘 ')) stopped.push(it.slice('바퀴가 멈춘 '.length));
+  }
+  if (!unlinked.length && !stopped.length) return null;
+  return { part: m[1]!, unlinked, stopped };
+}
+
+/** 교대 실패를 고칠 것(처방): 장치 안내 꼬리가 있으면 그에 맞게(연결 / 가동), 없으면 레일·위상·가동 점검 */
+export function handoverFixText(reason: string | undefined): string {
+  const hint = handoverDeviceHint(reason);
+  if (!hint) return '장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인';
+  const parts: string[] = [];
+  if (hint.unlinked.length)
+    parts.push(`${hint.part} 창 안 ${hint.unlinked.join('·')}에 신호가 없어 장치로 치지 않음: 교대 전 빈 박(○)에 못·캠으로 바퀴에 연결`);
+  if (hint.stopped.length) parts.push(`${hint.stopped.join('·')}의 바퀴가 멈춰 있음: 교대 전 박에 바퀴 ‘가동’(다음 박부터 효력)`);
+  return parts.join(' / ');
+}
+
+/**
+ * 오차 +4 의 까닭(짧은 글): 걸쇠 유지 실패는 '턱 제자리 0.14: 빈 박에 움직임', 필수 큐 실패는 '꼬리 큐 0.63', 윤곽은 '윤곽 IoU 0.88'.
+ * 판정 막대·타임라인·실패 원인 줄이 같은 말을 쓴다.
+ */
+export function errorCauses(level: LevelData, rep: BeatReport): string[] {
+  const out: string[] = [];
+  for (const cc of rep.cueChecks) {
+    if (cc.ok) continue;
+    const min = cc.ious.length ? Math.min(...cc.ious) : 0;
+    out.push(cc.kind === 'hold' ? `${cueLabel(level, cc)} ${fix2(min)}: 빈 박에 움직임` : `${cueLabel(level, cc)} ${fix2(min)}`);
+  }
+  if (rep.minIoU < 0.9) out.push(`윤곽 IoU ${fix2(rep.minIoU)}`);
+  return out;
+}
+
 /** 그 역할 장치(역할을 처음 맡은 배우가 만든 작동기)를 움직이는 바퀴와, 계획에서 그 바퀴를 조정·연결한 박 */
 function roleDeviceWheels(level: LevelData, roleId: RoleId, ctx: { struct: SimResult; plan: Plan }, beat: number) {
   const holder = level.actors.find((a) => a.roleId === roleId);
@@ -162,32 +208,74 @@ export function diagnoseFailure(
       if (!exits.length) cause(`${nm}의 퇴장(출구로 이동) 예약이 없음`, null, id);
       else if (lateExit && !rejected.some((i) => i.beat === lateExit.beat))
         cause(`${nm} 퇴장 예약이 ${lateExit.beat}박 — 마감 ${dl}박(${clockLabel(level, dl)})보다 ${lateExit.beat - dl}박 늦음`, lateExit.beat, id);
-      if (role && !okHo)
+      if (role && !okHo) {
+        // 교대 실패 사유에 장치 안내 꼬리(연결 안 된 장치 / 바퀴가 멈춘 장치)가 있으면 처방을 그에 맞춘다(R-12.6)
+        const hf = failHo[0];
+        const hint = handoverDeviceHint(hf?.reason);
         fix(
-          `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — 장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인`,
-          failHo[0]?.beat ?? boundBeat,
+          hf
+            ? `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — ${handoverFixText(hf.reason)}`
+            : ctx.plan.entries.some((e) => e.actor === id && e.action.type === 'handover')
+              ? `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — 교대 예약이 판정되지 못함(거부): ${role.name} 자리·필수 박인지 확인`
+              : `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — 교대 예약이 없음: 그 박에 자리에서 ‘교대’를 고르기(장치가 같은 모양으로 함께 움직여야 함)`,
+          hf && hint ? Math.max(1, hf.beat - 1) : hf?.beat ?? boundBeat,
           id,
         );
+      }
       fix(`${nm}: ${dl}박(${clockLabel(level, dl)})까지 출구에 닿도록 ${role ? '더 일찍 교대하고 ' : ''}이동`, dl, id);
       break;
     }
     case 'SUSPICION': {
       const err: number[] = [];
-      const exp: Array<{ beat: number; who: string }> = [];
+      const exp: Array<{ beat: number; who: string; actor: ActorId | null }> = [];
+      // 오차 까닭별 박: 걸쇠 유지(빈 박에 움직임, R-7.4b) / 필수 박 부위 큐 / 윤곽 IoU
+      const holdBeats = new Map<RoleId, number[]>();
+      let cueErr = 0;
+      let iouErr = 0;
       for (const r of ctx.reports) {
         if (!r || r.beat > f.beat) continue;
-        if (r.errorAdded) err.push(r.beat);
+        if (r.errorAdded) {
+          err.push(r.beat);
+          for (const cc of r.cueChecks) {
+            if (cc.ok) continue;
+            if (cc.kind === 'hold') holdBeats.set(cc.roleId, [...(holdBeats.get(cc.roleId) ?? []), r.beat]);
+            else cueErr++;
+          }
+          if (r.minIoU < 0.9) iouErr++;
+        }
         if (r.exposureAdded)
-          exp.push({ beat: r.beat, who: r.exposedActors.map((a) => `${nameOf(level, a)} ${Math.round(r.maxExposure * 100)}%`).join('·') });
+          exp.push({
+            beat: r.beat,
+            who: r.exposedActors.map((a) => `${nameOf(level, a)} ${Math.round(r.maxExposure * 100)}%`).join('·'),
+            actor: r.exposedActors[0] ?? null,
+          });
       }
-      for (const e of exp.slice(0, 3)) cause(`${e.beat}박 노출 +10 — ${e.who} 몸이 용 밖으로 드러남`, e.beat);
+      // 'N박 보기'가 드러난 배우를 고르도록 배우 id 를 넘긴다(O-1)
+      for (const e of exp.slice(0, 3)) cause(`${e.beat}박 노출 +10 — ${e.who} 몸이 용 밖으로 드러남`, e.beat, e.actor);
       if (exp.length > 3) cause(`그 밖에 노출 ${exp.length - 3}박`, null);
       if (err.length) {
         const first = err.slice(0, 6).join('·');
-        cause(`오차 +4 ${err.length}박(${first}${err.length > 6 ? '…' : ''}) — 그림자 윤곽 IoU < 0.90 또는 부위 큐 실패`, err[0]);
+        const why: string[] = [];
+        for (const [rid, bs] of holdBeats) why.push(`${level.roles.find((x) => x.id === rid)?.name ?? rid} 제자리 실패 ${bs.length}박(빈 박에 움직임)`);
+        if (cueErr) why.push('필수 박 부위 큐 실패');
+        if (iouErr) why.push('그림자 윤곽 IoU < 0.90');
+        cause(`오차 +4 ${err.length}박(${first}${err.length > 6 ? '…' : ''}) — ${why.length ? why.join(' · ') : '그림자 윤곽 IoU < 0.90 또는 부위 큐 실패'}`, err[0]);
       }
-      if (exp.length) fix('드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기', exp[0].beat);
-      if (err.length) fix('오차 박을 탭해 누락(파랑 빗금)·돌출(주황 점)을 보고 장치 위치·위상을 고치기', err[0]);
+      if (exp.length) fix('드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기', exp[0].beat, exp[0].actor);
+      if (holdBeats.size) {
+        // 걸쇠 유지 실패(R-7.4b, 잠금 전이면 +4 만): 그 역할 장치를 움직이는 바퀴를 마지막으로 조정한 박·배우를 가리킨다
+        const [rid, bs] = [...holdBeats][0]!;
+        const rn = level.roles.find((x) => x.id === rid)?.name ?? rid;
+        const tuned = roleDeviceWheels(level, rid, ctx, bs[0]!).find((w) => w.tune);
+        fix(
+          `${rn} 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — ${
+            tuned ? `${tuned.tune!.beat}박 ${josa(nameOf(level, tuned.tune!.actor), '이/가')} 맞춘 ${tuned.name}(주기 ${tuned.period}·위상 ${tuned.phase})와 못(쌍못) 확인` : '바퀴 주기·위상·못(쌍못) 확인'
+          }`,
+          tuned ? tuned.tune!.beat : bs[0]!,
+          tuned ? tuned.tune!.actor : null,
+        );
+      }
+      if (err.length && (cueErr || iouErr || !holdBeats.size)) fix('오차 박을 탭해 누락(파랑 빗금)·돌출(주황 점)을 보고 장치 위치·위상을 고치기', err[0]);
       break;
     }
     case 'POST_EXIT_CUE': {

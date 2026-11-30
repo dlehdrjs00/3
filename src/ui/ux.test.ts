@@ -1,14 +1,27 @@
 /**
- * UX 2단계 단위 테스트(화면 없이): 무대 뒤 도식 배치·라벨 충돌 회피·탭 스냅, 할 일 점검표, 실패 원인 추적.
+ * UX 단위 테스트(화면 없이): 무대 뒤 도식 배치·라벨 충돌 회피·탭 스냅, 할 일 점검표, 실패 원인 추적.
+ * 4단계 회귀: F4 탭·놓기 해석(resolvePointer), O-1 노출 원인 줄의 배우, 교대 실패 처방(연결/가동),
+ * 잠금 전 걸쇠 유지(hold) 실패 표시(errorCauses), 이동 미리보기 노출 예상 = 엔진 판정.
  */
 import { describe, expect, it } from 'vitest';
-import { simulate, planIssues } from '../core';
+import { legalActions, simulate, planIssues, validateAction } from '../core';
 import type { Plan, SimState } from '../core/types';
 import { getLevel, SOLUTIONS } from '../levels';
-import { BackstageLayout, backstageLabels, describeCell, hitTest, snapCandidate } from './backstage';
-import { cueLabel, diagnoseFailure, handoverBeatFor, stillBoundText, worstCueSubpose } from './diagnose';
+import { BackstageLayout, backstageLabels, describeCell, hasTarget, hitTest, resolvePointer, snapCandidate } from './backstage';
+import { canvasTargets, emptyPick, visibleCandidates } from './candidates';
+import {
+  cueLabel,
+  diagnoseFailure,
+  errorCauses,
+  handoverBeatFor,
+  handoverDeviceHint,
+  handoverFixText,
+  stillBoundText,
+  worstCueSubpose,
+} from './diagnose';
 import { miniHit, miniWindow } from './miniTimeline';
 import { planGoals } from './goals';
+import { Session } from './session';
 import { boxesOverlap, estimateWidth, placeLabels, type LabelReq } from './labelPlacer';
 
 const MAIN = getLevel('main');
@@ -255,5 +268,192 @@ describe('3단계: 새 규칙 표시', () => {
     expect(miniHit(24 + 30 * 4 + 5, 13 + 12 * 1 + 3, geo)).toEqual({ beat: 14, row: 1 });
     expect(miniHit(10, 13 + 12 * 2 + 3, geo)).toEqual({ beat: null, row: 2 });
     expect(miniHit(9999, 9999, geo)).toEqual({ beat: 18, row: 2 });
+  });
+});
+
+describe('4단계: F4 탭·놓기 해석(resolvePointer) — 명시적 대상은 다른 후보로 스냅하지 않는다', () => {
+  // 종합 무대: 1박 막내 통로(2레일·3열) 이동 뒤 2박 시작 — 막내는 아직 턱 역할 소품을 쥐고 있다
+  const plan1: Plan = { levelId: 'main', entries: [{ beat: 1, actor: 'maknae', action: { type: 'move', path: [{ r: 1, c: 2 }], gait: 'walk' } }] };
+  const st = stateAt('main', plan1, 1);
+  const legal = legalActions(MAIN, st, 'maknae', 2);
+  const cands = canvasTargets(MAIN, legal, emptyPick(), visibleCandidates(MAIN, legal, emptyPick()));
+
+  for (const [w, h] of [
+    [412 - 26, 260],
+    [330, 224],
+    [290, 190],
+  ] as const) {
+    it(`${w}×${h}: 교대 전 트랩(후보 아님)을 누르면 이웃 칸이 아니라 트랩 그대로(ok=false), 사유는 STILL_BOUND`, () => {
+      const L = new BackstageLayout(MAIN, w, h);
+      expect(st.actors.maknae!.boundRole).toBe('jaw');
+      expect(hasTarget(cands, { kind: 'exit', exitId: 'trap' })).toBe(false);
+      expect(cands.length).toBeGreaterThan(0);
+      const ex = L.exit('trap')!;
+      // 옛 동작: snapCandidate 는 반경 안의 이웃 후보 칸(3레일·4열)을 고른다 — 결함 F4 의 원인
+      expect(snapCandidate(L, st, ex.x, ex.y, cands)?.target.kind).toBe('cell');
+      const res = resolvePointer(L, st, ex.x, ex.y, cands);
+      expect(res).toEqual({ target: { kind: 'exit', exitId: 'trap' }, ok: false, d: 0, ambiguous: [] });
+      // 화면이 알리는 사유(validateAction → stillBoundText)
+      const r = validateAction(MAIN, st, 'maknae', { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' }, 2);
+      expect(r.ok).toBe(false);
+      expect(r.reason).toBe('STILL_BOUND');
+      expect(stillBoundText(MAIN, st.actors.maknae!.boundRole, 2).text).toMatch(/^턱 역할을 쥔 채 퇴장 불가 — 4박\(●\)에 교대한 뒤 퇴장$/);
+      // 드래그 반경(칸×0.7)으로도 같다
+      expect(resolvePointer(L, st, ex.x, ex.y, cands, Math.max(24, L.cellSize * 0.7))?.ok).toBe(false);
+    });
+  }
+
+  it('후보 칸 안·틈은 그대로 스냅, 후보 아닌 칸의 안쪽 절반은 스냅하지 않는다', () => {
+    const L = new BackstageLayout(MAIN, 330, 224);
+    const cell = cands.find((t) => t.kind === 'cell')!;
+    expect(cell.kind).toBe('cell');
+    const b = L.cellRect((cell as { cell: { r: number; c: number } }).cell);
+    expect(resolvePointer(L, st, b.x + b.w / 2, b.y + b.h / 2, cands)).toMatchObject({ target: cell, ok: true, d: 0 });
+    // 칸 바로 아래 틈(2px)
+    const gap = resolvePointer(L, st, b.x + b.w / 2, b.y + b.h + 2, cands);
+    expect(gap?.ok).toBe(true);
+    // 후보가 아닌 칸(1레일·5열: 멀리 떨어짐)의 가운데
+    const far = { r: 0, c: 4 };
+    expect(hasTarget(cands, { kind: 'cell', cell: far })).toBe(false);
+    const fc = L.cell(far);
+    expect(resolvePointer(L, st, fc.x, fc.y, cands)).toMatchObject({ target: { kind: 'cell', cell: far }, ok: false });
+  });
+
+  it('교대 뒤(역할 소품 없음) 출구 칸에서는 트랩이 후보 — 트랩을 누르면 그대로 고른다', () => {
+    const p = solPlan('main-A');
+    const st10 = stateAt('main', p, 10);
+    expect(st10.actors.maknae!.boundRole).toBeNull();
+    const lg = legalActions(MAIN, st10, 'maknae', 11);
+    const cs = canvasTargets(MAIN, lg, emptyPick(), visibleCandidates(MAIN, lg, emptyPick()));
+    expect(hasTarget(cs, { kind: 'exit', exitId: 'trap' })).toBe(true);
+    const L = new BackstageLayout(MAIN, 330, 224);
+    const ex = L.exit('trap')!;
+    expect(resolvePointer(L, st10, ex.x, ex.y, cs)).toMatchObject({ target: { kind: 'exit', exitId: 'trap' }, ok: true });
+  });
+
+  it('다른 배우 아이콘 위에 놓으면 그 배우(ok=false) — 옆 칸으로 스냅하지 않는다', () => {
+    const L = new BackstageLayout(MAIN, 330, 224);
+    const st0 = stateAt('main', { levelId: 'main', entries: [] }, 0);
+    const lg = legalActions(MAIN, st0, 'maknae', 1);
+    const cs = canvasTargets(MAIN, lg, emptyPick(), visibleCandidates(MAIN, lg, emptyPick()));
+    for (const other of ['dul', 'mat']) {
+      const c = st0.actors[other]!.cell!;
+      const p = L.actorAt(c);
+      const res = resolvePointer(L, st0, p.x, p.y, cs);
+      expect(res?.ok, other).toBe(false);
+      expect(res?.target, other).toEqual({ kind: 'actor', actorId: other });
+    }
+  });
+});
+
+describe('4단계: 원인 줄·처방', () => {
+  function diag(levelId: string, plan: Plan, pickFail = (f: { reason: string }) => true) {
+    const lv = getLevel(levelId);
+    const full = simulate(lv, plan);
+    const f = full.outcome.failures.find(pickFail)!;
+    return diagnoseFailure(lv, f, { reports: full.reports, struct: simulate(lv, plan, { judge: false }), plan, issues: planIssues(lv, plan) });
+  }
+
+  it('O-1 reh2-twice: 노출 원인 줄이 드러난 배우(막내)를 넘긴다 → [N박 보기]가 막내를 고른다', () => {
+    const lines = diag('rehearsal2', solPlan('reh2-twice'));
+    const c4 = lines.find((l) => l.kind === 'cause' && l.beat === 4)!;
+    expect(c4.text).toContain('4박 노출 +10 — 막내');
+    expect(c4.actorId).toBe('maknae');
+    expect(lines.find((l) => l.kind === 'fix' && /수그려/.test(l.text))?.actorId).toBe('maknae');
+  });
+
+  it('교대 실패 사유 꼬리 읽기(handoverDeviceHint)와 처방(handoverFixText)', () => {
+    const un = '턱: 장치 그림자 q1 IoU 0.00 < 0.80 · 턱 창 안 장치: 연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음) — 못·캠 연결';
+    expect(handoverDeviceHint(un)).toEqual({ part: '턱', unlinked: ['빨래집게(2레일·1열)'], stopped: [] });
+    expect(handoverFixText(un)).toMatch(/빨래집게\(2레일·1열\)에 신호가 없어 장치로 치지 않음: .*못·캠으로 바퀴에 연결/);
+    const st = '턱: 장치 그림자 q3 IoU 0.14 < 0.80 · 턱 창 안 장치: 바퀴가 멈춘 빨래집게(2레일·1열) — 바퀴 가동(다음 박부터 효력)';
+    expect(handoverDeviceHint(st)).toEqual({ part: '턱', unlinked: [], stopped: ['빨래집게(2레일·1열)'] });
+    expect(handoverFixText(st)).toMatch(/바퀴가 멈춰 있음: .*바퀴 ‘가동’/);
+    const both = '턱: 장치 그림자 q1 IoU 0.00 < 0.80 · 턱 창 안 장치: 연결 안 된 예비 집게(2레일·2열)(장치로 치지 않음), 바퀴가 멈춘 빨래집게(2레일·1열) — 못·캠 연결 / 바퀴 가동(다음 박부터 효력)';
+    expect(handoverDeviceHint(both)).toEqual({ part: '턱', unlinked: ['예비 집게(2레일·2열)'], stopped: ['빨래집게(2레일·1열)'] });
+    expect(handoverDeviceHint('턱: 장치 그림자 q1 IoU 0.13 < 0.80')).toBeNull();
+    expect(handoverFixText(undefined)).toContain('레일');
+  });
+
+  it('못 없는 집게(main-A 에서 2박 못 연결을 뺌): 처방은 "못·캠으로 연결", 고칠 박은 교대 전 박(7)', () => {
+    const p = solPlan('main-A');
+    p.entries = p.entries.filter((e) => !(e.beat === 2 && e.actor === 'maknae' && e.action.type === 'attach'));
+    const lines = diag('main', p, (f) => f.reason === 'MISSED_BUS');
+    const cause8 = lines.find((l) => l.kind === 'cause' && l.beat === 8)!;
+    expect(cause8.text).toContain('연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음)');
+    const fx = lines.find((l) => l.kind === 'fix' && /교대/.test(l.text) && /손을 떼고/.test(l.text))!;
+    expect(fx.text).toContain('못·캠으로 바퀴에 연결');
+    expect(fx.text).not.toContain('레일(조명');
+    expect(fx.beat).toBe(7);
+    expect(fx.actorId).toBe('maknae');
+  });
+
+  it('바퀴가 멈춘 집게(main-frozen-jaw): 처방은 "바퀴 가동"', () => {
+    const lines = diag('main', solPlan('main-frozen-jaw'), (f) => f.reason === 'MISSED_BUS');
+    const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
+    expect(fx.text).toContain('바퀴 ‘가동’');
+    expect(fx.text).not.toContain('레일(조명');
+  });
+
+  it('위상만 틀린 경우(main-wrong-phase)는 꼬리가 없어 예전 처방(레일·위상·가동)', () => {
+    const lines = diag('main', solPlan('main-wrong-phase'), (f) => f.reason === 'MISSED_BUS');
+    expect(lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!.text).toContain('레일(조명 쪽일수록 그림자가 큼)·위상·가동');
+  });
+});
+
+describe('4단계: 잠금 전 걸쇠 유지(hold) 실패 표시 — +4 만, POST_EXIT_CUE 문구 없음', () => {
+  for (const [id, beat, role, q] of [
+    ['main-early-double-yawn', 6, '턱', 1],
+    ['main-flap-wing', 12, '날개', 1],
+  ] as const) {
+    it(`${id} ${beat}박: 잠금 전 hold 실패 → 오차 +4, 까닭 '${role} 제자리 …: 빈 박에 움직임', 세부 자세 ${q + 1}/4`, () => {
+      const res = simulate(MAIN, solPlan(id));
+      expect(res.outcome.success).toBe(true);
+      expect(res.outcome.failures).toHaveLength(0);
+      expect(res.outcome.postExitCueFailures).toHaveLength(0);
+      const rep = res.reports[beat - 1]!;
+      expect(res.states[beat - 1]!.locked).toBe(false);
+      const hold = rep.cueChecks.find((c) => c.kind === 'hold' && !c.ok)!;
+      expect(hold).toBeTruthy();
+      expect(rep.errorAdded).toBe(4);
+      expect(rep.failures).toHaveLength(0);
+      expect(cueLabel(MAIN, hold)).toBe(`${role} 제자리`);
+      expect(worstCueSubpose(MAIN, hold)?.q).toBe(q);
+      const why = errorCauses(MAIN, rep);
+      expect(why.some((w) => w.startsWith(`${role} 제자리 `) && w.endsWith(': 빈 박에 움직임')), why.join(' / ')).toBe(true);
+      expect(why.join(' ')).not.toMatch(/퇴장 뒤|POST_EXIT/);
+    });
+  }
+
+  it('잠금 전 hold 실패가 섞인 의심 실패(main-double-yawn SUSPICION) 원인 줄: 제자리 실패 박 수와 바퀴 조정 박을 말한다', () => {
+    const p = solPlan('main-double-yawn');
+    const full = simulate(MAIN, p);
+    const f = full.outcome.failures.find((x) => x.reason === 'SUSPICION')!;
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const err = lines.find((l) => l.kind === 'cause' && /오차 \+4/.test(l.text))!;
+    expect(err.text).toMatch(/턱 제자리 실패 \d+박\(빈 박에 움직임\)/);
+    const fx = lines.find((l) => l.kind === 'fix' && /빈 박\(○\)엔 멈춰/.test(l.text))!;
+    expect(fx.text).toContain('3박 막내가 맞춘 턱 바퀴(주기 2·위상 0)');
+    expect(fx.beat).toBe(3);
+    expect(fx.actorId).toBe('maknae');
+  });
+});
+
+describe('4단계: 이동 미리보기의 노출 예상 = 엔진 판정(재감사 R6 보조)', () => {
+  it('리허설 2: 4박(날개 쉼) 통로 진입 미리보기는 노출 +10, 6박(날개 올림)은 0 — 진행 결과와 같은 값', () => {
+    const lv = getLevel('rehearsal2');
+    const s = new Session(lv, { levelId: 'rehearsal2', entries: [] });
+    const walkPass = { type: 'move' as const, path: [{ r: 1, c: 2 }], gait: 'walk' as const };
+    for (const [beat, add] of [
+      [4, 10],
+      [6, 0],
+    ] as const) {
+      const pv = s.preview('maknae', walkPass, beat)!;
+      expect(pv.accepted).toBe(true);
+      const ref = simulate(lv, { levelId: 'rehearsal2', entries: [{ beat, actor: 'maknae', action: walkPass }] }, { untilBeat: beat }).reports[beat - 1]!;
+      expect(pv.report.exposureAdded).toBe(add);
+      expect(pv.report.maxExposure).toBeCloseTo(ref.maxExposure, 10);
+      expect(pv.report.exposedActors).toEqual(ref.exposedActors);
+    }
   });
 });

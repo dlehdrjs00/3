@@ -58,10 +58,14 @@ export class BackstageLayout {
     const N = Math.max(1, level.rails.length);
     const C = Math.max(1, level.columns.length);
     this.compact = w < 460;
+    // 레일 이름 칸(40px)은 줄이지 않는다: 칸 폭은 원근(조명 쪽 레일이 좁음)과 다섯 열이 정하므로 10px 줄여도 칸은 1px 남짓 넓어질 뿐이고
+    // 가장 넓은 3레일 첫 칸이 '3레일' 글자를 덮는다(4단계 측정, 320폭)
     this.gutterL = this.compact ? 40 : 66;
-    const topPad = this.compact ? 26 : 30;
-    const exitZone = level.exits.length ? (this.compact ? 30 : 36) : 6;
-    const screenZone = 22;
+    // 낮은 도면(휴대폰 세로, 높이 < 216): 위(광원)·아래(출구·스크린) 띠를 조금 줄여 칸 높이에 준다
+    const short = this.compact && h < 216;
+    const topPad = this.compact ? (short ? 22 : 26) : 30;
+    const exitZone = level.exits.length ? (this.compact ? (short ? 26 : 30) : 36) : 6;
+    const screenZone = short ? 20 : 22;
     this.d = Math.max(16, (h - topPad - exitZone - screenZone) / N);
     this.railY = [];
     for (let r = 0; r < N; r++) this.railY.push(topPad + this.d * (r + 0.5));
@@ -617,7 +621,16 @@ export function drawBackstage(ctx: CanvasRenderingContext2D, L: BackstageLayout,
   ctx.lineTo(L.w - 4, L.yScreen);
   ctx.stroke();
   ctx.restore();
-  text(ctx, '스크린(관객 쪽) ▼', L.w - 4, L.yScreen - 8, { align: 'right', size: 9.5, color: '#f6cf86' });
+  {
+    // 출구 아이콘이 이 글자와 겹치면(좁은 폭) 짧게 쓴다
+    const full = '스크린(관객 쪽) ▼';
+    const fw = estimateWidth(full, 9.5);
+    const clash = level.exits.some((e) => {
+      const p = L.exit(e.id);
+      return !!p && p.x + 16 > L.w - 4 - fw && p.y + 16 > L.yScreen - 15;
+    });
+    text(ctx, clash ? '스크린 ▼' : full, L.w - 4, L.yScreen - 8, { align: 'right', size: 9.5, color: '#f6cf86' });
+  }
   for (let c = 0; c < C; c++) {
     const col = level.columns[c];
     if (!col.name) continue;
@@ -1040,6 +1053,56 @@ export function snapCandidate(
   const best = scored[0];
   const amb = scored.filter((s) => s !== best && s.d - best.d <= 6 && !(best.d === 0 && s.d > 0)).map((s) => s.t);
   return { target: best.t, d: best.d, ambiguous: amb };
+}
+
+/** 손가락 아래 아이콘(배우·장치·바퀴·큐·출구, hitTest 와 같은 히트 영역)과 아이콘 테두리까지 거리. 가까운 순 */
+export function iconHits(L: BackstageLayout, st: SimState, x: number, y: number): Array<{ t: Target; edge: number }> {
+  const out: Array<{ t: Target; edge: number }> = [];
+  for (const t of hitTest(L, st, x, y)) {
+    if (t.kind === 'cell') continue;
+    const p = targetPoint(L, st, t);
+    if (!p) continue;
+    out.push({ t, edge: Math.max(0, Math.hypot(p.x - x, p.y - y) - targetRadius(L, t)) });
+  }
+  return out.sort((a, b) => a.edge - b.edge);
+}
+
+/** 탭·놓기 해석 결과. ok=false 면 손가락 아래의 명시적 대상(아이콘·칸 안쪽)이 후보가 아니다 — 다른 후보로 스냅하지 말고 그 대상의 불가 사유를 알린다 */
+export interface PointerPick {
+  target: Target;
+  ok: boolean;
+  d: number;
+  ambiguous: Target[];
+}
+
+/**
+ * 탭·놓기 지점 해석(결함 F4 수정): 후보 스냅은 '빗나간 손가락'을 돕기 위한 것이지, 손가락이 분명히 가리킨
+ * 다른 대상을 엉뚱한 후보로 바꾸면 안 된다.
+ *  1) 손가락 바로 아래 칸이 후보 → 그 칸
+ *  2) 후보가 아닌 아이콘(출구·배우·장치·바퀴·큐)의 히트 영역 안이고, 그 아이콘 테두리가 가장 가까운 후보보다 가깝거나 같음 → 그 아이콘(ok=false)
+ *  3) 후보가 아닌 칸의 안쪽 절반 → 그 칸(ok=false)
+ *  4) 반경 안 가장 가까운 후보로 스냅(snapCandidate)
+ * 후보 아이콘은 4)의 스냅이 그대로 고른다(아이콘 테두리까지 거리).
+ */
+export function resolvePointer(
+  L: BackstageLayout,
+  st: SimState,
+  x: number,
+  y: number,
+  cands: Target[],
+  radius = Math.max(26, L.cellSize * 0.75),
+): PointerPick | null {
+  const under = L.cellAtPoint(x, y, 0);
+  if (under && hasTarget(cands, { kind: 'cell', cell: under })) return { target: { kind: 'cell', cell: under }, ok: true, d: 0, ambiguous: [] };
+  const snap = snapCandidate(L, st, x, y, cands, radius);
+  const bad = iconHits(L, st, x, y).find((i) => !hasTarget(cands, i.t));
+  if (bad && (!snap || bad.edge <= snap.d)) return { target: bad.t, ok: false, d: bad.edge, ambiguous: [] };
+  if (under) {
+    const b = L.cellRect(under);
+    const core = x >= b.x + b.w * 0.25 && x <= b.x + b.w * 0.75 && y >= b.y + b.h * 0.25 && y <= b.y + b.h * 0.75;
+    if (core) return { target: { kind: 'cell', cell: under }, ok: false, d: 0, ambiguous: [] };
+  }
+  return snap ? { target: snap.target, ok: true, d: snap.d, ambiguous: snap.ambiguous } : null;
 }
 
 /** 드래그 놓기 대상: 칸 또는 출구(가장 가까운 것) */

@@ -4,6 +4,7 @@
  *   npm run verify                                   모든 레벨 점검(checkLevel) + 모든 SOLUTIONS 재생
  *   npm run verify -- --level main                   한 레벨의 해법만
  *   npm run verify -- --solution main-A --beats      한 해법 + 박별 줄(minIoU·최대 노출·큐·교대·이벤트)
+ *                                                    큐: '턱 큐(q1·q3)' = 필수 박 부위 큐, '턱 제자리(q0~q3·잠금 전|뒤)' = 걸쇠 유지(R-7.4b)
  *   npm run verify -- --plan my-plan.json [--level main] [--beats]
  *                                                    UI 가 내보낸 Plan JSON 재생(기대값 없음, 결과만 출력)
  *   npm run verify -- --json                         기계용 JSON 출력
@@ -192,13 +193,15 @@ function printRow(level: LevelData, r: Row): void {
 
 /**
  * 큐 한 건: 필수 박 부위 큐(R-7.4)는 '턱 큐(q1·q3)' + 지정 서브포즈 순 창 IoU,
- * 걸쇠 유지 검사(R-7.4b)는 '턱 제자리(q0~q3)' + 걸쇠 유지 IoU 4개 — 둘을 헷갈리지 않게 이름과 서브포즈를 붙인다.
+ * 걸쇠 유지 검사(R-7.4b)는 '턱 제자리(q0~q3·잠금 전|잠금 뒤)' + 걸쇠 유지 IoU 4개 — 둘을 헷갈리지 않게 이름과 서브포즈를 붙인다.
+ * 잠금 전 걸쇠 유지는 창 안 장치가 그 박에 움직인 빈 박에만 기록되고 실패해도 +4 뿐, 잠금 뒤 실패는 +4 + POST_EXIT_CUE.
+ * prevLocked = 직전 박 끝 상태의 잠금 여부(엔진이 잠금 전/뒤를 가르는 기준과 같음).
  */
-function cueText(level: LevelData, c: CueCheck): string {
+function cueText(level: LevelData, c: CueCheck, prevLocked: boolean): string {
   const role = level.roles.find((r) => r.id === c.roleId);
   const rn = role?.name ?? c.roleId;
   const vals = c.ious.map((x) => x.toFixed(2)).join('/');
-  if (c.kind === 'hold') return `${rn} 제자리(q0~q3) ${vals}${c.ok ? '' : '✗'}`;
+  if (c.kind === 'hold') return `${rn} 제자리(q0~q3·${prevLocked ? '잠금 뒤' : '잠금 전'}) ${vals}${c.ok ? '' : '✗'}`;
   const des = role?.designatedSubposes.length ? role.designatedSubposes : [0, 1, 2, 3];
   return `${rn} 큐(${des.map((q) => `q${q}`).join('·')}) ${vals}${c.ok ? '' : '✗'}`;
 }
@@ -206,7 +209,8 @@ function cueText(level: LevelData, c: CueCheck): string {
 function printBeats(level: LevelData, res: SimResult): void {
   for (const rep of res.reports) {
     const exp = rep.subposes.map((s) => Math.max(0, ...Object.values(s.exposure)).toFixed(2)).join('/');
-    const cues = rep.cueChecks.map((c) => cueText(level, c)).join(' ');
+    const prevLocked = res.states[rep.beat - 1]?.locked ?? false;
+    const cues = rep.cueChecks.map((c) => cueText(level, c, prevLocked)).join(' ');
     const hos = rep.handovers
       .map((h) => `교대 ${h.roleId} ${h.ok ? '성공' : '실패'} 장치 ${h.deviceIoU.map((x) => x.toFixed(2)).join('/')} 역할 ${h.roleIoU.map((x) => x.toFixed(2)).join('/')}`)
       .join(' ');

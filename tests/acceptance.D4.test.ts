@@ -6,25 +6,42 @@
  * SPEC: "타이밍·작은 턱은 거대한 몸통에 가려져 채점에서 사라지지 않게 해당 부위 큐를 따로 검사한다."
  * 3단계: 결함 F3(A 턱 바퀴 주기 2·위상 0 이 성공으로 판정)는 팀장 결정 R-7.4b(잠금 뒤 빈 박 걸쇠 유지 검사, CueCheck.kind 'hold',
  *   ious 는 q0~q3 네 값)로 해결됐다. 30변형 전부 실패해야 하고, 저장 대조군 main-double-yawn 이 그 변형이다.
+ * 4단계: R-7.4b 를 잠금 전으로 확장 — 잠금 전 빈 박은 창 안 비고정 작동기가 그 박에 움직일 때만 검사, 실패는 +4 만.
+ *   main-double-yawn 은 잠금 전 6·10·…·42박 +4 가 더 쌓여 의심 116 → SUSPICION 도 함께(첫 실패는 그대로 46박 POST_EXIT_CUE).
+ *   R-12.6 대안 B(장치 마스크 = 신호가 연결된 비고정 작동기)는 A·B·대조군 값에 영향 없음(예비 장치가 없으므로).
+ *   검수 추가(4단계): 잠금 전 타이밍 오차(main-early-double-yawn·main-flap-wing)가 몸통에 묻히지 않고 +4 로 드러나는지,
+ *   main-wrong-phase 의심 208(= 4 × 52박)의 구성. 박 번호는 계획(바퀴 조정·가동 박, R-6.2 카운터)과 필수 박 잔여류에서 셈한다.
  */
 import { describe, expect, it } from 'vitest';
 import {
+  CUE_IOU_MIN,
+  IOU_GLOBAL_MIN,
+  SUSPICION_ERROR,
+  SUSPICION_EXPOSURE,
   isRequiredBeat,
   serializePlan,
   simulate,
   type Action,
+  type CellRef,
   type LevelData,
   type SimResult,
   type SimState,
 } from '../src/core/index';
 import { SOLUTIONS, getLevel } from '../src/levels/index';
 import { MAIN_A_ITEMS, MAIN_B_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
+import { CELLS } from '../src/levels/stage';
+import { holdOracle } from './fixtures/holdOracle';
 
 const level = getLevel('main');
 const run = (items: Item[]): SimResult => simulate(level, planOf('main', items));
 const A = run(MAIN_A_ITEMS);
 const B = run(MAIN_B_ITEMS);
 const ACTORS = ['maknae', 'dul', 'mat'];
+const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const errBeats = (r: SimResult) => r.reports.filter((x) => x.errorAdded > 0).map((x) => x.beat);
+const holdFailBeats = (r: SimResult, roleId?: string) =>
+  r.reports.filter((x) => x.cueChecks.some((c) => c.kind === 'hold' && (!roleId || c.roleId === roleId) && !c.ok)).map((x) => x.beat);
+const union = (...xs: number[][]) => [...new Set(xs.flat())].sort((a, b) => a - b);
 
 function toolOf(lv: LevelData, id: string) {
   return lv.tools.find((t) => t.id === id)!;
@@ -71,7 +88,7 @@ function summary(r: SimResult, roleId: string | null) {
     firstFailure: first ? `${first.beat}박 ${first.reason}` : null,
     suspicion: r.outcome.suspicionFinal,
     handovers: r.reports.flatMap((x) => x.handovers.map((h) => `${x.beat}박 ${h.roleId}:${h.ok ? 'ok' : 'x'}`)),
-    /** 그 역할의 걸쇠 유지 검사(R-7.4b, 잠금 뒤 빈 박) IoU 최솟값 — 0.80 미만이면 POST_EXIT_CUE */
+    /** 그 역할의 걸쇠 유지 검사(R-7.4b: 잠금 뒤 빈 박 + 잠금 전 창 안 장치가 움직인 빈 박) IoU 최솟값 — 0.80 미만이면 +4, 잠금 뒤면 POST_EXIT_CUE */
     holdIoUMin: Number(holdMin.toFixed(2)),
   };
 }
@@ -136,6 +153,35 @@ describe('D4 잘못된 위상·인사 래치 미설치 대조', () => {
     expect(r.outcome.success).toBe(false);
   });
 
+  it('D4 잘못된 위상 의심 208 = 4 × 52박: A 의 꼬리 5·7박 + 턱 필수 박 큐 실패 12~108박(25) + 잠금 전 턱 빈 박 걸쇠 유지 실패 7~107박(26, R-7.4b 확장). 첫 실패는 그대로 20박 MISSED_BUS', () => {
+    const r = runCached('main-wrong-phase', VARIANTS.wrongPhase);
+    // 근거(R-6.2·6.3): 턱 바퀴 5박 가동 → 6박부터 카운터 c = (n + 1) mod 4, 못은 c = 0(A 의 위상 0 이 n ≡ 0 에 하품하는 자리)에 발화
+    //   → n ≡ 3 (mod 4) 박마다 하품. 턱 필수 박은 n ≡ 0 이므로 하품 박은 모두 턱 빈 박.
+    const yawn = range(6, level.totalBeats).filter((n) => (n + 1) % 4 === 0);
+    expect([yawn[0], yawn[yawn.length - 1], yawn.length]).toEqual([7, 107, 26]);
+    for (const n of yawn) expect(isRequiredBeat(level, 'jaw', n), `${n}박`).toBe(false);
+    // 교대 실패로 아무도 못 나가 무대가 끝까지 잠기지 않음 → 모든 박이 '잠금 전': 걸쇠 유지 실패는 +4 만, POST_EXIT_CUE 없음
+    expect(r.outcome.lastExitBeat).toBeNull();
+    expect(r.outcome.postExitCueFailures).toEqual([]);
+    expect(holdFailBeats(r, 'jaw')).toEqual(yawn);
+    for (const n of yawn) expect(r.reports[n - 1]!.failures.filter((f) => f.reason === 'POST_EXIT_CUE'), `${n}박`).toEqual([]);
+    // 턱을 쥔 채 통로(10박 이동)에 갇힌 막내는 12박부터 필수 박 연기를 못 함 → 턱 필수 박 큐 실패(4·8박은 자리에서 수동 연기로 충족)
+    const reqJaw = r.reports.filter((x) => x.cueChecks.some((c) => c.kind !== 'hold' && c.roleId === 'jaw' && !c.ok)).map((x) => x.beat);
+    expect(reqJaw).toEqual(range(12, 108).filter((n) => n % 4 === 0));
+    const aErr = errBeats(A);
+    expect(aErr).toEqual([5, 7]); // A 의 기본 오차: 꼬리 필수 큐
+    const want = union(aErr, yawn, reqJaw);
+    expect(errBeats(r)).toEqual(want);
+    expect(want.length).toBe(52); // 7박은 A 의 꼬리 오차와 겹쳐 한 번만 +4
+    expect(r.outcome.suspicionFinal).toBe(SUSPICION_ERROR * want.length);
+    expect(r.outcome.suspicionFinal).toBe(208);
+    // 3단계 규칙(잠금 뒤에만 걸쇠 유지 검사)이었다면 4 × |{5,7} ∪ 필수 박 25개| = 108 — 차이 100 = 잠금 전 걸쇠 유지 11~107박 25개
+    expect(SUSPICION_ERROR * union(aErr, reqJaw).length).toBe(108);
+    const first = r.outcome.failures[0]!;
+    expect([first.beat, first.reason]).toEqual([20, 'MISSED_BUS']);
+    expect(new Set(r.outcome.failures.map((f) => f.reason))).toEqual(new Set(['MISSED_BUS', 'SUSPICION']));
+  });
+
   it('D4 인사 래치 미설치(main-no-latch): 다른 것은 모두 맞는데 인사 0회 → BOW 하나로 실패', () => {
     const r = run(VARIANTS.noLatch);
     expect(r.outcome.success).toBe(false);
@@ -192,12 +238,12 @@ describe('D4 정답 모양만 맞음 — 장치 모양·칸은 정답과 같고 
     });
   }
 
-  it('D4 30변형 전부 실패(성공 0) — F3 해결 확인. 주기 2·위상 0(턱)은 필수 박·교대가 모두 맞아도 잠금 뒤 46박 걸쇠 유지로 실패', () => {
+  it('D4 30변형 전부 실패(성공 0) — F3 해결 확인. 주기 2·위상 0(턱)은 필수 박·교대가 모두 맞아도 잠금 뒤 46박 걸쇠 유지로 실패(+ 누적 의심)', () => {
     const rows = variants.map((v) => ({ name: v.name, ...summary(runCached(v.name, v.items), v.roleId) }));
     expect(rows.filter((r) => r.success).map((r) => r.name)).toEqual([]);
     const f3 = rows.find((r) => r.name.startsWith('A 턱 바퀴 주기 2·위상 0'))!;
     expect(f3, '변형 이름').toBeTruthy();
-    expect(f3.reasons).toEqual(['POST_EXIT_CUE']);
+    expect(f3.reasons).toEqual(['POST_EXIT_CUE', 'SUSPICION']); // 4단계: 잠금 전 빈 박 +4 누적으로 의심 116
     expect(f3.firstFailure).toBe('46박 POST_EXIT_CUE');
     expect(f3.handovers).toEqual(['8박 jaw:ok', '19박 tail:ok', '39박 wing:ok']);
     expect(f3.holdIoUMin).toBeLessThan(0.8); // 관측 0.14
@@ -209,11 +255,12 @@ describe('D4 정답 모양만 맞음 — 장치 모양·칸은 정답과 같고 
 });
 
 /**
- * R-7.4b(팀장 결정): 무대가 잠긴 뒤(n > lastExitBeat) 역할의 빈 박에는 q0~q3 모두
- * holdIoU(고정물 아닌 작동기 ∪ 역할 소품 ∩ W vs 부위 목표 ∩ W) ≥ 0.80. BeatReport.cueChecks 에 kind 'hold'(ious = q0~q3 네 값),
- * 필수 박 큐는 kind 'required'(ious = 지정 서브포즈 순). 실패는 오차(+4)와 POST_EXIT_CUE.
+ * R-7.4b(팀장 결정, 4단계 확장): 역할의 빈 박에는 q0~q3 모두 holdIoU(장치 마스크 작동기 ∪ 역할 소품 ∩ W vs 부위 목표 ∩ W) ≥ 0.80.
+ *  - 잠금 뒤(n > lastExitBeat): 모든 빈 박 검사, 실패 = 오차(+4)와 POST_EXIT_CUE.
+ *  - 잠금 전: 고정물 아닌 작동기가 그 박에 움직이고(직전 박 끝 자세와 다름) 그림자가 부위 창에 닿는 빈 박만, 실패 = 오차(+4)만.
+ * BeatReport.cueChecks 에 kind 'hold'(ious = q0~q3 네 값), 필수 박 큐는 kind 'required'(ious = 지정 서브포즈 순).
  */
-describe('D4 걸쇠 유지 대조군 — 엉뚱한 박에 하품하는 턱(main-double-yawn)은 실패, 두 해법은 잠금 뒤 제자리를 지킴 (R-7.4b)', () => {
+describe('D4 걸쇠 유지 대조군 — 엉뚱한 박에 하품하는 턱(main-double-yawn)은 실패, 두 해법은 빈 박에 제자리를 지킴 (R-7.4b)', () => {
   const DY = runCached('main-double-yawn', VARIANTS.doubleYawn);
 
   it('D4 대조군은 정답 A 와 설치·고정이 같고 턱 바퀴 조정(주기 2)만 다름 — 필수 박 큐·교대·탑승은 모두 맞음', () => {
@@ -247,27 +294,62 @@ describe('D4 걸쇠 유지 대조군 — 엉뚱한 박에 하품하는 턱(main-
     expect(f.message).toContain('제자리를 지키지 못함');
   });
 
-  it('D4 대조군의 POST_EXIT_CUE 박 = 잠금 뒤 턱 빈 박 중 집게가 움직이는 46·50·…·110박(n≡2 mod 4) 17개, 실패 사유는 그것뿐', () => {
-    const beats = DY.outcome.postExitCueFailures;
-    expect(beats.length).toBe(17);
-    expect(beats[0]).toBe(46);
-    expect(beats[beats.length - 1]).toBe(110);
-    for (const b of beats) expect(b % 4, `${b}박`).toBe(2);
-    expect(new Set(DY.outcome.failures.map((x) => x.reason))).toEqual(new Set(['POST_EXIT_CUE']));
+  it('D4 대조군의 POST_EXIT_CUE 박 = 잠금 뒤 턱 빈 박 중 집게가 움직이는 46·50·…·110박(n≡2 mod 4) 17개, 첫 실패 46박', () => {
+    // 근거: 턱 바퀴 5박 가동(6박부터)·주기 2·위상 0 → 짝수 박마다 하품. 턱 필수 박 n≡0(mod 4) → 빈 박 하품은 n≡2.
+    const want: number[] = [];
+    for (let n = 44; n <= level.totalBeats; n++) if (n % 2 === 0 && !isRequiredBeat(level, 'jaw', n)) want.push(n);
+    expect(DY.outcome.postExitCueFailures).toEqual(want);
+    expect(want.length).toBe(17);
+    expect(want[0]).toBe(46);
+    expect(want[want.length - 1]).toBe(110);
+    const f = DY.outcome.failures[0]!;
+    expect([f.beat, f.reason]).toEqual([46, 'POST_EXIT_CUE']);
     expect(DY.outcome.success).toBe(false);
-    expect(DY.outcome.suspicionFinal).toBeLessThan(level.suspicionLimit); // 관측 76 — 의심이 아니라 걸쇠 유지로 실패
   });
 
-  it('D4 hold 큐는 잠긴 뒤 빈 박에만, 필수 박 큐는 kind required·ious 길이 = 지정 서브포즈 수', () => {
+  it('D4 대조군 잠금 전: 6·10·…·42박(n≡2, 10개) 턱 걸쇠 유지 실패 → +4 만(그 박에 실패 기록 없음)', () => {
+    const want: number[] = [];
+    for (let n = 6; n <= DY.outcome.lastExitBeat!; n++) if (n % 2 === 0 && !isRequiredBeat(level, 'jaw', n)) want.push(n);
+    expect(want).toEqual([6, 10, 14, 18, 22, 26, 30, 34, 38, 42]);
+    const pre = DY.reports
+      .filter((x) => x.beat <= DY.outcome.lastExitBeat! && x.cueChecks.some((c) => c.kind === 'hold' && !c.ok))
+      .map((x) => x.beat);
+    expect(pre).toEqual(want);
+    for (const n of want) {
+      expect(DY.reports[n - 1]!.errorAdded, `${n}박`).toBe(4);
+      expect(DY.reports[n - 1]!.failures, `${n}박`).toEqual([]);
+    }
+  });
+
+  it('D4 대조군 실패 사유 = {POST_EXIT_CUE, SUSPICION}: 의심 116 = 8 + 4×(10+17), 한도 100 은 94박에 도달', () => {
+    expect(new Set(DY.outcome.failures.map((x) => x.reason))).toEqual(new Set(['POST_EXIT_CUE', 'SUSPICION']));
+    // A 의 기본 오차 8(5·7박 꼬리 필수 큐) + 잠금 전 걸쇠 유지 10박 + 잠금 뒤 17박
+    expect(A.outcome.suspicionFinal).toBe(8);
+    expect(DY.outcome.suspicionFinal).toBe(8 + 4 * (10 + 17));
+    expect(DY.outcome.suspicionFinal).toBe(116);
+    // 잠금(43박) 때 의심 48 → 잠금 뒤 4씩: 48 + 4k ≥ 100 ⇔ k ≥ 13 → 13번째 잠금 뒤 실패 박 = 46 + 4×12 = 94
+    expect(DY.reports[42]!.suspicionAfter).toBe(48);
+    const sus = DY.outcome.failures.filter((x) => x.reason === 'SUSPICION');
+    expect(sus.map((x) => x.beat)).toEqual([94]);
+    expect(DY.outcome.postExitCueFailures[12]).toBe(94);
+  });
+
+  it('D4 hold 큐는 빈 박에만 — 잠금 뒤 모든 빈 박, 잠금 전에는 창 안 장치가 움직인 빈 박(A·B 0개, 대조군 턱 n≡2 10개). 필수 박 큐는 kind required·ious 길이 = 지정 서브포즈 수', () => {
+    const plans = new Map<SimResult, ReturnType<typeof planOf>>([
+      [A, planOf('main', MAIN_A_ITEMS)],
+      [B, planOf('main', MAIN_B_ITEMS)],
+      [DY, planOf('main', VARIANTS.doubleYawn)],
+    ]);
     for (const r of [A, B, DY]) {
       const lock = r.outcome.lastExitBeat!;
+      const preLock: string[] = [];
       for (const rep of r.reports) {
         for (const c of rep.cueChecks) {
           const role = level.roles.find((x) => x.id === c.roleId)!;
           if (c.kind === 'hold') {
-            expect(rep.beat, `${rep.beat}박 ${c.roleId}`).toBeGreaterThan(lock);
             expect(isRequiredBeat(level, c.roleId, rep.beat), `${rep.beat}박 ${c.roleId}`).toBe(false);
             expect(c.ious.length).toBe(4);
+            if (rep.beat <= lock) preLock.push(`${rep.beat}:${c.roleId}`);
           } else {
             expect(isRequiredBeat(level, c.roleId, rep.beat), `${rep.beat}박 ${c.roleId}`).toBe(true);
             expect(c.ious.length).toBe(role.designatedSubposes.length);
@@ -280,10 +362,17 @@ describe('D4 걸쇠 유지 대조군 — 엉뚱한 박에 하품하는 턱(main-
         const got = rep.cueChecks.filter((c) => c.kind === 'hold').map((c) => c.roleId).sort();
         expect(got, `${rep.beat}박`).toEqual(want);
       }
+      // 잠금 전 hold 기록 = 독립 판정기(창 안 비고정 작동기가 직전 박 끝 자세와 다르게 움직인 빈 박)
+      const plan = plans.get(r)!;
+      const oracle: string[] = [];
+      for (let n = 1; n <= lock; n++) for (const h of holdOracle(level, plan, r, n)) oracle.push(`${n}:${h.roleId}`);
+      expect(preLock).toEqual(oracle);
+      if (r === DY) expect(preLock).toEqual([6, 10, 14, 18, 22, 26, 30, 34, 38, 42].map((n) => `${n}:jaw`));
+      else expect(preLock).toEqual([]);
     }
   });
 
-  it('D4 두 해법은 잠금 뒤 모든 hold 큐 통과 — 역할별 최저 IoU ≥ 0.80 (여유 기록)', () => {
+  it('D4 두 해법은 모든 hold 큐 통과(잠금 전 기록 0, 잠금 뒤 전부 ≥ 0.80) — 역할별 최저 IoU (여유 기록)', () => {
     const mins = (r: SimResult) => {
       const m: Record<string, number> = {};
       for (const rep of r.reports) for (const c of rep.cueChecks) if (c.kind === 'hold') m[c.roleId] = Math.min(m[c.roleId] ?? 1, ...c.ious);
@@ -300,6 +389,95 @@ describe('D4 걸쇠 유지 대조군 — 엉뚱한 박에 하품하는 턱(main-
     }
     // 관측: A 턱 0.94 · 꼬리 0.90 · 날개 1.00 / B 턱 0.90 · 꼬리 0.88 · 날개 1.00
     expect(mins(B).tail!).toBeLessThan(0.9);
+  });
+});
+
+/**
+ * SPEC: "타이밍·작은 턱은 거대한 몸통에 가려져 채점에서 사라지지 않게 해당 부위 큐를 따로 검사한다."
+ * 4단계(R-7.4b 잠금 전 확장): 잠금 전 빈 박에 창 안 장치가 움직이면 걸쇠 유지 검사 — 실패는 +4 만(POST_EXIT_CUE 아님).
+ * 두 저장 대조군은 '통과'하지만 엉뚱한 박의 움직임이 박마다 +4 로 의심에 남는다(전체 IoU 만 보면 0.90 이상이라 사라졌을 값).
+ */
+describe('D4 잠금 전 타이밍 오차는 몸통에 묻히지 않고 +4 로 드러난다 — main-early-double-yawn·main-flap-wing (R-7.4b 확장)', () => {
+  const CASES = [
+    {
+      id: 'main-early-double-yawn',
+      items: VARIANTS.earlyDoubleYawn,
+      roleId: 'jaw',
+      // 3박 턱 바퀴 주기 2·위상 0, 5박 가동(6박부터) → 짝수 박마다 하품, 24박 둘째가 주기 4·위상 0 으로 고침(25박부터)
+      //   → 6~24박 짝수 박 중 턱 빈 박(n ≢ 0 mod 4)
+      beats: range(6, 24).filter((n) => n % 2 === 0 && !isRequiredBeat(level, 'jaw', n)),
+      want: [6, 10, 14, 18, 22],
+      fixedFrom: 25,
+      susp: 28,
+    },
+    {
+      id: 'main-flap-wing',
+      items: VARIANTS.flapWing,
+      roleId: 'wing',
+      // 5박 날개 바퀴 주기 2·위상 0, 9박 가동(10박부터) → 쌍못이 매 박 발화해 매 박 펄럭임, 33박 주기 4·위상 2 로 고침(34박부터)
+      //   → 10~33박 중 날개 빈 박(필수 박 n ≡ 2,3 mod 4 가 아닌 박)
+      beats: range(10, 33).filter((n) => !isRequiredBeat(level, 'wing', n)),
+      want: [12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33],
+      fixedFrom: 34,
+      susp: 56,
+    },
+  ];
+
+  for (const c of CASES) {
+    it(`D4 ${c.id}: 잠금 전 ${c.roleId} 빈 박 ${c.want.length}개 — 전체 IoU ≥ 0.90(몸통에 묻힘)인데 걸쇠 유지 실패 → 박마다 +4, 실패 기록 없이 통과(의심 ${c.susp})`, () => {
+      const r = runCached(c.id, c.items);
+      expect(serializePlan(planOf('main', c.items))).toBe(serializePlan(SOLUTIONS.find((x) => x.id === c.id)!.plan));
+      expect(c.beats).toEqual(c.want);
+      expect(r.outcome.success).toBe(true);
+      expect(r.outcome.failures).toEqual([]);
+      expect(r.outcome.postExitCueFailures).toEqual([]);
+      const lock = r.outcome.lastExitBeat!;
+      expect(lock).toBe(43);
+      for (const n of c.beats) {
+        const rep = r.reports[n - 1]!;
+        expect(r.states[n - 1]!.locked, `${n}박 시작 잠금`).toBe(false);
+        expect(rep.minIoU, `${n}박 전체 IoU`).toBeGreaterThanOrEqual(IOU_GLOBAL_MIN); // 전체 IoU 만으로는 +4 가 붙지 않는 박
+        const h = rep.cueChecks.find((x) => x.kind === 'hold' && x.roleId === c.roleId);
+        expect(h, `${n}박 hold 큐`).toBeTruthy();
+        expect(h!.ok).toBe(false);
+        expect(h!.ious.length).toBe(4);
+        expect(Math.min(...h!.ious)).toBeLessThan(CUE_IOU_MIN);
+        expect(rep.errorAdded, `${n}박`).toBe(SUSPICION_ERROR);
+        expect(rep.failures, `${n}박`).toEqual([]); // 잠금 전 → +4 만
+      }
+      // 걸쇠 유지 실패 = 그 박들뿐, +4 박 = A 의 5·7박(꼬리 필수 큐) + 그 박들
+      expect(holdFailBeats(r)).toEqual(c.beats);
+      expect(errBeats(r)).toEqual(union(errBeats(A), c.beats));
+      expect(r.outcome.suspicionFinal).toBe(A.outcome.suspicionFinal + SUSPICION_ERROR * c.beats.length);
+      expect(r.outcome.suspicionFinal).toBe(c.susp);
+    });
+
+    it(`D4 ${c.id}: 고친 박(${c.fixedFrom}박)부터 잠금까지는 빈 박에 움직이지 않아 걸쇠 유지 기록·오차 0 — 정상 장치에는 벌점이 붙지 않음`, () => {
+      const r = runCached(c.id, c.items);
+      for (const n of range(c.fixedFrom, r.outcome.lastExitBeat!)) {
+        expect(r.reports[n - 1]!.cueChecks.filter((x) => x.kind === 'hold'), `${n}박`).toEqual([]);
+        expect(r.reports[n - 1]!.errorAdded, `${n}박`).toBe(0);
+      }
+    });
+  }
+
+  it('D4 펄럭임 엄폐는 공짜가 아니다: 둘째가 날개 쉬는 24·25박에 나갈 때 펄럭임이 가려 노출 +10 은 없지만(0.10 이하) 의심 56 — 정상 날개로 같은 박에 나가면 노출 +10 한 번, 의심 18', () => {
+    const fw = runCached('main-flap-wing', VARIANTS.flapWing);
+    expect(fw.outcome.exitBeats.dul).toBe(25);
+    expect(fw.reports[23]!.maxExposure).toBeLessThanOrEqual(0.1);
+    expect(fw.reports[23]!.exposureAdded).toBe(0);
+    const walk = (cell: CellRef): Action => ({ type: 'move', path: [{ r: cell.r, c: cell.c }], gait: 'walk' });
+    const walkOut: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+    const normal = runCached(
+      'A-dul-24-25',
+      editItems(MAIN_A_ITEMS, [[26, 'dul'], [27, 'dul']], [[24, 'dul', walk(CELLS.pass)], [25, 'dul', walkOut]]),
+    );
+    expect(normal.outcome.success).toBe(true);
+    expect(normal.reports[23]!.exposureAdded).toBe(SUSPICION_EXPOSURE);
+    expect(normal.reports[23]!.exposedActors).toEqual(['dul']);
+    expect(holdFailBeats(normal)).toEqual([]);
+    expect(normal.outcome.suspicionFinal).toBe(A.outcome.suspicionFinal + SUSPICION_EXPOSURE);
+    expect(fw.outcome.suspicionFinal).toBeGreaterThan(normal.outcome.suspicionFinal);
   });
 });
 

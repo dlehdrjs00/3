@@ -1921,9 +1921,11 @@ kbd {
   font-size: 11px;
   pointer-events: none;
 }
-/* 승강장·차창 장면은 캔버스 위쪽에 자막이 있어 겹침 이름표를 숨긴다 */
+/* 승강장·차창 장면은 캔버스 위쪽에 자막이 있어 겹침 이름표를 숨긴다. 미리보기 꼬리표('미리보기 N박 끝')가 있을 때도(O-7) */
 .play.m-narrow .screen-panel:not([data-frame='stage']) > .panel-title,
-.play.m-land .screen-panel:not([data-frame='stage']) > .panel-title {
+.play.m-land .screen-panel:not([data-frame='stage']) > .panel-title,
+.play.m-narrow .screen-panel[data-ghost='1'] > .panel-title,
+.play.m-land .screen-panel[data-ghost='1'] > .panel-title {
   display: none;
 }
 .play.m-narrow .screen-wrap,

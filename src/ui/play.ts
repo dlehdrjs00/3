@@ -42,7 +42,7 @@ import {
   drawBackstage,
   hasTarget,
   hitTest,
-  snapCandidate,
+  resolvePointer,
   targetCenter,
   type Pt,
 } from './backstage';
@@ -81,7 +81,7 @@ import {
 import type { SaveStore } from './save';
 type DisplayOutcomeLike = { boarded: Record<string, boolean | null>; exitBeats: Record<string, number | null> };
 import { drawScreen, type FrameKind, type ScreenFrame } from './screenRender';
-import { cueLabel, diagnoseFailure, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
+import { cueLabel, diagnoseFailure, errorCauses, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
 import { planGoals, type GoalItem } from './goals';
 import { Session } from './session';
 import { MiniTimeline } from './miniTimeline';
@@ -854,9 +854,14 @@ export class PlayScreen {
     let info = this.ghostInfo.get(pv) ?? '';
     if (!this.ghostInfo.has(pv)) {
       try {
-        const j = judgeScene(this.level, pv.scene);
-        const maxExp = Math.max(0, ...Object.values(j.exposure));
-        info = `전체 IoU ${fix2(j.iou)} · 최대 노출 ${pct(maxExp)}${maxExp > 0.1 ? ' ◉ 노출 위험' : ''}`;
+        // 엔진이 그 박을 진행할 때와 같은 판정(네 서브포즈): 노출 최대·윤곽 최소·부위 큐
+        const r = pv.report;
+        const names = r.exposedActors.map((id) => this.level.actors.find((a) => a.id === id)?.name ?? id).join('·');
+        const why = r.errorAdded ? errorCauses(this.level, r).join(' · ') : '';
+        info =
+          `윤곽 IoU 최소 ${fix2(r.minIoU)} · 노출 최대 ${pct(r.maxExposure)}` +
+          (r.exposureAdded ? ` ◉ +10 노출 예상(${names})` : '') +
+          (r.errorAdded ? ` △ +4 오차 예상${why ? `(${why})` : ''}` : '');
       } catch {
         info = '';
       }
@@ -938,6 +943,9 @@ export class PlayScreen {
     });
     this.elFrameLabel.textContent = kind === 'bus' ? '· 차창' : kind === 'platform' ? '· 승강장' : '';
     if (this.panels.screen.dataset.frame !== kind) this.panels.screen.dataset.frame = kind;
+    // 미리보기 꼬리표가 왼쪽 위에 그려지는 동안은 겹침 이름표('관객 스크린')를 숨긴다(O-7)
+    const ghosting = ghost ? '1' : '0';
+    if (this.panels.screen.dataset.ghost !== ghosting) this.panels.screen.dataset.ghost = ghosting;
     const desc = `관객 스크린 ${this.anim ? this.anim.beat + '박 진행 중' : this.session.cursor + '박 끝'}. 그림자 ${scene.casters.length}개.${ghost ? ' ' + ghost.label + ' ' + ghost.info : ''}`;
     c.setAttribute('aria-label', desc);
   }
@@ -1174,7 +1182,15 @@ export class PlayScreen {
     for (const cc of rep.cueChecks) {
       if (cc.kind === 'hold') {
         if (cc.ok) holdOk.push(roleName(L, cc.roleId));
-        else items.push(h('span', { class: 'j-item bad', 'data-cue': 'hold' }, `✕ ${cueLabel(L, cc)} ${fix2(Math.min(...cc.ious))}`));
+        // 잠금 전(+4 만)·잠금 뒤(POST_EXIT_CUE) 공통 — 무엇이 틀렸는지 한 줄로
+        else
+          items.push(
+            h(
+              'span',
+              { class: 'j-item bad', 'data-cue': 'hold', title: `${roleName(L, cc.roleId)} 빈 박: 제자리 IoU ${cc.ious.map(fix2).join('/')} (1~4/4 자세, 0.80 이상이어야 함)` },
+              `✕ ${cueLabel(L, cc)} ${fix2(Math.min(...cc.ious))} — 빈 박(○)엔 멈춰 있어야 함`,
+            ),
+          );
         continue;
       }
       items.push(h('span', { class: `j-item ${cc.ok ? 'ok' : 'bad'}`, 'data-cue': 'required' }, `${cc.ok ? '✓' : '✕'} ${cueLabel(L, cc)} ${cc.ious.map(fix2).join('/')}`));
@@ -1194,7 +1210,11 @@ export class PlayScreen {
     items.push(h('span', { class: `j-item ${add ? 'bad' : ''}` }, `의심 ${add ? '+' + add : '+0'} → ${rep.suspicionAfter}`));
     for (const f of rep.failures) items.push(h('span', { class: 'j-item bad strong' }, `✕ ${failLabel(L, f.reason)}: ${f.message}`));
     void iouOk;
-    for (const it of items) this.elJudge.appendChild(it);
+    // 좁은 화면에서는 판정 막대가 가로로 넘친다 — 실패·감점 항목을 박 이름 바로 뒤로 당겨 먼저 보이게(순서만 바꿈)
+    const rank = (el: HTMLElement) => (el.classList.contains('strong') ? 0 : el.classList.contains('bad') ? 1 : 2);
+    const [headItem, ...rest] = items;
+    const ordered = [headItem!, ...rest.map((el, i) => ({ el, i })).sort((a, b) => rank(a.el) - rank(b.el) || a.i - b.i).map((x) => x.el)];
+    for (const it of ordered) this.elJudge.appendChild(it);
     const ev = rep.events.slice(0, 4);
     if (ev.length) this.elJudge.appendChild(h('span', { class: 'j-events' }, ev.join(' · ')));
   }
@@ -1529,7 +1549,7 @@ export class PlayScreen {
     if (r.ok) return '';
     if (r.reason === 'STILL_BOUND') {
       const st = this.session.planStartState().actors[actorId];
-      return stillBoundText(this.level, st?.boundRole ?? null, beat, this.session.cursor + 1).text;
+      return '🔒 ' + stillBoundText(this.level, st?.boundRole ?? null, beat, this.session.cursor + 1).text;
     }
     return r.message ?? (r.reason ? rejectMessage(r.reason) : '할 수 없음');
   }
@@ -1948,9 +1968,19 @@ export class PlayScreen {
     let over: Target | null = null;
     if (inside && L) {
       const st = this.viewState().state;
-      // 놓을 수 있는 대상 중 가까운 곳으로 스냅(칸이 작은 휴대폰에서 손가락이 조금 빗나가도 된다)
-      const snap = snapCandidate(L, st, x, y, this.dragValid, Math.max(24, L.cellSize * 0.7));
-      if (snap) over = snap.target;
+      // 놓을 수 있는 대상 중 가까운 곳으로 스냅(칸이 작은 휴대폰에서 손가락이 조금 빗나가도 된다).
+      // 단 손가락이 분명히 가리킨 다른 대상(출구·배우·장치 아이콘, 후보 아닌 칸 안쪽)은 스냅하지 않고 그 대상으로 둔다(F4)
+      const res = resolvePointer(L, st, x, y, this.dragValid, Math.max(24, L.cellSize * 0.7));
+      if (res && !res.ok && res.target.kind === 'actor') {
+        // 끄는 배우 자신 위 = 제자리(놓으면 취소), 다른 배우 위 = 그 배우의 칸(겹침 사유)
+        const t = res.target;
+        const c = t.actorId === d.id ? null : st.actors[t.actorId]?.cell ?? null;
+        over = c ? { kind: 'cell', cell: c } : null;
+      } else if (res && !res.ok && d.kind === 'actuator' && res.target.kind === 'actuator' && res.target.toolId === d.id) {
+        over = null; // 끄는 장치 자신 위 = 제자리(놓으면 취소)
+      } else if (res && !res.ok && d.kind === 'actor' && res.target.kind === 'cell' && sameTarget(res.target, { kind: 'cell', cell: st.actors[d.id]?.cell ?? { r: -1, c: -1 } })) {
+        over = null; // 끄는 배우가 서 있는 칸 = 제자리
+      } else if (res) over = res.target;
       else if (d.kind === 'tool' && this.toolType(d.id) !== 'actuator') {
         over = hitTest(L, st, x, y).find((t) => t.kind === 'actuator' || t.kind === 'source') ?? null;
       } else over = dropTarget(L, x, y);
@@ -1981,7 +2011,7 @@ export class PlayScreen {
       return;
     }
     if (d.action) this.schedule(d.action.actorId, d.action.action, this.session.planBeat, true);
-    else if (d.over) toast(`놓을 수 없음: ${d.reason ?? '할 수 없는 행동'}`);
+    else if (d.over) toast(`놓을 수 없음: ${d.reason ?? '할 수 없는 행동'}`, d.reason?.startsWith('🔒') ? 4200 : undefined);
     this.invalidate(true);
   }
 
@@ -2067,6 +2097,8 @@ export class PlayScreen {
     if (cellUnder) this.detailCell = cellUnder;
     const icon = hits.find((t) => t.kind !== 'cell') ?? null;
     const blocked = this.planningBlocked();
+    /** 손가락이 분명히 가리킨, 후보가 아닌 대상(출구·칸 안쪽) — 스냅하지 않고 그 대상의 불가 사유를 알린다(F4) */
+    let refused: Target | null = null;
     if (!blocked && this.selectedActor) {
       const legal = this.legalNow();
       const visible = this.visibleNow(legal);
@@ -2084,9 +2116,16 @@ export class PlayScreen {
           return;
         }
       }
-      // 3) 가장 가까운 후보로 스냅(칸이 작아 빗나가도)
-      const snap = snapCandidate(L, st, x, y, cands);
-      if (snap) {
+      // 3) 가장 가까운 후보로 스냅(칸이 작아 빗나가도). 단 손가락 아래 출구·칸이 후보가 아니면 엉뚱한 후보로 바꾸지 않는다
+      const snap = resolvePointer(L, st, x, y, cands);
+      if (snap && !snap.ok) {
+        if (snap.target.kind === 'actor') {
+          this.selectActor(snap.target.actorId, true);
+          return;
+        }
+        if ((snap.target.kind === 'source' || snap.target.kind === 'actuator') && this.pickAdjustTarget(snap.target)) return;
+        refused = snap.target;
+      } else if (snap) {
         if (snap.ambiguous.length && snap.d > 0) {
           this.listOpen = true;
           toast('가까운 후보가 여럿 — 조금 더 정확히 탭하거나 아래 목록에서 고르세요');
@@ -2100,7 +2139,7 @@ export class PlayScreen {
       if (this.pickAdjustTarget(icon)) return;
     }
     // 배우 선택
-    const actorHit = hits.find((t) => t.kind === 'actor');
+    const actorHit = refused ? undefined : hits.find((t) => t.kind === 'actor');
     if (actorHit && actorHit.kind === 'actor') {
       this.selectActor(actorHit.actorId, true);
       return;
@@ -2127,17 +2166,21 @@ export class PlayScreen {
     }
     // 불가 사유 설명
     if (this.selectedActor) {
-      const cellHit = hits.find((t) => t.kind === 'cell' || t.kind === 'exit');
+      const cellHit = refused && (refused.kind === 'cell' || refused.kind === 'exit') ? refused : hits.find((t) => t.kind === 'cell' || t.kind === 'exit');
       const start = this.session.planStartState();
       const probe = (a: Action, prefix: string) => {
         try {
           const r = validateAction(this.level, start, this.selectedActor!, a, this.session.planBeat);
-          if (!r.ok) toast(`${prefix}: ${this.rejectText(this.selectedActor!, r, this.session.planBeat)}`);
+          if (!r.ok) toast(`${prefix}: ${this.rejectText(this.selectedActor!, r, this.session.planBeat)}`, r.reason === 'STILL_BOUND' ? 4200 : undefined);
+          else if (refused) toast(`${prefix}: 지금 고른 행동 종류·걸음의 후보가 아님 — 아래 목록에서 고르세요`);
         } catch {
           /* 무시 */
         }
       };
-      if (cellHit && (this.pick.category === null || this.pick.category === 'move')) {
+      if (cellHit && cellHit.kind === 'exit' && this.pick.category !== null && this.pick.category !== 'move') {
+        const ex = this.level.exits.find((e) => e.id === cellHit.exitId);
+        toast(`${ex?.name ?? '출구'}: 배우가 걸어 나갈 때만 쓰는 곳 — 행동 종류를 ‘이동’으로 바꾸세요`);
+      } else if (cellHit && (this.pick.category === null || this.pick.category === 'move')) {
         probe(
           cellHit.kind === 'exit' ? { type: 'move', path: [{ exit: cellHit.exitId }], gait: 'walk' } : { type: 'move', path: [(cellHit as { cell: CellRef }).cell], gait: 'walk' },
           '갈 수 없음',

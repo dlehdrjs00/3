@@ -2,7 +2,7 @@
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
 import { h } from './dom';
-import { stillBoundText } from './diagnose';
+import { errorCauses, stillBoundText } from './diagnose';
 import { actorShape, failLabel, shortActionLabel } from './labels';
 import type { Session } from './session';
 
@@ -139,7 +139,7 @@ export class Timeline {
         }
         judge = parts.join('');
         jl = `판정: ${r.failures.length ? '실패 ' + r.failures.map((f) => failLabel(L, f.reason)).join(', ') + ', ' : ''}${
-          r.errorAdded ? '오차 +4, ' : ''
+          r.errorAdded ? `오차 +4(${errorCauses(L, r).join(' · ') || '윤곽·부위 큐'}), ` : ''
         }${r.exposureAdded ? '노출 +10, ' : ''}의심 ${r.suspicionAfter}`;
       }
       hc.className = cls;
@@ -147,6 +147,8 @@ export class Timeline {
       hc.appendChild(h('span', { class: 'n' }, String(n)));
       const sub = judge || (marks.length ? marks.join(' ') : n % 5 === 0 || n === 1 ? clock.slice(3) : '');
       hc.appendChild(h('span', { class: judge ? 'j' : 't' }, sub));
+      if (jl) hc.title = `${n}박 ${jl}`;
+      else hc.removeAttribute('title');
       hc.setAttribute(
         'aria-label',
         `${n}박 ${clock}${marks.length ? ' ' + marks.join(' ') : ''}${n === ts.cursor ? ' 현재 박' : ''}${n === ts.planBeat ? ' 계획 박' : ''}${jl ? ', ' + jl : ', 아직 진행 전'}`,
