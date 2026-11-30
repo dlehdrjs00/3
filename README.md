@@ -103,18 +103,18 @@ npm run -s replay -- --routes ACE --once  # 한 경로를 1회만 — 마지막 
 npm run e2e                       # 브라우저 E2E·모바일 에뮬레이션 S1~S7 (Playwright Chromium — 아래)
 ```
 
-2026-11-30 17:30~17:35 UTC 이 저장소(6차 작업 트리 — 기준 커밋 `999cbce` 위, 커밋 전)에서 위 명령을 실행한 결과(Linux x64, Node v22.23.5):
+2026-11-30 17:30~17:35 UTC(6차 문서 재실행)와 팀장 통합 뒤 17:53~17:59 UTC(`npm run e2e`·`npm test`·typecheck 다시 실행) 이 저장소(6차 — 코드는 커밋 `18302cb`, 기준 커밋 `999cbce` 위)에서 위 명령을 실행한 결과(Linux x64, Node v22.23.5). 팀장 통합은 클라이언트 `apps/client/src/ui/keepFocus.ts`·회귀 테스트 `wave6.final`·E2E S4 만 바꿨으므로 replay·build 줄은 6차 문서 재실행 값이다:
 
 | 명령 | 결과 |
 |---|---|
-| `npm run typecheck`(`npx tsc -p tsconfig.json --noEmit`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`(5차에 추가 — `e2e/lib/ch3-prep.ts`), node_modules 밖 166개 파일 |
-| `npm test` | 49파일 1935개 통과, 실패 0 (약 26초) |
+| `npm run typecheck`(`npx tsc -p tsconfig.json --noEmit`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`(5차에 추가 — `e2e/lib/ch3-prep.ts`), node_modules 밖 166개 파일(팀장 통합 뒤 17:59 에도 오류 0·166개 — 새 파일 없음) |
+| `npm test` | 49파일 1941개 통과, 실패 0 (약 26초 — 팀장 통합 뒤. 6차 문서 재실행 1935개에서 `wave6.final` 6개 늘어남) |
 | `npx vitest run test/acceptance` | 5파일 29개 — C1 3 · C2 3 · C3 4 · C4 7 · C5 12(위 `npm test` 전체 실행에서 모두 통과 — 6차 하네스 작업자가 이 명령만 따로 2회 돌려 매회 통과) |
-| `npx vitest run test/regression` | 6파일 436개 — `wave3.ws` 2 · `wave4.review` 39 · `wave4.followup` 87 · `wave5.followup` 174 · `wave5.final` 72 · `wave6.final` 62(위 `npm test` 전체 실행에서 모두 통과 — 이 명령만 따로 돌리지는 않았다) |
+| `npx vitest run test/regression` | 6파일 442개 — `wave3.ws` 2 · `wave4.review` 39 · `wave4.followup` 87 · `wave5.followup` 174 · `wave5.final` 72 · `wave6.final` 68(팀장 통합 `D7-SAME-LAYOUT-ROTATE` 6개 포함. 위 `npm test` 전체 실행에서 모두 통과 — 이 명령만 따로 돌리지는 않았다) |
 | `npm run replay` | 8/8 경로 통과, 단언 2202개(1회 1101), 도록 해시 2회 8/8 일치(`docs/REPLAY.md` 와 같음), 정보 분리 위반 0, 종료 코드 0 |
 | `npm run -s replay -- --json` | stdout 이 그대로 `JSON.parse` 됨(175,956바이트), `ok: true` |
-| `npm run build`(출력 폴더만 바꿔 `-- --outDir <임시 폴더> --emptyOutDir`) | 성공 (87모듈, JS 210.90 kB / gzip 81.31 kB, CSS 60.08 kB) |
-| `npm run e2e -- --ports 8891-8899` | 7/7 시나리오 통과, 단계 142/142, error 점검 273/273, 종료 코드 0(아래) |
+| `npm run build`(출력 폴더만 바꿔 `-- --outDir <임시 폴더> --emptyOutDir`) | 성공 (87모듈, JS 210.90 kB / gzip 81.31 kB, CSS 60.08 kB). 팀장 통합 뒤 E2E 전용 빌드(`e2e/out/build.log`)는 JS 211.09 kB / gzip 81.38 kB(`keepFocus.ts` 변경), CSS 그대로 |
+| `npm run e2e -- --ports 8911-8919` | 7/7 시나리오 통과, 단계 142/142, error 점검 275/275, 종료 코드 0(아래 — 팀장 통합 실행) |
 
 `npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차~6차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. `npm run replay -- --write-doc` 은 4차 하네스 작업자가 실행해 `docs/REPLAY.md` 를 다시 썼고, 5차·6차에는 해시·단언·감사가 같아 다시 쓰지 않았다. 5차 하네스 작업자는 시드 9~393(간격 8) `--once` 49회를 두 번, 6차 하네스 작업자는 한 번 더 돌려 시드 1~400 전부 통과와 경로별 해시 392개가 세 번 모두 같음을 확인했다. 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
 
@@ -133,7 +133,7 @@ E2E_CHROMIUM_PATH=/경로/chrome npm run e2e                      # chrome 실�
 
 종료 코드: 0 모두 통과 · 1 시나리오 실패(또는 빌드·서버 실패·빈 포트 없음) · 2 환경 준비 안 됨. 그 밖의 옵션(`--skip-build`, `--only S1,S7`, `--dist <폴더>`, `--ports 8831-8839`(또는 `E2E_PORTS`, 기본 8811-8819), `--quiet`, `--help`)과 결과 표는 [`docs/E2E.md`](docs/E2E.md).
 
-마지막 결과(6차 문서 재실행, 2026-11-30 17:31~17:32 UTC 헤드리스 셸, `--ports 8891-8899`, Playwright 1.63.0 · Chromium 158.0.8127.36): **7/7 시나리오 통과**, 단계 142/142, error 점검 273/273, warn 0건(관찰 5), 셀렉터 대체 0번, 종료 코드 0. 6차 하네스(16:40)·최종 수정 작업자 실행과 5차 E2E 작업자 실행(14:32·14:39 헤드리스 셸 + 14:34 전체 Chrome)·5차 재실행도 같은 숫자다. 5차에 휴대폰 가로(863×360·844×390) 첫 행동 버튼이 첫 화면 안에 완전히 들어오는지(`[LAND-FIT]`)와 빠른 이동 링크 회전 초점(`[JUMP-ROTATE]`)이 error 점검으로 들어갔다. 6차에 회전 뒤 초점 요소가 화면 밖이면 보이게 스크롤하는 동작(결정 D7)이 들어갔지만 E2E 에는 아직 이를 재는 점검이 없다(작업자 Playwright 측정만 — `docs/QA.md` UX-rotate-reveal). 모든 결과는 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이며 WebKit(Safari) 엔진과 실기기는 미검증이다 — 사람 점검 목록은 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
+마지막 결과(6차 팀장 통합 실행, 2026-11-30 17:53:37~17:54:51 UTC 헤드리스 셸, `--ports 8911-8919`, Playwright 1.63.0 · Chromium 158.0.8127.36): **7/7 시나리오 통과**, 단계 142/142, error 점검 275/275, warn 0건(관찰 5), 알려진 문제 0, 셀렉터 대체 0번, 종료 코드 0. 그 전의 6차 문서 재실행(17:31)·하네스(16:40)·최종 수정 작업자 실행과 5차 실행들은 점검이 2개 적던 때라 error 점검 273/273(나머지 숫자는 같음)이었다. 5차에 휴대폰 가로(863×360·844×390) 첫 행동 버튼이 첫 화면 안에 완전히 들어오는지(`[LAND-FIT]`)와 빠른 이동 링크 회전 초점(`[JUMP-ROTATE]`)이 error 점검으로 들어갔다. 6차에 회전 뒤 초점 요소가 화면 밖이면 보이게 스크롤하는 동작(결정 D7)이 들어갔고, 팀장 통합 때 S4 에 이를 재는 `[D7-ROTATE-REVEAL]`(Pixel 7·iPad 세로 프로필에서 회전 전·가로·세로 복귀 모두 초점을 둔 이동 버튼이 화면 안 — error 2개)를 넣었다. 이 점검의 첫 실행(`--ports 8901-8909`)이 iPad 세로 → 가로(두 방향 모두 넓은 배치라 배치 값이 그대로인 회전)에서 이동 버튼이 화면 밖(888/949 > 810)에 남는 결함을 찾아(6/7, 점검 274/275) `keepFocus.ts` 를 고친 뒤 위 결과가 나왔다(`docs/QA.md` LEAD6-D7-SAME-LAYOUT-ROTATE). 모든 결과는 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이며 WebKit(Safari) 엔진과 실기기는 미검증이다 — 사람 점검 목록은 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
 검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6)과 실기기 점검 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 

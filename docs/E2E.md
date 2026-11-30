@@ -1,7 +1,7 @@
 # 브라우저 E2E · 모바일 에뮬레이션 점검
 
 > `npm run e2e` (= `node e2e/run.mjs`)의 준비·실행 방법과 마지막 실행 결과를 적는다. 원자료는 실행할 때마다 다시 써지는 `e2e/out/report.json`(git 제외)이다.
-> 이 문서의 표는 **2026-11-30 5차 실행 결과**를 옮긴 것이다 — `npm run e2e -- --ports 8831-8839` 를 기본 헤드리스 셸로 1회(14:32:48~14:33:59 UTC, 종료 코드 0), 같은 명령을 전체 Chrome 실행 파일(`E2E_CHROMIUM_PATH`)로 1회(14:34:11~14:35:23 UTC, 종료 코드 0). 그 뒤 예전 빌드 비교(§7, S4 만)로 `e2e/out` 이 덮여서 헤드리스 셸로 같은 명령을 1회 더 돌렸다(14:39:38~14:40:48 UTC, 종료 코드 0). 세 번 모두 빌드부터 다시 했고 단계·점검·경고·셀렉터 숫자가 같다. 그 뒤 하네스 재실행(15:12:52~15:14:02 UTC, `--ports 8841-8849`)과 파서 최종 수정 뒤 문서 재실행(15:44:12~15:45:22 UTC, `--ports 8861-8869`), 6차 하네스(16:40:54~16:42:06 UTC, `--ports 8871-8879`)·6차 최종 수정 작업자(`--ports 8881-8889`)·6차 문서 재실행(17:31:26~17:32:37 UTC, `--ports 8891-8899`, 헤드리스 셸, 빌드부터 — 지금 `e2e/out` 의 산출물)도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0·관찰 5, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4). 4차(12:29~12:37 UTC) 결과와 다른 곳은 그 자리에 '4차' 값을 함께 적었다. 다시 실행해 숫자가 달라지면 report.json 을 기준으로 고친다.
+> 이 문서의 표는 **2026-11-30 5차 실행 결과**를 옮긴 것이다(S4·합계 점검 수와 `[D7-ROTATE-REVEAL]` 값은 아래 6차 팀장 통합 실행) — `npm run e2e -- --ports 8831-8839` 를 기본 헤드리스 셸로 1회(14:32:48~14:33:59 UTC, 종료 코드 0), 같은 명령을 전체 Chrome 실행 파일(`E2E_CHROMIUM_PATH`)로 1회(14:34:11~14:35:23 UTC, 종료 코드 0). 그 뒤 예전 빌드 비교(§7, S4 만)로 `e2e/out` 이 덮여서 헤드리스 셸로 같은 명령을 1회 더 돌렸다(14:39:38~14:40:48 UTC, 종료 코드 0). 세 번 모두 빌드부터 다시 했고 단계·점검·경고·셀렉터 숫자가 같다. 그 뒤 하네스 재실행(15:12:52~15:14:02 UTC, `--ports 8841-8849`)과 파서 최종 수정 뒤 문서 재실행(15:44:12~15:45:22 UTC, `--ports 8861-8869`), 6차 하네스(16:40:54~16:42:06 UTC, `--ports 8871-8879`)·6차 최종 수정 작업자(`--ports 8881-8889`)·6차 문서 재실행(17:31:26~17:32:37 UTC, `--ports 8891-8899`, 헤드리스 셸, 빌드부터)도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0·관찰 5, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4). **6차 팀장 통합**: S4 회전 단계에 `[D7-ROTATE-REVEAL]` error 점검 2개(세로 프로필 Pixel 7·iPad 각 1개)를 넣어 S4 점검 109 → 111, 합계 273 → 275. 첫 실행(`--ports 8901-8909`)은 iPad 세로 → 가로에서 초점 이동 버튼이 화면 밖으로 남는 결함을 찾아 6/7·점검 274/275(§6·§7), 클라이언트 수정 뒤 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8911-8919`(헤드리스 셸, 빌드부터, 17:53:37~17:54:51 UTC — report.json startedAt·finishedAt, **지금 `e2e/out` 의 산출물**)로 7/7, 단계 142/142, 점검 275/275, 경고 0·관찰 5, 알려진 문제 0, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4, `[D7-ROTATE-REVEAL]` 2/2. 4차(12:29~12:37 UTC) 결과와 다른 곳은 그 자리에 '4차' 값을 함께 적었다. 다시 실행해 숫자가 달라지면 report.json 을 기준으로 고친다.
 > 모든 결과는 **헤드리스 Chromium 에뮬레이션**이다. 실기기·WebKit(Safari) 엔진은 검증하지 않았다(§5).
 
 ## 1. 준비와 실행
@@ -42,7 +42,7 @@ node e2e/run.mjs --help              # 사용법
 3. **시나리오** — Playwright Chromium 하나를 띄우고 시나리오마다 새 브라우저 컨텍스트를 만든다(컨텍스트 = 기기 하나, localStorage 분리). S7 은 시작 전에 `tsx e2e/lib/ch3-prep.ts <ws 주소> <경로>` 자식 프로세스(WS 봇 두 좌석)로 방을 3장 관문 직전까지 진행한다(§3 S7).
 4. **산출물** — `e2e/out/report.json`(시나리오별 단계·점검·측정값, `summary.counts` 에 등급별 합계, `env.browserMode` 에 헤드리스 셸/전체 Chrome 구분), `e2e/out/screens/*.png`(실패 단계는 `FAIL-*`), `e2e/out/downloads/`(도록 HTML/JSON), `e2e/out/build.log`, `e2e/out/server.log`.
 
-전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다).
+전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다). 6차 팀장 통합 실행은 약 74초(빌드 0.8초, S4 39.7초 — `[D7-ROTATE-REVEAL]` 의 위치 측정 대기가 늘었다).
 
 ### 파일
 
@@ -58,7 +58,7 @@ e2e/lib/ch3-prep.ts               S7 준비: WS 봇 두 좌석(scripts/lib 의 �
 e2e/scenarios/s1-two-player.mjs   S1 두 사람 실플레이(어둠 경로 + 빛새 경로)
 e2e/scenarios/s2-practice-catalog.mjs  S2 1인 연습(연습 안내) → 도록(인쇄·HTML/JSON 저장)
 e2e/scenarios/s3-resume.mjs       S3 재접속(이어하기) + 로비 오류 문구
-e2e/scenarios/s4-devices.mjs      S4 기기 매트릭스(Pixel 7·iPad gen 7 × 세로·가로) + 회전(상태·초점·빠른 이동) + LAND-1·LAND-FIT + FAV-1 링크
+e2e/scenarios/s4-devices.mjs      S4 기기 매트릭스(Pixel 7·iPad gen 7 × 세로·가로) + 회전(상태·초점·빠른 이동·초점 요소 화면 안) + LAND-1·LAND-FIT + FAV-1 링크
 e2e/scenarios/s5-keyboard.mjs     S5 키보드 전용
 e2e/scenarios/s6-color.mjs        S6 색 비의존 + 심사서·해석 상태(부정문·부정 축약·읽은 칸 부족·사전에 없음)
 e2e/scenarios/s7-garden.mjs       S7 3장(정원) 관문 긴 버튼(360×740·390×844·1280) + 관문 통과 + 도록 마지막 면·사건 시제
@@ -68,9 +68,9 @@ e2e/scenarios/s7-garden.mjs       S7 3장(정원) 관문 긴 버튼(360×740·39
 
 - **단계(step)** 가 실패하면 그 시나리오는 멈추고 `fail`. 실패 단계의 스크린숏을 남긴다.
 - **점검(check)** 은 세 등급: `error`(실패로 집계), `warn`(관찰만 — 종료 코드에 넣지 않음), `known`(이미 보고한 제품 버그 — 버그 ID 를 달고 기록만). 5차 실행에서 `known` 은 0개다.
-- 해결이 확인된 지적은 **회귀 점검(`error`)** 으로 올린다. 점검 이름 앞에 ID 를 붙인다: `[E2E-n]`(2차 관찰), `[LAND-1]`·`[FAV-1]`·`[R3-CLIENT-ROTATE-MOVE-FOCUS]`·`[R3-CLIENT-SPARSE-STATUS]`·`[NEG-CONTRACTION]`·`[E2E-ch3]`·`[TENSE]`(4차), `[LAND-FIT]`(5차 결정 7 — 휴대폰 가로 첫 행동 버튼이 첫 화면 안)·`[JUMP-ROTATE]`(5차 결정 9 — 빠른 이동 회전 초점, R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검).
+- 해결이 확인된 지적은 **회귀 점검(`error`)** 으로 올린다. 점검 이름 앞에 ID 를 붙인다: `[E2E-n]`(2차 관찰), `[LAND-1]`·`[FAV-1]`·`[R3-CLIENT-ROTATE-MOVE-FOCUS]`·`[R3-CLIENT-SPARSE-STATUS]`·`[NEG-CONTRACTION]`·`[E2E-ch3]`·`[TENSE]`(4차), `[LAND-FIT]`(5차 결정 7 — 휴대폰 가로 첫 행동 버튼이 첫 화면 안)·`[JUMP-ROTATE]`(5차 결정 9 — 빠른 이동 회전 초점, R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검), `[D7-ROTATE-REVEAL]`(6차 팀장 통합, 결정 D7 — 회전 전·가로·세로 복귀 모두 초점 이동 버튼이 화면 안).
 - 명령을 보내는 모든 조작은 화면 변화가 아니라 **그 좌석 소켓이 받은 영수증**(`{t:'receipt', receipt.status:'committed'}`)으로 확인한다.
-- 부드러운 스크롤(`scrollIntoView({behavior:'smooth'})`)을 쓰는 곳(로비 오류 끌어오기, 바로 가기 링크)은 위치가 100ms 간격으로 세 번 같아질 때까지 기다린 뒤 잰다.
+- 부드러운 스크롤(`scrollIntoView({behavior:'smooth'})`)을 쓰는 곳(로비 오류 끌어오기, 바로 가기 링크)은 위치가 100ms 간격으로 세 번 같아질 때까지 기다린 뒤 잰다. `[D7-ROTATE-REVEAL]` 의 초점 요소 위치(`focusSight`)는 회전 뒤 `settle(400)` 에 더해 400ms 를 먼저 기다리고(클라이언트가 창 크기 변화가 가라앉은 뒤 `SIGHT_SETTLE_MS` 500 + 50ms 에 보이게 하므로), 그 뒤 위치·scrollY 가 120ms 간격으로 세 번 같아질 때까지(최대 25회 ≈ 3초) 잰다.
 - 기준은 결과에 맞춰 바꾸지 않는다. LAND-1 목표(휴대폰 가로 ≤1.2화면, iPad 가로 ≤1.0화면)는 4차 팀장 지시값이다. 5차 결정 7(휴대폰 가로 863×360·844×390 에서 첫 행동 버튼 bottom ≤ 화면 높이)은 클라이언트 수정으로 달성되어, 3차부터 '첫 화면 안' 관찰(`warn`)이던 휴대폰 가로 점검을 `[LAND-FIT]` 회귀 점검(`error`)으로 올렸다(844×390 은 같은 컨텍스트에서 `setViewportSize` 로 크기만 바꿔 잰다). 다른 프로필의 '[새 배치] 첫 화면 안'은 관찰(`warn`) 그대로다.
 
 ### 셀렉터 정책
@@ -108,19 +108,20 @@ testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `regio
 회전은 같은 컨텍스트에서 `page.setViewportSize` 로 세로 ↔ 같은 기기 가로 프로필의 뷰포트(Pixel 7: 412×839 ↔ 863×360, iPad: 810×1080 ↔ 1080×810)를 오간다. 실제 기기 회전(방향 이벤트·주소창 변화)과는 다르다.
 iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이다. Safari(WebKit)의 레이아웃·`100dvh`·가상 키보드·입력 확대·`<dialog>` 동작은 이 결과로 보장되지 않는다. M-phone-390 의 844px 높이는 주소창·도구 막대가 없는 화면 전체 높이라 실제 Safari 보다 세로가 넉넉하다.
 
-## 3. 시나리오 결과 (2026-11-30 5차, `npm run e2e -- --ports 8831-8839` 전체 7/7 통과, 종료 코드 0)
+## 3. 시나리오 결과 (2026-11-30 5차, `npm run e2e -- --ports 8831-8839` 전체 7/7 통과, 종료 코드 0 — S4·합계 점검 수는 6차 팀장 통합 `--ports 8911-8919`)
 
 | ID | 내용 | 결과 | 단계 | 점검(error) | 경고(warn) | 알려진 문제 | 시간 |
 |---|---|---|---|---|---|---|---|
 | S1 | 두 사람 실플레이 — 과거 = Pixel 7 에뮬, 미래 = iPad (gen 7) 에뮬 | **통과** | 29/29 | 30/30 | 0 | 0 | 10.7초 |
 | S2 | 1인 연습(연습 안내) → 1장 관문 → 도록(인쇄·HTML/JSON 저장) | **통과** | 15/15 | 6/6 | 0 | 0 | 4.1초 |
 | S3 | 재접속(이어하기) + 로비 오류 문구 | **통과** | 9/9 | 14/14 | 0 | 0 | 3.5초 |
-| S4 | 기기 매트릭스 4프로필 × 5화면 + 회전(상태·초점·빠른 이동) + LAND-1·LAND-FIT | **통과** | **50/50** | **109/109** | **0** (관찰 3) | 0 | 36.3초 |
+| S4 | 기기 매트릭스 4프로필 × 5화면 + 회전(상태·초점·빠른 이동·초점 요소 화면 안) + LAND-1·LAND-FIT | **통과** | **50/50** | **111/111** | **0** (관찰 3) | 0 | 36.3초(6차 통합 39.7초) |
 | S5 | 키보드 전용(Tab/Shift+Tab/Enter/Space/화살표) | **통과** | 12/12 | 27/27 | 0 | 0 | 3.7초 |
 | S6 | 색 비의존 + 심사서·해석 상태 | **통과** | 17/17 | 31/31 | 0 | 0 | 5.5초 |
 | S7 | 3장(정원) 관문 긴 버튼 + 관문 통과 + 도록 마지막 면 | **통과** | 10/10 | 56/56 | 0 (관찰 2) | 0 | 6.3초 |
-| 합계 | | **7/7** | **142/142** | **273/273** | **0** (관찰 5) | **0** | 약 71초 |
+| 합계 | | **7/7** | **142/142** | **275/275** | **0** (관찰 5) | **0** | 약 71초(6차 통합 약 74초) |
 
+6차 팀장 통합 실행(17:53, `--ports 8911-8919`)에서 점검이 늘어난 곳은 S4 의 `[D7-ROTATE-REVEAL]` 2개(109 → 111, 합계 273 → 275)뿐이고 단계·경고·관찰 수와 다른 시나리오 점검 수는 5차와 같다. 그 실행의 시나리오별 시간은 S1 10.5 · S2 4.0 · S3 3.4 · S4 39.7 · S5 3.9 · S6 5.2 · S7 5.8초.
 시간은 첫 헤드리스 셸 실행(14:32) 값이다(세 번째 실행은 전체 약 70초, 시나리오별 ±0.7초 안). **전체 Chrome 실행 파일**(`E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`, 14:34 UTC, 빌드부터)로도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0, 관찰 5, 셀렉터 329번·대체 0, 시나리오별 시간은 ±0.5초 안). `[FAV-1] /favicon.ico 404 없음` 점검 10개(시나리오마다 1개, S4 는 프로필마다 1개)가 두 실행 모두 통과했다(콘솔·HTTP 404 0건, S4 네 프로필의 `/favicon.ico` 요청 0건). 실행 사이에 점검 이름이 다른 곳은 S7 관문 버튼 크기 나열 순서 3곳뿐이다(첫 실행 대비 전체 Chrome 실행은 ① ACE 방, 세 번째 실행은 ② ADF 방 — 방마다 맞는 기둥이 달라 활성 버튼 자리가 바뀜. 크기 값 자체는 같음).
 '관찰'은 통과한 `warn` 점검이다(S4 세 프로필의 '[새 배치] 첫 화면 안', S7 1·2장 사건 시제 2개). **4차까지 남아 있던 경고 1건**(Pixel 7 가로 863×360 연습 첫 행동 버튼 아래 끝 443px 가 첫 화면 밖)은 5차 클라이언트 수정(client5)으로 288~332px 가 되어 사라졌고, 그 점검을 `[LAND-FIT]` 회귀 점검(`error`)으로 올렸다(§3 S4, §6).
 
@@ -197,6 +198,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | 대상 | M-android-portrait (412 ↔ 863, 좁은 ↔ 낮고 넓은 배치가 바뀜) | M-ipad-portrait (810 ↔ 1080, 넓은 배치 그대로) |
 |---|---|---|
 | **[R3-CLIENT-ROTATE-MOVE-FOCUS]** 과거 탐색 이동 버튼 `past-move-furnace`(→ 화로 방으로 이동)에 초점 | 가로·세로 복귀 모두 초점 요소 `data-testid=past-move-furnace` (배치 `narrow → is-wide is-short → narrow`) | 같음 (`is-wide` 그대로) |
+| **[D7-ROTATE-REVEAL]**(6차 팀장 통합, 결정 D7) 같은 단계에서 그 이동 버튼의 위치 — top/bottom ≤ 창 높이(1px 여유), 스크롤이 멈춘 뒤 | 세로 389/450 ≤ 839 → 가로 299/360 ≤ 360 → 세로 복귀 334/395 ≤ 839 (배치 값이 바뀌는 회전 — `useKeepFocusAcross` 경로) | 세로 877/939 ≤ 1080 → 가로 749/810 ≤ 810 → 세로 복귀 738/800 ≤ 1080, scrollY 0 → 139 → 139 (배치 값이 그대로인 회전 — 창 크기 변화가 가라앉은 뒤 경로). 첫 실행(수정 전): 가로 888/949 > 810 으로 **실패**(§6·§7) |
 | **[JUMP-ROTATE]**(5차) 과거 빠른 이동(`past-jump`) 첫 링크 `▸ 행동` 에 초점 — 412×839 ↔ 863×360 | 가로: 빠른 이동이 사라지고 초점 `h1#past-chapter-title`(`1장 · 갱도`) → 세로 복귀: 빠른 이동은 다시 그려지고 초점은 `#past-chapter-title` 에 남음 | 해당 없음(810px 는 넓은 배치라 빠른 이동을 그리지 않음) |
 | **[JUMP-ROTATE]** 같은 점검 — 뷰포트만 390×844 ↔ 844×390 | 같음(`#past-chapter-title` → `#past-chapter-title`) | 해당 없음 |
 | **[JUMP-ROTATE]** 미래 빠른 이동(`future-jump`) 첫 링크 `⌕ 유물 뷰어` 에 초점 — 412×839 ↔ 863×360 (논문 작성 회전 직후 같은 미래 화면) | 가로: `h1#fx-chapter-title` → 세로 복귀: 빠른 이동 다시 그려짐, 초점 `#fx-chapter-title` 유지 | 해당 없음 |
@@ -207,7 +209,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 
 `[JUMP-ROTATE]` 의 기대 복귀 대상은 각 화면 제목 h1 의 id 다(`apps/client/src/screens/PastScreen.tsx`·`FutureScreen.tsx` 의 `JumpNav fallback`, 빠른 이동 `<nav>` 의 `data-focus-fallback` 값과 같음). 점검은 '세로에서 초점이 빠른 이동 안의 `<a>`' · '가로에서 빠른 이동 없음 + 초점 id = 제목' · '세로 복귀에서 빠른 이동 있음 + 초점 id = 제목' 을 모두 요구한다. 세로로 되돌릴 때 초점이 빠른 이동 링크로 돌아가지 않고 제목에 남는 것은 `ui/keepFocus.ts` 의 정의된 동작이다(초점 요소가 아직 붙어 있으면 건드리지 않음). 390×844 쌍은 Pixel 7 컨텍스트(DPR 2.625, Android UA)에서 뷰포트 크기만 바꾼 것이다. 기대 id 는 일부러 글자로 적어 두었다(`e2e/scenarios/s4-devices.mjs` `JUMP_NAV`) — 제목 id 나 대체 초점 규칙이 바뀌면 E2E 가 알린다.
 
-점검 방법: (a) `scrollWidth ≤ innerWidth` 그리고 SVG 내부를 뺀 보이는 요소의 `right ≤ innerWidth`(가로 스크롤 컨테이너 안은 제외). (b) 보이는 `button, a[href], input, select, textarea, summary, [role=button|tab|checkbox|radio]` 사각형(숨은 radio/checkbox 는 감싼 label), 문장 속 인라인 링크만 예외(이번 0개). (e) 버튼 글자를 한 글자씩 `Range.getClientRects()` 로 재어, 띄어쓰기 없는 두 글자(한글·영문·숫자) 사이에서 줄의 top 이 바뀌면 낱말 중간 줄바꿈으로 센다(1px 이하 sr-only·SVG 제외). 회전 초점: 이동 버튼에 `focus()` 를 준 뒤 `setViewportSize` 로 가로·세로를 오가며 `document.activeElement` 의 `data-testid` 를 비교. 빠른 이동은 `[data-testid=past-jump|future-jump] a` 첫 링크에 `focus()` 를 준 뒤 같은 방식으로 `document.activeElement` 의 `id`·빠른 이동 포함 여부를 비교(각 시점 400ms 대기). 입력 글꼴 16px 미만(iOS 초점 확대 유발)은 모든 화면 0개.
+점검 방법: (a) `scrollWidth ≤ innerWidth` 그리고 SVG 내부를 뺀 보이는 요소의 `right ≤ innerWidth`(가로 스크롤 컨테이너 안은 제외). (b) 보이는 `button, a[href], input, select, textarea, summary, [role=button|tab|checkbox|radio]` 사각형(숨은 radio/checkbox 는 감싼 label), 문장 속 인라인 링크만 예외(이번 0개). (e) 버튼 글자를 한 글자씩 `Range.getClientRects()` 로 재어, 띄어쓰기 없는 두 글자(한글·영문·숫자) 사이에서 줄의 top 이 바뀌면 낱말 중간 줄바꿈으로 센다(1px 이하 sr-only·SVG 제외). 회전 초점: 이동 버튼에 `focus()` 를 준 뒤 `setViewportSize` 로 가로·세로를 오가며 `document.activeElement` 의 `data-testid` 를 비교. `[D7-ROTATE-REVEAL]`(6차 통합)은 같은 단계의 세 시점(회전 전·가로·세로 복귀)에서 `focusSight` 로 초점 요소의 `getBoundingClientRect()` top·bottom 과 `innerHeight` 를 재어 셋 다 `top ≥ -1` · `bottom ≤ 창 높이 + 1` 이어야 통과한다(측정 대기는 §1 판정 규칙, 값은 report.json S4 `profiles[].rotation.moveFocus.sight`). 빠른 이동은 `[data-testid=past-jump|future-jump] a` 첫 링크에 `focus()` 를 준 뒤 같은 방식으로 `document.activeElement` 의 `id`·빠른 이동 포함 여부를 비교(각 시점 400ms 대기). 입력 글꼴 16px 미만(iOS 초점 확대 유발)은 모든 화면 0개.
 
 ### S5 키보드 전용 (데스크톱 1280×800, 포인터 사용 없음)
 
@@ -306,6 +308,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | A11Y-focus-not-obscured | 같음 + S4 iPad(sticky) | 지도 칸 초점, scroll-padding 측정 | 가린 초점 0, `scroll-padding-top 76px ≥ 막대 61px` | 통과 | automated-test |
 | A11Y-focus-rotation | Chromium 158, Pixel 7·iPad 세로 에뮬, `setViewportSize` | 과거 이동 버튼 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS) | 가로·세로 복귀 모두 같은 `past-move-furnace` (3차 빌드: body 로 빠짐, §7) | 통과(에뮬레이션) | emulation |
 | A11Y-jumpnav-rotation (5차) | Chromium 158, Pixel 7 세로 에뮬, `setViewportSize` 412×839↔863×360 · 390×844↔844×390 | 과거·미래 빠른 이동 첫 링크 초점 → 가로 → 세로 ([JUMP-ROTATE], R4-CLIENT-JUMPNAV-ROTATE-FOCUS) | 가로에서 빠른 이동이 사라지면 초점이 `#past-chapter-title`·`#fx-chapter-title` 로, 세로 복귀 뒤에도 같은 제목(4쌍 모두). 3차 빌드: 4쌍 모두 가로·세로 복귀 body(§7) | 통과(에뮬레이션) | emulation |
+| A11Y-rotate-reveal (6차 팀장 통합, 결정 D7) | Chromium 158 헤드리스 셸, Pixel 7·iPad 세로 에뮬, `setViewportSize` 412×839↔863×360 · 810×1080↔1080×810 | 과거 이동 버튼 초점 → 가로 → 세로 (`[D7-ROTATE-REVEAL]`, 스크롤이 멈춘 뒤 위치) | Pixel 7 389/450 ≤ 839 → 299/360 ≤ 360 → 334/395 ≤ 839, iPad 877/939 ≤ 1080 → 749/810 ≤ 810 → 738/800 ≤ 1080. 수정 전 첫 실행: iPad 가로 888/949 > 810 실패(§6) | 통과(에뮬레이션) | emulation |
 | A11Y-touch-target | S4 4프로필 × 5화면 + S1 두 사람 화면 2개 + S7 3기기 × 두 방 + 도록 | 보이는 조작 요소 사각형 | 44×44 미달 0, 예외 0 | 통과(에뮬레이션) | emulation |
 | A11Y-color-independent | Chromium 158 데스크톱 | S6 화면 8곳 + S1·S2 3곳, 해석 상태 4종 | 배지 115개·tone 153개 모두 기호/글자, 연결·심사·부정문(≠)·읽은 칸 부족(△)·사전에 없음(?)·빚·상대 접속 상태 글자 표시 | 통과 | automated-test |
 | A11Y-lobby-errors | Chromium 158, Pixel 7 에뮬 | 짧은 코드 `AB`, 없는 코드 `ZZZZZ` | 한국어 문장, `role=alert`, `aria-invalid`, 첫 화면 안 | 통과 | automated-test |
@@ -313,7 +316,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | E2E-practice-catalog | Chromium 158, iPad 에뮬 | S2 | 연습 안내 trace → complete, 안내 버튼으로 교대 2회, 도록 인쇄 1회·HTML/JSON 내용 확인, `catalog-back` 왕복 | 통과 | automated-test |
 | E2E-resume | Chromium 158, Pixel 7·iPad 에뮬 | S3 + S1 A-11 + S7 이어하기 6회 | 같은 좌석 최신 뷰, 방 코드만으로 좌석 탈취 거절, 확정 직후 재접속 중복 없음, 봇이 앉았던 좌석을 저장된 표로 이어받음 | 통과 | automated-test |
 | E2E-info-separation | S1 A·B 프레임 | 좌석별 받은 뷰 키 검사 + 인물 정보 + claimNonce 원문 | 금지 키 0, 미래 프레임 인물 정보 0, claimNonce 원문 0 | 통과 | automated-test |
-| E2E-rotation | Chromium 158, Pixel 7·iPad 에뮬, `setViewportSize` | S4 회전 | 이동 버튼 초점·미래 작성(원문·제목·인용·DOM·초점)·과거 `<dialog>` 모두 보존 | 통과(에뮬레이션) | emulation |
+| E2E-rotation | Chromium 158, Pixel 7·iPad 에뮬, `setViewportSize` | S4 회전 | 이동 버튼 초점·미래 작성(원문·제목·인용·DOM·초점)·과거 `<dialog>` 모두 보존. 6차 통합: 초점 이동 버튼이 세 시점 모두 화면 안(A11Y-rotate-reveal) | 통과(에뮬레이션) | emulation |
 | E2E-ch3 | Chromium 158, S7 (360×740·390×844 에뮬 + 데스크톱 1280) | 3장 관문 버튼(◎ 공명·◇ 반사 라벨) 측정 → 관문 tap/click → 도록 | 낱말 중간 줄바꿈 0, 넘침 0, 터치 ≥44, 라벨 2줄(데스크톱 비활성 ◇ 3줄), 관문 통과 → 도록 3도판·마지막 면 청동판 시설·맺음말 | 통과(에뮬레이션) | emulation |
 | E2E-ch3-tense | S7 도록 + 준비 봇의 3장 시험 사건 | 3장 사건 문장 | 마지막 신호 `울렸다`/`던졌다`, 현재형 마디 0 (3차 엔진: `울린다`/`던진다` 로 실패, §7) | 통과 | automated-test |
 | E2E-sparse-status | Chromium 158 데스크톱(S6) | `광부들은 정오의 해를 한 조각 잘라 틈에 넣었다` | `data-parse-kind="sparse"`, `△ 읽은 뜻이 모자람`, `사전에 없는 표현` 동시 표시 없음 (3차 빌드: `? 사전에 없는 표현`) | 통과 | automated-test |
@@ -340,7 +343,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | Android Chrome 크기·DPR·터치·UA (412×839·863×360·360×740) | 에뮬레이션 통과(5차: 가로 휴대폰 첫 행동 버튼 경고 해소) | S4 M-android-*, S7 M-phone-360 (엔진은 데스크톱 Chromium 158 이라 실제 Chrome 153 모바일과 다를 수 있음) |
 | iPad·iPhone 크기·DPR·터치·UA (810×1080·1080×810·390×844) | 에뮬레이션 통과 | S4 M-ipad-*, S7 M-phone-390 (엔진은 Chromium) |
 | 3장 관문 긴 버튼·도록 마지막 면 | 에뮬레이션 통과 | S7 (준비는 WS 봇, 관문·도록은 브라우저 조작). 1·2장을 화면으로 이어서 하는 3장 전체 화면 흐름은 S1(1·2장)과 S7(3장)로 나눠 본다 |
-| 회전 중 상태·초점 유지(이동 버튼·빠른 이동·작성 칸·확인 대화) | 에뮬레이션 통과 | `setViewportSize` 로 뷰포트만 바꿈. 실제 방향 전환 이벤트·주소창 높이 변화·Safari 의 회전 재배치는 미검증. 390×844↔844×390 은 Pixel 7 컨텍스트에서 크기만 바꾼 것(iPhone UA·DPR 아님) |
+| 회전 중 상태·초점 유지(이동 버튼·빠른 이동·작성 칸·확인 대화), 회전 뒤 초점 이동 버튼이 화면 안(6차 통합 `[D7-ROTATE-REVEAL]` — 배치가 바뀌는 Pixel 7 회전과 배치가 그대로인 iPad 회전) | 에뮬레이션 통과 | `setViewportSize` 로 뷰포트만 바꿈. 실제 방향 전환 이벤트·주소창 높이 변화·Safari 의 회전 재배치는 미검증. 390×844↔844×390 은 Pixel 7 컨텍스트에서 크기만 바꾼 것(iPhone UA·DPR 아님) |
 | `/favicon.ico` 요청 | 전체 Chrome 헤드리스로 확인 | 실기기 브라우저(탭 아이콘·홈 화면 추가)는 미검증 |
 | 가상 키보드가 화면을 가릴 때 배치, 핀치 줌, 실제 손가락 크기·제스처 | 미검증 | 에뮬레이션으로 재현 불가 |
 | 실제 인쇄 미리보기·종이 쪽 나눔 | 미검증 | `window.print` 호출과 print 매체 CSS(도구 막대 숨김)만 확인 |
@@ -356,7 +359,7 @@ iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 
 2. **`100dvh`·주소창** — 휴대폰 세로에서 스크롤할 때 주소창이 줄었다 늘었다 해도 상단 막대·토스트·연결 배너가 겹치거나 튀지 않는지. 가로(높이 360 안팎)에서 상단 막대가 따라 내려오지 않는지.
 3. **가상 키보드 가림** — 미래 `과거형 문장`·`전시 제목` 입력 중 키보드가 `저장하고 심사 받기`·실시간 해석을 가리는지, 로비 방 코드 입력 중 `들어가기`가 가려지는지.
 4. **입력 확대** — iPad Safari 에서 입력 칸에 초점이 갈 때 화면이 확대되지 않는지(에뮬레이션 측정은 모든 입력 글꼴 ≥16px).
-5. **회전 중 상태·초점 유지** — 문장·제목을 쓰고 인용을 체크한 채 기기를 돌렸다 되돌려 값·인용·초점이 남는지. 외장 키보드로 과거 이동 버튼에 초점을 둔 채 돌려 초점이 같은 버튼에 남는지, `바로 가기` 링크에 초점을 둔 채 가로로 돌리면 초점이 화면 제목으로 가는지(빠른 이동은 가로에서 사라짐). 휴대폰 가로에서 첫 행동 버튼이 스크롤 없이 첫 화면 안에 보이는지 — 에뮬레이션은 863×360·844×390 에서 버튼 아래 끝이 332px(0.92·0.85화면)로 여유가 28~58px 뿐이고, 실제 기기는 주소창·도구 막대가 화면 높이를 더 줄일 수 있다(LAND-FIT).
+5. **회전 중 상태·초점 유지** — 문장·제목을 쓰고 인용을 체크한 채 기기를 돌렸다 되돌려 값·인용·초점이 남는지. 외장 키보드로 과거 이동 버튼에 초점을 둔 채 돌려 초점이 같은 버튼에 남고 그 버튼이 화면 안에 보이는지(6차 D7 — 휴대폰과 iPad 처럼 돌려도 배치가 그대로인 기기 모두), `바로 가기` 링크에 초점을 둔 채 가로로 돌리면 초점이 화면 제목으로 가는지(빠른 이동은 가로에서 사라짐). 휴대폰 가로에서 첫 행동 버튼이 스크롤 없이 첫 화면 안에 보이는지 — 에뮬레이션은 863×360·844×390 에서 버튼 아래 끝이 332px(0.92·0.85화면)로 여유가 28~58px 뿐이고, 실제 기기는 주소창·도구 막대가 화면 높이를 더 줄일 수 있다(LAND-FIT).
 6. **인쇄 미리보기** — 도록 `⎙ 인쇄` → 미리보기에서 도구 막대·연습 안내·토스트가 빠지고 도판이 쪽 중간에서 잘리지 않는지, 저장한 HTML 을 다른 기기에서 열어 같은 내용인지.
 7. **터치** — 지도 칸·이동 버튼·면 바로 가기·증거 체크박스를 실제 손가락으로 눌러 잘못 눌림이 없는지. `바로 가기` 링크가 해당 패널로 부드럽게 내려가는지.
 8. **3장 긴 버튼** — 관문 선택지(`◎ 청동판을 울려 …` / `◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기`)가 실제 휴대폰 글꼴(삼성·iOS 한글 글꼴)에서도 낱말 중간에서 끊기지 않고 2줄 안팎인지(에뮬레이션은 이 환경의 글꼴로만 잼).
@@ -372,6 +375,7 @@ iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 
 | 3장 사건 시제 | cosmetic | `packages/game-cage/src/content/chapters.ts` `FINAL_SIGNAL_TEXT` | 3차: 도록 3장 사건 `청동판을 신호대에 매달아 울린다` / `청동판으로 노을빛을 던진다`(현재형) | **해결 확인** — `울렸다` / `던졌다`. S7 `[TENSE]` 점검 통과. 3차 서버·클라이언트로 S7 을 돌리면 이 두 점검만 실패(§7) |
 | R3-CLIENT-ROTATE-MOVE-FOCUS | minor(a11y) | `apps/client/src/ui/keepFocus.ts` | 3차: 휴대폰 세로에서 이동 버튼에 초점 → 가로 → 세로 뒤 초점이 body | **해결 확인** — S4 Pixel 7·iPad 세로에서 같은 `past-move-furnace`. 3차 빌드: Pixel 7 에서 body(§7) |
 | R4-CLIENT-JUMPNAV-ROTATE-FOCUS (빠른 이동 회전 초점) | minor(a11y) | `apps/client/src/ui/JumpNav.tsx`(`data-focus-fallback`)·`ui/keepFocus.ts` | 4차 후속 지적: 좁은 배치 전용 빠른 이동 링크에 초점을 둔 채 가로로 돌리면 링크가 사라져 초점이 body | **해결 확인(5차 E2E 회귀 점검 신설, 결정 9)** — S4 `[JUMP-ROTATE]` 4개(과거·미래 × 412×839↔863×360·390×844↔844×390): 가로에서 `#past-chapter-title`/`#fx-chapter-title`, 세로 복귀 뒤에도 같은 제목. 3차 빌드로 같은 S4 를 돌리면 4개 모두 가로·세로 복귀 body 로 실패(§7) |
+| D7-SAME-LAYOUT-ROTATE (6차 팀장 통합 — `[D7-ROTATE-REVEAL]` 첫 실행이 찾음) | minor(a11y) | `apps/client/src/ui/keepFocus.ts`(`FocusSight.shownBeforeResize`, `watchSight` 의 `settled`) | 첫 실행(`--ports 8901-8909`): M-ipad-portrait 810×1080 → 1080×810 은 두 방향 모두 넓은 배치(`is-wide`)라 배치 값이 바뀌지 않아 `useKeepFocusAcross` 의 D7 스크롤이 돌지 않았고, 초점 이동 버튼이 세로 877/939 ≤ 1080 → 가로 888/949 > 810 으로 화면 밖에 남음 — 6/7, 점검 274/275 | **해결 확인** — 창 크기 변화가 가라앉은 뒤(`SIGHT_SETTLE_MS` 500 + 50ms) 크기가 바뀌기 전 화면 안이던 초점 요소가 지금 화면 밖이면 보이게 스크롤. 재실행(`--ports 8911-8919`) iPad 가로 749/810 ≤ 810, 7/7·275/275. 회귀 테스트 `test/regression/wave6.final.test.ts` D7-SAME-LAYOUT-ROTATE 6개 |
 | R3-CLIENT-SPARSE-STATUS | minor | `apps/client/src/screens/future/statusText.ts` | 3차: 읽은 칸 부족 문장이 `? 사전에 없는 표현` 으로 보이고 메모는 '읽은 것은 ‘넣었다’…' 라 서로 어긋남 | **해결 확인** — `△ 읽은 뜻이 모자람`(`data-parse-kind="sparse"`), `사전에 없는 표현` 동시 표시 없음 |
 | R3-PARSER-NEG-CONTRACTION (화면) | minor | 파서 | 3차: `새장에 어둠을 담진 않았다` 가 후보 1개 | **해결 확인(화면)** — `≠ 부정문`, 후보 줄 없음 |
 | 데스크톱 3장 비활성 관문 버튼 높이 | 관찰 | `past.css` 넓은 배치 행동 열(257px) | 1280×800 에서 `◇ 청동판으로 빛을 던져 동쪽 기둥으로 …` 비활성 버튼이 라벨 3줄 + 이유 2줄 = 116px | 보고만(결함 아님 — 줄바꿈·넘침 없음). 휴대폰(298·328px)보다 데스크톱 행동 열이 좁다 |
@@ -405,10 +409,22 @@ iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 
 
 즉 `[JUMP-ROTATE]` 는 빠른 이동 대체 초점이 없는 빌드(3차)를, `[LAND-FIT]` 는 5차 낮은 배치 수정 전 빌드(3·4차)를 잡는다. c227de2 의 399~443px 는 client5 가 보고한 '전' 값(863×360·844×390 모두 399/443)과 같다.
 
+### 6차 팀장 통합 — 새 점검 `[D7-ROTATE-REVEAL]` 이 수정 전 작업 트리에서 결함을 잡음
+
+따로 예전 빌드를 만들지 않았다. 점검을 넣은 뒤 첫 실행(`npm run e2e -- --ports 8901-8909`, 헤드리스 셸, 그때의 작업 트리 — 6차 최종 수정 fix6 까지 들어간 클라이언트)이 곧 '수정 전' 비교다.
+
+| 클라이언트 | 전체 | 실패한 점검 |
+|---|---|---|
+| 6차 작업 트리(팀장 통합 수정 전) | 실패 — 6/7 시나리오, 점검 274/275 | **`[D7-ROTATE-REVEAL]` M-ipad-portrait 1개** — 세로 877/939 ≤ 1080 → 가로 888/949 > 810(화면 밖). 810×1080 ↔ 1080×810 은 두 방향 모두 넓은 배치라 배치 값이 바뀌지 않아 `useKeepFocusAcross` 의 D7 스크롤이 돌지 않았다. M-android-portrait(배치가 바뀌는 회전)는 통과 |
+| 작업 트리(팀장 통합 수정 뒤 — `keepFocus.ts` `shownBeforeResize`·`settled`) | 통과 — 7/7, 142/142, 275/275 | 없음 |
+
+즉 `[D7-ROTATE-REVEAL]` 는 배치 전환 경로만 보이게 하던 6차 최종 클라이언트를 잡는다. 999cbce(5차) 빌드로는 돌리지 않았다.
+
 ## 8. 다른 작업자가 화면을 바꿀 때
 
 - testid 가 바뀌어도 역할·글자 대체로 대부분 계속 돈다. 대체로도 못 찾으면 그 단계가 `찾지 못함: <무엇> (시도: testid, role…)` 로 실패하고 `e2e/out/screens/S?-FAIL-*.png` 가 남는다. report.json `selectors.fallbackCount` 가 0 이 아니면 testid 가 바뀐 곳이 있다는 뜻이다.
 - 버튼 글자(접근성 이름)를 바꿀 때는 `e2e/lib/flows.mjs` 의 대체 정규식(예: `/저장하고 심사 받기/`, `/제출 — 과거에게 기능 부여/`, `/면 바로 가기/`, `'새 논문으로 시작'`, `/인용 모두 해제/`)과 면 이름 → id 표 `FACE_ID` 를 함께 고친다.
 - E2E 가 기대는 표시: 과거 `.past-grid > .past-slot-*`(칸 순서)·`.past-grid.is-wide/.is-short`, `#past-actions .pa-btn`·`.pa-btn-text`·`.pa-btn-reason`, `[data-testid=past-here] .feat-sym`, `.past-intro`, `.past-head-badges`, 미래 `.fx-chips`, `#fx-composer`, `.fx-evidence input[type=checkbox]`, `.fx-ev-group-title`, `[data-parse-kind]`(화면에 하나)·`.fx-parse-count`·`.fx-parse-notes li`, `[data-testid=future-preserve]`, `[data-testid=future-review-optional]`, `.fx-review`, `.fx-verdict-main`, 도록 `.cat-entry`·`.cat-plate`·`h3.cat-h`('사용 시설'·'그날의 사건')·`.cat-last`·`.cat-route li`·`.cat-closing`, 로비 `.lobby-field-error`·`#lobby-code-err`·`[data-testid=lobby-error]`·`[data-testid=lobby-tickets]`, 공통 `.topbar`, `dialog[open]`·`[data-testid=confirm-cancel]`, `<head> link[rel~=icon]`, 빠른 이동 `[data-testid=past-jump|future-jump] a`·`data-focus-fallback` 과 화면 제목 `h1#past-chapter-title`·`h1#fx-chapter-title`(S4 `[JUMP-ROTATE]` — 제목 id 를 바꾸면 `e2e/scenarios/s4-devices.mjs` 의 `JUMP_NAV` 를 함께 고친다).
+- `[D7-ROTATE-REVEAL]`(S4 `focusSight`)은 클라이언트가 창 크기 변화가 가라앉은 뒤(`apps/client/src/ui/keepFocus.ts` `SIGHT_SETTLE_MS` 500 + 50ms) 보이게 한다는 시간에 기대어 회전 뒤 800ms 부터 잰다 — `SIGHT_SETTLE_MS` 를 늘리면 `focusSight` 의 첫 대기(400ms)도 함께 늘린다.
 - 로비 좌석 표 저장 키(`cage-scholars:tickets:v1`, `{gameId, roomId, roomCode, seatId, reconnectKey}` 배열)를 바꾸면 S7 의 이어받기가 깨진다 — `e2e/scenarios/s7-garden.mjs` 의 `TICKETS_KEY` 를 함께 고친다.
 - 3장 관문·마지막 신호 문구(`FINAL_SIGNAL_TEXT`)를 바꾸면 S7 의 `FINAL` 표(기호·choice·action·facility·diary)를 함께 고친다 — 일부러 상수를 가져오지 않고 글자를 적어 두어, 문구가 바뀌면 E2E 가 알린다.
