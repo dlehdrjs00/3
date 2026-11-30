@@ -13,7 +13,7 @@ import type {
   TailTag,
 } from '../contracts.ts';
 import { conjugate, eoForm, hadaTable, type StemPos } from './conjugate.ts';
-import { addJong, finalClass, isAllSyllables, lastChar, replaceLast, type FinalClass } from './hangul.ts';
+import { addJong, finalClass, isAllSyllables, jongOf, lastChar, replaceLast, type FinalClass } from './hangul.ts';
 import { getRules } from './rules/index.ts';
 import type { ParticleDef, RulesDef } from './rules/types.ts';
 
@@ -45,6 +45,15 @@ export interface Cand {
   gateKind: GateKind | null;
   /** 같은 표제어의 여러 읽기 중 우선순위(작을수록 먼저) */
   prio: number;
+  /**
+   * 조사(또는 서술격 조사)로 끝나는 낱말인가. 조사는 어절의 끝이므로 같은 어절에서 이 낱말 뒤에 다른 낱말이 올 수 없다
+   * (wm-rules-1 '조사 닫기': '4랑해'·'너랑해'·'일요일에'를 나눠 읽지 않는다).
+   */
+  closes: boolean;
+  /**
+   * 용언 활용형이면 그 어미 id(등록 표면형이면 'extra'). 문맥 규칙(먹기 전)과 '용언 닫기'(같은 어절에서 활용형 뒤에 체언이 오지 않음)에 쓴다.
+   */
+  endingId?: string;
   /** 생성 순서(결정론적 동률 처리) */
   seq: number;
 }
@@ -56,8 +65,23 @@ export interface NumSuffix {
   restNote?: string;
 }
 
+/** 이 사전에서 쓰는 문맥 규칙(사전에 표제어가 있는 것만) */
+export interface EngineContext {
+  timeNoun: null | {
+    lexemeId: string;
+    bare: string;
+    bareFreeId: string;
+    note: string;
+    afterEndings: Set<string>;
+    afterUnits: Set<string>;
+    afterLexemes: Set<string>;
+  };
+  nominalized: Map<string, { freeId: string; lexemeId: string; endingId: string; note: string }>;
+}
+
 export interface Engine {
   rules: RulesDef;
+  context: EngineContext;
   index: Map<string, Cand[]>;
   maxLen: number;
   /** 정수 뒤 한글 꼬리(단위·조사) */
@@ -120,9 +144,14 @@ class SuffixTables {
       const form = pick(p, prevFc);
       const s = prefix + form;
       push(s);
-      // 한테는→한텐, 에게는→에겐 (조사 뒤에서만)
+      // 한테는→한텐, 에게는→에겐, 에는→엔 (조사 뒤에서만)
       if (prev && prev.contractNeun && p.id === 'eun' && prevFc === 'vowel' && prefix.length > 0) {
         push(replaceLast(prefix, addJong(lastChar(prefix), 'ㄴ')));
+      }
+      // 앞말 바로 뒤 조사 + 서술격 조사(어디쯤이야, 너만이야, 여기까지야)
+      if (p.copula && depth === 1) {
+        const sfc = finalClass(s);
+        for (const c of this.rules.particleCopula) push(s + (sfc === 'vowel' ? c.vowel : c.cons));
       }
       if (depth >= this.rules.maxParticleChain) return;
       for (const nid of p.next ?? []) {
@@ -180,6 +209,17 @@ function freeHead(fx: FreeLexemeDef): string {
   return fx.forms?.[0] ?? fx.id;
 }
 
+/**
+ * R6 명시 목록(대명사, particles 'none')의 형태가 조사(축약 포함)로 끝나는가.
+ * 첫 형태(나·너·저)와 받침 없는 한 음절 관형 축약(내·네·제)만 조사 없는 형태로 보고, 나머지(나도·내가·난·날·나야 …)는 조사로 끝난다.
+ */
+function pronounFormCloses(fx: FreeLexemeDef, f: string): boolean {
+  if (fx.cat !== 'pronoun' || (fx.particles ?? 'none') !== 'none' || !fx.forms) return false;
+  if (f === fx.forms[0]) return false;
+  if (f.length === 1 && jongOf(f) === '') return false;
+  return true;
+}
+
 export function compileEngine(def: DictDef): Engine {
   const rules = getRules(def.rulesVersion);
   const T = new SuffixTables(rules);
@@ -215,12 +255,14 @@ export function compileEngine(def: DictDef): Engine {
     if (!lx.forms && !lx.stem && !lx.extra) throw new DictCompileError(`forms·stem·extra 가 모두 없음: ${lx.id}`);
     const exclude = new Set(lx.exclude ?? []);
     const usedExclude = new Set<string>();
-    const add = (key: string, parts: PartSpec[], tail: TailKey | null, prio: number): void => {
+    const add = (key: string, parts: PartSpec[], tail: TailKey | null, prio: number, closes = false, endingId?: string): void => {
       if (exclude.has(key)) {
         usedExclude.add(key);
         return;
       }
-      addCand(key, { move: true, lexemeId: lx.id, parts, tail, gate: null, gateKind: null, prio });
+      const c: Omit<Cand, 'seq'> = { move: true, lexemeId: lx.id, parts, tail, gate: null, gateKind: null, prio, closes };
+      if (endingId !== undefined) c.endingId = endingId;
+      addCand(key, c);
     };
     if (lx.forms) {
       const particles = defaultParticles(lx);
@@ -233,6 +275,7 @@ export function compileEngine(def: DictDef): Engine {
             [{ len: f.length, lex: true }, { len: sfx.s.length, lex: false, freeCat: 'particle', note: sfx.note }],
             null,
             sfx.copula ? P_COPULA : P_PARTICLE,
+            true,
           );
         }
         if (lx.hada) {
@@ -242,6 +285,8 @@ export function compileEngine(def: DictDef): Engine {
               [{ len: f.length, lex: true }, { len: h.surface.length, lex: false, freeCat: 'functional', note: `하다 + ${h.note}` }],
               tailOf(h.tail, h.endingId),
               P_CONJ,
+              false,
+              h.endingId,
             );
           }
           if (lx.eoHada && lx.hada === 'adj') {
@@ -252,6 +297,8 @@ export function compileEngine(def: DictDef): Engine {
                 [{ len: f.length, lex: true }, { len: rest.length, lex: false, freeCat: 'functional', note: `-어하다 + ${h.note}` }],
                 tailOf(h.tail, h.endingId),
                 P_CONJ,
+                false,
+                h.endingId,
               );
             }
           }
@@ -262,7 +309,7 @@ export function compileEngine(def: DictDef): Engine {
       if (lx.pos !== 'verb' && lx.pos !== 'adj') throw new DictCompileError(`stem 은 동사·형용사만: ${lx.id}`);
       const pos: StemPos = lx.pos === 'adj' ? 'a' : 'v';
       for (const cf of conjugate(lx.stem, lx.irregular, pos, rules)) {
-        add(cf.surface, [{ len: cf.surface.length, lex: true, note: cf.note }], tailOf(cf.tail, cf.endingId), P_CONJ);
+        add(cf.surface, [{ len: cf.surface.length, lex: true, note: cf.note }], tailOf(cf.tail, cf.endingId), P_CONJ, false, cf.endingId);
       }
       if (lx.eoHada) {
         const eo = eoForm(lx.stem, lx.irregular);
@@ -272,11 +319,13 @@ export function compileEngine(def: DictDef): Engine {
             [{ len: eo.length, lex: true }, { len: h.surface.length, lex: false, freeCat: 'functional', note: `-어하다 + ${h.note}` }],
             tailOf(h.tail, h.endingId),
             P_CONJ,
+            false,
+            h.endingId,
           );
         }
       }
     }
-    for (const x of lx.extra ?? []) add(x, [{ len: x.length, lex: true, note: '등록 표면형' }], null, P_EXTRA);
+    for (const x of lx.extra ?? []) add(x, [{ len: x.length, lex: true, note: '등록 표면형' }], null, P_EXTRA, false, lx.stem ? 'extra' : undefined);
     for (const x of exclude) {
       if (!usedExclude.has(x)) throw new DictCompileError(`${lx.id}.exclude 의 '${x}' 는 생성되지 않는 형태(낡은 예외)`);
     }
@@ -302,12 +351,13 @@ export function compileEngine(def: DictDef): Engine {
       gate = [...after];
     }
     const isNumHost = (f: string): boolean => rules.numberHosts.includes(f);
-    const add = (key: string, parts: PartSpec[], tail: TailKey | null, prio: number): void => {
+    const isAdnHost = (f: string): boolean => rules.adnominalHosts.includes(f);
+    const add = (key: string, parts: PartSpec[], tail: TailKey | null, prio: number, closes = false, endingId?: string): void => {
       if (exclude.has(key)) {
         usedExclude.add(key);
         return;
       }
-      addCand(key, {
+      const c: Omit<Cand, 'seq'> = {
         move: false,
         freeId: fx.id,
         freeCat: fx.cat,
@@ -316,7 +366,10 @@ export function compileEngine(def: DictDef): Engine {
         gate,
         gateKind: gate ? 'aux' : null,
         prio,
-      });
+        closes,
+      };
+      if (endingId !== undefined) c.endingId = endingId;
+      addCand(key, c);
     };
     const baseNote = (extra?: string): string => {
       const label = fx.auxOnly ? `보조용언 ${head}` : `${CAT_LABEL[fx.cat]} ${head}`;
@@ -326,7 +379,8 @@ export function compileEngine(def: DictDef): Engine {
       const particles = fx.particles ?? 'none';
       const copula = fx.copula ?? false;
       for (const f of fx.forms) {
-        add(f, [{ len: f.length, lex: true, freeCat: fx.cat, note: baseNote() }], isNumHost(f) ? 'NUM' : null, P_BARE);
+        const bareTail: TailKey | null = isNumHost(f) ? 'NUM' : isAdnHost(f) ? 'ADN' : null;
+        add(f, [{ len: f.length, lex: true, freeCat: fx.cat, note: baseNote() }], bareTail, P_BARE, pronounFormCloses(fx, f));
         for (const sfx of T.nominal(f, particles, copula)) {
           add(
             f + sfx.s,
@@ -336,6 +390,7 @@ export function compileEngine(def: DictDef): Engine {
             ],
             null,
             sfx.copula ? P_COPULA : P_PARTICLE,
+            true,
           );
         }
       }
@@ -348,11 +403,15 @@ export function compileEngine(def: DictDef): Engine {
           [{ len: cf.surface.length, lex: true, freeCat: fx.cat, note: baseNote(cf.note) }],
           tailOf(cf.tail, cf.endingId),
           P_CONJ,
+          false,
+          cf.endingId,
         );
       }
     }
+    // 활용하지 않는 무료어의 등록 표면형(이걸·여기서·뭘·누가·왜요·그래요 …)은 조사(축약 포함)로 끝난다
     for (const x of fx.extra ?? []) {
-      add(x, [{ len: x.length, lex: true, freeCat: fx.cat, note: baseNote() }], null, P_EXTRA);
+      // 활용하는 무료어의 등록 표면형(마·마요·놔·되어)은 용언 활용형으로 본다(어미 id 'extra')
+      add(x, [{ len: x.length, lex: true, freeCat: fx.cat, note: baseNote() }], null, P_EXTRA, !fx.stem, fx.stem ? 'extra' : undefined);
     }
     for (const x of exclude) {
       if (!usedExclude.has(x)) throw new DictCompileError(`${fx.id}.exclude 의 '${x}' 는 생성되지 않는 형태(낡은 예외)`);
@@ -365,7 +424,17 @@ export function compileEngine(def: DictDef): Engine {
   const addName = (key: string, hostLen: number, hostNote: string, rest: Suffix | null): void => {
     const parts: PartSpec[] = [{ len: hostLen, lex: true, freeCat: 'name', note: hostNote }];
     if (rest) parts.push({ len: rest.s.length, lex: false, freeCat: 'particle', note: rest.note });
-    addCand(key, { move: false, freeId: `name:${key.slice(0, hostLen)}`, freeCat: 'name', parts, tail: null, gate: null, gateKind: null, prio: rest ? P_PARTICLE : P_BARE });
+    addCand(key, {
+      move: false,
+      freeId: `name:${key.slice(0, hostLen)}`,
+      freeCat: 'name',
+      parts,
+      tail: null,
+      gate: null,
+      gateKind: null,
+      prio: rest ? P_PARTICLE : P_BARE,
+      closes: rest !== null,
+    });
     nameSurfaces.push(key);
   };
   for (const n of roleNames) {
@@ -389,20 +458,21 @@ export function compileEngine(def: DictDef): Engine {
     const mk = (key: string, rest: Suffix | null): void => {
       const parts: PartSpec[] = [{ len: u.length, lex: true, freeCat: 'number', note: `단위 ${u}` }];
       if (rest) parts.push({ len: rest.s.length, lex: false, freeCat: 'particle', note: rest.note });
-      addCand(key, { move: false, freeId: `unit:${u}`, freeCat: 'number', parts, tail: null, gate: ['NUM'], gateKind: 'unit', prio: rest ? P_PARTICLE : P_BARE });
+      addCand(key, { move: false, freeId: `unit:${u}`, freeCat: 'number', parts, tail: null, gate: ['NUM'], gateKind: 'unit', prio: rest ? P_PARTICLE : P_BARE, closes: rest !== null });
     };
     mk(u, null);
     for (const sfx of T.nominal(u, 'all', true)) mk(u + sfx.s, sfx);
   }
   for (const b of rules.boundNouns) {
-    const mk = (key: string, hostLen: number, rest: Suffix | null): void => {
+    const mk = (key: string, hostLen: number, rest: Suffix | null, closes: boolean): void => {
       const parts: PartSpec[] = [{ len: hostLen, lex: true, freeCat: 'ending', note: `의존 명사 ${b.base}` }];
       if (rest) parts.push({ len: rest.s.length, lex: false, freeCat: 'particle', note: rest.note });
-      addCand(key, { move: false, freeId: `bound:${b.base}`, freeCat: 'ending', parts, tail: null, gate: ['ADN'], gateKind: 'bound', prio: rest ? P_PARTICLE : P_BARE });
+      addCand(key, { move: false, freeId: `bound:${b.base}`, freeCat: 'ending', parts, tail: null, gate: ['ADN'], gateKind: 'bound', prio: rest ? P_PARTICLE : P_BARE, closes });
     };
-    mk(b.base, b.base.length, null);
-    for (const sfx of T.nominal(b.base, b.particles, b.copula)) mk(b.base + sfx.s, b.base.length, sfx);
-    for (const x of b.extra) mk(x, x.length, null);
+    mk(b.base, b.base.length, null, false);
+    for (const sfx of T.nominal(b.base, b.particles, b.copula)) mk(b.base + sfx.s, b.base.length, sfx, true);
+    // 걸·건·건데·건지 = 거 + 조사·서술격 조사 축약
+    for (const x of b.extra) mk(x, x.length, null, true);
   }
 
   // ---------------------------------------------------------------- 같은 표제어 중복 읽기 정리
@@ -461,6 +531,31 @@ export function compileEngine(def: DictDef): Engine {
     throw new DictCompileError(`예외 표에 없는 동형 충돌 ${conflicts.length}건:\n${conflicts.join('\n')}`);
   }
 
+  // ---------------------------------------------------------------- 관형어 호스트 검증(이동어 표면형이면 안 된다)
+  for (const h of rules.adnominalHosts) {
+    const list = index.get(h);
+    if (list?.some((c) => c.move && c.gateKind === null)) throw new DictCompileError(`관형어 호스트 '${h}' 가 이동어 표면형임`);
+  }
+
+  // ---------------------------------------------------------------- 문맥 규칙(사전에 표제어가 있는 것만)
+  const context: EngineContext = { timeNoun: null, nominalized: new Map() };
+  const tn = rules.context?.timeNoun;
+  if (tn && idSet.has(tn.lexemeId) && freeIds.has(tn.bareFreeId)) {
+    context.timeNoun = {
+      lexemeId: tn.lexemeId,
+      bare: tn.bare,
+      bareFreeId: tn.bareFreeId,
+      note: tn.note,
+      afterEndings: new Set(tn.afterEndings),
+      afterUnits: new Set(tn.afterUnits),
+      afterLexemes: new Set(tn.afterLexemes.filter((id) => idSet.has(id))),
+    };
+    for (const nb of rules.context?.nominalizedBeforeTime ?? []) {
+      if (!idSet.has(nb.lexemeId) || !freeIds.has(nb.freeId)) continue;
+      context.nominalized.set(nb.surface, { freeId: nb.freeId, lexemeId: nb.lexemeId, endingId: nb.endingId, note: nb.note });
+    }
+  }
+
   // ---------------------------------------------------------------- 숫자 꼬리
   const intSuffix = new Map<string, NumSuffix>();
   const timeSuffix = new Map<string, NumSuffix>();
@@ -496,6 +591,7 @@ export function compileEngine(def: DictDef): Engine {
 
   return {
     rules,
+    context,
     index,
     maxLen,
     intSuffix,

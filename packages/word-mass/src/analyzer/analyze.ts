@@ -12,6 +12,12 @@
  *  R5 무료/이동 동형은 compileDict 시점에 예외 표로만 해결(여기서는 충돌이 없다).
  *  R6 대명사 조사 결합형은 명시 목록(사전)으로만.
  *  R7 호격 조사는 배역명 뒤에서만(사전 컴파일 시 배역명에만 생성).
+ *
+ * 규칙 보강(wm-rules-1, docs/EXCEPTIONS.md 2절):
+ *  조사 닫기: 조사·서술격 조사로 끝난 낱말 뒤에는 같은 어절에서 다른 낱말이 오지 않는다('4랑해', '너랑해', '일요일에'를 나눠 읽지 않음).
+ *  용언 닫기: 용언 활용형(관형형·-기 명사형 제외) 뒤에는 같은 어절에서 용언(보조용언 포함)만 온다('사이'·'사전'을 [사다] + 체언으로 나누지 않음).
+ *  숫자 어절: 숫자 토큰은 단위·조사만 받는다(어절 전체가 숫자 낱말 하나). 앞말에 붙은 숫자('사1랑')는 형식 오류.
+ *  문맥 규칙: 맨형 '전'은 시간 앞말 뒤에서 [전], '자기'는 [전] 앞에서 [자다](세는 쪽으로만 바꾼다).
  */
 import {
   MAX_TEXT_LEN,
@@ -28,13 +34,18 @@ import {
   type Suggestion,
 } from '../contracts.ts';
 import { normalizeMoves } from '../ledger/pure.ts';
-import type { Cand, Engine, TailKey } from './compile.ts';
+import type { Cand, Engine, NumSuffix, TailKey } from './compile.ts';
 import { choseong, finalClass, jamoEditDistance, toJamo } from './hangul.ts';
-import { charClass, normalizeText, type CharClass } from './normalize.ts';
+import { charClass, normalizeText, TRANSPARENT_PUNCT, type CharClass } from './normalize.ts';
 
 /** 이보다 긴 본문은 세부 분석 없이 전체를 오류 형태 하나로 둔다(TOO_LONG은 어차피 전송 불가) */
 const HARD_CAP = MAX_TEXT_LEN * 5;
 const MAX_SUGGESTIONS = 3;
+/**
+ * 편집거리 제안(비용이 큰 부분)을 계산하는 오류 어절 수 상한. 그 뒤 오류는 제안 없이 안내만 준다.
+ * 무작위 글자로 채운 긴 본문이 서버·브라우저에서 분석 한 번에 수백 ms 를 쓰지 않게 한다.
+ */
+const MAX_NEAR_SUGGESTED = 4;
 
 // ---------------------------------------------------------------------------
 // 토큰
@@ -182,6 +193,8 @@ interface Reading {
   lexemeIds: string[];
   cand: Cand;
   tail: TailKey | null;
+  /** 조사로 끝난 낱말(같은 어절에서 뒤에 낱말이 올 수 없다) */
+  closes: boolean;
 }
 
 const readingCache = new WeakMap<Engine, Map<string, Reading | null>>();
@@ -194,13 +207,15 @@ function makeReading(list: Cand[]): Reading {
     const top = Math.min(...all.map((c) => c.prio));
     const movers = all.filter((c) => c.prio === top);
     const ids = [...new Set(movers.map((c) => c.lexemeId as string))].sort();
-    return { kind: ids.length > 1 ? 'ambiguous' : 'move', lexemeIds: ids, cand: movers[0], tail: movers[0].tail };
+    return { kind: ids.length > 1 ? 'ambiguous' : 'move', lexemeIds: ids, cand: movers[0], tail: movers[0].tail, closes: movers[0].closes };
   }
   // 무료 읽기가 여럿이면(예: '네' = 대명사·응답) 같은 우선순위 안에서 응답을 대표로 보인다(설명용, 이동에는 영향 없음)
   const top = Math.min(...list.map((c) => c.prio));
   const tops = list.filter((c) => c.prio === top);
   const rep = tops.find((c) => c.freeCat === 'response') ?? tops[0];
-  return { kind: 'free', lexemeIds: [], cand: rep, tail: rep.tail };
+  // 대표 읽기에 꼬리가 없으면 다른 무료 읽기의 단위·관형 꼬리(NUM·ADN)를 쓴다('네 거' = 너의 거). 보조용언 꼬리는 보태지 않는다.
+  const tail = rep.tail ?? tops.find((c) => c.tail === 'ADN' || c.tail === 'NUM')?.tail ?? null;
+  return { kind: 'free', lexemeIds: [], cand: rep, tail, closes: rep.closes };
 }
 
 /** 구간 표면형 key를 앞 꼬리 tailIn 아래에서 읽는다(R3·게이트 처리). 읽을 수 없으면 null */
@@ -258,12 +273,29 @@ function better(a: Decomp, b: Decomp): boolean {
 
 const TAIL_INDEX: Record<string, number> = { '-': 0, EO: 1, GO: 2, JI: 3, GE: 4, EOYA: 5, EODO: 6, MYEON: 7, NUM: 8, ADN: 9 };
 
-function solveFrom(engine: Engine, syl: string[], start: number, tailIn: TailKey | null): Decomp | null {
+/** 용언 활용형 읽기인가(어미가 붙은 용언·하다 결합·보조용언, 활용하는 낱말의 등록 표면형) */
+function isPredicate(r: Reading): boolean {
+  return r.cand.endingId !== undefined;
+}
+
+/**
+ * 용언 닫기: 이 낱말 뒤에는 같은 어절에서 용언만 올 수 있는가.
+ * 관형형(뒤에 의존 명사·체언이 온다)과 -기 명사형(먹기전에)은 닫지 않는다.
+ */
+function endsPredicate(r: Reading): boolean {
+  return isPredicate(r) && r.tail !== 'ADN' && r.cand.endingId !== 'base-기';
+}
+
+/**
+ * 어절 syl[start..] 의 최선 분해(R1·R2). loose 가 true 면 '조사 닫기'·'용언 닫기'를 풀고 푼다(띄어쓰기 제안용, 판정에는 쓰지 않는다).
+ */
+function solveFrom(engine: Engine, syl: string[], start: number, tailIn: TailKey | null, loose = false): Decomp | null {
   const n = syl.length;
   const memo = new Map<number, Decomp | null>();
-  const best = (pos: number, tail: TailKey | null): Decomp | null => {
+  /** afterPred: 같은 어절에서 바로 앞 낱말이 용언 활용형(용언 닫기) */
+  const best = (pos: number, tail: TailKey | null, afterPred: boolean): Decomp | null => {
     if (pos === n) return { count: 0, moving: 0, lens: [], words: [] };
-    const mk = pos * 16 + TAIL_INDEX[tail ?? '-'];
+    const mk = pos * 32 + TAIL_INDEX[tail ?? '-'] * 2 + (afterPred ? 1 : 0);
     if (memo.has(mk)) return memo.get(mk) as Decomp | null;
     let bestD: Decomp | null = null;
     const maxL = Math.min(engine.maxLen, n - pos);
@@ -276,7 +308,11 @@ function solveFrom(engine: Engine, syl: string[], start: number, tailIn: TailKey
     for (let l = maxL; l >= 1; l--) {
       const r = readingAt(engine, keys[l - 1], tail);
       if (!r) continue;
-      const rest = best(pos + l, r.tail);
+      // 조사 닫기: 조사로 끝난 낱말은 어절의 마지막 낱말이어야 한다
+      if (r.closes && !loose && pos + l < n) continue;
+      // 용언 닫기: 용언 활용형 뒤에는 용언만
+      if (afterPred && !loose && !isPredicate(r)) continue;
+      const rest = best(pos + l, r.tail, endsPredicate(r));
       if (!rest) continue;
       const cand: Decomp = {
         count: rest.count + 1,
@@ -289,7 +325,7 @@ function solveFrom(engine: Engine, syl: string[], start: number, tailIn: TailKey
     memo.set(mk, bestD);
     return bestD;
   };
-  return best(start, tailIn);
+  return best(start, tailIn, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -457,6 +493,39 @@ function errorOf(code: AnalysisErrorCode, start: number, end: number, canonical:
 // 본체
 // ---------------------------------------------------------------------------
 
+/** 분석 한 번의 공유 상태 */
+interface UnitCtx {
+  engine: Engine;
+  canonical: string;
+  morphs: Morph[];
+  errors: AnalysisError[];
+  ambiguous: Morph[];
+  /** 문맥 규칙용 낱말 목록(어절 순서) */
+  words: WordInfo[];
+  roleHint: string;
+  /** 남은 편집거리 제안 계산 횟수 */
+  nearBudget: number;
+}
+
+/** 분석된 낱말 하나(문맥 규칙용) */
+interface WordInfo {
+  /** canonical 기준 낱말 구간 */
+  start: number;
+  end: number;
+  /** 낱말의 음절(투명 부호 제외) */
+  text: string;
+  /** 낱말 본체(lex 부분) 형태의 morphs 안 위치 */
+  mi: number;
+  kind: 'move' | 'free' | 'ambiguous' | 'number';
+  lexemeId?: string;
+  freeId?: string;
+  endingId?: string;
+  /** 낱말이 조사 없이 본체 하나로만 되어 있는가 */
+  bare: boolean;
+  /** 숫자 낱말·단위 낱말의 단위 */
+  unit?: string;
+}
+
 export function analyze(text: string, dict: CompiledDict, opts?: AnalyzeOptions): Analysis {
   const engine = dict.engine as Engine;
   const input = typeof text === 'string' ? text : '';
@@ -470,7 +539,8 @@ export function analyze(text: string, dict: CompiledDict, opts?: AnalyzeOptions)
     errors.push(errorOf('EMPTY', 0, 0, canonical, '빈 메시지는 보낼 수 없어요. 낱말을 하나 이상 써 주세요.', []));
     return finish(dict, input, canonical, notices, morphs, errors, ambiguous, opts);
   }
-  if (canonical.length > MAX_TEXT_LEN) {
+  const tooLong = canonical.length > MAX_TEXT_LEN;
+  if (tooLong) {
     errors.push(
       errorOf(
         'TOO_LONG',
@@ -487,6 +557,8 @@ export function analyze(text: string, dict: CompiledDict, opts?: AnalyzeOptions)
     }
   }
 
+  // 어차피 보낼 수 없는 긴 본문에는 편집거리 제안을 계산하지 않는다
+  const ctx: UnitCtx = { engine, canonical, morphs, errors, ambiguous, words: [], roleHint, nearBudget: tooLong ? 0 : MAX_NEAR_SUGGESTED };
   let prevTail: TailKey | null = null;
   for (const tok of tokenize(canonical)) {
     switch (tok.t) {
@@ -535,106 +607,174 @@ export function analyze(text: string, dict: CompiledDict, opts?: AnalyzeOptions)
         break;
       }
       case 'unit': {
-        prevTail = analyzeUnit(engine, dict, tok, canonical, prevTail, morphs, errors, ambiguous, roleHint);
+        prevTail = analyzeUnit(ctx, tok, prevTail);
         break;
       }
     }
   }
+  applyContextRules(ctx);
   return finish(dict, input, canonical, notices, morphs, errors, ambiguous, opts);
 }
 
+/** 숫자 토큰이 앞말 한글에 붙어 있는가(사이에 투명 부호만 있어도 붙은 것으로 본다: '사1랑', '사"1랑') */
+function numberGlued(canonical: string, start: number): boolean {
+  let i = start - 1;
+  while (i >= 0 && TRANSPARENT_PUNCT.has(canonical[i])) i--;
+  if (i < 0) return false;
+  const c = canonical.charCodeAt(i);
+  return c >= 0xac00 && c <= 0xd7a3;
+}
+
+/**
+ * 띄어쓰기 제안: syl 을 '조사 닫기'·'용언 닫기' 없이 풀어 보고, 조사로 끝난 낱말 뒤·용언 뒤 체언 앞마다 띄우면 조각마다 분석되는지 본다.
+ * 띄울 음절 위치(그 음절 앞에 공백) 목록을 돌려준다. 고칠 수 없으면 null.
+ * '요'로 끝나는 조각 뒤, 한 음절 활용형 뒤, 모든 조각이 한 음절인 경우는 띄우지 않는다('일요 일에', '사 이', '전 날' 같은 엉뚱한 제안을 하지 않음).
+ */
+function spacingFix(engine: Engine, syl: string[], tailIn: TailKey | null): number[] | null {
+  const loose = solveFrom(engine, syl, 0, tailIn, true);
+  if (!loose) return null;
+  const cuts: number[] = [];
+  let pos = 0;
+  for (let i = 0; i < loose.words.length - 1; i++) {
+    const w = loose.words[i];
+    pos += w.len;
+    const next = loose.words[i + 1].reading;
+    if (w.reading.closes) {
+      if (syl[pos - 1] === '요') return null;
+      cuts.push(pos);
+    } else if (endsPredicate(w.reading) && !isPredicate(next)) {
+      // 한 음절 활용형 뒤(사이 → 사 + 이, 사전 → 사 + 전)는 미등록 낱말을 쪼갠 것일 때가 많아 제안하지 않는다
+      if (w.len < 2) return null;
+      cuts.push(pos);
+    }
+  }
+  if (cuts.length === 0) return null;
+  const bounds = [0, ...cuts, syl.length];
+  // 모든 조각이 한 음절이면(전날 → 전 날) 미등록어를 쪼갠 것으로 보고 제안하지 않는다
+  if (bounds.every((b, i) => i === 0 || b - bounds[i - 1] === 1)) return null;
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const piece = syl.slice(bounds[i], bounds[i + 1]);
+    if (!solveFrom(engine, piece, 0, i === 0 ? tailIn : null)) return null;
+  }
+  return cuts;
+}
+
+/** 어절 원문 [start,end)에 음절 위치 cuts 앞마다 공백을 넣은 문자열 */
+function withSpaces(canonical: string, start: number, end: number, off: number[], cuts: number[]): string {
+  let out = '';
+  let cur = start;
+  for (const c of cuts) {
+    out += canonical.slice(cur, off[c]) + ' ';
+    cur = off[c];
+  }
+  return out + canonical.slice(cur, end);
+}
+
 /** 한글 덩어리(숫자 머리 포함) 하나를 분석해 형태를 붙이고, 다음 어절로 넘길 꼬리를 돌려준다 */
-function analyzeUnit(
-  engine: Engine,
-  dict: CompiledDict,
-  tok: Extract<Token, { t: 'unit' }>,
-  canonical: string,
-  tailIn: TailKey | null,
-  morphs: Morph[],
-  errors: AnalysisError[],
-  ambiguous: Morph[],
-  roleHint: string,
-): TailKey | null {
+function analyzeUnit(ctx: UnitCtx, tok: Extract<Token, { t: 'unit' }>, tailIn: TailKey | null): TailKey | null {
+  const { engine, canonical, morphs, errors, ambiguous, roleHint } = ctx;
   const { syl, off, num } = tok;
   const sylStart = (i: number): number => off[i];
   const sylEnd = (i: number): number => off[i] + 1;
+  const tokText = canonical.slice(tok.start, tok.end);
+  const fail = (code: AnalysisErrorCode, message: string, suggestions: Suggestion[]): null => {
+    morphs.push(morph(tok.start, tok.end, canonical, 'error'));
+    errors.push(errorOf(code, tok.start, tok.end, canonical, message, suggestions));
+    return null;
+  };
 
-  // --- 분해
-  let numberWord: { suffixLen: number; unitLen: number; restNote?: string; kind: NumKind } | null = null;
-  let decomp: Decomp | null = null;
+  // --- 숫자 어절(3.7): 숫자 낱말 하나(정수·시각 + 단위 + 조사)만. 뒤에 다른 말이 붙으면 형식 오류
   if (num) {
     const kind = numKind(num.text);
+    if (kind === 'bad') return fail('NUMBER_FORMAT', numberMessage(num.text), [DELETE_SUGGESTION]);
     const table = kind === 'time' ? engine.timeSuffix : engine.intSuffix;
-    let bestD: Decomp | null = null;
-    let bestK = -1;
-    const maxK = Math.min(syl.length, engine.maxLen + 4);
-    for (let k = maxK; k >= 0; k--) {
-      const suffix = syl.slice(0, k).join('');
-      const info = k === 0 ? { unitLen: 0 } : table.get(suffix);
-      if (!info) continue;
-      const rest = solveFrom(engine, syl, k, 'NUM');
-      if (!rest) continue;
-      const cand: Decomp = {
-        count: rest.count + 1,
-        moving: rest.moving,
-        lens: [k + 1, ...rest.lens],
-        words: rest.words,
-      };
-      if (!bestD || better(cand, bestD)) {
-        bestD = cand;
-        bestK = k;
+    const info: NumSuffix | undefined = syl.length === 0 ? { unitLen: 0 } : table.get(syl.join(''));
+    // 숫자 낱말 뒤에 다른 말이 붙었으면 숫자 낱말 뒤를 띄운 어절(고칠 수 없으면 null)
+    const numberFix = (): string | null => {
+      if (info) return tokText;
+      for (let k = syl.length - 1; k >= 0; k--) {
+        if (k > 0 && !table.has(syl.slice(0, k).join(''))) continue;
+        const rest = syl.slice(k);
+        const restTail: TailKey | null = k === 0 ? 'NUM' : null;
+        const inner = solveFrom(engine, rest, 0, restTail) ? [] : spacingFix(engine, rest, restTail);
+        if (!inner) continue;
+        return withSpaces(canonical, tok.start, tok.end, off, [k, ...inner.map((c) => c + k)]);
       }
+      return null;
+    };
+    if (numberGlued(canonical, tok.start)) {
+      // 바꾸기 결과는 '앞말 + 공백 + 숫자 어절'이 되므로 버튼 글자는 앞말까지 보여 준다(바꾸는 구간은 숫자 어절)
+      const fixed = numberFix();
+      let p = tok.start;
+      while (p > 0 && (TRANSPARENT_PUNCT.has(canonical[p - 1]) || charClass(canonical[p - 1]) === 'hangul')) p--;
+      return fail(
+        'NUMBER_FORMAT',
+        `숫자는 앞말과 띄어 써 주세요: "${tokText}".`,
+        fixed === null ? [] : [sug(`${canonical.slice(p, tok.start)} ${fixed}`, ` ${fixed}`)],
+      );
     }
-    if (bestD) {
-      const suffix = syl.slice(0, bestK).join('');
-      const info = bestK === 0 ? { unitLen: 0 } : (table.get(suffix) as { unitLen: number; restNote?: string });
-      numberWord = { suffixLen: bestK, unitLen: info.unitLen, restNote: info.restNote, kind };
-      decomp = bestD;
+    if (!info) {
+      const fixed = numberFix();
+      if (fixed !== null) {
+        return fail('NUMBER_FORMAT', `숫자 뒤에는 단위와 조사만 붙여 쓸 수 있어요: "${tokText}". 뒤에 오는 말은 띄어 써 주세요.`, [
+          sug(fixed, fixed),
+        ]);
+      }
+      return fail('UNREGISTERED', `등록되지 않은 말이에요: "${tokText}". 숫자는 단위와 조사만 붙여 쓸 수 있어요.`, []);
     }
-  } else {
-    decomp = solveFrom(engine, syl, 0, tailIn);
+    const unitLen = info.unitLen;
+    const label = kind === 'time' ? '시각' : '숫자';
+    const unitEnd = unitLen > 0 ? sylEnd(unitLen - 1) : num.end;
+    const mi = morphs.length;
+    morphs.push(morph(num.start, unitEnd, canonical, 'free', { freeCat: 'number', note: unitLen > 0 ? `${label} + 단위` : label }));
+    let cursor = unitEnd;
+    if (syl.length > unitLen) {
+      const ps = sylStart(unitLen);
+      if (ps > cursor) morphs.push(morph(cursor, ps, canonical, 'punct', { freeCat: 'punct', note: '문장부호' }));
+      morphs.push(morph(ps, sylEnd(syl.length - 1), canonical, 'free', { freeCat: 'particle', note: info.restNote ?? '조사' }));
+      cursor = sylEnd(syl.length - 1);
+    }
+    const w: WordInfo = { start: num.start, end: cursor, text: tokText, mi, kind: 'number', bare: syl.length === 0 };
+    if (unitLen > 0) w.unit = syl.slice(0, unitLen).join('');
+    ctx.words.push(w);
+    // 맨 숫자 뒤에서만 띄어 쓴 단위를 받는다('3 개'). 단위·조사가 붙은 숫자 뒤로는 꼬리를 넘기지 않는다
+    return syl.length === 0 ? 'NUM' : null;
   }
+
+  // --- 분해
+  const decomp = solveFrom(engine, syl, 0, tailIn);
 
   // --- R1 실패: 어절 전체가 오류 하나
   if (!decomp) {
     const surface = syl.join('');
-    morphs.push(morph(tok.start, tok.end, canonical, 'error'));
-    if (num && numKind(num.text) === 'bad') {
-      errors.push(errorOf('NUMBER_FORMAT', tok.start, tok.end, canonical, numberMessage(num.text), [DELETE_SUGGESTION]));
-      return null;
+    // 조사 뒤·용언 뒤에 붙여 쓴 말: 띄어쓰기 제안
+    const cuts = spacingFix(engine, syl, tailIn);
+    if (cuts) {
+      const fixed = withSpaces(canonical, tok.start, tok.end, off, cuts);
+      return fail('UNREGISTERED', `조사나 용언 뒤에 오는 말은 띄어 써 주세요: "${tokText}".`, [sug(fixed, fixed)]);
     }
-    if (!num && engine.particleOnly.has(surface)) {
-      errors.push(
-        errorOf('PARTICLE_ALONE', tok.start, tok.end, canonical, `조사·어미만 따로 쓸 수 없어요: "${surface}". 앞말에 붙여 써 주세요.`, []),
-      );
-      return null;
+    if (engine.particleOnly.has(surface)) {
+      return fail('PARTICLE_ALONE', `조사·어미만 따로 쓸 수 없어요: "${surface}". 앞말에 붙여 써 주세요.`, []);
     }
-    const role = !num ? engine.roleNames.find((r) => surface.startsWith(r)) : undefined;
+    const role = engine.roleNames.find((r) => surface.startsWith(r));
     if (role) {
-      errors.push(
-        errorOf(
-          'NAME',
-          tok.start,
-          tok.end,
-          canonical,
-          `배역명 뒤에 붙은 말을 확인해 주세요: "${surface}". 배역명은 ${engine.roleNames.join('·')}이고, 받침 뒤 부름말은 "-아", 모음 뒤는 "-야"예요.`,
-          nameSuggestions(engine, role, surface),
-        ),
+      return fail(
+        'NAME',
+        `배역명 뒤에 붙은 말을 확인해 주세요: "${surface}". 배역명은 ${engine.roleNames.join('·')}이고, 받침 뒤 부름말은 "-아", 모음 뒤는 "-야"예요.`,
+        nameSuggestions(engine, role, surface),
       );
-      return null;
     }
-    const looksLikeName = !num && surface.length >= 2 && /[아야]$/.test(surface);
-    errors.push(
-      errorOf(
-        'UNREGISTERED',
-        tok.start,
-        tok.end,
-        canonical,
-        `등록되지 않은 말이에요: "${surface}". 제안을 누르거나 등록어 고르기에서 골라 주세요.${looksLikeName ? ' ' + roleHint : ''}`,
-        num ? [] : nearSuggestions(engine, surface),
-      ),
+    const looksLikeName = surface.length >= 2 && /[아야]$/.test(surface);
+    let near: Suggestion[] = [];
+    if (ctx.nearBudget > 0) {
+      ctx.nearBudget--;
+      near = nearSuggestions(engine, surface);
+    }
+    return fail(
+      'UNREGISTERED',
+      `등록되지 않은 말이에요: "${surface}". 제안을 누르거나 등록어 고르기에서 골라 주세요.${looksLikeName ? ' ' + roleHint : ''}`,
+      near,
     );
-    return null;
   }
 
   // --- 형태 만들기: 부분 구간 → canonical 구간, 부분 사이 투명 부호는 punct 형태
@@ -651,32 +791,15 @@ function analyzeUnit(
   };
 
   let pos = 0;
-  if (num && numberWord) {
-    const unitEnd = numberWord.unitLen > 0 ? sylEnd(numberWord.unitLen - 1) : num.end;
-    const label = numberWord.kind === 'time' ? '시각' : '숫자';
-    if (numberWord.kind === 'bad') {
-      const end = numberWord.suffixLen > 0 ? sylEnd(numberWord.suffixLen - 1) : num.end;
-      place(num.start, end, 'error', {});
-      errors.push(errorOf('NUMBER_FORMAT', num.start, end, canonical, numberMessage(num.text), [DELETE_SUGGESTION]));
-    } else {
-      place(num.start, unitEnd, 'free', { freeCat: 'number', note: numberWord.unitLen > 0 ? `${label} + 단위` : label });
-      if (numberWord.suffixLen > numberWord.unitLen) {
-        place(sylStart(numberWord.unitLen), sylEnd(numberWord.suffixLen - 1), 'free', {
-          freeCat: 'particle',
-          note: numberWord.restNote ?? '조사',
-        });
-      }
-    }
-    pos = numberWord.suffixLen;
-  }
-
-  let lastTail: TailKey | null = num ? 'NUM' : tailIn;
+  let lastTail: TailKey | null = tailIn;
   for (const w of decomp.words) {
     const r = w.reading;
     let p = pos;
+    let mi = -1;
     for (const part of r.cand.parts) {
       const start = sylStart(p);
       const end = sylEnd(p + part.len - 1);
+      if (part.lex && mi < 0) mi = morphs.length + (start > cursor ? 1 : 0);
       if (part.lex && r.kind === 'move') {
         place(start, end, 'move', { lexemeId: r.lexemeIds[0], note: part.note });
       } else if (part.lex && r.kind === 'ambiguous') {
@@ -688,10 +811,67 @@ function analyzeUnit(
       }
       p += part.len;
     }
+    const info: WordInfo = {
+      start: sylStart(pos),
+      end: sylEnd(pos + w.len - 1),
+      text: syl.slice(pos, pos + w.len).join(''),
+      mi,
+      kind: r.kind,
+      bare: r.cand.parts.length === 1,
+    };
+    if (r.kind === 'move') info.lexemeId = r.lexemeIds[0];
+    if (r.cand.freeId !== undefined) info.freeId = r.cand.freeId;
+    if (r.cand.endingId !== undefined) info.endingId = r.cand.endingId;
+    if (r.cand.freeId?.startsWith('unit:')) info.unit = r.cand.freeId.slice(5);
+    ctx.words.push(info);
     pos += w.len;
     lastTail = r.tail;
   }
   return lastTail;
+}
+
+/**
+ * 문맥 규칙(wm-rules-1 context): 같은 어절 안이거나 공백 하나만 사이에 둔 앞뒤 낱말을 보고 무료 읽기를 이동 표제어로 바꾼다.
+ *  1) 명사형 복원: '자기' 뒤에 [전]이나 맨형 '전'이 오면 '자기'는 [자다](-기 명사형)
+ *  2) 맨형 시간 명사: '전' 앞이 -기 명사형·시간 단위 숫자(10분)·단위(몇 분)·정한 이동어(조금·아까·하루·시간)면 [전]
+ * 세는 쪽으로만 바꾼다(이동어를 무료로 바꾸지 않는다).
+ */
+function applyContextRules(ctx: UnitCtx): void {
+  const { engine, canonical, morphs, words } = ctx;
+  const tn = engine.context.timeNoun;
+  if (!tn || words.length < 2) return;
+  const adjacent = (a: WordInfo, b: WordInfo): boolean => {
+    const gap = canonical.slice(a.end, b.start);
+    return gap === '' || gap === ' ';
+  };
+  const isBareTime = (w: WordInfo): boolean => w.kind === 'free' && w.bare && w.freeId === tn.bareFreeId && w.text === tn.bare;
+  const isTime = (w: WordInfo): boolean => w.kind === 'move' && w.lexemeId === tn.lexemeId;
+  const promote = (w: WordInfo, lexemeId: string, note: string): void => {
+    const m = morphs[w.mi];
+    morphs[w.mi] = morph(m.start, m.end, canonical, 'move', { lexemeId, note });
+    w.kind = 'move';
+    w.lexemeId = lexemeId;
+  };
+  for (let i = 0; i + 1 < words.length; i++) {
+    const w = words[i];
+    const nb = engine.context.nominalized.get(w.text);
+    if (!nb || w.kind !== 'free' || !w.bare || w.freeId !== nb.freeId) continue;
+    const next = words[i + 1];
+    if (!adjacent(w, next) || !(isTime(next) || isBareTime(next))) continue;
+    promote(w, nb.lexemeId, nb.note);
+    w.endingId = nb.endingId;
+  }
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    if (!isBareTime(w)) continue;
+    const prev = words[i - 1];
+    if (!adjacent(prev, w)) continue;
+    const ok =
+      (prev.endingId !== undefined && tn.afterEndings.has(prev.endingId)) ||
+      (prev.unit !== undefined && tn.afterUnits.has(prev.unit)) ||
+      (prev.kind === 'move' && prev.lexemeId !== undefined && tn.afterLexemes.has(prev.lexemeId));
+    if (ok) promote(w, tn.lexemeId, tn.note);
+  }
 }
 
 /** 배역명 잘못 결합 제안: 부름말(서진야 → 서진아)을 먼저, 그다음 가까운 배역명 결합형 */

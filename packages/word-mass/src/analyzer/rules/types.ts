@@ -21,6 +21,11 @@ export interface ParticleDef {
   next?: string[];
   /** 모음으로 끝나는 조사 뒤에서 '는'이 받침 ㄴ으로 줄어드는 형태를 허용(한테는→한텐) */
   contractNeun?: boolean;
+  /**
+   * 앞말 바로 뒤의 이 조사에 서술격 조사가 이어질 수 있다(어디쯤이야, 너만이야, 여기까지야).
+   * 조사 사슬의 첫 조사일 때만, RulesDef.particleCopula 의 형태만 붙는다(색인 크기를 작게 유지).
+   */
+  copula?: boolean;
 }
 
 /** 서술격 조사(이다) 활용형 하나 */
@@ -80,6 +85,8 @@ export interface RulesDef {
   /** 조사 사슬 최대 길이 */
   maxParticleChain: number;
   copula: CopulaDef[];
+  /** 조사 뒤에 붙는 서술격 조사 형태(copula 의 일부: 쯤이야, 까지야, 만이에요) */
+  particleCopula: CopulaDef[];
   endings: EndingDef[];
   /**
    * 보조용언 허가 규칙: 어간 → 허가하는 앞 형태 꼬리. 사전의 auxAfter가 없으면 이 표를 쓴다.
@@ -105,4 +112,42 @@ export interface RulesDef {
   boundNouns: Array<{ base: string; particles: 'all' | 'limited' | 'none'; copula: boolean; extra: string[] }>;
   /** 숫자처럼 단위를 받는 무료어(몇 시, 몇 번) */
   numberHosts: string[];
+  /**
+   * 관형형처럼 뒤에 의존 명사 거·것·수를 받는 무료어(그런 거, 무슨 거야, 내 거).
+   * 이동어가 아닌 무료 표면형만 쓴다(이동어 표면형이면 compileDict 가 throw).
+   */
+  adnominalHosts: string[];
+  /** 문맥 규칙(앞뒤 낱말을 보고 읽기를 바꾸는 명시 규칙). 없으면 문맥 규칙 없음 */
+  context?: ContextRulesDef;
+}
+
+/**
+ * 문맥 규칙: 한 어절 안이나 공백 하나만 사이에 둔 바로 앞뒤 낱말을 보고 무료 읽기를 이동 표제어로 바꾼다.
+ * 이동어를 무료로 바꾸는 규칙은 두지 않는다(세는 쪽으로만 바꾼다).
+ * 사전에 해당 표제어가 없으면 그 규칙은 쓰지 않는다.
+ */
+export interface ContextRulesDef {
+  /**
+   * 시간 명사(전): 맨형은 다른 무료어(대명사)로 남기되, 아래 앞말 뒤에서는 그 시간 명사로 센다.
+   * 조사 결합형(전에·전부터)은 사전의 이동 표제어 그대로 센다.
+   */
+  timeNoun?: {
+    lexemeId: string;
+    /** 맨형 표면형 */
+    bare: string;
+    /** 맨형의 무료 읽기 id */
+    bareFreeId: string;
+    note: string;
+    /** 앞말 어미(이 어미로 끝난 용언 뒤: 먹기 전) */
+    afterEndings: string[];
+    /** 앞말 단위(숫자+이 단위 또는 몇+이 단위 뒤: 10분 전, 몇 시간 전) */
+    afterUnits: string[];
+    /** 앞말 이동 표제어(조금 전, 아까 전, 하루 전) */
+    afterLexemes: string[];
+  };
+  /**
+   * 명사형 복원: 대명사 등으로 고정한 표면형(예외 표)이 시간 명사 앞에 오면 용언의 명사형으로 센다.
+   * 예: '자기 전에' → [자다] + [전].
+   */
+  nominalizedBeforeTime?: Array<{ surface: string; freeId: string; lexemeId: string; endingId: string; note: string }>;
 }

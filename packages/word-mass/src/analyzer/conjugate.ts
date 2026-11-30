@@ -225,13 +225,37 @@ export function attachEnding(stem: string, irregular: Irregular | undefined, e: 
 }
 
 /**
+ * 존재사형 어간(있다·없다와 그 합성어: 맛있다, 재밌다, 맛없다)인가.
+ * 마지막 음절이 '없'이거나 모음 ㅣ + 받침 ㅆ(있, 밌)이면 그렇다.
+ */
+export function isExistentialStem(stem: string): boolean {
+  const last = lastChar(stem);
+  if (last === '없') return true;
+  return jongOf(last) === 'ㅆ' && jungOf(last) === 'ㅣ';
+}
+
+/**
+ * 존재사형 어간이 받는 어미인가: 품사와 상관없이 동사 어미(있는, 맛있는데, 재밌는지)를 받되
+ * 는다/ㄴ다 계열(있는다)과 받침 ㄴ 관형형(맛있은)은 받지 않고, 형용사 어미는 그대로 계열만 받는다(있다고, 없대, 맛있다며).
+ */
+function existentialTakes(e: EndingDef): boolean {
+  if (e.attach === 'nda') return false;
+  if (e.attach === 'jong' && e.jamo === 'ㄴ') return false;
+  if (e.pos === 'a') return e.attach === 'base';
+  return true;
+}
+
+/**
  * 어간의 모든 활용형(어미 표 순서 = 우선순위, 같은 표면형은 처음 것만 남김).
  */
 export function conjugate(stem: string, irregular: Irregular | undefined, pos: StemPos, rules: RulesDef): ConjForm[] {
   const out: ConjForm[] = [];
   const seen = new Set<string>();
+  const existential = isExistentialStem(stem);
   for (const e of rules.endings) {
-    if (e.pos !== 'both' && e.pos !== pos) continue;
+    if (existential) {
+      if (!existentialTakes(e)) continue;
+    } else if (e.pos !== 'both' && e.pos !== pos) continue;
     const surface = attachEnding(stem, irregular, e);
     if (surface === null || seen.has(surface)) continue;
     seen.add(surface);

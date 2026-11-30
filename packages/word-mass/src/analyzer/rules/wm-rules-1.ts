@@ -16,14 +16,14 @@ const particles: ParticleDef[] = [
   { id: 'eun', cons: '은', vowel: '는', note: '조사 -은/는', limited: true, next: ['yo'] },
   { id: 'eul', cons: '을', vowel: '를', note: '조사 -을/를' },
   { id: 'ui', cons: '의', vowel: '의', note: '조사 -의' },
-  { id: 'e', cons: '에', vowel: '에', note: '조사 -에', next: ['eun', 'do', 'man', 'yo'] },
+  { id: 'e', cons: '에', vowel: '에', note: '조사 -에', next: ['eun', 'do', 'man', 'yo'], contractNeun: true },
   { id: 'eseo', cons: '에서', vowel: '에서', note: '조사 -에서', next: ['eun', 'do', 'man', 'buteo', 'yo'], contractNeun: true },
   { id: 'ege', cons: '에게', vowel: '에게', note: '조사 -에게', next: DELIM_AFTER, contractNeun: true },
   { id: 'egeseo', cons: '에게서', vowel: '에게서', note: '조사 -에게서', next: ['eun', 'do'] },
   { id: 'hante', cons: '한테', vowel: '한테', note: '조사 -한테', next: ['eun', 'do', 'man', 'yo', 'seo'], contractNeun: true },
   { id: 'seo', cons: '서', vowel: '서', note: '조사 -서' },
-  { id: 'kkaji', cons: '까지', vowel: '까지', note: '조사 -까지', limited: true, next: DELIM_AFTER, contractNeun: true },
-  { id: 'buteo', cons: '부터', vowel: '부터', note: '조사 -부터', limited: true, next: ['eun', 'do', 'yo'], contractNeun: true },
+  { id: 'kkaji', cons: '까지', vowel: '까지', note: '조사 -까지', limited: true, next: DELIM_AFTER, contractNeun: true, copula: true },
+  { id: 'buteo', cons: '부터', vowel: '부터', note: '조사 -부터', limited: true, next: ['eun', 'do', 'yo'], contractNeun: true, copula: true },
   { id: 'boda', cons: '보다', vowel: '보다', note: '조사 -보다', next: ['eun', 'do', 'yo'], contractNeun: true },
   { id: 'cheoreom', cons: '처럼', vowel: '처럼', note: '조사 -처럼', next: DELIM_AFTER },
   { id: 'gachi', cons: '같이', vowel: '같이', note: '조사 -같이', next: ['eun', 'do', 'yo'] },
@@ -31,15 +31,15 @@ const particles: ParticleDef[] = [
   { id: 'rang', cons: '이랑', vowel: '랑', note: '조사 -이랑/랑', next: DELIM_AFTER },
   { id: 'wa', cons: '과', vowel: '와', note: '조사 -과/와', next: ['eun', 'do', 'man'] },
   { id: 'ro', cons: '으로', vowel: '로', rieul: '로', note: '조사 -으로/로', next: ['eun', 'do', 'man', 'yo', 'buteo'], contractNeun: true },
-  { id: 'man', cons: '만', vowel: '만', note: '조사 -만', limited: true, next: ['eun', 'i', 'eul', 'yo'] },
-  { id: 'do', cons: '도', vowel: '도', note: '조사 -도', limited: true, next: ['yo'] },
+  { id: 'man', cons: '만', vowel: '만', note: '조사 -만', limited: true, next: ['eun', 'i', 'eul', 'yo'], copula: true },
+  { id: 'do', cons: '도', vowel: '도', note: '조사 -도', limited: true, next: ['yo'], copula: true },
   { id: 'ina', cons: '이나', vowel: '나', note: '조사 -이나/나', limited: true },
   { id: 'irado', cons: '이라도', vowel: '라도', note: '조사 -이라도/라도', next: ['yo'] },
   { id: 'deun', cons: '이든', vowel: '든', note: '조사 -이든/든' },
   { id: 'mada', cons: '마다', vowel: '마다', note: '조사 -마다', next: ['yo'] },
   { id: 'bakke', cons: '밖에', vowel: '밖에', note: '조사 -밖에', next: ['yo'] },
   { id: 'daero', cons: '대로', vowel: '대로', note: '조사 -대로', next: ['yo'] },
-  { id: 'jjeum', cons: '쯤', vowel: '쯤', note: '조사 -쯤', next: ['e', 'eun', 'do', 'yo'] },
+  { id: 'jjeum', cons: '쯤', vowel: '쯤', note: '조사 -쯤', next: ['e', 'eun', 'do', 'yo'], copula: true },
   { id: 'mankeum', cons: '만큼', vowel: '만큼', note: '조사 -만큼', next: ['eun', 'do', 'man'] },
   { id: 'jocha', cons: '조차', vowel: '조차', note: '조사 -조차', next: ['yo'] },
   { id: 'yo', cons: '요', vowel: '요', note: '조사 -요', limited: true },
@@ -59,6 +59,10 @@ const copula: CopulaDef[] = [
   ['이거든', '거든'], ['이거든요', '거든요'], ['이냐', '냐'], ['이니', '니'], ['입니다', '입니다'], ['입니까', '입니까'],
   ['인', '인'], ['이어야', '여야'], ['이어도', '여도'], ['일걸', '일걸'],
 ].map(([cons, vowel]) => ({ cons, vowel, note: `서술격 조사 -${cons === vowel ? cons : `${cons}/${vowel}`}` }));
+
+/** 조사(쯤·만·까지·부터·도) 바로 뒤에 붙는 서술격 조사 — 자주 쓰는 것만(어디쯤이야, 여기까지예요, 너만이잖아) */
+const PARTICLE_COPULA = new Set(['이야', '이에요', '이었어', '이지', '인데', '이잖아', '이라고', '일까']);
+const particleCopula: CopulaDef[] = copula.filter((c) => PARTICLE_COPULA.has(c.cons));
 
 // ---------------------------------------------------------------------------
 // 어미 표
@@ -87,6 +91,8 @@ const PAST: Array<[string, EndingDef['tail']?]> = [
   ['으면', 'MYEON'], ['잖아'], ['잖아요'], ['거든'], ['거든요'], ['고'], ['지만'], ['니'], ['냐'], ['나'], ['구나'],
   ['어도', 'EODO'], ['어야', 'EOYA'], ['을'], ['던'], ['는지'], ['대'], ['습니다'], ['습니까'], ['다고'], ['을걸'], ['을지'],
   ['으니'], ['더라'], ['겠어'],
+  // 간접 인용형(-었다는/-었다니/-었다며/-었다면/-었대요/-었다니까/-었냐고)
+  ['다는'], ['다니'], ['다며'], ['다면'], ['대요'], ['다니까'], ['다는데'], ['냐고'],
 ];
 for (const [suffix, tail] of PAST) {
   E({ id: `past-${suffix}`, attach: 'past', suffix, pos: 'both', tail, note: `어미 -었${suffix}/았${suffix}(과거)` });
@@ -97,6 +103,10 @@ const EU: Array<[string, 'v' | 'both', EndingDef['tail']?]> = [
   ['면', 'both', 'MYEON'], ['면서', 'both'], ['니까', 'both'], ['니까요', 'both'], ['세요', 'both'], ['셔', 'both'],
   ['셨어', 'both'], ['셨어요', 'both'], ['셨지', 'both'], ['셨네', 'both'], ['셨는데', 'both'], ['셨으면', 'both'],
   ['시고', 'both'], ['시면', 'both'], ['시지', 'both'], ['신', 'both'], ['려고', 'v'], ['려고요', 'v'], ['려면', 'v'], ['러', 'v'],
+  // 명령 인용형(먹으라고, 가라고). 줄임형 -(으)래(가래)는 두지 않는다: 부사 '오래'가 오다 + 래로 읽힌다
+  ['라고', 'v'],
+  // 까닭(더우니, 먹으니): 없으면 '더우니'가 더 + [울다]로 읽힌다
+  ['니', 'both'],
 ];
 for (const [suffix, pos, tail] of EU) {
   E({ id: `eu-${suffix}`, attach: 'eu', suffix, pos, tail, note: `어미 -(으)${suffix}` });
@@ -133,6 +143,10 @@ E({ id: 'formal-kka', attach: 'formal', suffix: '니까', pos: 'both', note: '�
 E({ id: 'nda-da', attach: 'nda', suffix: '다', pos: 'v', note: '어미 -는다/ㄴ다' });
 E({ id: 'nda-dae', attach: 'nda', suffix: '대', pos: 'v', note: '어미 -는대/ㄴ대' });
 E({ id: 'nda-dago', attach: 'nda', suffix: '다고', pos: 'v', note: '어미 -는다고/ㄴ다고' });
+// 간접 인용형(먹는다는, 간다니, 사랑한다며, 온다면, 간대요, 간다니까, 간다는데)
+for (const suffix of ['다는', '다니', '다며', '다면', '대요', '다니까', '다는데']) {
+  E({ id: `nda-${suffix}`, attach: 'nda', suffix, pos: 'v', note: `어미 -는${suffix}/ㄴ${suffix}(인용)` });
+}
 
 // 그대로 계열
 const BASE: Array<[string, 'v' | 'a' | 'both', string, EndingDef['tail']?]> = [
@@ -157,6 +171,7 @@ const BASE: Array<[string, 'v' | 'a' | 'both', string, EndingDef['tail']?]> = [
   ['냐', 'both', '어미 -냐'],
   ['니', 'both', '어미 -니'],
   ['나', 'both', '어미 -나'],
+  ['나요', 'both', '어미 -나요'],
   ['잖아', 'both', '어미 -잖아'],
   ['잖아요', 'both', '어미 -잖아요'],
   ['거든', 'both', '어미 -거든'],
@@ -167,6 +182,17 @@ const BASE: Array<[string, 'v' | 'a' | 'both', string, EndingDef['tail']?]> = [
   ['겠지', 'both', '어미 -겠지'],
   ['더라', 'both', '어미 -더라'],
   ['던', 'both', '관형형 -던'],
+  // 간접 인용형: 권유(가자고)·물음(먹냐고)·형용사 평서(미안하다는, 좋다며, 아프다니, 싫대요)
+  ['자고', 'v', '어미 -자고(권유 인용)'],
+  ['냐고', 'both', '어미 -냐고(물음 인용)'],
+  ['다는', 'a', '어미 -다는(인용)'],
+  ['다니', 'a', '어미 -다니(인용)'],
+  ['다며', 'a', '어미 -다며(인용)'],
+  ['다면', 'a', '어미 -다면'],
+  ['다는데', 'a', '어미 -다는데(인용)'],
+  ['다니까', 'a', '어미 -다니까(인용)'],
+  ['대요', 'a', '어미 -대요(인용)'],
+  ['다고요', 'a', '어미 -다고요(인용)'],
 ];
 for (const [suffix, pos, note, tail] of BASE) {
   E({ id: `base-${suffix}`, attach: 'base', suffix, pos, tail, note });
@@ -208,10 +234,16 @@ const exceptions: ExceptionDef[] = [
     reason: '"잘 자"의 "잘"은 부사다. 자다의 관형형 "잘"("잘 시간")은 만들지 않는다. 같은 뜻은 "자는 시간"·"잘게"로 쓴다.',
   },
   {
+    surface: '전',
+    drop: ['전'],
+    keep: '대명사 전(저는의 준말, 무료)',
+    reason: '맨형 "전"은 "저는"의 준말(대명사)로 읽는다. 시간 명사 [전]은 조사 결합형(전에·전부터·전까지·전엔·전이야)으로 센다. 맨형도 "먹기 전", "10분 전"처럼 시간 앞말 뒤에서는 문맥 규칙으로 [전]이다.',
+  },
+  {
     surface: '자기',
     drop: ['자다'],
     keep: '대명사 자기(무료)',
-    reason: '단독 "자기"는 대명사·호칭으로 읽는다. 자다의 명사형 "자기"("자기 전에")는 만들지 않는다. 자다는 "자고", "자는", "잘게" 등으로 센다.',
+    reason: '단독 "자기"는 대명사·호칭으로 읽는다. 자다의 명사형 "자기"는 만들지 않는다. 다만 바로 뒤에 시간 명사 [전]이 오면("자기 전에", "자기 전") 문맥 규칙으로 [자다]로 센다.',
   },
 ];
 
@@ -220,6 +252,7 @@ export const WM_RULES_1: RulesDef = {
   particles,
   maxParticleChain: 3,
   copula,
+  particleCopula,
   endings,
   auxPermits: {
     주: ['EO'],
@@ -244,4 +277,20 @@ export const WM_RULES_1: RulesDef = {
     { base: '수', particles: 'all', copula: false, extra: [] },
   ],
   numberHosts: ['몇'],
+  // 의존 명사 거·것·수를 받는 무료 관형어: 지시·의문 관형사, 소유 대명사(내·네·제), 누구(누구 거야?)
+  adnominalHosts: ['이', '그', '저', '이런', '그런', '저런', '무슨', '어떤', '어느', '내', '네', '제', '누구'],
+  context: {
+    timeNoun: {
+      lexemeId: '전',
+      bare: '전',
+      bareFreeId: '저(대명사)',
+      note: '명사 전(시간, 앞말 문맥)',
+      afterEndings: ['base-기'],
+      afterUnits: ['초', '분', '시간', '시', '일', '주', '월', '년'],
+      afterLexemes: ['시간', '조금', '아까', '하루'],
+    },
+    nominalizedBeforeTime: [
+      { surface: '자기', freeId: '자기', lexemeId: '자다', endingId: 'base-기', note: '어미 -기(명사형) · 시간 명사 앞' },
+    ],
+  },
 };

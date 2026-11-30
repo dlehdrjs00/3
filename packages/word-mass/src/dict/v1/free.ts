@@ -16,7 +16,7 @@ export const FREE_V1: FreeLexemeDef[] = [
     forms: [
       '나', '나는', '난', '나를', '날', '나도', '나만', '나한테', '나한텐', '나랑', '나하고', '내', '내가', '내게',
       '나야', '나의', '나보다', '나처럼', '나같이', '나까지', '나부터', '나에게', '나에겐', '나밖에', '나도요', '나요',
-      '나였어', '나지', '나잖아', '나라고', '나니까', '나예요', '나만큼',
+      '나였어', '나지', '나잖아', '나라고', '나니까', '나예요', '나만큼', '나도야', '나만이야',
     ],
   },
   {
@@ -27,7 +27,7 @@ export const FREE_V1: FreeLexemeDef[] = [
     forms: [
       '너', '너는', '넌', '너를', '널', '너도', '너만', '너한테', '너한텐', '너랑', '너하고', '네', '네가', '니가', '네게',
       '너야', '너의', '너보다', '너처럼', '너같이', '너까지', '너부터', '너에게', '너에겐', '너밖에', '너도요',
-      '너였어', '너지', '너잖아', '너라고', '너니까', '너만큼',
+      '너였어', '너지', '너잖아', '너라고', '너니까', '너만큼', '너도야', '너만이야',
     ],
   },
   {
@@ -72,20 +72,28 @@ export const FREE_V1: FreeLexemeDef[] = [
   { id: '이런', cat: 'demonstrative', pos: 'det', forms: ['이런', '그런', '저런'], particles: 'none' },
 
   // ------------------------------------------------------------ 의문어
-  { id: '뭐', cat: 'interrogative', pos: 'pron', forms: ['뭐', '무엇'], particles: 'all', copula: true, extra: ['뭘', '뭔'] },
+  { id: '뭐', cat: 'interrogative', pos: 'pron', forms: ['뭐', '무엇'], particles: 'all', copula: true, extra: ['뭘', '뭔', '뭔데', '뭔데요', '뭔지'] },
   { id: '누구', cat: 'interrogative', pos: 'pron', forms: ['누구'], particles: 'all', copula: true, extra: ['누가'] },
   { id: '어디', cat: 'interrogative', pos: 'pron', forms: ['어디'], particles: 'all', copula: true, extra: ['어디서'] },
   { id: '언제', cat: 'interrogative', pos: 'pron', forms: ['언제'], particles: 'all', copula: true },
   { id: '얼마', cat: 'interrogative', pos: 'pron', forms: ['얼마'], particles: 'all', copula: true },
   { id: '얼마나', cat: 'interrogative', pos: 'adv', forms: ['얼마나'], particles: 'limited' },
-  { id: '왜', cat: 'interrogative', pos: 'adv', forms: ['왜', '어떻게'], particles: 'none', extra: ['왜요', '어떻게요'] },
+  {
+    id: '왜',
+    cat: 'interrogative',
+    pos: 'adv',
+    forms: ['왜', '어떻게'],
+    particles: 'none',
+    // 어떡해 = 어떻게 해(의문어 + 기능어 하다, 둘 다 무료)
+    extra: ['왜요', '어떻게요', '어떡해', '어떡해요', '어떡하지', '어떡할래'],
+  },
   { id: '무슨', cat: 'interrogative', pos: 'det', forms: ['무슨', '어떤', '몇', '어느'], particles: 'none' },
 
   // ------------------------------------------------------------ 기능적 하다·되다·있다·없다
   { id: '하다', cat: 'functional', pos: 'verb', stem: '하' },
   { id: '되다', cat: 'functional', pos: 'verb', stem: '되', extra: ['되어'] },
-  { id: '있다', cat: 'functional', pos: 'verb', stem: '있', exclude: ['있는다', '있는대', '있는다고', '있자'] },
-  { id: '없다', cat: 'functional', pos: 'verb', stem: '없', exclude: ['없는다', '없는대', '없는다고', '없자'] },
+  { id: '있다', cat: 'functional', pos: 'verb', stem: '있', exclude: ['있자'] },
+  { id: '없다', cat: 'functional', pos: 'verb', stem: '없', exclude: ['없자'] },
 
   // ------------------------------------------------------------ 응답
   {
@@ -100,7 +108,15 @@ export const FREE_V1: FreeLexemeDef[] = [
   // ------------------------------------------------------------ 부정
   { id: '안', cat: 'negation', pos: 'adv', forms: ['안', '못'], particles: 'none' },
   { id: '않다', cat: 'negation', pos: 'verb', stem: '않', exclude: ['않자'] },
-  { id: '말다', cat: 'negation', pos: 'verb', stem: '말', extra: ['마', '마요', '마라', '말라', '말라고'], exclude: ['만'] },
+  {
+    id: '말다',
+    cat: 'negation',
+    pos: 'verb',
+    stem: '말',
+    extra: ['마', '마요', '마라', '말라', '말라고'],
+    // 만(관형형)과 는다/ㄴ다 계열(만다·만대 …)은 만들지 않는다: 조사 '만' + 낱말과 겹친다('나만다음' ≠ 나 + 만다 + 음)
+    exclude: ['만', '만다', '만대', '만다고', '만다는', '만다니', '만다며', '만다면', '만대요', '만다니까', '만다는데'],
+  },
   {
     id: '아니다',
     cat: 'negation',
@@ -135,5 +151,5 @@ export const FREE_V1: FreeLexemeDef[] = [
   { id: '두다(보조)', cat: 'aux', pos: 'verb', stem: '두', auxOnly: true, auxAfter: ['EO'] },
   { id: '놓다(보조)', cat: 'aux', pos: 'verb', stem: '놓', auxOnly: true, auxAfter: ['EO'], extra: ['놔', '놔요', '놨어'] },
   { id: '싶다(보조)', cat: 'aux', pos: 'adj', stem: '싶', auxOnly: true, auxAfter: ['GO'] },
-  { id: '있다(보조)', cat: 'aux', pos: 'verb', stem: '있', auxOnly: true, auxAfter: ['GO', 'EO'], exclude: ['있는다', '있는대', '있는다고', '있자'] },
+  { id: '있다(보조)', cat: 'aux', pos: 'verb', stem: '있', auxOnly: true, auxAfter: ['GO', 'EO'], exclude: ['있자'] },
 ];
