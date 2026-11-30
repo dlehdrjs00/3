@@ -6,8 +6,10 @@
  * - IME 조합 중(compositionstart~end, isComposing, keyCode 229)에는 "입력 중 · 참고용"으로 보이고 Enter 로 보내지 않는다.
  *   조합을 확정하는 Enter 는 확정만 한다. 줄바꿈은 넣지 않는다.
  * - 뜻 선택은 canonical 오프셋의 SenseChoice 로 보낸다. 글이 바뀌면 고른 구간의 시작 위치를 편집 위치에 맞춰 옮기고
- *   (앞뒤 공통 부분 비교, 낱말 넣기·제안 바꾸기는 정확한 편집 위치), 옮긴 자리에 같은 표면형의 뜻 미선택 구간이 있을 때만 다시 적용한다.
- *   같은 표면형이 여럿일 때 "몇 번째"로 맞추면 앞에 같은 낱말을 넣는 순간 고른 뜻이 다른 구간으로 옮겨 가므로 위치로 맞춘다.
+ *   (낱말 넣기는 정확한 편집 위치, 타자·붙여넣기는 입력 직후 커서, 그 밖에는 앞뒤 공통 부분), 옮긴 자리에 같은 표면형의
+ *   뜻 미선택 구간이 있을 때만 적용한다. 같은 표면형이 여럿일 때 "몇 번째"로 맞추면 앞에 같은 낱말을 넣는 순간 고른 뜻이
+ *   다른 구간으로 옮겨 가므로 위치로 맞춘다. 조합 중("사과ㄹ"→"사과를")처럼 잠시 그 구간이 사라져도 위치가 살아 있으면
+ *   고른 뜻을 보관했다가 다시 나타나면 적용한다(편집으로 그 구간이 지워지면 버린다).
  */
 import { analyze, choicesFor } from '../../../packages/word-mass/src/analyzer/index.ts';
 import { MAX_TEXT_LEN, type Analysis, type CompiledDict, type MoveLine, type SendPayload, type SenseChoice } from '../../../packages/word-mass/src/contracts.ts';
@@ -109,7 +111,7 @@ export class Composer {
   private base!: Analysis;
   private final!: Analysis;
   private applied: SenseChoice[] = [];
-  /** 다음 분석에서 뜻 선택 위치를 옮길 때 쓸 정확한 편집(낱말 넣기·제안 바꾸기). 없으면 앞뒤 공통 부분으로 짐작한다 */
+  /** 다음 분석에서 뜻 선택 위치를 옮길 때 쓸 정확한 편집(낱말 넣기). 없으면 입력 직후 커서·앞뒤 공통 부분으로 짐작한다 */
   private pendingEdit: Edit | null = null;
   /** 마지막 입력 직후 커서(편집 위치 짐작용) */
   private caretAfterInput: number | null = null;
@@ -398,17 +400,23 @@ export class Composer {
     this.pendingEdit = null;
     this.caretAfterInput = null;
     const kept: Selection[] = [];
+    const dormant: Selection[] = [];
     const applied: SenseChoice[] = [];
     for (const sel of this.selections) {
       const start = map(sel.start);
-      if (start < 0) continue;
+      if (start < 0) continue; // 그 구간이 편집으로 지워짐
       const slot = base.pendingSenses.find((p) => p.start === start && p.surface === sel.surface);
-      if (!slot || !slot.candidates.some((c) => c.lexemeId === sel.lexemeId)) continue;
+      if (!slot) {
+        // 지금은 그 자리에 같은 표면형 구간이 없다(조합 중 등). 위치만 옮겨 보관한다
+        if (!dormant.some((d) => d.start === start)) dormant.push({ start, surface: sel.surface, lexemeId: sel.lexemeId });
+        continue;
+      }
+      if (!slot.candidates.some((c) => c.lexemeId === sel.lexemeId)) continue;
       if (applied.some((a) => a.start === slot.start)) continue;
       kept.push({ start, surface: sel.surface, lexemeId: sel.lexemeId });
       applied.push({ start: slot.start, end: slot.end, surface: slot.surface, lexemeId: sel.lexemeId });
     }
-    this.selections = kept;
+    this.selections = [...kept, ...dormant.filter((d) => !kept.some((k) => k.start === d.start))];
     // 보내는 뜻 선택은 문장 순서(구간 시작 순)로
     applied.sort((a, b) => a.start - b.start);
     this.applied = applied;

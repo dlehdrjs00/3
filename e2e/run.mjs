@@ -1503,6 +1503,27 @@ async function E12({ s, srv }) {
   await A.keyboard.insertText('꺼져 ');
   const ps2 = await pressedSenses(A);
   s.ok((await A.locator('#chat-input').inputValue()) === '꺼져 꺼져' && sameJson(ps2, [null, '꺼지다#사람']), `"꺼져"(사람에게) 앞에 "꺼져 " 붙여 넣기 → 새 것은 뜻 미선택, 원래 것은 사람에게: ${JSON.stringify(ps2)}`);
+  // (6) 뜻을 고른 뒤 IME로 조사를 붙여 써도(사과 → 사과ㄹ → 사과르 → 사과를) 고른 뜻이 남는다
+  await A.locator('#chat-input').fill('사과');
+  await chooseSense(A, '사과', '사과#과일');
+  const cdp = await ctxA.newCDPSession(A);
+  await A.evaluate(() => {
+    const ta = document.querySelector('#chat-input');
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  });
+  const midway = [];
+  for (const t of ['ㄹ', '르', '를']) {
+    await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length });
+    midway.push(JSON.stringify(await pressedSenses(A)));
+  }
+  await cdp.send('Input.insertText', { text: '를' });
+  await sleep(150);
+  const ps3 = await pressedSenses(A);
+  s.ok(
+    (await A.locator('#chat-input').inputValue()) === '사과를' && sameJson(ps3, ['사과#과일']),
+    `"사과"(과일)에 IME로 "를"을 붙여 씀(조합 중 ${midway.join(' → ')}) → 확정 뒤 뜻(과일) 유지: ${JSON.stringify(ps3)}`,
+  );
   await A.locator('#chat-input').fill('');
   await consoleCheck(s);
 }
@@ -1847,7 +1868,7 @@ async function main() {
     scenarios: results.map((r) => r.toJSON()),
     smallTargets: SMALL_TARGETS,
     messageArea: MSG_AREA,
-    observations: { staleCrossTabLock: STUCK_LOCK.observed },
+    observations: { crossTabLockStuckAfterTimeout: STUCK_LOCK.observed },
   };
   writeFileSync(resolve(OUT, 'results.json'), JSON.stringify(summary, null, 2));
   if (GOLDEN.cards.length) writeFileSync(resolve(OUT, 'golden-moments.json'), JSON.stringify(GOLDEN, null, 2));

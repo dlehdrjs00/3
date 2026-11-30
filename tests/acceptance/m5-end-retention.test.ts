@@ -27,7 +27,6 @@ import {
 import { LOBBY_TTL_MS } from '../../packages/word-mass/src/adapter/wordMassAdapter.ts';
 import {
   FakeClock,
-  WsClient,
   activeRoom,
   aggregateFromReceipts,
   clientDraft,

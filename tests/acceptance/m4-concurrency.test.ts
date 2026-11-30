@@ -355,6 +355,13 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
         if (badBalanceRows(h.db, r.roomId) !== 0) throw new Error(`불변식 위반: 라운드 ${rd} 단계 ${st}`);
         if (Number(qCount.get(r.roomId)?.n) !== ids.length) throw new Error('잔액 행 수 변화');
         invariantChecks += 1;
+        // 250건마다 155개 전체 잔액·메시지 수를 모델과 비교
+        if (st % 250 === 249) {
+          const db = dbBalances(h.db, r.roomId);
+          for (const id of ids) expect(db[id], `라운드 ${rd} 단계 ${st} ${id}`).toEqual({ A: modelBal.A[id], B: modelBal.B[id] });
+          expect(countRows(h.db, 'wm_messages', r.roomId)).toBe(messages.length);
+          fullChecks += 1;
+        }
       };
 
       for (let step = 0; step < STEPS_PER_ROUND; step++) {
@@ -532,12 +539,6 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
 
         // 매 명령 뒤 불변식(합계 2, 음수 없음, 행 수 그대로)
         checkInvariant(round, step);
-        if (step % 250 === 249) {
-          const db = dbBalances(h.db, r.roomId);
-          for (const id of ids) expect(db[id], `라운드 ${round} 단계 ${step} ${id}`).toEqual({ A: modelBal.A[id], B: modelBal.B[id] });
-          expect(countRows(h.db, 'wm_messages', r.roomId)).toBe(messages.length);
-          fullChecks += 1;
-        }
       }
 
       // ---- 끝: 원장 재생 = DB 잔액, 수락 영수증 합 = 원장 ----
@@ -598,6 +599,7 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
     expect(tally['ack:ok']).toBeGreaterThan(100);
     expect(tally['signal:ok']).toBeGreaterThan(100);
     expect(invariantChecks).toBe(ROUNDS * STEPS_PER_ROUND);
+    expect(fullChecks).toBe(ROUNDS * (STEPS_PER_ROUND / 250));
     summary.fuzz = {
       seed: SEED,
       rounds: ROUNDS,
