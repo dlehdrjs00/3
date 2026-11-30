@@ -1,0 +1,64 @@
+/**
+ * 엔진 공개 API (docs/ARCHITECTURE.md). UI·콘텐츠·검수는 이 파일에서만 가져다 쓴다.
+ */
+export * from './types';
+export * from './constants';
+
+export { dsin, dcos } from './detMath';
+export {
+  type Vec3,
+  cellAnchor,
+  project,
+  placeShape,
+  placeSilhouette,
+  lerp3,
+  chebyshev,
+  inGrid,
+  sameCell,
+  cellIn,
+  polygonBounds,
+  shapeAngle,
+} from './geom';
+export {
+  Mask,
+  rasterize,
+  rasterizeWindow,
+  maskOr,
+  maskAnd,
+  maskSub,
+  maskCount,
+  iou,
+  windowToPixels,
+  pixelCenter,
+} from './mask';
+export { isRequiredBeat, requiredBeats, targetP, roleOfActor, findRole, findPart } from './choreo';
+export { sceneAt, sceneOfState } from './scene';
+export { judgeScene, handoverIoU, castersMask, type SceneMasks } from './judge';
+export {
+  initialState,
+  validateAction,
+  stepBeat,
+  simulate,
+  actionsForBeat,
+  planIssues,
+  legalActions,
+  cloneState,
+  stateHash,
+  maskHash,
+  computeOutcome,
+  bowCounts,
+} from './engine';
+export {
+  emptyPlan,
+  setAction,
+  getAction,
+  truncatePlan,
+  serializePlan,
+  parsePlan,
+  normalizePlan,
+  planFrom,
+} from './plan';
+export { clockSec, formatClock, clockLabel, parseClock } from './clock';
+export { checkLevel } from './levelCheck';
+export { describeAction, rejectMessage, cellLabel, josa } from './messages';
+export { stableStringify, hashString } from './stable';

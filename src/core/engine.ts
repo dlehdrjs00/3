@@ -1,0 +1,717 @@
+/**
+ * 고정 박 엔진 (R-1, R-5, R-7, R-9, R-12): 상태·행동 검증·박 진행·전체 시뮬레이션.
+ * 순수 함수. Date·Math.random 금지. 반복 순서는 레벨 배열 순.
+ */
+import type {
+  Action,
+  ActionResult,
+  ActorId,
+  BeatActions,
+  BeatReport,
+  CellRef,
+  CueCheck,
+  ExitRef,
+  FailRecord,
+  HandoverCheck,
+  LevelData,
+  Outcome,
+  Plan,
+  PlanIssue,
+  SimOptions,
+  SimResult,
+  SimState,
+  SubposeJudge,
+  Subpose,
+} from './types';
+import {
+  CUE_IOU_MIN,
+  EXPOSURE_MAX,
+  HANDOVER_IOU_MIN,
+  IOU_GLOBAL_MIN,
+  REACH,
+  SUSPICION_ERROR,
+  SUSPICION_EXPOSURE,
+} from './constants';
+import { chebyshev, inGrid, sameCell, cellIn } from './geom';
+import { roleRequired } from './choreo';
+import { clockLabel, clockSec } from './clock';
+import { cellLabel, describeAction } from './messages';
+import { indexPlan } from './plan';
+import { Fnv64, hashString, stableStringify } from './stable';
+import type { Mask } from './mask';
+import {
+  actuatorAt,
+  deadlineActors,
+  designatedOf,
+  isCellRef,
+  isExitRef,
+  levelIndex,
+  resolveBeat,
+  validateActionCore,
+  type ResolvedBeat,
+} from './resolve';
+import { sceneFromResolved } from './scene';
+import { evaluateScene, handoverIoU } from './judge';
+
+export { actionsForBeat } from './plan';
+
+// ───────────────────────────── 상태 ─────────────────────────────
+
+export function initialState(level: LevelData): SimState {
+  const actors: SimState['actors'] = {};
+  const workbench: SimState['workbench'] = {};
+  for (const a of level.actors) {
+    actors[a.id] = {
+      id: a.id,
+      cell: { r: a.start.r, c: a.start.c },
+      exitedAtBeat: null,
+      exitId: null,
+      boarded: null,
+      boundRole: a.roleId ?? null,
+      posture: 'idle',
+    };
+    workbench[a.id] = [...a.workbench];
+  }
+  const rolePieces: SimState['rolePieces'] = {};
+  const ix = levelIndex(level);
+  for (const r of level.roles) {
+    const part = ix.part.get(r.partId);
+    rolePieces[r.id] = {
+      roleId: r.id,
+      present: level.actors.some((a) => a.roleId === r.id),
+      p: part ? part.restP : 0,
+    };
+  }
+  const actuators: SimState['actuators'] = {};
+  for (const pre of level.preinstalled) {
+    const tool = ix.tool.get(pre.toolId);
+    actuators[pre.toolId] = {
+      toolId: pre.toolId,
+      cell: { r: pre.cell.r, c: pre.cell.c },
+      p: pre.p ?? (tool && tool.type === 'actuator' ? tool.restP : 0),
+      fixed: pre.fixed,
+      preinstalled: true,
+      bowStage: 0,
+      installedAtBeat: 0,
+      installedBy: null,
+    };
+  }
+  const signals: SimState['signals'] = {};
+  for (const ps of level.preinstalledSignals) {
+    const tool = ix.tool.get(ps.toolId);
+    if (!tool || tool.type === 'actuator') continue;
+    signals[ps.toolId] = {
+      toolId: ps.toolId,
+      type: tool.type,
+      sourceId: ps.sourceId,
+      actuatorId: ps.actuatorId,
+      spent: false,
+      attachedAtBeat: 0,
+    };
+  }
+  const wheels: SimState['wheels'] = {};
+  for (const w of level.wheels) wheels[w.id] = { id: w.id, period: w.period, phase: w.phase, running: w.running };
+  return {
+    beat: 0,
+    actors,
+    rolePieces,
+    actuators,
+    signals,
+    wheels,
+    workbench,
+    suspicion: 0,
+    locked: false,
+    lastExitBeat: null,
+    bowTrack: { last: 'N', pendingStartBeat: null, completed: [] },
+  };
+}
+
+export function cloneState(s: SimState): SimState {
+  const actors: SimState['actors'] = {};
+  for (const k of Object.keys(s.actors)) {
+    const a = s.actors[k]!;
+    actors[k] = { ...a, cell: a.cell ? { r: a.cell.r, c: a.cell.c } : null };
+  }
+  const rolePieces: SimState['rolePieces'] = {};
+  for (const k of Object.keys(s.rolePieces)) rolePieces[k] = { ...s.rolePieces[k]! };
+  const actuators: SimState['actuators'] = {};
+  for (const k of Object.keys(s.actuators)) {
+    const a = s.actuators[k]!;
+    actuators[k] = { ...a, cell: { r: a.cell.r, c: a.cell.c } };
+  }
+  const signals: SimState['signals'] = {};
+  for (const k of Object.keys(s.signals)) signals[k] = { ...s.signals[k]! };
+  const wheels: SimState['wheels'] = {};
+  for (const k of Object.keys(s.wheels)) wheels[k] = { ...s.wheels[k]! };
+  const workbench: SimState['workbench'] = {};
+  for (const k of Object.keys(s.workbench)) workbench[k] = [...s.workbench[k]!];
+  return {
+    beat: s.beat,
+    actors,
+    rolePieces,
+    actuators,
+    signals,
+    wheels,
+    workbench,
+    suspicion: s.suspicion,
+    locked: s.locked,
+    lastExitBeat: s.lastExitBeat,
+    bowTrack: {
+      last: s.bowTrack.last,
+      pendingStartBeat: s.bowTrack.pendingStartBeat,
+      completed: s.bowTrack.completed.map((b) => ({ startBeat: b.startBeat, endBeat: b.endBeat })),
+    },
+  };
+}
+
+/** 결정성 검사용: 키 정렬 JSON → FNV-1a(64비트 상당) 16진수 */
+export function stateHash(s: SimState): string {
+  return hashString(stableStringify(s));
+}
+
+export function maskHash(m: Mask): string {
+  const h = new Fnv64();
+  h.updateString(`${m.w}x${m.h}:`);
+  h.updateBytes(m.data);
+  return h.hex();
+}
+
+// ───────────────────────────── 검증 ─────────────────────────────
+
+export function validateAction(
+  level: LevelData,
+  state: SimState,
+  actorId: ActorId,
+  action: Action,
+  beat: number,
+): ActionResult {
+  return validateActionCore(level, state, actorId, action, beat, null);
+}
+
+// ───────────────────────────── 박 진행 ─────────────────────────────
+
+function nameOf(level: LevelData, actorId: ActorId): string {
+  return levelIndex(level).actor.get(actorId)?.name ?? actorId;
+}
+
+/** 실패 시 고칠 곳을 알려 주는 한국어 */
+function fmt(x: number): string {
+  return x.toFixed(2);
+}
+
+export function stepBeat(
+  level: LevelData,
+  prev: SimState,
+  actions: BeatActions,
+  opts?: { judge?: boolean },
+): { state: SimState; report: BeatReport } {
+  const judge = opts?.judge !== false;
+  const ix = levelIndex(level);
+  const rb: ResolvedBeat = resolveBeat(level, prev, actions);
+  const n = rb.beat;
+  const events: string[] = [];
+
+  for (const r of rb.results) {
+    const nm = nameOf(level, r.actorId);
+    if (!r.ok) events.push(`${nm}: 거부 — ${describeAction(level, r.action)} (${r.message ?? ''})`);
+    else if (r.auto) events.push(`${nm}: 자동 수동 연기`);
+    else if (r.action.type !== 'wait') events.push(`${nm}: ${describeAction(level, r.action)}`);
+  }
+  for (const a of rb.absent) {
+    const role = ix.role.get(a.roleId)!;
+    events.push(`자리 비움: ${nameOf(level, a.actorId)} — ${n}박 ${role.name} 필수 연기를 못 함(자리 ${cellLabel(level, role.post)})`);
+  }
+  for (const sid of rb.fired) {
+    const sg = prev.signals[sid]!;
+    if (sg.type === 'latch') {
+      events.push(`${ix.tool.get(sid)?.name ?? sid} 발화 → ${ix.tool.get(sg.actuatorId)?.name ?? sg.actuatorId}`);
+    }
+  }
+
+  // 4. 서브포즈 장면 → 판정 / 교대 판정(항상)
+  const subposes: SubposeJudge[] = [];
+  const hvDev: number[][] = rb.handovers.map(() => []);
+  const hvRole: number[][] = rb.handovers.map(() => []);
+  const hDes = rb.handovers.map((h) => designatedOf(ix.role.get(h.roleId)!));
+  for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) {
+    const needH = hDes.some((d) => d.includes(q));
+    if (!judge && !needH) continue;
+    const scene = sceneFromResolved(level, rb, q);
+    if (judge) subposes.push(evaluateScene(level, scene, false).judge);
+    for (let h = 0; h < rb.handovers.length; h++) {
+      if (!hDes[h]!.includes(q)) continue;
+      const v = handoverIoU(level, scene, rb.handovers[h]!.roleId);
+      hvDev[h]!.push(v.device);
+      hvRole[h]!.push(v.role);
+    }
+  }
+
+  const handovers: HandoverCheck[] = rb.handovers.map((h, k) => {
+    const role = ix.role.get(h.roleId)!;
+    const part = ix.part.get(role.partId);
+    const des = hDes[k]!;
+    const dev = hvDev[k]!;
+    const rol = hvRole[k]!;
+    const reasons: string[] = [];
+    dev.forEach((x, i) => {
+      if (!(x >= HANDOVER_IOU_MIN)) reasons.push(`장치 그림자 q${des[i]} IoU ${fmt(x)} < ${fmt(HANDOVER_IOU_MIN)}`);
+    });
+    rol.forEach((x, i) => {
+      if (!(x >= HANDOVER_IOU_MIN)) reasons.push(`역할 소품 q${des[i]} IoU ${fmt(x)} < ${fmt(HANDOVER_IOU_MIN)}`);
+    });
+    const ok = reasons.length === 0;
+    const hc: HandoverCheck = { actorId: h.actorId, roleId: h.roleId, ok, deviceIoU: dev, roleIoU: rol };
+    if (!ok) hc.reason = `${part?.name ?? role.name}: ${reasons.join(', ')}`;
+    return hc;
+  });
+
+  // 부위 큐 (R-7.4)
+  const cueChecks: CueCheck[] = [];
+  if (judge) {
+    for (const role of level.roles) {
+      if (!roleRequired(role, n)) continue;
+      const ious = designatedOf(role).map((q) => subposes[q]!.partIoU[role.partId] ?? subposes[q]!.iou);
+      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious });
+    }
+  }
+
+  let minIoU = 1;
+  let maxExposure = 0;
+  const exposedSet = new Set<ActorId>();
+  for (const sj of subposes) {
+    if (sj.iou < minIoU) minIoU = sj.iou;
+    for (const a of level.actors) {
+      const e = sj.exposure[a.id] ?? 0;
+      if (e > maxExposure) maxExposure = e;
+      if (e > EXPOSURE_MAX) exposedSet.add(a.id);
+    }
+  }
+  const exposedActors = level.actors.filter((a) => exposedSet.has(a.id)).map((a) => a.id);
+  const errorAdded: 0 | 4 =
+    judge && (minIoU < IOU_GLOBAL_MIN || cueChecks.some((c) => !c.ok)) ? (SUSPICION_ERROR as 4) : 0;
+  const exposureAdded: 0 | 10 = judge && maxExposure > EXPOSURE_MAX ? (SUSPICION_EXPOSURE as 10) : 0;
+
+  // 5. 박 끝 적용
+  const s = cloneState(prev);
+  s.beat = n;
+  for (const id of Object.keys(rb.actuatorP)) {
+    const a = s.actuators[id];
+    if (!a) continue;
+    a.p = rb.actuatorP[id]![3];
+    a.bowStage = rb.actuatorStage[id] ?? 0;
+  }
+  for (const rid of Object.keys(rb.rolePieceP)) {
+    const rp = s.rolePieces[rid];
+    if (rp) rp.p = rb.rolePieceP[rid]![3];
+  }
+  for (const sid of rb.latchSpent) {
+    const sg = s.signals[sid];
+    if (sg) sg.spent = true;
+  }
+  const exits: BeatReport['exits'] = [];
+  for (const actor of level.actors) {
+    const st = s.actors[actor.id];
+    if (!st) continue;
+    const eff = rb.effective[actor.id] ?? { type: 'wait' };
+    if (st.cell) st.posture = 'idle';
+    switch (eff.type) {
+      case 'install': {
+        const tool = ix.tool.get(eff.tool);
+        s.actuators[eff.tool] = {
+          toolId: eff.tool,
+          cell: { r: eff.cell.r, c: eff.cell.c },
+          p: tool && tool.type === 'actuator' ? tool.restP : 0,
+          fixed: false,
+          preinstalled: false,
+          bowStage: 0,
+          installedAtBeat: n,
+          installedBy: actor.id,
+        };
+        s.workbench[actor.id] = (s.workbench[actor.id] ?? []).filter((t) => t !== eff.tool);
+        break;
+      }
+      case 'attach': {
+        const tool = ix.tool.get(eff.tool);
+        if (tool && tool.type !== 'actuator') {
+          s.signals[eff.tool] = {
+            toolId: eff.tool,
+            type: tool.type,
+            sourceId: eff.source,
+            actuatorId: eff.actuator,
+            spent: false,
+            attachedAtBeat: n,
+          };
+        }
+        s.workbench[actor.id] = (s.workbench[actor.id] ?? []).filter((t) => t !== eff.tool);
+        break;
+      }
+      case 'tune': {
+        const w = s.wheels[eff.wheel];
+        if (w) {
+          w.period = eff.period;
+          w.phase = eff.phase;
+        }
+        break;
+      }
+      case 'start':
+      case 'stop': {
+        const w = s.wheels[eff.wheel];
+        if (w) w.running = eff.type === 'start';
+        break;
+      }
+      case 'shift': {
+        const a = s.actuators[eff.actuator];
+        if (a) a.cell = { r: eff.cell.r, c: eff.cell.c };
+        break;
+      }
+      case 'move': {
+        const last = eff.path[eff.path.length - 1]!;
+        st.posture = eff.gait === 'run' ? 'run' : 'walk';
+        if (isExitRef(last)) {
+          st.cell = null;
+          st.exitedAtBeat = n;
+          st.exitId = last.exit;
+          st.boarded = actor.deadlineBeat == null ? true : n <= actor.deadlineBeat;
+          exits.push({ actorId: actor.id, exitId: last.exit, boarded: st.boarded });
+          const ex = ix.exit.get(last.exit);
+          events.push(
+            `${actor.name}: ${ex?.name ?? '출구'} 통과 ${clockLabel(level, n)} — ${st.boarded ? '탑승 가능' : '막차 놓침'}`,
+          );
+        } else if (isCellRef(last)) {
+          st.cell = { r: last.r, c: last.c };
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  for (const h of handovers) {
+    const role = ix.role.get(h.roleId)!;
+    if (h.ok) {
+      const rp = s.rolePieces[h.roleId];
+      if (rp) rp.present = false;
+      const st = s.actors[h.actorId];
+      if (st) st.boundRole = null;
+      events.push(`${nameOf(level, h.actorId)}: ${role.name} 교대 성공 — 박 끝에 손을 뗌`);
+    } else {
+      events.push(`${nameOf(level, h.actorId)}: ${role.name} 교대 실패 — ${h.reason ?? ''} (역할 소품을 계속 쥠)`);
+    }
+  }
+
+  // 6. 의심 → 실패 → 잠금
+  const failures: FailRecord[] = [];
+  s.suspicion = prev.suspicion + errorAdded + exposureAdded;
+  if (errorAdded) {
+    const bad = cueChecks.filter((c) => !c.ok).map((c) => ix.part.get(c.partId)?.name ?? c.partId);
+    events.push(
+      `오차 +${errorAdded}: 최소 IoU ${fmt(minIoU)}${bad.length ? ` · 부위 큐 실패(${bad.join('·')})` : ''}`,
+    );
+  }
+  if (exposureAdded) {
+    events.push(
+      `노출 +${exposureAdded}: ${exposedActors.map((a) => nameOf(level, a)).join('·')} (최대 ${Math.round(maxExposure * 100)}%)`,
+    );
+  }
+  if (judge && prev.suspicion < level.suspicionLimit && s.suspicion >= level.suspicionLimit) {
+    failures.push({
+      beat: n,
+      reason: 'SUSPICION',
+      message: `${n}박(${clockLabel(level, n)}) 의심 ${s.suspicion} — 한도 ${level.suspicionLimit} 도달. 오차·노출이 난 박을 고치세요`,
+    });
+  }
+  for (const actor of level.actors) {
+    if (actor.deadlineBeat !== n) continue;
+    const st = s.actors[actor.id];
+    if (st && st.exitedAtBeat === null) {
+      failures.push({
+        beat: n,
+        reason: 'MISSED_BUS',
+        actorId: actor.id,
+        message: `${actor.name}: ${n}박(${clockLabel(level, n)})까지 출구에 도달하지 못해 막차를 놓침`,
+      });
+    }
+  }
+  if (judge && prev.locked && prev.lastExitBeat !== null && n > prev.lastExitBeat) {
+    for (const c of cueChecks) {
+      if (c.ok) continue;
+      const role = ix.role.get(c.roleId)!;
+      failures.push({
+        beat: n,
+        reason: 'POST_EXIT_CUE',
+        roleId: c.roleId,
+        message: `마지막 퇴장 뒤 ${n}박 ${role.name} 큐 실패 — ${role.name} 장치의 모양·위상·주기를 확인하세요`,
+      });
+    }
+  }
+
+  // 인사 분류열 (R-8.2, R-12.4)
+  if (judge && level.bow) {
+    const bt = s.bowTrack;
+    for (const sj of subposes) {
+      const c = sj.bowClass;
+      if (c === 'B' && bt.last !== 'B') {
+        bt.pendingStartBeat = n;
+        bt.last = 'B';
+      } else if (c === 'N' && bt.last === 'B') {
+        bt.completed.push({ startBeat: bt.pendingStartBeat ?? n, endBeat: n });
+        bt.pendingStartBeat = null;
+        bt.last = 'N';
+      }
+    }
+    const before = prev.bowTrack.completed.length;
+    for (const b of bt.completed.slice(before)) events.push(`인사 완주 (${b.startBeat}→${b.endBeat}박)`);
+    if (n === level.totalBeats) {
+      const { inWindow, early } = bowCounts(level, s);
+      if (!(inWindow === 1 && early === 0)) {
+        const bw = level.bow;
+        let why: string;
+        if (early > 0) why = `이른 인사 ${early}회(${bw.windowStart}박 이전 시작)`;
+        else if (inWindow === 0) why = '인사 0회 — 인사 래치를 기계식 큐에 연결했는지 확인하세요';
+        else why = `인사 ${inWindow}회 — 정확히 한 번이어야 함`;
+        failures.push({
+          beat: n,
+          reason: 'BOW',
+          message: `${bw.windowStart}~${bw.windowEnd}박 인사 판정 실패: ${why}`,
+        });
+      }
+    }
+  }
+
+  const dl = deadlineActors(level);
+  if (!s.locked && dl.length > 0) {
+    if (dl.every((id) => s.actors[id]?.exitedAtBeat != null)) {
+      s.locked = true;
+      s.lastExitBeat = n;
+      events.push(`마지막 배우 퇴장 — 무대 입력 잠김(${n}박)`);
+    }
+  }
+
+  const report: BeatReport = {
+    beat: n,
+    clockSec: clockSec(level, n),
+    actions: rb.results,
+    subposes,
+    minIoU,
+    maxExposure,
+    exposedActors,
+    cueChecks,
+    handovers,
+    errorAdded,
+    exposureAdded,
+    suspicionAfter: s.suspicion,
+    exits,
+    failures,
+    events,
+  };
+  return { state: s, report };
+}
+
+/** 창 안 완주 인사 수, 이른 인사 수 (R-8.2, R-12.4) */
+export function bowCounts(level: LevelData, s: SimState): { inWindow: number; early: number } {
+  const bw = level.bow;
+  if (!bw) return { inWindow: 0, early: 0 };
+  let inWindow = 0;
+  let early = 0;
+  for (const b of s.bowTrack.completed) {
+    if (b.startBeat < bw.windowStart) early++;
+    else if (b.startBeat <= bw.windowEnd && b.endBeat >= bw.windowStart && b.endBeat <= bw.windowEnd) inWindow++;
+  }
+  if (s.bowTrack.pendingStartBeat !== null && s.bowTrack.pendingStartBeat < bw.windowStart) early++;
+  return { inWindow, early };
+}
+
+// ───────────────────────────── 전체 시뮬레이션 ─────────────────────────────
+
+export function simulate(level: LevelData, plan: Plan, opts?: SimOptions): SimResult {
+  const judge = opts?.judge !== false;
+  const until = Math.max(0, Math.min(opts?.untilBeat ?? level.totalBeats, level.totalBeats));
+  const idx = indexPlan(plan);
+  const states: SimState[] = [initialState(level)];
+  const reports: BeatReport[] = [];
+  for (let n = 1; n <= until; n++) {
+    const { state, report } = stepBeat(level, states[n - 1]!, idx.get(n) ?? {}, { judge });
+    states.push(state);
+    reports.push(report);
+  }
+  return { levelId: level.id, states, reports, outcome: computeOutcome(level, states, reports, judge) };
+}
+
+/** 상태·보고서 열에서 결과를 계산한다 (UI 가 한 박씩 쌓은 캐시에도 쓸 수 있음) */
+export function computeOutcome(level: LevelData, states: SimState[], reports: BeatReport[], judge = true): Outcome {
+  const final = states[states.length - 1]!;
+  const failures: FailRecord[] = [];
+  for (const r of reports) for (const f of r.failures) failures.push(f);
+  failures.sort((a, b) => a.beat - b.beat);
+  const boarded: Outcome['boarded'] = {};
+  const exitBeats: Outcome['exitBeats'] = {};
+  for (const a of level.actors) {
+    const st = final.actors[a.id];
+    boarded[a.id] = st ? st.boarded : null;
+    exitBeats[a.id] = st ? st.exitedAtBeat : null;
+  }
+  let peak = 0;
+  for (const s of states) if (s.suspicion > peak) peak = s.suspicion;
+  const { inWindow, early } = bowCounts(level, final);
+  const postExit = [...new Set(failures.filter((f) => f.reason === 'POST_EXIT_CUE').map((f) => f.beat))];
+  const complete = final.beat >= level.totalBeats;
+  const allBoarded = level.actors.every((a) => a.deadlineBeat == null || final.actors[a.id]?.boarded === true);
+  const bowOk = !level.bow || (inWindow === 1 && early === 0);
+  return {
+    success:
+      judge && complete && failures.length === 0 && allBoarded && final.suspicion < level.suspicionLimit && bowOk,
+    failures,
+    boarded,
+    exitBeats,
+    lastExitBeat: final.lastExitBeat,
+    suspicionFinal: final.suspicion,
+    suspicionPeak: peak,
+    bowCount: inWindow,
+    earlyBows: early,
+    postExitCueFailures: postExit,
+  };
+}
+
+// ───────────────────────────── 계획 점검·메뉴 ─────────────────────────────
+
+/** 구조 시뮬레이션(judge=false)으로 거부될 행동 + 필수 박 충돌 */
+export function planIssues(level: LevelData, plan: Plan): PlanIssue[] {
+  const res = simulate(level, plan, { judge: false });
+  const out: PlanIssue[] = [];
+  const ix = levelIndex(level);
+  for (const e of plan.entries) {
+    if (!ix.actor.has(e.actor)) {
+      out.push({ beat: e.beat, actorId: e.actor, reason: 'UNKNOWN_ACTOR', message: `알 수 없는 배우 '${e.actor}'` });
+    } else if (!(Number.isInteger(e.beat) && e.beat >= 1 && e.beat <= level.totalBeats)) {
+      out.push({ beat: e.beat, actorId: e.actor, reason: 'BAD_ACTION', message: `${e.beat}박은 무대 박 범위(1~${level.totalBeats}) 밖` });
+    }
+  }
+  for (const r of res.reports) {
+    for (const a of r.actions) {
+      if (a.ok || a.auto) continue;
+      out.push({ beat: r.beat, actorId: a.actorId, reason: a.reason ?? 'BAD_ACTION', message: a.message ?? '' });
+    }
+  }
+  out.sort((x, y) => x.beat - y.beat);
+  return out;
+}
+
+const DIRS: ReadonlyArray<[number, number]> = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+];
+
+/** UI 메뉴용 전수: validateAction 을 통과하는 행동만 */
+export function legalActions(level: LevelData, state: SimState, actorId: ActorId, beat: number): Action[] {
+  const ix = levelIndex(level);
+  const st = state.actors[actorId];
+  const cand: Action[] = [{ type: 'wait' }];
+  if (!st || !st.cell || state.locked) return cand;
+  const here = st.cell;
+  const out: Action[] = [];
+  const push = (a: Action): void => {
+    if (validateActionCore(level, state, actorId, a, beat, null).ok) out.push(a);
+  };
+  push({ type: 'wait' });
+  push({ type: 'perform' });
+  push({ type: 'handover' });
+
+  // walk: 8방향 + 출구
+  const nbrs: CellRef[] = [];
+  for (const [dr, dc] of DIRS) {
+    const c = { r: here.r + dr, c: here.c + dc };
+    if (inGrid(level, c)) nbrs.push(c);
+  }
+  const walkExits = new Set<string>();
+  for (const c of nbrs) push({ type: 'move', path: [c], gait: 'walk' });
+  for (const ex of level.exits) {
+    if (cellIn(ex.from, here)) {
+      const a: Action = { type: 'move', path: [{ exit: ex.id }], gait: 'walk' };
+      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
+        out.push(a);
+        walkExits.add(ex.id);
+      }
+    }
+  }
+  // run: 2걸음, 도착점당 하나 (체비셰프 2 칸 + 걷기로 못 가는 출구)
+  const seen = new Set<string>();
+  for (const m of nbrs) {
+    if (cellIn(level.blocked, m)) continue;
+    for (const [dr, dc] of DIRS) {
+      const d = { r: m.r + dr, c: m.c + dc };
+      if (!inGrid(level, d) || chebyshev(here, d) !== 2) continue;
+      const key = `${d.r},${d.c}`;
+      if (seen.has(key)) continue;
+      const a: Action = { type: 'move', path: [m, d], gait: 'run' };
+      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
+        out.push(a);
+        seen.add(key);
+      }
+    }
+    for (const ex of level.exits) {
+      if (walkExits.has(ex.id) || seen.has(`exit:${ex.id}`) || !cellIn(ex.from, m)) continue;
+      const a: Action = { type: 'move', path: [m, { exit: ex.id } as ExitRef], gait: 'run' };
+      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
+        out.push(a);
+        seen.add(`exit:${ex.id}`);
+      }
+    }
+  }
+
+  const wb = state.workbench[actorId] ?? [];
+  // install
+  for (const tid of wb) {
+    const tool = ix.tool.get(tid);
+    if (!tool || tool.type !== 'actuator') continue;
+    for (let r = here.r - REACH; r <= here.r + REACH; r++) {
+      for (let c = here.c - REACH; c <= here.c + REACH; c++) {
+        const cell = { r, c };
+        if (!inGrid(level, cell)) continue;
+        push({ type: 'install', tool: tid, cell });
+      }
+    }
+  }
+  // attach
+  const sources = [...level.wheels.map((w) => ({ id: w.id, cell: w.cell })), ...level.cues.map((q) => ({ id: q.id, cell: q.cell }))];
+  const actIds: string[] = [];
+  for (const t of level.tools) if (state.actuators[t.id]) actIds.push(t.id);
+  for (const tid of wb) {
+    const tool = ix.tool.get(tid);
+    if (!tool || tool.type === 'actuator') continue;
+    for (const src of sources) {
+      if (chebyshev(here, src.cell) > REACH) continue;
+      for (const aid of actIds) push({ type: 'attach', tool: tid, source: src.id, actuator: aid });
+    }
+  }
+  // tune / start / stop
+  for (const w of level.wheels) {
+    if (chebyshev(here, w.cell) > REACH) continue;
+    const ws = state.wheels[w.id];
+    if (!ws) continue;
+    for (const per of w.allowedPeriods) {
+      for (let ph = 0; ph < per; ph++) push({ type: 'tune', wheel: w.id, period: per, phase: ph });
+    }
+    push(ws.running ? { type: 'stop', wheel: w.id } : { type: 'start', wheel: w.id });
+  }
+  // shift
+  for (const aid of actIds) {
+    const a = state.actuators[aid]!;
+    if (a.fixed || chebyshev(here, a.cell) > REACH) continue;
+    const dests: CellRef[] = [];
+    for (let r = 0; r < level.rails.length; r++) if (r !== a.cell.r) dests.push({ r, c: a.cell.c });
+    for (const dc of [-1, 1]) dests.push({ r: a.cell.r, c: a.cell.c + dc });
+    for (const d of dests) {
+      if (!inGrid(level, d)) continue;
+      if (actuatorAt(level, state, d, aid) !== null) continue;
+      push({ type: 'shift', actuator: aid, cell: d });
+    }
+  }
+  void sameCell;
+  return out;
+}

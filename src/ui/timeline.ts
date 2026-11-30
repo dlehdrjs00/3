@@ -1,0 +1,251 @@
+/** 박자 타임라인 — 가로 스크롤, 배우별 트랙. DOM 버튼 격자(탭·키보드·스크린리더). */
+import { clockLabel, getAction, isRequiredBeat } from '../core';
+import type { ActorId, LevelData } from '../core/types';
+import { h } from './dom';
+import { actorShape, FAIL_LABEL, shortActionLabel } from './labels';
+import type { Session } from './session';
+
+export interface TimelineState {
+  selectedActor: ActorId | null;
+  planBeat: number;
+  cursor: number;
+  failBeat: number | null;
+  inspectBeat: number | null;
+  locked: boolean;
+}
+
+export interface TimelineCallbacks {
+  onCell(beat: number, actorId: ActorId | null): void;
+  /** 머리 칸: 계획 박 선택 + (진행한 박이면) 그 박 판정 검사 */
+  onHead(beat: number): void;
+}
+
+export const CELL_W = 46;
+
+export class Timeline {
+  readonly el: HTMLElement;
+  private scroller: HTMLElement;
+  private grid: HTMLElement;
+  private level: LevelData;
+  private actorCells = new Map<string, HTMLButtonElement>();
+  private headCells: HTMLButtonElement[] = [];
+  private rowLabels = new Map<ActorId, HTMLElement>();
+  private lastScrollBeat = -1;
+
+  constructor(level: LevelData, cb: TimelineCallbacks) {
+    this.level = level;
+    const N = level.totalBeats;
+    this.grid = h('div', {
+      class: 'tl-grid',
+      role: 'grid',
+      'aria-label': '박자 타임라인',
+      style: { gridTemplateColumns: `var(--tl-label-w) repeat(${N}, ${CELL_W}px)` },
+    });
+    // 머리 줄
+    this.grid.appendChild(h('div', { class: 'tl-corner tl-label', role: 'rowheader' }, h('span', null, '박'), h('small', null, '판정')));
+    for (let n = 1; n <= N; n++) {
+      const b = h('button', { class: 'tl-head', type: 'button', 'data-beat': n, 'data-head': '1', 'data-testid': `tl-head-${n}` });
+      this.headCells.push(b);
+      this.grid.appendChild(b);
+    }
+    // 배우 줄
+    for (const a of level.actors) {
+      const lab = h(
+        'div',
+        { class: 'tl-label tl-actor-label', role: 'rowheader', style: { '--actor': a.color } as unknown as Record<string, string> },
+        h('span', { class: `glyph shape-${actorShape(level, a.id)}`, style: { background: a.color } }, a.glyph),
+        h('span', { class: 'tl-actor-name' }, a.name),
+      );
+      this.rowLabels.set(a.id, lab);
+      this.grid.appendChild(lab);
+      for (let n = 1; n <= N; n++) {
+        const b = h('button', {
+          class: 'tl-cell',
+          type: 'button',
+          'data-beat': n,
+          'data-actor': a.id,
+          'data-testid': `tl-${a.id}-${n}`,
+        });
+        this.actorCells.set(`${a.id}:${n}`, b);
+        this.grid.appendChild(b);
+      }
+    }
+    this.scroller = h('div', { class: 'tl-scroll', tabindex: '-1' }, this.grid);
+    this.el = h(
+      'section',
+      { class: 'panel timeline-panel', 'data-testid': 'timeline', 'aria-label': '박자 타임라인', 'data-focus': 'timeline' },
+      h(
+        'div',
+        { class: 'panel-title' },
+        h('span', null, '박자 타임라인'),
+        h('span', { class: 'legend' }, '● 필수 박 · ○ 빈 박 · ⚠ 충돌 · △+4 오차 · ◉+10 노출 · ✕ 실패 · 머리 칸 탭 = 그 박 보기'),
+      ),
+      this.scroller,
+    );
+    this.grid.addEventListener('click', (ev) => {
+      const t = (ev.target as HTMLElement).closest('button');
+      if (!t) return;
+      const beat = Number(t.getAttribute('data-beat'));
+      if (!beat) return;
+      if (t.getAttribute('data-head')) cb.onHead(beat);
+      else cb.onCell(beat, (t.getAttribute('data-actor') as ActorId | null) ?? null);
+    });
+  }
+
+  update(s: Session, ts: TimelineState): void {
+    const L = this.level;
+    const N = L.totalBeats;
+    for (let n = 1; n <= N; n++) {
+      const hc = this.headCells[n - 1];
+      const marks: string[] = [];
+      let cls = 'tl-head';
+      if (L.busBeat === n) {
+        marks.push('🚌막차');
+        cls += ' bus';
+      }
+      if (n === N) {
+        marks.push('끝');
+        cls += ' end';
+      }
+      if (L.bow && n >= L.bow.windowStart && n <= L.bow.windowEnd) cls += ' bow';
+      if (n === ts.cursor) cls += ' cursor';
+      if (n === ts.planBeat) cls += ' plan';
+      if (n <= ts.cursor) cls += ' done';
+      if (n === ts.failBeat) cls += ' failbeat';
+      if (n === ts.inspectBeat) cls += ' inspect';
+      const clock = clockLabel(L, n);
+      // 판정 표시(진행한 박): ✓ / △+4 오차 / ◉+10 노출 / ✕ 실패
+      const r = s.report(n);
+      let judge = '';
+      let jl = '';
+      if (r) {
+        const parts: string[] = [];
+        if (r.failures.length) {
+          cls += ' fail';
+          parts.push('✕');
+        }
+        if (r.errorAdded) {
+          cls += ' err';
+          parts.push('△+4');
+        }
+        if (r.exposureAdded) {
+          cls += ' exp';
+          parts.push('◉+10');
+        }
+        if (!parts.length) {
+          cls += ' ok';
+          parts.push('✓');
+        }
+        judge = parts.join('');
+        jl = `판정: ${r.failures.length ? '실패 ' + r.failures.map((f) => FAIL_LABEL[f.reason]).join(', ') + ', ' : ''}${
+          r.errorAdded ? '오차 +4, ' : ''
+        }${r.exposureAdded ? '노출 +10, ' : ''}의심 ${r.suspicionAfter}`;
+      }
+      hc.className = cls;
+      hc.textContent = '';
+      hc.appendChild(h('span', { class: 'n' }, String(n)));
+      const sub = judge || (marks.length ? marks.join(' ') : n % 5 === 0 || n === 1 ? clock.slice(3) : '');
+      hc.appendChild(h('span', { class: judge ? 'j' : 't' }, sub));
+      hc.setAttribute(
+        'aria-label',
+        `${n}박 ${clock}${marks.length ? ' ' + marks.join(' ') : ''}${n === ts.cursor ? ' 현재 박' : ''}${n === ts.planBeat ? ' 계획 박' : ''}${jl ? ', ' + jl : ', 아직 진행 전'}`,
+      );
+
+      for (const a of L.actors) {
+        const cell = this.actorCells.get(`${a.id}:${n}`);
+        if (!cell) continue;
+        const prev = s.predState(n - 1);
+        const ast = prev.actors[a.id];
+        const bound = ast?.boundRole ?? null;
+        const gone = !ast || ast.cell === null;
+        const req = bound ? isRequiredBeat(L, bound, n) : false;
+        const entry = getAction(s.plan, n, a.id);
+        const issues = s.issuesAt(n, a.id);
+        const sr = s.structReport(n);
+        const res = sr?.actions.find((x) => x.actorId === a.id);
+        let c = 'tl-cell';
+        if (req) c += ' req';
+        else if (bound) c += ' free-beat';
+        if (gone) c += ' gone';
+        if (prev.locked) c += ' locked';
+        if (a.deadlineBeat === n) c += ' deadline';
+        if (a.deadlineBeat !== null && n > a.deadlineBeat) c += ' past-deadline';
+        if (n === ts.cursor) c += ' cursor';
+        if (n === ts.planBeat) c += ' plan';
+        if (n <= ts.cursor) c += ' done';
+        if (ts.selectedActor === a.id && n === ts.planBeat) c += ' sel';
+        if (L.busBeat === n) c += ' bus';
+        if (issues.length) c += ' issue';
+        if (r && r.failures.some((f) => f.actorId === a.id)) c += ' fail';
+        if (r && r.exposedActors.includes(a.id)) c += ' exposed';
+        if (entry) c += ' has';
+        const exitHere = sr?.exits.find((e) => e.actorId === a.id);
+        cell.textContent = '';
+        const mark = req ? '●' : bound ? '○' : '';
+        if (mark) cell.appendChild(h('span', { class: 'mk' }, mark));
+        let desc = '';
+        const ho = sr?.handovers.find((x) => x.actorId === a.id);
+        if (entry) {
+          let [l1, l2] = shortActionLabel(L, entry);
+          if (entry.type === 'handover' && ho) {
+            l2 = ho.ok ? '✓성공' : '✕실패';
+            if (!ho.ok) c += ' ho-fail';
+          }
+          cell.appendChild(h('span', { class: 'l1' }, l1));
+          if (l2) cell.appendChild(h('span', { class: `l2${entry.type === 'handover' && ho && !ho.ok ? ' bad' : ''}` }, l2));
+          desc = `${l1} ${l2}`;
+        } else if (req && res && res.ok && !res.auto && res.action.type === 'wait' && !gone) {
+          cell.appendChild(h('span', { class: 'l1 bad' }, '자리'));
+          cell.appendChild(h('span', { class: 'l2 bad' }, '비움'));
+          desc = '자리 비움 — 필수 연기를 못 함';
+          c += ' absent';
+        } else if (res?.auto) {
+          cell.appendChild(h('span', { class: 'l1 auto' }, '자동'));
+          cell.appendChild(h('span', { class: 'l2 auto' }, '연기'));
+          desc = '자동 수동 연기';
+        } else if (gone) {
+          cell.appendChild(h('span', { class: 'l1 dim' }, '—'));
+          desc = '퇴장함';
+        }
+        if (exitHere) {
+          cell.appendChild(h('span', { class: 'exit-tag' }, exitHere.boarded ? '탑승' : '늦음'));
+          desc += exitHere.boarded ? ' 출구 통과·탑승' : ' 출구 통과·막차 놓침';
+        }
+        cell.className = c;
+        if (issues.length) cell.appendChild(h('span', { class: 'warn' }, '⚠'));
+        if (a.deadlineBeat === n) cell.appendChild(h('span', { class: 'dl-tag' }, '마감'));
+        cell.title = issues.map((i) => i.message).join('\n');
+        cell.setAttribute(
+          'aria-label',
+          `${a.name} ${n}박${req ? ' 필수 박' : bound ? ' 빈 박' : ''}: ${desc || '예약 없음'}${
+            issues.length ? ' 충돌: ' + issues.map((i) => i.message).join(', ') : ''
+          }${a.deadlineBeat === n ? ' 마감 박' : ''}`,
+        );
+      }
+    }
+    for (const a of L.actors) {
+      const lab = this.rowLabels.get(a.id);
+      lab?.classList.toggle('sel', ts.selectedActor === a.id);
+    }
+    this.scrollTo(ts.planBeat, ts.cursor);
+  }
+
+  scrollTo(beat: number, cursor: number, force = false): void {
+    if (!force && beat === this.lastScrollBeat) return;
+    this.lastScrollBeat = beat;
+    const labelW = (this.rowLabels.values().next().value as HTMLElement | undefined)?.offsetWidth ?? 70;
+    const x = labelW + (beat - 1) * CELL_W;
+    const view = this.scroller.clientWidth;
+    const left = this.scroller.scrollLeft;
+    const minVis = left + labelW + CELL_W * 0.5;
+    const maxVis = left + view - CELL_W * 1.5;
+    if (force || x < minVis || x > maxVis) {
+      this.scroller.scrollLeft = Math.max(0, x - labelW - CELL_W * 2);
+    }
+    void cursor;
+  }
+
+  focusCell(beat: number, actorId: ActorId): void {
+    this.actorCells.get(`${actorId}:${beat}`)?.focus({ preventScroll: false });
+  }
+}

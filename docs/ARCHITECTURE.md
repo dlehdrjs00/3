@@ -101,6 +101,9 @@ export function clockSec(level: LevelData, beat: number): number;
 export function formatClock(sec: number): string;                 // 'HH:MM:SS'
 export function clockLabel(level: LevelData, beat: number): string;
 
+// engine.ts (추가 공개)
+export function computeOutcome(level: LevelData, states: SimState[], reports: BeatReport[], judge?: boolean): Outcome; // UI 판정 캐시 → 결과
+
 // levelCheck.ts
 export function checkLevel(level: LevelData): string[];           // 문제 목록(빈 배열 = 정상)
 
@@ -108,6 +111,9 @@ export function checkLevel(level: LevelData): string[];           // 문제 목�
 export function describeAction(level: LevelData, a: Action): string; // 한국어 한 줄 (engine.ts 또는 별도 파일)
 export function rejectMessage(reason: RejectReason): string;          // 한국어
 ```
+
+보조 파일: `resolve.ts`(박 해결 1~3단계, scene·engine 공유), `messages.ts`(한국어 문구), `stable.ts`(정렬 JSON·FNV 해시).
+UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-bus.ui.v1` 에 저장한다(SaveData 는 `dragon-last-bus.save.v1`).
 
 ### 성능 목표
 - 종합 무대 110박 전체 판정 시뮬레이션: Node 에서 1.5초 이하, 판정 끈 구조 시뮬레이션 50ms 이하.
