@@ -1,0 +1,7 @@
+{
+  "name": "@de/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@de/room-core": "*", "@de/devils-edit": "*" }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@de/devils-edit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./text": "./src/text.ts",
+    "./config": "./src/config.ts",
+    "./rules": "./src/engine/rules.ts",
+    "./client-safe": "./src/client-safe.ts"
+  }
+}
