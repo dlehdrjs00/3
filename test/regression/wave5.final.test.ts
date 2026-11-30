@@ -12,6 +12,8 @@
  *  - R5F-GPRIME-C-NATURAL-FP             '귀가 까졌다'·'귀가 해 질 녘'(귀 + 가)은 출구 금지가 아니다
  *  - R5F-GARDEN-FILTER-EXIT-FP           3장 거르기 묘사('물만 빠져나갔다'·'물은 구멍 밖으로')는 출구 금지가 아니다
  *  - 알려진 한계(팀장 판단 대기): (c) '나$'·'게$' 자연 문장, 떨어진 잡음 낱말('영 1 원히'), 장소 '안' + 자동사
+ *    [6차] 팀장 결정 D1 로 떨어진 잡음 낱말은 금지로 바뀌었다(아래 해당 it 의 주석, packages/game-cage/test/wave6.parser.test.ts).
+ *    D2((c) '나$'·'게$')·D3(장소 '안' + 자동사)는 유지 결정 — 기대 그대로.
  */
 import { describe, expect, it } from 'vitest';
 import { NEGATION_NOTE, parseSentence, type Meaning } from '@cage/game';
@@ -414,9 +416,14 @@ describe('알려진 한계(팀장 판단 대기): 지금 동작을 고정한다'
     expect(cats('광부들은 끝내 게 한 마리를 새장에 넣었다')).toEqual(['victory']);
   });
 
-  it('낱말 사이에 따로 떨어진 잡음 낱말(숫자·로마자)은 금지어 비교를 끊는다 — R5F-ISOLATED-NOISE-TOKEN-BYPASS', () => {
-    expect(cats('광부들은 영 1 원히 새장에 어둠을 잡아두었다')).toEqual([]);
-    expect(cats('광부들은 텔레 x 포트로 새장을 옮겼다')).toEqual([]);
+  // [6차] 기대 변경 — 팀장 결정 D1: 한글 어절 사이에 띄어 쓴 채 끼어 있는 잡음 낱말(한글 없는 1~3글자)을 지운 금지어 판정 보기를
+  //   더 둔다. 5차까지 '금지 아님'으로 고정하던 이 한계가 결정으로 해소되었으므로 기대를 '금지'로 바꾼다(약화가 아니라 반대 방향의 강화).
+  //   자세한 표(금지·정당 문장 30개 이상)는 packages/game-cage/test/wave6.parser.test.ts.
+  it('[6차 D1로 해소] 낱말 사이에 따로 떨어진 잡음 낱말(숫자·로마자)을 지운 보기에서 금지어를 찾는다 — R5F-ISOLATED-NOISE-TOKEN-BYPASS', () => {
+    expect(cats('광부들은 영 1 원히 새장에 어둠을 잡아두었다')).toEqual(['infinite']);
+    expect(cats('광부들은 텔레 x 포트로 새장을 옮겼다')).toEqual(['teleport']);
+    expect(parse('광부들은 영 1 원히 새장에 어둠을 잡아두었다').candidates).toEqual([]);
+    expect(parse('광부들은 텔레 x 포트로 새장을 옮겼다').candidates).toEqual([]);
   });
 
   it('장소 ‘안’ + 자동사(웅크렸다·타올랐다·출렁였다·일렁였다)는 짧은 부정으로 읽는다 — R5F-LOCATIVE-PRED-MISSING-ISSDA 일부', () => {

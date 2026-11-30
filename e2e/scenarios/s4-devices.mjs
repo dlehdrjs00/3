@@ -11,6 +11,7 @@
  *   (bottom ≤ 화면 높이) — 4차까지 '[새 배치]' 관찰(warn)이던 것을 회귀 점검(error)으로 올렸다. 다른 프로필의 '[새 배치]'는 관찰 그대로.
  * 회전(세로 프로필만): 미래 논문 작성(원문·제목·인용·같은 DOM·초점)과 과거 되감기 확인 대화가 세로→가로→세로 회전 뒤에도 남는가.
  *   [R3-CLIENT-ROTATE-MOVE-FOCUS](4차): 과거 이동 버튼에 초점 → 가로 → 세로 뒤 초점 요소가 같은 data-testid.
+ *   [D7-ROTATE-REVEAL](6차, 결정 D7): 같은 단계에서 그 이동 버튼이 회전 전·가로·세로 복귀 모두 화면 안(스크롤이 멈춘 뒤 잰다).
  *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
  *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
  *   뷰포트만 바꾼 390×844 ↔ 844×390).
@@ -90,6 +91,33 @@ export const JUMP_NAV = {
 
 async function settle(page, ms = 400) {
   await page.waitForTimeout(ms);
+}
+
+/**
+ * [D7-ROTATE-REVEAL](6차, 결정 D7): 초점 요소의 화면 위치. 부드러운 스크롤이 끝나도록 같은 값이 세 번 이어질 때까지(120ms 간격, 최대 3초) 기다린다.
+ * 호출 전 settle(400) 에 더해 400ms 를 먼저 기다린다(창 크기 변화 뒤 800ms 부터 잰다).
+ * inView: 위·아래가 창 안(1px 여유).
+ */
+async function focusSight(page) {
+  // 배치 값이 그대로인 회전은 창 크기 변화가 가라앉은 뒤(keepFocus SIGHT_SETTLE_MS 500 + 50ms) 보이게 하므로 그 뒤부터 잰다
+  await page.waitForTimeout(400);
+  let last = null;
+  let same = 0;
+  for (let i = 0; i < 25; i++) {
+    const cur = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const r = el.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, scrollY: Math.round(window.scrollY) };
+    });
+    if (!cur) return { found: false, inView: false };
+    if (last && cur.top === last.top && cur.scrollY === last.scrollY) same++;
+    else same = 0;
+    last = cur;
+    if (same >= 2) break;
+    await page.waitForTimeout(120);
+  }
+  return { found: true, ...last, inView: last.top >= -1 && last.bottom <= last.vh + 1 };
 }
 
 /** 초점 요소와 빠른 이동의 상태(회전 초점 점검용) */
@@ -356,21 +384,31 @@ export async function run(env) {
           });
           if (!tid) throw new Error('보이는 이동 버튼(past-move-*)이 없다');
           const before = await activeKey(page);
+          const s0 = await focusSight(page);
           const layoutOf = () => page.evaluate(() => [...(document.querySelector('.past-grid')?.classList ?? [])].filter((c) => c.startsWith('is-')).join(' ') || 'narrow');
           const l0 = await layoutOf();
           await page.setViewportSize(portraitRotate);
           await settle(page);
           const mid = await activeKey(page);
+          const s1 = await focusSight(page);
           const l1 = await layoutOf();
           await page.setViewportSize(baseViewport);
           await settle(page);
           const after = await activeKey(page);
+          const s2 = await focusSight(page);
           const l2 = await layoutOf();
-          rec.rotation = { ...(rec.rotation ?? {}), moveFocus: { testid: tid, before, mid, after, layouts: [l0, l1, l2] } };
+          rec.rotation = { ...(rec.rotation ?? {}), moveFocus: { testid: tid, before, mid, after, layouts: [l0, l1, l2], sight: [s0, s1, s2] } };
           sc.check(
             `${prof.qa} [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 ${tid} (가로 ${mid.testid ?? mid.tag} · 세로 복귀 ${after.testid ?? after.tag}; 배치 ${l0} → ${l1} → ${l2})`,
             before.testid === tid && mid.testid === tid && after.testid === tid,
             { before, mid, after },
+          );
+          // [D7-ROTATE-REVEAL](6차, 결정 D7): 회전 전에 보이던 초점 요소는 회전 뒤에도 화면 안(밖이면 keepFocus 가 보이는 곳으로 스크롤)
+          const where = (s) => (s.found ? `${s.top}/${s.bottom} ≤ ${s.vh}${s.inView ? '' : ' 밖'}` : '초점 없음');
+          sc.check(
+            `${prof.qa} [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 ${where(s0)} → 가로 ${where(s1)} → 세로 복귀 ${where(s2)})`,
+            s0.inView && s1.inView && s2.inView,
+            { s0, s1, s2 },
           );
           return `${tid}: ${before.testid} → ${mid.testid ?? mid.tag} → ${after.testid ?? after.tag}`;
         }, { pages });

@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { focusKeyOf, pickReplacement, type FocusKey, type FocusLike } from '../src/ui/keepFocus.ts';
+import { focusKeyOf, isOutOfView, pickReplacement, revealOptions, scrollPaddingPx, type FocusKey, type FocusLike } from '../src/ui/keepFocus.ts';
 
 class Fake implements FocusLike {
   constructor(
@@ -110,5 +110,100 @@ describe('소스 검사 — 다시 그려질 수 있는 조작 요소의 안정�
     }
     // 과거 화면은 좁은/넓은/낮고 넓은 배치 세 가지를 한 값으로 넘긴다
     expect(past).toMatch(/useKeepFocusAcross\(layout\)/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// 6차 D7: 회전 뒤 초점을 지킨 요소가 화면 밖이면 보이게 스크롤
+// 999cbce 에서 dev-past.html 390×844 → 863×360·844×390 회전 실측(Playwright Chromium, isMobile, DPR 2):
+// 지도 칸 trial [-715,-641]·start [-226,-151], 소개 요약 trial [-667,-623], 이동 버튼 start [782,843] — 높이 360 화면 밖.
+// trial 이동 버튼 [170,231] 은 화면 안이라 스크롤하지 않아야 한다.
+// ─────────────────────────────────────────────────────────────
+
+const box = (top: number, bottom: number, left = 16, right = 374) => ({ top, bottom, left, right });
+const LAND = { width: 863, height: 360 };
+
+describe('화면 밖 판정 (isOutOfView)', () => {
+  it('999cbce 회전 실측: 화면 위·아래로 밀려난 지도 칸·소개 요약·이동 버튼은 밖', () => {
+    expect(isOutOfView(box(-715, -641), LAND)).toBe(true);
+    expect(isOutOfView(box(-226, -151), LAND)).toBe(true);
+    expect(isOutOfView(box(-667, -623), LAND)).toBe(true);
+    expect(isOutOfView(box(782, 843), LAND)).toBe(true);
+    expect(isOutOfView(box(801, 862), { width: 844, height: 390 })).toBe(true);
+  });
+  it('다 보이는 요소는 밖이 아니다(스크롤하지 않음)', () => {
+    expect(isOutOfView(box(170, 231), LAND)).toBe(false);
+    expect(isOutOfView(box(0, 360), LAND)).toBe(false);
+  });
+  it('일부만 잘려도 밖(위·아래·왼쪽·오른쪽)', () => {
+    expect(isOutOfView(box(330, 374), LAND)).toBe(true);
+    expect(isOutOfView(box(-20, 24), LAND)).toBe(true);
+    expect(isOutOfView(box(100, 144, -12, 80), LAND)).toBe(true);
+    expect(isOutOfView(box(100, 144, 800, 880), LAND)).toBe(true);
+  });
+  it('1px 이하 어긋남(소수점 좌표)은 무시한다', () => {
+    expect(isOutOfView(box(758.4, 844.4), { width: 390, height: 844 })).toBe(false);
+    expect(isOutOfView(box(-0.6, 43.4), LAND)).toBe(false);
+    expect(isOutOfView(box(758, 846), { width: 390, height: 844 })).toBe(true);
+  });
+  it('위쪽 가림(scroll-padding-top — 따라 내려오는 막대)·아래쪽 가림 밑에 있으면 밖', () => {
+    const v = { width: 1080, height: 810, insetTop: 76 };
+    expect(isOutOfView(box(40, 84), v)).toBe(true);
+    expect(isOutOfView(box(80, 124), v)).toBe(false);
+    expect(isOutOfView(box(760, 804), { width: 1080, height: 810, insetBottom: 24 })).toBe(true);
+  });
+  it('화면보다 큰 요소는 화면과 겹치면 안(어디로 스크롤해도 다 못 보인다), 안 겹치면 밖', () => {
+    expect(isOutOfView(box(-200, 500), LAND)).toBe(false);
+    expect(isOutOfView(box(-900, -10), LAND)).toBe(true);
+    expect(isOutOfView(box(400, 1200), LAND)).toBe(true);
+  });
+  it('크기 없는 상자(그려지지 않은 요소)는 밖으로 보지 않는다', () => {
+    expect(isOutOfView({ top: -500, bottom: -500, left: 0, right: 0 }, LAND)).toBe(false);
+  });
+});
+
+describe('스크롤 옵션·가림 값', () => {
+  it('필요한 만큼만(nearest) — 동작 줄이기면 즉시(auto), 아니면 부드럽게', () => {
+    expect(revealOptions(true)).toEqual({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+    expect(revealOptions(false)).toEqual({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  });
+  it('계산된 scroll-padding 은 px 값만 숫자로, 나머지는 0', () => {
+    expect(scrollPaddingPx('76px')).toBe(76);
+    expect(scrollPaddingPx('12.5px')).toBe(12.5);
+    expect(scrollPaddingPx('auto')).toBe(0);
+    expect(scrollPaddingPx('10%')).toBe(0);
+    expect(scrollPaddingPx('0px')).toBe(0);
+    expect(scrollPaddingPx('-4px')).toBe(0);
+    expect(scrollPaddingPx('')).toBe(0);
+    expect(scrollPaddingPx(null)).toBe(0);
+  });
+});
+
+describe('소스 검사 — 초점을 지킨 경우에만 스크롤', () => {
+  const kf = read('ui/keepFocus.ts');
+  const hook = kf.slice(kf.indexOf('export function useKeepFocusAcross'));
+  it('기억한 초점이 없거나(body) 다른 곳에 초점이 있으면 스크롤 전에 돌아간다', () => {
+    const first = hook.indexOf('revealSoon(');
+    expect(first).toBeGreaterThan(0);
+    expect(hook.indexOf('if (!k) return;')).toBeGreaterThan(0);
+    expect(hook.indexOf('if (!k) return;')).toBeLessThan(first);
+    expect(hook.indexOf('now !== k.el) return;')).toBeLessThan(first);
+  });
+  it('초점을 되살린 세 갈래(같은 요소·같은 열쇠의 새 요소·대체 초점) 모두 그 요소를 스크롤 대상으로 넘긴다 — 배치가 바뀌기 전 보였을 때만(6차 최종)', () => {
+    expect(hook).toMatch(/if \(now !== k\.el\) k\.el\.focus\(\{ preventScroll: true \}\);\s+if \(k\.wasInView\) revealSoon\(k\.el\);/);
+    expect(hook).toMatch(/next\.focus\(\{ preventScroll: true \}\);\s+if \(k\.wasInView\) revealSoon\(next\);/);
+    expect(hook).toMatch(/f\.focus\(\{ preventScroll: true \}\);\s+if \(k\.wasInView\) revealSoon\(f\);/);
+    expect(hook.match(/revealSoon\(/g)).toHaveLength(3);
+  });
+  it('스크롤 직전에 초점이 아직 그 요소인지·화면 밖인지 보고, 동작 줄이기 설정을 읽는다', () => {
+    const fn = kf.slice(kf.indexOf('function revealSoon'), kf.indexOf('function domQuery'));
+    expect(fn).toMatch(/document\.activeElement !== el/);
+    expect(fn).toMatch(/isOutOfView\(el\.getBoundingClientRect\(\), currentView\(\)\)/);
+    expect(fn).toMatch(/el\.scrollIntoView\(revealOptions\(prefersReducedMotion\(\)\)\)/);
+    expect(kf).toMatch(/matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches/);
+  });
+  it('두 프레임 뒤에 잰다(지도 ResizeObserver 가 높이를 고친 뒤 — 한 프레임 뒤면 지도 칸이 화면 밖에 남았다)', () => {
+    const fn = kf.slice(kf.indexOf('function revealSoon'), kf.indexOf('function domQuery'));
+    expect(fn).toMatch(/nextFrame\(\(\) =>\s+nextFrame\(\(\) => \{/);
   });
 });

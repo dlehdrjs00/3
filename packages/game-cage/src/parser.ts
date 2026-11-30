@@ -9,7 +9,8 @@
  *  2. 한글을 자모로 풀어(겹모음도 풀어서) 사전 표면형과 비교 — 띄어쓰기·어미·조사 변형 흡수.
  *  3. 금지 범주가 하나라도 있으면 후보 없이 forbidden 사유만 낸다. 금지어가 띄어쓰기를 넘을 때는 표면형 자신의 띄어쓰기·
  *     낱자 띄어 쓰기·앞 어절 전체가 매치 안((G') — '텔레 포트')만 인정하고 (c)는 표면형별 acrossWord 로 자연 문장을 거른다
- *     (crossingAllowed). 혼동 문자 접기·한글만 투영 보기에서도 한 번 더 비교한다(forbiddenViews).
+ *     (crossingAllowed). 혼동 문자 접기·한글만 투영 보기, [6차] 따로 떨어진 잡음 낱말을 지운 보기·한글 사이 잡음 틈을 한꺼번에 지운 보기에서도
+ *     한 번 더 비교한다(forbiddenViews).
  *  4. 슬롯 표현을 모두 찾고(원시 hits), 겹치면 긴 표현이 이긴다.
  *  5. 본동사(문장 끝 쪽 작용 표현)가 부정되었으면 후보 없이 unknown(부정문). -진/-질 축약 포함.
  *  6. 최소 근거(아래 MIN_EXPLICIT_SLOTS): 문장에서 맞은 칸이 모자라면 후보 없이 unknown.
@@ -352,9 +353,75 @@ function projectHangul(s: string): string {
   );
 }
 
+/** [6차 D1] 따로 떨어진 잡음 낱말 — 한글 음절이 하나도 없는 1~3글자 낱말(숫자·로마자·한자 …; 기호는 finishNormalize 에서 이미 공백) */
+const NOISE_WORD = /^[^가-힣]{1,3}$/u;
+const HAS_HANGUL = /[가-힣]/;
+
+/**
+ * [6차 D1 — 팀장 결정] 따로 떨어진 잡음 낱말을 지운 보기(금지어 판정에만 — 슬롯·후보에는 쓰지 않는다).
+ * 정규화한 글자열(문장부호는 이미 공백)에서 한글이 든 두 어절 사이에 띄어 쓴 채 끼어 있는 잡음 낱말(NOISE_WORD — 여럿 연달아도)을
+ * 지우고 그 자리를 띄어쓰기 하나로 남긴다. 그러면 (G′) 넘는 자리 규칙 (a)(b)(c)+acrossWord 가 그대로 적용된다:
+ * '영 1 원히' → '영 원히'((b) — 금지), '텔레 x 포트로' → '텔레 포트로'((c) — 금지), '만 2 능' → '만 능'((b) — 금지),
+ * '입구 2 출입문' → '입구 출입문'·'나무 3 한 그루' → '나무 한 그루'(여러 글자 어절 중간에서 시작 — 허용),
+ * '언제까지 2 나무 그릇' → '언제까지 나무'(acrossWord — 허용). 문장 처음·끝의 낱말('1 번 새장', '… 영 1'),
+ * 4글자 이상 낱말('영 1234 원히'), 한글이 든 낱말('영 1번')은 지우지 않는다(결정 문구의 범위).
+ * 로마자 금지어 자체('win'·'exit')는 지우기 전 보기가 잡는다(R5F-ISOLATED-NOISE-TOKEN-BYPASS).
+ */
+function dropIsolatedNoise(norm: string): string {
+  const words = norm.split(' ');
+  const out: string[] = [];
+  for (let i = 0; i < words.length; ) {
+    let j = i;
+    while (j < words.length && NOISE_WORD.test(words[j] as string)) j++;
+    if (j > i && i > 0 && j < words.length && HAS_HANGUL.test(words[i - 1] as string) && HAS_HANGUL.test(words[j] as string)) {
+      i = j;
+      continue;
+    }
+    const end = Math.max(j, i + 1);
+    for (let k = i; k < end; k++) out.push(words[k] as string);
+    i = end;
+  }
+  return out.join(' ');
+}
+
+/**
+ * [6차 최종] 한글과 한글 사이의 잡음 틈을 한꺼번에 지운 보기(금지어 판정에만). 한글만 투영(붙은 잡음)과 D1(따로 떨어진 잡음 낱말)을
+ * 따로 적용하면 둘을 섞은 꼴이 남았다: '영1 2 원히'(붙은 꼬리 + 따로 떨어진 낱말 — R6-D1-MIXED-NOISE-BYPASS),
+ * '영 1원히'(띄어 쓴 뒤 다음 낱말 앞에 붙은 잡음 — R6-D1-PREFIX-ATTACHED-NOISE).
+ * 정규화한 글자열(문장부호는 이미 공백)에서 한글 두 글자 사이의 비한글·공백 연속(틈)을 본다:
+ *  - 공백이 없으면(낱말 안 잡음) 지운다 — 한글만 투영과 같다('영1원히' → '영원히').
+ *  - 공백이 있으면 띄어쓰기 하나로 남긴다. 단 앞 낱말 꼬리(길이 무관 — 한글만 투영과 같다)를 뺀 조각, 곧 따로 떨어진 낱말과
+ *    다음 낱말 앞에 붙은 잡음은 저마다 1~3글자여야 한다(D1 의 범위): '영1 2 원히'·'영 1원히'·'텔레x y 포트로' → '영 원히'·'텔레 포트로'.
+ *    그 뒤는 (G′) 넘는 자리 규칙 (a)(b)(c)+acrossWord 가 그대로 적용된다('입구 2출입문' → '입구 출입문' — 허용).
+ * 틈에 공백만 있으면(보통 띄어쓰기) 그대로라, 잡음이 없는 문장에서는 이 보기가 생기지 않는다.
+ */
+function stripNoiseGaps(norm: string): string {
+  return norm.replace(/([가-힣])([^가-힣]+)(?=[가-힣])/g, (m: string, h: string, gap: string, at: number, all: string) => {
+    const parts = gap.split(' ');
+    if (parts.length === 1) return h;
+    const tail = parts[parts.length - 1] as string;
+    const ok = parts.slice(1, -1).every((w) => NOISE_WORD.test(w)) && (tail === '' || NOISE_WORD.test(tail));
+    if (!ok) return m;
+    // 다음 낱말 앞에 붙은 숫자 + 단위 명사(+ 조사)는 잡음이 아니다: '모든 3곳에'·'끝 3장에서'·'만 2천 개'·'영하 20도의'·'약 3km에서'
+    if (tail !== '' && /\p{N}/u.test(tail) && COUNTER_WORD.test(/^\S*/.exec(all.slice(at + m.length))?.[0] ?? '')) return m;
+    return `${h} `;
+  });
+}
+
+/**
+ * [6차 최종] 숫자 뒤에 붙어 '숫자 + 단위(+ 조사)' 한 낱말을 이루는 한글 — 이것이면 앞의 숫자는 잡음이 아니다(stripNoiseGaps).
+ * '1원히'(원 + 히)·'2능'·'1이동'은 단위 + 조사로 끝나지 않으므로 잡음 숫자로 지운다.
+ */
+const COUNTERS =
+  '곳|군데|개|개월|번|번째|장|명|분|초|시|시간|도|층|년|해|달|월|일|주|주일|살|배|가지|마리|그루|채|칸|줄|쪽|권|대|척|벌|켤레|송이|자루|잔|병|통|차례|바퀴|걸음|겹|단|리|천|만|억|백|십|원|회|차|등|위|호|겨울|밤|세기|평|근|톤|인|조|교대|갱|구역|미터|킬로|그램|리터|센티';
+const COUNTER_PARTICLES =
+  '에서|에게|에는|에도|으로|로|에|의|을|를|이|가|은|는|도|만|까지|부터|씩|째|쯤|짜리|와|과|이나|나|마다|밖에|뿐|이고|이며|이면|만큼|동안|간|여|가량';
+const COUNTER_WORD = new RegExp(`^(?:${COUNTERS})?(?:${COUNTER_PARTICLES})?$`);
+
 /**
  * 금지어를 비교할 보기들(달라지는 것만, 이 순서로): 원문(혼동 문자를 로마자로 접음) → 한글만 투영 →
- * 겹받침을 만들지 않고 낱자를 모은 원문 → 그것의 한글만 투영.
+ * 겹받침을 만들지 않고 낱자를 모은 원문 → 그것의 한글만 투영 → [6차 D1] 앞 보기마다 따로 떨어진 잡음 낱말을 지운 것 →
+ * [6차 최종] 앞 보기마다 한글 사이 잡음 틈을 한꺼번에 지운 것(stripNoiseGaps).
  */
 function forbiddenViews(text: string, p: Prepared): Prepared[] {
   const bases = [normalizeBase(text)];
@@ -363,6 +430,15 @@ function forbiddenViews(text: string, p: Prepared): Prepared[] {
   for (const b of bases) {
     const folded = foldConfusables(b);
     for (const n of [finishNormalize(folded), finishNormalize(projectHangul(folded))]) if (!norms.includes(n)) norms.push(n);
+  }
+  const first = [...norms];
+  for (const n of first) {
+    const d = dropIsolatedNoise(n);
+    if (!norms.includes(d)) norms.push(d);
+  }
+  for (const n of first) {
+    const g = stripNoiseGaps(n);
+    if (!norms.includes(g)) norms.push(g);
   }
   return norms.map((n) => (n === p.norm ? p : prepareNormalized(n)));
 }
