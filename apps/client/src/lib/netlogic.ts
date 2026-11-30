@@ -51,9 +51,20 @@ export function makeCommandId(c: CryptoLike | undefined = (globalThis as { crypt
   return s.slice(0, 64);
 }
 
+/**
+ * stale 재시도 최대 횟수. 서버는 버전 검사를 엄격히 하므로(다른 좌석의 커밋도 버전을 올림)
+ * 배심원 여러 명이 동시에 투표하면 한 번에 한 명씩만 통과한다. 의도가 유효한 동안 지터를 두고 몇 번 더 시도한다.
+ */
+export const MAX_STALE_RETRIES = 4;
+
+/** n번째(1부터) 재시도 전 대기(ms): 30~150ms × n 의 무작위 지터 */
+export function staleRetryDelay(n: number, rand: () => number = Math.random): number {
+  return Math.round((30 + rand() * 120) * Math.max(1, n));
+}
+
 export interface PendingLike<V> {
-  /** 이미 stale 재시도를 한 번 했는가 */
-  retried: boolean;
+  /** 지금까지 한 stale 재시도 횟수 */
+  retries: number;
   /** 호출자가 준 "의도가 여전히 유효한가" 판단 */
   isStillValid?: (view: V) => boolean;
 }
@@ -65,14 +76,14 @@ export type ReceiptAction =
   | { kind: 'ignore' }
   /** 명령 종료 */
   | { kind: 'resolve'; outcome: Exclude<CommandOutcome, 'dropped' | 'fixture'>; toast: string | null }
-  /** 최신 뷰 반영 후 새 commandId로 1회 재시도 */
+  /** 최신 뷰 반영 후 새 commandId로 재시도 (최대 MAX_STALE_RETRIES회) */
   | { kind: 'retry' };
 
 export const STALE_GIVE_UP_MESSAGE = '그사이 상황이 바뀌어서 요청을 보내지 않았어요. 화면을 확인하고 다시 해 주세요.';
 
-/** stale 영수증을 받았을 때 재시도할지: 아직 재시도 안 했고, 최신 뷰에서 의도가 여전히 유효할 때만 */
+/** stale 영수증을 받았을 때 재시도할지: 재시도 횟수가 남았고, 최신 뷰에서 의도가 여전히 유효할 때만 */
 export function shouldRetryStale<V>(p: PendingLike<V>, latestView: V | null | undefined): boolean {
-  if (p.retried || !p.isStillValid || latestView == null) return false;
+  if (p.retries >= MAX_STALE_RETRIES || !p.isStillValid || latestView == null) return false;
   try {
     return p.isStillValid(latestView) === true;
   } catch {
@@ -91,7 +102,7 @@ export function rejectionMessage(code: string | undefined, message: string | und
  *  - duplicate → 무시(원래 결과로 조용히 종료)
  *  - accepted → 조용히 종료
  *  - rejected → 한국어 메시지 토스트
- *  - stale → 의도가 유효하면 1회 재시도, 아니면 안내 후 종료
+ *  - stale → 의도가 유효하면 재시도(최대 MAX_STALE_RETRIES회), 아니면 안내 후 종료
  */
 export function decideReceipt<V>(
   receipt: Pick<CommandReceipt<V>, 'status' | 'code' | 'message' | 'duplicate'>,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ERROR_MESSAGES } from '@de/devils-edit/client-safe';
 import {
+  MAX_STALE_RETRIES,
+  staleRetryDelay,
   STALE_GIVE_UP_MESSAGE,
   backoffDelay,
   decideReceipt,
@@ -45,7 +47,7 @@ describe('commandId', () => {
 });
 
 describe('영수증 처리 결정', () => {
-  const pending = (over: Partial<{ retried: boolean; isStillValid: (v: V) => boolean }> = {}) => ({ retried: false, ...over });
+  const pending = (over: Partial<{ retries: number; isStillValid: (v: V) => boolean }> = {}) => ({ retries: 0, ...over });
 
   it('대기 중이 아닌 commandId → 무시', () => {
     expect(decideReceipt<V>({ status: 'accepted' }, undefined, null)).toEqual({ kind: 'ignore' });
@@ -66,8 +68,16 @@ describe('영수증 처리 결정', () => {
     const p = pending({ isStillValid: (v) => v.stage === 'debate' });
     expect(decideReceipt<V>({ status: 'stale', code: 'stale-version' }, p, { stage: 'debate' })).toEqual({ kind: 'retry' });
   });
-  it('stale + 이미 재시도함 → 포기 안내', () => {
-    const p = pending({ retried: true, isStillValid: () => true });
+  it('stale 재시도는 최대 횟수 전까지 계속(동시 투표 대비), 지연은 지터·횟수 비례', () => {
+    for (let n = 0; n < MAX_STALE_RETRIES; n++) {
+      expect(decideReceipt<V>({ status: 'stale' }, pending({ retries: n, isStillValid: () => true }), { stage: 'jury' })).toEqual({ kind: 'retry' });
+    }
+    expect(staleRetryDelay(1, () => 0)).toBe(30);
+    expect(staleRetryDelay(1, () => 1)).toBe(150);
+    expect(staleRetryDelay(3, () => 0.5)).toBe(270);
+  });
+  it('stale + 재시도 횟수 소진 → 포기 안내', () => {
+    const p = pending({ retries: MAX_STALE_RETRIES, isStillValid: () => true });
     expect(decideReceipt<V>({ status: 'stale' }, p, { stage: 'debate' })).toEqual({ kind: 'resolve', outcome: 'stale', toast: STALE_GIVE_UP_MESSAGE });
   });
   it('stale + 의도가 더는 유효하지 않음 / 판단 함수 없음 / 뷰 없음 → 재시도 안 함', () => {

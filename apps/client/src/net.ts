@@ -23,6 +23,9 @@ import {
   decideReceipt,
   isNewerOrSame,
   makeCommandId,
+  shouldRetryStale,
+  staleRetryDelay,
+  STALE_GIVE_UP_MESSAGE,
   wsUrlFor,
   type CommandOutcome,
 } from './lib/netlogic';
@@ -31,7 +34,7 @@ import { clearSession, defaultStorage, loadSession, saveSession, type KeyValueSt
 interface PendingCommand {
   envelope: CommandEnvelope;
   isStillValid?: (v: GameView) => boolean;
-  retried: boolean;
+  retries: number;
   /** 실제로 소켓에 실어 보낸 횟수 중 응답 없이 시간 초과된 횟수 */
   timeouts: number;
   sent: boolean;
@@ -419,7 +422,7 @@ export class LiveClient extends BaseClient implements GameClient {
       const p: PendingCommand = {
         envelope,
         isStillValid: opts?.isStillValid,
-        retried: false,
+        retries: 0,
         timeouts: 0,
         sent: false,
         timer: undefined,
@@ -474,12 +477,24 @@ export class LiveClient extends BaseClient implements GameClient {
     if (action.kind === 'retry') {
       this.pending.delete(p.envelope.commandId);
       if (p.timer) clearTimeout(p.timer);
-      const s = this.store.get();
-      p.envelope = { ...p.envelope, commandId: makeCommandId(), expectedVersion: s.version };
-      p.retried = true;
+      p.timer = undefined;
+      p.retries += 1;
       p.timeouts = 0;
-      this.pending.set(p.envelope.commandId, p);
-      this.transmit(p);
+      // 새 commandId로, 지터 뒤 "보내는 순간"의 최신 버전으로 재시도
+      const newId = makeCommandId();
+      p.envelope = { ...p.envelope, commandId: newId };
+      this.pending.set(newId, p);
+      setTimeout(() => {
+        if (this.pending.get(newId) !== p) return;
+        const latest = this.store.get();
+        if (!shouldRetryStale({ retries: p.retries - 1, isStillValid: p.isStillValid }, latest.view)) {
+          this.toast(STALE_GIVE_UP_MESSAGE, 'info');
+          this.finish(p, 'stale');
+          return;
+        }
+        p.envelope = { ...p.envelope, expectedVersion: latest.version };
+        this.transmit(p);
+      }, staleRetryDelay(p.retries));
       return;
     }
     if (action.toast) this.toast(action.toast, action.outcome === 'rejected' ? 'error' : 'info');
