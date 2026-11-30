@@ -35,7 +35,12 @@
  *       보낼 때(응답·뷰·pong)와 생존 확인 때 검사한다. 생존 확인 ping에는 연결마다 무작위 값을 싣고, 같은 값의 pong만 살아 있다고 본다
  *       (읽지 않으면서 요청 없는 pong만 보내 연결을 붙잡아 두지 못하게).
  *   (5) HTTP 요청 빈도(V1-B3): IP당 1초 창 요청 수(maxHttpRequestsPerSecond, app.ts가 admitHttpRequest로 묻는다).
- *       넘으면 429(Connection: close)로 답하고 그 IP에 같은 벌점을 준다.
+ *       넘으면 429(Connection: close)로 답하고 그 IP에 같은 벌점을 준다. 본문 있는 요청(app.ts가 413으로 끊음, V1-R2)도 센다.
+ *   (6) IP 1초 창 유지(V1-R1): 같은 IP의 마지막 연결이 닫혀도 프레임·바이트 창과 HTTP 요청 창이 진행 중이면 IP 상태를 지우지 않는다
+ *       (연결을 하나씩 열고 닫기를 반복해 IP 창을 매번 새로 시작하지 못하게). 그런 상태는 생존 확인 주기(30초)에 정리한다.
+ *   (7) 업그레이드 전 HTTP 연결 수(V1-R2-잔여): IP당 동시에 열린 HTTP 연결(TCP 연결부터 업그레이드 요청·닫힘까지) 수 상한
+ *       (maxHttpConnectionsPerIp, app.ts가 openHttpConnection으로 묻는다). 넘는 연결은 요청을 읽기 전에 끊는다(벌점 없음).
+ *       요청 없이 연결을 많이 열어 둔 뒤 한꺼번에 본문·요청을 쓰는 몰림의 비용을 '상한 × 연결당 비용'으로 묶는다.
  *   제한으로 거절하는 연결(벌점 중·IP당 연결 수 상한)도 알린 뒤 읽기를 멈추고 곧 끊는다(닫는 동안 보내는 프레임을 처리하지 않게).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -102,6 +107,12 @@ export interface TransportLimits {
   maxIpBufferedBytes: number;
   /** IP당 1초 창 HTTP 요청 수 상한(V1-B3, WebSocket 업그레이드 제외). 넘으면 429(Connection: close) + IP 벌점 */
   maxHttpRequestsPerSecond: number;
+  /**
+   * IP당 업그레이드 전 HTTP 연결의 동시 수 상한(V1-R2-잔여). TCP 연결을 받을 때부터 닫히거나 WebSocket 업그레이드 요청을 받을 때까지 센다
+   * (WebSocket이 되면 maxConnectionsPerIp로 센다). 넘는 연결은 app.ts가 받자마자(요청을 읽기 전에) 끊는다. 벌점은 주지 않는다.
+   * 벌점이 걸리기 전에 받아 둔 연결들이 한꺼번에 본문·요청을 써도 파싱하는 연결이 이 수까지만 되게 한다
+   */
+  maxHttpConnectionsPerIp: number;
   /** WebSocket 프레임(메시지) 최대 크기(바이트, V1). 넘으면 ws가 1009로 닫는다. app.ts가 WebSocketServer maxPayload로 넘긴다 */
   maxPayloadBytes: number;
   /** IP당 방 생성 제한 창(ms) */
@@ -142,6 +153,9 @@ export const DEFAULT_LIMITS: Readonly<TransportLimits> = Object.freeze({
   maxIpBufferedBytes: 16 * 1024 * 1024,
   // V1-B3: 페이지 한 번 여는 데 요청 3개(index.html·JS·CSS). 탭 수십 개를 한꺼번에 새로 고쳐도 닿지 않는 값
   maxHttpRequestsPerSecond: 200,
+  // V1-R2-잔여: 브라우저는 호스트당 HTTP 연결 6개를 쓰고(탭이 여럿이어도 나눠 씀), WebSocket 연결은 업그레이드 요청을 받는 순간 빠진다.
+  // 같은 IP(NAT)의 기기·브라우저 몇 개가 함께 써도 닿지 않고, 한꺼번에 쓰는 1바이트 청크 본문(연결당 약 0.35ms)의 합이 십여 ms인 값
+  maxHttpConnectionsPerIp: 32,
   // 정상 최대 send 프레임은 약 11KB(뜻 선택 64개 + 원문 2000자까지 보이지 않는 문자로 채운 경우), 보통은 6KB 이하
   maxPayloadBytes: 32 * 1024,
   createWindowMs: 10 * 60 * 1000,
@@ -172,6 +186,7 @@ export const RELAXED_LIMITS: Readonly<TransportLimits> = Object.freeze({
   maxBufferedBytes: 8 * 1024 * 1024,
   maxIpBufferedBytes: 16 * 1024 * 1024,
   maxHttpRequestsPerSecond: 1_000_000_000,
+  maxHttpConnectionsPerIp: 100_000,
   maxPayloadBytes: 32 * 1024,
   createWindowMs: 10 * 60 * 1000,
   maxCreatesPerWindow: 1_000_000,
@@ -304,6 +319,10 @@ interface IpState {
   meter: Meter;
   /** IP 전체 HTTP 요청 1초 창(V1-B3, bytes는 쓰지 않음) */
   http: Meter;
+  /** 이 IP의 열린 업그레이드 전 HTTP 연결 수(V1-R2-잔여) */
+  httpConns: number;
+  /** HTTP 연결 수 상한으로 끊었다는 로그를 마지막으로 남긴 시각(1초에 한 번까지) */
+  httpCapLoggedAt: number;
   /** 프레임 홍수 벌점: 이 시각까지 새 연결을 거절한다(V1) */
   penaltyUntil: number;
   /**
@@ -324,6 +343,19 @@ function viewFingerprint(version: number, view: unknown): string {
   const body =
     view !== null && typeof view === 'object' && !Array.isArray(view) ? { ...(view as Record<string, unknown>), serverNow: 0 } : view;
   return createHash('sha256').update(JSON.stringify([version, body])).digest('base64');
+}
+
+/**
+ * 1초 창이 아직 진행 중인가(V1-R1): 센 것이 있고 창 시작 뒤 METER_WINDOW_MS가 지나지 않았다.
+ * 진행 중인 창이 있는 IP 상태는 마지막 연결이 닫혀도 지우지 않는다(지우면 같은 IP가 연결을 하나씩 열고 닫을 때마다 창이 새로 시작한다)
+ */
+function windowActive(m: Meter, now: number): boolean {
+  return (m.frames > 0 || m.bytes > 0) && withinWindow(m.start, now);
+}
+
+/** at부터 METER_WINDOW_MS(1초)가 아직 지나지 않았다(at이 아직 오지 않은 시각이면 false) */
+function withinWindow(at: number, now: number): boolean {
+  return now >= at && now - at < METER_WINDOW_MS;
 }
 
 /** 창을 지금 시각으로 넘기고 프레임 frames개·bytes바이트를 더한다. 상한을 넘었으면 true */
@@ -365,10 +397,26 @@ export interface Transport {
    * app.ts는 false면 429(Connection: close)로 답하고 연결을 닫는다
    */
   admitHttpRequest(ip: string): boolean;
+  /**
+   * 본문 있는 HTTP 요청을 보낸 IP에 벌점을 준다(V1-R2). 앱은 GET·HEAD만 쓰고 본문을 받지 않으므로, 실수든 장난이든
+   * 그 IP의 새 연결을 floodPenaltyMs 동안 받지 않는다(이미 열린 WebSocket은 그대로, 0이면 벌점 없음).
+   * 요청 창에는 app.ts가 admitHttpRequest로 따로 센다. 새로 벌점을 줬으면 true(app.ts가 그때만 로그를 남긴다)
+   */
+  penalizeHttpBody(ip: string): boolean;
+  /**
+   * 업그레이드 전 HTTP 연결 하나를 그 IP에 센다(V1-R2-잔여, app.ts가 TCP 연결을 받을 때 묻는다).
+   * 그 IP의 열린 HTTP 연결이 maxHttpConnectionsPerIp에 닿았으면 세지 않고 null(app.ts가 요청을 읽기 전에 끊는다. 로그는 IP당 1초에 한 줄).
+   * 셌으면 해제 함수를 돌려준다. app.ts는 연결이 닫히거나 업그레이드 요청을 받을 때 부른다(여러 번 불러도 한 번만 뺀다)
+   */
+  openHttpConnection(ip: string): (() => void) | null;
+  /** 테스트·진단용: 그 IP의 열린 업그레이드 전 HTTP 연결 수(V1-R2-잔여) */
+  httpConnectionCount(ip: string): number;
   /** 테스트·진단용: 생존 확인(30초마다 하는 것)을 지금 한 번 한다 */
   heartbeat(): void;
   /** 현재 연결 수(테스트·상태 확인용) */
   connectionCount(): number;
+  /** 기억하고 있는 IP 상태 수(테스트·진단용, V1-R1: 창이 끝난 연결 없는 IP는 생존 확인 때 정리된다) */
+  ipStateCount(): number;
   close(): void;
 }
 
@@ -542,6 +590,8 @@ export function createTransport(opts: TransportOptions): Transport {
         spare: null,
         meter: { start: t, frames: 0, bytes: 0 },
         http: { start: t, frames: 0, bytes: 0 },
+        httpConns: 0,
+        httpCapLoggedAt: Number.NEGATIVE_INFINITY,
         penaltyUntil: 0,
       };
       ips.set(ip, st);
@@ -551,7 +601,11 @@ export function createTransport(opts: TransportOptions): Transport {
 
   /**
    * 연결이 없고 창 기록이 비었으며 두 버킷이 다시 가득 찬 IP 상태는 지운다
-   * (지운 뒤 새로 만들어도 같은 상태: 가득 찬 버킷, 잔량 없음).
+   * (지운 뒤 새로 만들어도 같은 상태: 가득 찬 버킷, 잔량 없음, 빈 1초 창, 벌점 없음).
+   * V1-R1: 프레임·바이트 1초 창(meter)이나 HTTP 요청 1초 창(http)이 아직 진행 중이면 지우지 않는다. 그런 상태는 창이 끝난 뒤
+   * 생존 확인 주기(30초)의 정리가 지운다. 기억하는 나머지 상태(방 생성·join 실패 기록, 버킷 잔량, 벌점)도 같은 원리로 다 지난 뒤에만 지운다.
+   * V1-R2-잔여: 열린 업그레이드 전 HTTP 연결이 있거나, 연결 수 상한 로그를 남긴 지 1초가 안 됐으면 지우지 않는다
+   * (HTTP 연결이 닫힐 때마다 다시 묻는다)
    */
   function dropIpIfIdle(ip: string): void {
     const st = ips.get(ip);
@@ -562,7 +616,19 @@ export function createTransport(opts: TransportOptions): Transport {
     if (st.spare && refilled(st.spare, t, limits.bucketCapacity, limits.refillPerSecond) >= limits.bucketCapacity) st.spare = null;
     const ipFull = refilled(st.bucket, t, limits.ipBucketCapacity, limits.ipRefillPerSecond) >= limits.ipBucketCapacity;
     const penalized = st.penaltyUntil > t;
-    if (st.members.size === 0 && st.creates.length === 0 && st.joinFails.length === 0 && st.spare === null && ipFull && !penalized) ips.delete(ip);
+    const windowsOver = !windowActive(st.meter, t) && !windowActive(st.http, t) && !withinWindow(st.httpCapLoggedAt, t);
+    if (
+      st.members.size === 0 &&
+      st.httpConns === 0 &&
+      st.creates.length === 0 &&
+      st.joinFails.length === 0 &&
+      st.spare === null &&
+      ipFull &&
+      !penalized &&
+      windowsOver
+    ) {
+      ips.delete(ip);
+    }
   }
 
   /** 프레임 홍수 벌점 중인가(V1) */
@@ -936,7 +1002,7 @@ export function createTransport(opts: TransportOptions): Transport {
 
   /** 생존 확인: 지난 확인에 답하지 않은 연결은 끊고, 쓰기 버퍼 상한을 보고, 연결마다 새 무작위 값을 실은 ping을 보낸다 */
   function heartbeat(): void {
-    // 창이 지난 IP 기록 정리(연결이 없는 IP)
+    // 창이 지난 IP 기록 정리(연결이 없는 IP. 마지막 연결이 닫힐 때 1초 창이 진행 중이라 남겨 둔 IP도 여기서 지운다, V1-R1)
     for (const ip of [...ips.keys()]) dropIpIfIdle(ip);
     for (const conn of [...conns]) {
       if (!conn.alive) {
@@ -970,6 +1036,37 @@ export function createTransport(opts: TransportOptions): Transport {
       if (st.http.frames === limits.maxHttpRequestsPerSecond + 1) log('[http] 요청 홍수로 429 응답 후 연결을 닫음');
       return false;
     },
+    penalizeHttpBody(ip) {
+      if (limits.floodPenaltyMs <= 0) return false;
+      const st = ipState(ip);
+      const already = st.penaltyUntil > limitNow();
+      penalize(st);
+      return !already;
+    },
+    openHttpConnection(ip) {
+      const st = ipState(ip);
+      if (st.httpConns >= limits.maxHttpConnectionsPerIp) {
+        // IP당 1초에 한 줄(IP 없음). 상한에 닿은 IP는 열린 연결이 있으므로 상태가 지워지지 않는다
+        const t = limitNow();
+        if (!withinWindow(st.httpCapLoggedAt, t)) {
+          st.httpCapLoggedAt = t;
+          log('[http] IP당 HTTP 연결 수 상한을 넘은 연결을 받자마자 닫음');
+        }
+        return null;
+      }
+      st.httpConns += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        st.httpConns -= 1;
+        // 서버를 닫으며 IP 상태를 비운 뒤면(같은 IP의 새 상태가 아니면) 지울 것이 없다
+        if (ips.get(ip) === st) dropIpIfIdle(ip);
+      };
+    },
+    httpConnectionCount(ip) {
+      return ips.get(ip)?.httpConns ?? 0;
+    },
     heartbeat,
     presence(gameId, roomId) {
       const seats = seatConns(gameId, roomId);
@@ -977,6 +1074,9 @@ export function createTransport(opts: TransportOptions): Transport {
     },
     connectionCount() {
       return conns.size;
+    },
+    ipStateCount() {
+      return ips.size;
     },
     close() {
       closed = true;

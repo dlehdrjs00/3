@@ -29,3 +29,8 @@ export function newReqId(): string {
   reqCounter += 1;
   return `${reqPrefix}.${reqCounter.toString(36)}`;
 }
+
+/** 새 판 요청 하나를 가리키는 토큰(storage.ts 'wm:rematchAsk:<방 ID>:<토큰>'). 72비트 무작위 → base64url 12자 */
+export function newRematchToken(): string {
+  return base64url(randomBytes(9));
+}

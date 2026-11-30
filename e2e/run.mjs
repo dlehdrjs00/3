@@ -10,7 +10,7 @@
  *   allowDictOverride:true})를 띄우고, 별도 127.0.0.1 제어 포트로 시계 앞당기기·tickNow·방 상태 요약을 준다(운영 코드 무변경).
  * - 브라우저: Chromium 하나. Android(Pixel 7)·iPad(iPad Pro 11) 모두 Chromium 에뮬레이션이다(WebKit 아님, 실기기 아님).
  * - 결과: 마지막에 시나리오별 PASS/FAIL 표, e2e/out/results.json, e2e/out/golden-moments.json, 스크린샷 e2e/out/*.png.
- *   실패가 하나라도 있으면 exit 1.
+ *   실패가 하나라도 있으면 exit 1. 시작할 때 e2e/out을 통째로 지우고 새로 쓴다(--only로 일부만 돌려도 이전 결과는 사라진다).
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -2049,6 +2049,19 @@ const homeCreateBtn = (P) => P.locator('.home .big-actions button.primary');
 const seatKeys = (P) => P.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wm:seat:')));
 const sentOf = (P, t) => P.__rec.sent.filter((j) => j && j.t === t);
 const homeStatus = (P) => P.locator('.actions-card .form-status').innerText();
+/** 이 기기 저장소의 새 판 요청 표시: 'wm:rematchAsk:<방 ID>:<요청 토큰>'(요청마다 키 하나, CN5-R2)과 토큰 없는 옛 형식 키. [{k: 방 ID 뒤 꼬리, v: 값}] */
+const askMarks = (P, roomId) =>
+  P.evaluate((id) => {
+    const head = `wm:rematchAsk:${id}`;
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k === head || k.startsWith(`${head}:`)) out.push({ k: k.slice(head.length), v: localStorage.getItem(k) });
+    }
+    return out;
+  }, roomId);
+const ASK_TOKEN_TAIL = /^:[A-Za-z0-9_-]{12}$/;
+const isAskMark = (m, s) => ASK_TOKEN_TAIL.test(m.k) && new RegExp(`^\\{"s":"${s}","at":\\d+\\}$`).test(m.v ?? '');
 
 /** 선택자에 맞는 요소(낭독 영역)의 글자 변경을 기록한다(window[key] = [바뀐 글자, …]). 빈 글자로 비우는 것은 세지 않는다 */
 const liveSpy = (P, selector, key) =>
@@ -2715,8 +2728,8 @@ async function E14({ s, srv, H }) {
 
   // (10e) CN5-R — 결과를 잃은 create 표시는 화면 메모리가 아니라 이 기기 저장소(wm:rematchAsk:<방 ID>)에 있다:
   //       새로 고친 화면과 같은 방 종료 화면을 연 다른 탭도 늦게 처리된 새 판을 '상대가 열었어요'로 단정하지 않는다(n5x r1·t1 재현).
-  //       표시에는 원문·코드가 없다
-  const askM = await M.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R5.roomId);
+  //       표시에는 원문·코드가 없다(키 꼬리는 요청 토큰, 값은 {s, at}뿐)
+  const askM = await askMarks(M, R5.roomId);
   await M.reload();
   await M.locator('.receipt-table').waitFor();
   await mustPoll(async () => (await M.locator('.rematch').innerText()).includes(lateCode), 5000, 'M 새로 고침 뒤 새 판 코드');
@@ -2728,8 +2741,8 @@ async function E14({ s, srv, H }) {
   const m2Box = (await M2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
   const unknownBox = (t) => t.includes(`새 판이 열렸어요: 코드 ${lateCode}`) && t.includes('누가 열었는지 확인하지 못했어요') && !t.includes('상대가 새 판을 열었어요');
   s.ok(
-    /^\{"s":"lost","at":\d+\}$/.test(askM ?? '') && unknownBox(mBoxR) && unknownBox(m2Box),
-    `CN5-R 결과를 잃은 create 표시 wm:rematchAsk=${askM}(원문·코드 없음)가 기기에 남아, 새로 고친 화면과 같은 방 다른 탭 모두 "새 판이 열렸어요: 코드 ${lateCode}" + 누가 열었는지 모름('상대가 열었어요'로 단정 안 함)`,
+    askM.length === 1 && isAskMark(askM[0], 'lost') && unknownBox(mBoxR) && unknownBox(m2Box),
+    `CN5-R 결과를 잃은 create 표시 wm:rematchAsk:<방 ID>${askM.map((m) => `${m.k.slice(0, 4)}…=${m.v}`).join(',')}(원문·코드 없음)가 기기에 남아, 새로 고친 화면과 같은 방 다른 탭 모두 "새 판이 열렸어요: 코드 ${lateCode}" + 누가 열었는지 모름('상대가 열었어요'로 단정 안 함)`,
     JSON.stringify({ mBoxR, m2Box }),
   );
   await M2.close();
@@ -2779,20 +2792,21 @@ async function E14({ s, srv, H }) {
   await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(xCode), 5000, '탭2 상자에 새 판 코드');
   await sleep(300);
   const x2Mid = (await X2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const askX = await X2.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R6.roomId);
+  const askX = await askMarks(X2, R6.roomId);
   X.__rec.control.onClientMessage = null;
   X.__rec.control.onServerMessage = null;
   xCreate.conn.ws.send(xCreate.raw);
   await X.locator('.big-code').waitFor({ timeout: 8000 });
   await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(`새 판을 열었어요: 코드 ${xCode}`), 5000, '탭2 상자 이 기기가 연 새 판');
   const x2Hist = await X2.evaluate(() => window.__boxHist);
-  const askAfter = await X2.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R6.roomId);
+  const askAfter = await askMarks(X2, R6.roomId);
   s.ok(
-    /^\{"s":"pending","at":\d+\}$/.test(askX ?? '') &&
+    askX.length === 1 &&
+      isAskMark(askX[0], 'pending') &&
       x2Mid.includes('누가 열었는지 확인하지 못했어요') &&
       !x2Hist.some((t) => t.includes('상대가 새 판을 열었어요')) &&
       x2Hist[x2Hist.length - 1].startsWith(`새 판을 열었어요: 코드 ${xCode}`) &&
-      askAfter === null,
+      askAfter.length === 0,
     `CN5-R 같은 기기 탭1이 새 판(코드 ${xCode})을 여는 동안 탭2 상자는 누가 열었는지 모름(표시 pending), 탭1 응답 뒤 '새 판을 열었어요'로 바뀜(상자 ${x2Hist.length}단계, '상대가 열었어요' 0번), 성공 뒤 표시 지움`,
     JSON.stringify({ x2Hist, askX, askAfter }),
   );
@@ -2803,6 +2817,99 @@ async function E14({ s, srv, H }) {
   s.ok(
     roomIdOf(X2) === roomIdOf(X) && (await X2.locator('.big-code').innerText()).trim() === xCode && newX.seats === 1 && (xHistOpen === null || xHistOpen.every((t) => t.startsWith('새 판 열기'))),
     `CN5-R 탭2 [들어가기] → 저장된 좌석으로 같은 새 로비(코드 ${xCode}), 새 판 좌석 ${newX.seats}개(빈 좌석 차지 없음). 누른 탭1 상자는 응답 전까지 [새 판 열기] 그대로`,
+  );
+
+  // (10g) CN5-R2 — 같은 기기 두 탭이 거의 동시에 [새 판 열기]를 누르고, 이긴 탭1이 응답을 받기 전에 닫히면(cn5x ttc 재현):
+  //       표시는 요청마다 키가 따로라 동시에 적어도 둘 다 남고, 진 탭2의 거절(REMATCH_EXISTS)은 자기 표시만 지운다(탭1의 pending은 남음).
+  //       그래서 탭2와 새로 고친 화면은 이 기기가 만든(좌석 키를 잃은) 새 판을 '상대가 열었어요'로 단정하지 않고 '누가 열었는지 모름',
+  //       상태 줄도 '…로 들어가 주세요' 대신 상자와 같은 사실. 이 기기는 B 좌석을 차지하지 않아 실제 상대가 [들어가기]로 B 좌석에 들어간다
+  const ctxZ = await s.context('desktop');
+  const ctxW = await s.context('desktop');
+  const Z1 = await s.page(ctxZ, 'Z1');
+  const W = await s.page(ctxW, 'W');
+  const R7 = await setupRoom(s, srv, Z1, W, { label: '두 탭 동시 방' });
+  const Z2 = await s.page(ctxZ, 'Z2-tab');
+  await Z2.goto(`${srv.base}/#/room/${R7.roomId}`);
+  await Z2.locator('.chat-layout').waitFor();
+  await endNow(W);
+  await Z1.locator('.receipt-table').waitFor();
+  await Z2.locator('.receipt-table').waitFor();
+  await W.locator('.receipt-table').waitFor();
+  await Z2.evaluate(boxSpy);
+  await Z2.evaluate(readSpyInit);
+  // 탭1: create는 서버로 보내되 그 뒤 서버가 보내는 것(joined 응답 등)은 화면에 주지 않는다(응답 전에 닫히는 탭).
+  // 탭2: create를 붙잡았다가 탭1이 닫힌 뒤 서버로 보낸다(서버는 탭1 요청을 먼저 처리하므로 탭2는 REMATCH_EXISTS)
+  let z1Sent = false;
+  Z1.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === 'create') z1Sent = true;
+    return undefined;
+  };
+  Z1.__rec.control.onServerMessage = () => (z1Sent ? 'handled' : undefined);
+  const z2Held = { raw: null, srv: null };
+  Z2.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === 'create' && !z2Held.raw) {
+      z2Held.raw = raw;
+      z2Held.srv = conn.srv;
+      return 'handled';
+    }
+    return undefined;
+  };
+  await Promise.all([Z1.evaluate(() => document.querySelector('.rematch-open').click()), Z2.evaluate(() => document.querySelector('.rematch-open').click())]);
+  const zCode = await mustPoll(async () => (await srv.room(R7.roomId)).room?.rematch_code ?? null, 5000, '탭1 새 판 생성');
+  await mustPoll(async () => z2Held.raw, 5000, '탭2 create 붙잡음');
+  const zMarks2 = await askMarks(Z2, R7.roomId);
+  await Z1.close();
+  await sleep(300);
+  Z2.__rec.control.onClientMessage = null;
+  z2Held.srv.send(z2Held.raw);
+  await mustPoll(async () => (await Z2.locator('.page.ended .form-status').innerText()).includes(zCode), 5000, '탭2 거절 응답 뒤 상태 줄');
+  await sleep(300);
+  const z2Box = (await Z2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const z2St = await Z2.locator('.page.ended .form-status').innerText();
+  const z2Hist = await Z2.evaluate(() => window.__boxHist);
+  const z2Reads = await readLog(Z2);
+  const zMarks1 = await askMarks(Z2, R7.roomId);
+  const zRejected = Z2.__rec.recv.some((j) => j && j.t === 'error' && j.code === 'REMATCH_EXISTS');
+  const zUnknown = (t) => t.includes(`새 판이 열렸어요: 코드 ${zCode}`) && t.includes('누가 열었는지 확인하지 못했어요') && !t.includes('상대가 새 판을 열었어요');
+  await Z2.reload();
+  await Z2.locator('.receipt-table').waitFor();
+  await mustPoll(async () => (await Z2.locator('.rematch').innerText()).includes(zCode), 5000, '탭2 새로 고침 뒤 새 판 코드');
+  const z2BoxR = (await Z2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const zSeatHere = await Z2.evaluate((c) => Object.keys(localStorage).some((k) => k.startsWith('wm:seat:') && JSON.parse(localStorage.getItem(k) || '{}').code === c), zCode);
+  s.ok(
+    zRejected &&
+      zMarks2.length === 2 &&
+      zMarks2.every((m) => isAskMark(m, 'pending')) &&
+      zMarks1.length === 1 &&
+      isAskMark(zMarks1[0], 'pending') &&
+      zMarks2.some((m) => m.k === zMarks1[0].k) &&
+      zUnknown(z2Box) &&
+      !z2Hist.some((t) => t.includes('상대가 새 판을 열었어요')) &&
+      z2St === `새 판이 열렸어요(코드 ${zCode}). 누가 열었는지는 확인하지 못했어요.` &&
+      !z2Reads.some((r) => r.text.includes('상대가 새 판을 열었어요') || r.text.includes('들어가 주세요')) &&
+      zUnknown(z2BoxR) &&
+      !zSeatHere,
+    `CN5-R2 같은 기기 두 탭 동시 [새 판 열기], 이긴 탭1이 응답 전에 닫힘: 두 요청 표시 ${zMarks2.length}개(동시에 적어도 잃지 않음) → 탭2 거절(REMATCH_EXISTS) 뒤 탭1 표시 ${zMarks1.length}개 남음, 탭2 상자 누가 열었는지 모름('상대가' 0번), 상태 줄 "${z2St}", 새로 고친 뒤에도 모름, 이 기기에 새 판(코드 ${zCode}) 좌석 없음`,
+    JSON.stringify({ zMarks2, zMarks1, z2Hist, z2St, z2Reads, z2BoxR }),
+  );
+  // 화면 안내를 따르는 사용자: '상대가 새 판을 열었어요'면 [들어가기]를 누르고(수정 전 빌드: 상대 몫 B 좌석을 차지),
+  // '누가 열었는지 모름'이면 누르지 않는다(안내: 내가 연 판이었다면 상대에게 코드를 알려 주기). 그 뒤 실제 상대 W가 [들어가기]
+  const z2Theirs = z2BoxR.includes('상대가 새 판을 열었어요');
+  if (z2Theirs) {
+    await press(Z2, Z2.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await pollUntil(async () => (await Z2.locator('.big-code').count()) > 0, 8000);
+  }
+  const wBox = (await W.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  await press(W, W.locator('.rematch').getByRole('button', { name: '들어가기' }));
+  const wIn = await pollUntil(async () => (await W.locator('.big-code').count()) > 0, 8000);
+  const zNewId = wIn ? roomIdOf(W) : null;
+  const zNew = zNewId ? await srv.room(zNewId) : null;
+  const wSeat = zNewId ? await W.evaluate((id) => JSON.parse(localStorage.getItem(`wm:seat:${id}`) || 'null')?.seatId ?? null, zNewId) : null;
+  const wMain = wIn ? '' : (await W.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 80);
+  s.ok(
+    !z2Theirs && wBox.includes(`상대가 새 판을 열었어요: 코드 ${zCode}`) && wIn && (await W.locator('.big-code').innerText()).trim() === zCode && zNew?.seats === 2 && wSeat === 'B',
+    `CN5-R2 탭2 안내를 따르면 이 기기는 B 좌석을 차지하지 않아, 실제 상대 W가 [들어가기]로 새 판(코드 ${zCode})의 B 좌석에 들어감(새 판 좌석 ${zNew?.seats ?? '-'}개 = 닫힌 탭1의 A + W의 B)`,
+    JSON.stringify({ z2Theirs, wBox, wSeat, seats: zNew?.seats ?? null, wMain }),
   );
 
   // (11) C13 — 시작하지 않은 방이 6시간 뒤 지워지면 그에 맞는 문구

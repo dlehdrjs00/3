@@ -6,7 +6,7 @@
  *   deps를 넘기면 그 분석기·사전을 쓴다(가짜 분석기로 서버 전체를 띄울 때).
  * - 파일을 직접 실행하면 환경변수로 서버를 띄운다:
  *   PORT(기본 8787), HOST(기본 0.0.0.0), WM_DB(기본 data/word-mass.sqlite, ':memory:' 허용),
- *   WM_ALLOW_DICT_OVERRIDE(테스트용, '1' 또는 'true')
+ *   WM_ALLOW_DICT_OVERRIDE(테스트용, '1'·'true'·'yes' 중 하나면 켠다. 대소문자 무시, 그 밖의 값·빈 값은 꺼짐)
  */
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,7 +15,7 @@ import type { Clock } from '../../../packages/room-core/src/contracts.ts';
 import type { WordMassDeps } from '../../../packages/word-mass/src/adapter/wordMassAdapter.ts';
 import { analyze } from '../../../packages/word-mass/src/analyzer/index.ts';
 import { CURRENT_DICT_VERSION, getCompiledDict } from '../../../packages/word-mass/src/dict/registry.ts';
-import { startAppServer, type RunningServer } from './app.ts';
+import { startAppServer, type HttpTimeouts, type RunningServer } from './app.ts';
 import type { TransportLimits } from './ws.ts';
 
 export interface StartServerOptions {
@@ -29,6 +29,8 @@ export interface StartServerOptions {
   log?: (line: string) => void;
   /** 전송 계층 제한(ARCHITECTURE 9.1 S4·S5). 빠진 항목은 운영 기본값. 테스트·E2E는 ws.ts의 RELAXED_LIMITS */
   limits?: Partial<TransportLimits>;
+  /** HTTP 서버 시간 제한(V1-R2). 빠진 항목은 운영값(app.ts DEFAULT_HTTP_TIMEOUTS). 시험에서 짧게 줄일 때만 넘긴다 */
+  httpTimeouts?: Partial<HttpTimeouts>;
   /** 분석기·사전 주입(기본: 실제 언어 엔진) */
   deps?: Partial<WordMassDeps>;
 }

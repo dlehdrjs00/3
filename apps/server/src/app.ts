@@ -3,7 +3,7 @@
  * 분석기·사전은 deps로 주입받는다(main.ts가 실제 언어 엔진을 연결, 테스트는 가짜를 연결).
  */
 import { mkdirSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,12 +13,35 @@ import type { Clock } from '../../../packages/room-core/src/contracts.ts';
 import { createRoomCore, type RoomCore } from '../../../packages/room-core/src/roomCore.ts';
 import { GAME_ID, type Seat } from '../../../packages/word-mass/src/contracts.ts';
 import { createWordMassAdapter, type WordMassDeps } from '../../../packages/word-mass/src/adapter/wordMassAdapter.ts';
-import { createHttpHandler, rejectTooManyRequests } from './http.ts';
+import { createHttpHandler, hasRequestBody, rejectRequestBody, rejectTooManyRequests } from './http.ts';
 import { DEFAULT_LIMITS, createTransport, type Transport, type TransportLimits } from './ws.ts';
 
 export const DEFAULT_STATIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 /** WebSocket 프레임 최대 크기(바이트) 운영 기본값(V1, ws.ts DEFAULT_LIMITS.maxPayloadBytes). limits로 바꿀 수 있다 */
 export const MAX_WS_PAYLOAD = DEFAULT_LIMITS.maxPayloadBytes;
+
+/**
+ * HTTP 서버 시간 제한(ms, V1-R2). Node 기본값은 headersTimeout 60초·requestTimeout 300초·검사 주기 30초다.
+ * - headersTimeoutMs: 요청 하나의 머리를 다 받기까지. 요청의 첫 바이트부터 잰다(keep-alive로 쉬는 동안은 세지 않는다)
+ * - requestTimeoutMs: 요청 하나를 다 받기까지(머리 + 본문). 본문 있는 요청은 413으로 바로 끊으므로 사실상 머리까지다
+ * - keepAliveTimeoutMs: 응답 뒤 다음 요청을 기다리는 시간(Node 기본값 그대로). 위 두 시간과 따로 잰다
+ * - checkIntervalMs: 위 두 시간을 넘긴 연결을 찾는 주기(Node 기본 30초면 머리 10초 제한이 실제로는 최대 40초까지 늘어난다)
+ * 넘으면 Node가 408로 답하고 연결을 닫는다. WebSocket 업그레이드가 끝난 연결은 HTTP 요청 추적에서 빠지므로 영향이 없다
+ */
+export interface HttpTimeouts {
+  headersTimeoutMs: number;
+  requestTimeoutMs: number;
+  keepAliveTimeoutMs: number;
+  checkIntervalMs: number;
+}
+
+/** HTTP 서버 시간 제한 운영값(V1-R2) */
+export const DEFAULT_HTTP_TIMEOUTS: Readonly<HttpTimeouts> = Object.freeze({
+  headersTimeoutMs: 10_000,
+  requestTimeoutMs: 15_000,
+  keepAliveTimeoutMs: 5_000,
+  checkIntervalMs: 1_000,
+});
 
 export interface AppServerOptions {
   port: number;
@@ -38,6 +61,8 @@ export interface AppServerOptions {
    * 한 IP(127.0.0.1)에서 방을 많이 만드는 테스트·E2E는 ws.ts의 RELAXED_LIMITS를 넘긴다.
    */
   limits?: Partial<TransportLimits>;
+  /** HTTP 서버 시간 제한(V1-R2). 빠진 항목은 DEFAULT_HTTP_TIMEOUTS. 시험에서 짧게 줄일 때만 넘긴다 */
+  httpTimeouts?: Partial<HttpTimeouts>;
 }
 
 export interface AppServerDeps {
@@ -226,24 +251,63 @@ export async function startAppServer(opts: AppServerOptions & AppServerDeps): Pr
   const limits: TransportLimits = { ...DEFAULT_LIMITS, ...(opts.limits ?? {}) };
   const handleHttp = createHttpHandler({ staticDir: opts.staticDir ?? DEFAULT_STATIC_DIR, now: () => clock.now() });
   const retryAfterSec = Math.max(1, limits.floodPenaltyMs / 1000);
-  const httpServer: Server = createServer((req, res) => {
-    // V1-B3: IP당 1초 창 요청 수. 넘거나 벌점 중이면 429(Connection: close) 뒤 연결을 닫는다
-    if (transport && !transport.admitHttpRequest(req.socket.remoteAddress ?? 'unknown')) {
+  const timeouts: HttpTimeouts = { ...DEFAULT_HTTP_TIMEOUTS, ...(opts.httpTimeouts ?? {}) };
+  const onRequest = (req: IncomingMessage, res: ServerResponse): void => {
+    const ip = req.socket.remoteAddress ?? 'unknown';
+    // V1-B3: IP당 1초 창 요청 수. 본문 있는 요청도 센다(넘으면 그 IP에 벌점)
+    const admitted = !transport || transport.admitHttpRequest(ip);
+    // V1-R2: 본문 있는 요청은 본문을 읽지 않고 413 뒤 바로 끊고, 그 IP에 벌점을 준다(청크마다 드는 파싱 비용을 쓰지 않게.
+    // 앱은 GET·HEAD만 쓴다). 로그는 벌점을 새로 줄 때만(IP·경로 없음)
+    if (hasRequestBody(req)) {
+      if (transport?.penalizeHttpBody(ip)) log('[http] 본문 있는 요청을 413으로 답하고 연결을 닫음');
+      rejectRequestBody(req, res);
+      return;
+    }
+    // V1-B3: 상한을 넘었거나 벌점 중이면 429(Connection: close) 뒤 연결을 닫는다
+    if (!admitted) {
       rejectTooManyRequests(req, res, retryAfterSec);
       return;
     }
     handleHttp(req, res);
-  });
+  };
+  const httpServer: Server = createServer(
+    {
+      headersTimeout: timeouts.headersTimeoutMs,
+      requestTimeout: timeouts.requestTimeoutMs,
+      connectionsCheckingInterval: timeouts.checkIntervalMs,
+    },
+    onRequest,
+  );
+  httpServer.keepAliveTimeout = timeouts.keepAliveTimeoutMs;
+  // V1-R2: 'Expect: 100-continue' 요청도 같은 처리기로 받는다. 처리기가 없으면 Node가 먼저 '100 Continue'로 본문을 청한 뒤
+  // 'request'를 부르므로, 본문 있는 요청은 100 없이 바로 413으로 끊는다(본문이 없으면 100 없이 그대로 답한다)
+  httpServer.on('checkContinue', onRequest);
   // V1: 홍수 벌점 중인 IP의 새 TCP 연결은 요청을 읽기 전에 끊는다(파이프라인 요청·업그레이드 핸드셰이크 처리 비용도 쓰지 않게).
-  // 같은 IP의 다른 사용자(같은 NAT)도 벌점 동안(기본 5초) 새로 연결하지 못한다. 이미 열린 WebSocket 연결은 그대로다
+  // 같은 IP의 다른 사용자(같은 NAT)도 벌점 동안(기본 5초) 새로 연결하지 못한다. 이미 열린 WebSocket 연결은 그대로다.
+  // V1-R2-잔여: IP당 업그레이드 전 HTTP 연결 수(maxHttpConnectionsPerIp)를 센다. 상한에 닿은 IP의 새 연결도 요청을 읽기 전에 끊는다
+  // (벌점 없음). 요청 없이 미리 열어 둔 연결 수천 개가 한꺼번에 본문·요청을 써도 파싱하는 연결은 상한까지만이다.
+  // 센 연결은 닫히거나(close) 업그레이드 요청을 받을 때('upgrade' 처리기 맨 앞) 한 번 뺀다
+  const releaseHttpConnection = new WeakMap<object, () => void>();
   httpServer.on('connection', (socket) => {
-    if (transport && !transport.admits(socket.remoteAddress ?? 'unknown')) socket.destroy();
+    if (!transport) return;
+    const ip = socket.remoteAddress ?? 'unknown';
+    const release = transport.admits(ip) ? transport.openHttpConnection(ip) : null;
+    if (!release) {
+      socket.destroy();
+      return;
+    }
+    releaseHttpConnection.set(socket, release);
+    socket.once('close', release);
   });
   // V1-B1: 제어 ping에는 전송 계층이 ping 버킷 안에서만 답한다(autoPong 끔)
   const wss = new WebSocketServer({ noServer: true, maxPayload: limits.maxPayloadBytes, autoPong: false });
   transport = createTransport({ wss, core, clock, log, ...(opts.limits ? { limits: opts.limits } : {}) });
 
   httpServer.on('upgrade', (req, socket, head) => {
+    // V1-R2-잔여: 업그레이드 요청을 받은 연결은 HTTP 연결 수에서 뺀다(WebSocket이 되면 ws.ts가 IP당 WebSocket 연결 수로 센다,
+    // 거절이면 곧 끊긴다)
+    releaseHttpConnection.get(socket)?.();
+    releaseHttpConnection.delete(socket);
     let pathname = '';
     try {
       pathname = new URL(req.url ?? '/', 'http://localhost').pathname;

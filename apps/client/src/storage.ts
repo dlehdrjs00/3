@@ -5,9 +5,13 @@
  * - 'wm:seat:<roomId>' = { roomId, seatId, reconnectKey, code } — 좌석으로 돌아오는 유일한 수단
  * - 'wm:cards'          = 저장한 낱말 카드(표제어·숫자만, 원문 없음)
  * - 'wm:reduceMotion'   = '1' | '0' — 움직임 줄이기 설정
- * - 'wm:rematchAsk:<roomId>' = { s: 'pending' | 'lost', at } — 이 기기가 끝난 방 <roomId>에서 보낸 새 판 요청(create) 가운데
- *   결과를 모르는 것이 있다는 표시(원문·코드 없음). 새로 고침한 화면과 같은 방의 다른 탭도 이 기기에 좌석이 없는 새 판을
- *   '상대가 열었다'고 단정하지 않게 한다(클라이언트 N5·CN5-R). 48시간 뒤(끝난 방 기록은 24시간 뒤 지워진다)나 그 방 좌석을 잊을 때 지운다.
+ * - 'wm:rematchAsk:<roomId>:<요청 토큰>' = { s: 'pending' | 'lost', at } — 이 기기가 끝난 방 <roomId>에서 보낸 새 판 요청(create)
+ *   하나의 결과를 모른다는 표시(원문·코드 없음, 토큰은 요청마다 새로 만든 무작위 값). 그 방에 이런 표시가 하나라도 있으면
+ *   새로 고침한 화면과 같은 방의 다른 탭도 이 기기에 좌석이 없는 새 판을 '상대가 열었다'고 단정하지 않는다(클라이언트 N5·CN5-R).
+ *   요청마다 키가 따로라서, 한 탭이 결과를 알게 되면 자기 표시만 지우고 다른 탭이 보낸 요청의 표시는 남는다(CN5-R2).
+ *   한 값에 토큰 목록을 담으면 두 탭이 거의 동시에 읽고-고쳐-쓸 때 한쪽 쓰기를 잃으므로(Chromium 실험 59/60) 키를 나눴다.
+ *   48시간 뒤(끝난 방 기록은 24시간 뒤 지워진다)나 그 방 좌석을 잊을 때 지운다. 토큰 없는 옛 형식 'wm:rematchAsk:<roomId>'
+ *   = { s, at }도 같은 뜻으로 읽되, 어느 요청의 것인지 모르므로 결과를 알게 돼도 지우지 않는다(만료·좌석 잊기로만 지움).
  */
 
 export interface StoredSeat {
@@ -109,7 +113,7 @@ export function saveSeat(seat: StoredSeat): void {
 
 export function forgetSeat(roomId: string): void {
   removeItem(SEAT_PREFIX + roomId);
-  removeItem(REMATCH_ASK_PREFIX + roomId);
+  for (const k of rematchAskKeys(roomId)) removeItem(k);
 }
 
 export function allSeats(): StoredSeat[] {
@@ -137,38 +141,76 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
  */
 export type RematchAsk = 'pending' | 'lost';
 
-/** 표시를 읽는다. 오래됐거나(48시간) 망가진 값은 지우고 null */
-export function loadRematchAsk(roomId: string, now: number = Date.now()): RematchAsk | null {
-  const key = REMATCH_ASK_PREFIX + roomId;
+/** 요청 토큰 형식(ids.ts newRematchToken: base64url). 이 꼴이 아닌 키는 망가진 값으로 보고 지운다 */
+const ASK_TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 이 방의 새 판 요청 표시 키 전부(토큰 없는 옛 형식 키 포함). 다른 방(앞부분만 같은 ID)의 키는 넣지 않는다 */
+function rematchAskKeys(roomId: string): string[] {
+  const legacy = REMATCH_ASK_PREFIX + roomId;
+  const head = legacy + ':';
+  return allKeys().filter((k) => k === legacy || k.startsWith(head));
+}
+
+/** 키 하나를 읽는다. 오래됐거나(48시간) 망가진 값(토큰 꼴이 틀린 키 포함)은 지우고 null */
+function readAsk(key: string, now: number): RematchAsk | null {
   const raw = getItem(key);
   if (raw === null) return null;
-  try {
-    const v = JSON.parse(raw) as unknown;
-    if (isObj(v) && (v.s === 'pending' || v.s === 'lost') && isNum(v.at) && Math.abs(now - v.at) < REMATCH_ASK_TTL_MS) return v.s;
-  } catch {
-    // 아래에서 지운다
+  const rest = key.slice(REMATCH_ASK_PREFIX.length);
+  const colon = rest.indexOf(':');
+  if (colon < 0 || ASK_TOKEN_RE.test(rest.slice(colon + 1))) {
+    try {
+      const v = JSON.parse(raw) as unknown;
+      if (isObj(v) && (v.s === 'pending' || v.s === 'lost') && isNum(v.at) && Math.abs(now - v.at) < REMATCH_ASK_TTL_MS) return v.s;
+    } catch {
+      // 아래에서 지운다
+    }
   }
   removeItem(key);
   return null;
 }
 
-/** 새 판 요청을 보내기 직전(pending)이나 결과를 잃었을 때(lost) 적는다. 이미 lost면 pending으로 덮지 않는다 */
-export function noteRematchAsk(roomId: string, s: RematchAsk, now: number = Date.now()): void {
-  for (const k of allKeys()) {
-    if (k.startsWith(REMATCH_ASK_PREFIX)) loadRematchAsk(k.slice(REMATCH_ASK_PREFIX.length), now);
+/**
+ * 이 방에 결과를 모르는 새 판 요청이 있는지: 하나라도 lost면 'lost', pending만 있으면 'pending', 없으면 null.
+ * 읽으면서 오래됐거나 망가진 표시는 지운다
+ */
+export function loadRematchAsk(roomId: string, now: number = Date.now()): RematchAsk | null {
+  let out: RematchAsk | null = null;
+  for (const k of rematchAskKeys(roomId)) {
+    const s = readAsk(k, now);
+    if (s === 'lost') out = 'lost';
+    else if (s === 'pending' && out === null) out = 'pending';
   }
-  if (s === 'pending' && loadRematchAsk(roomId, now) === 'lost') return;
-  setItem(REMATCH_ASK_PREFIX + roomId, JSON.stringify({ s, at: now }));
+  return out;
 }
 
-/** 결과를 알게 된 요청(성공해 좌석을 저장했거나 서버가 거절함): pending만 지운다(lost는 늦게 처리될 수 있어 남긴다) */
-export function settleRematchAsk(roomId: string): void {
-  if (loadRematchAsk(roomId) === 'pending') removeItem(REMATCH_ASK_PREFIX + roomId);
+/**
+ * 새 판 요청(토큰 token)을 보내기 직전(pending)이나 그 요청의 결과를 잃었을 때(lost) 적는다. 이 요청의 표시가 이미 lost면
+ * pending으로 덮지 않는다. 다른 요청의 표시는 건드리지 않는다(읽고-고쳐-쓰기가 없어 두 탭이 동시에 적어도 잃지 않는다)
+ */
+export function noteRematchAsk(roomId: string, s: RematchAsk, token: string, now: number = Date.now()): void {
+  // 모든 방의 오래된 표시를 지운다(끝난 방 기록이 지워진 뒤까지 남지 않게)
+  for (const k of allKeys()) {
+    if (k.startsWith(REMATCH_ASK_PREFIX)) readAsk(k, now);
+  }
+  const key = `${REMATCH_ASK_PREFIX}${roomId}:${token}`;
+  if (s === 'pending' && readAsk(key, now) === 'lost') return;
+  setItem(key, JSON.stringify({ s, at: now }));
+}
+
+/**
+ * 결과를 알게 된 요청(성공해 좌석을 저장했거나 서버가 거절함): 그 요청의 pending 표시만 지운다(lost는 늦게 처리될 수 있어 남긴다).
+ * 같은 기기 다른 탭이 보낸 요청의 표시는 남는다 — 그 요청이 새 판을 만들었을 수 있다(CN5-R2)
+ */
+export function settleRematchAsk(roomId: string, token: string, now: number = Date.now()): void {
+  const key = `${REMATCH_ASK_PREFIX}${roomId}:${token}`;
+  if (readAsk(key, now) === 'pending') removeItem(key);
 }
 
 /** 다른 탭의 저장소 변경(storage 사건)이 이 방 종료 화면의 새 판 상자에 영향을 주는가: 좌석 키·이 방 표시·전체 지움 */
 export function affectsRematch(key: string | null, roomId: string): boolean {
-  return key === null || key.startsWith(SEAT_PREFIX) || key === REMATCH_ASK_PREFIX + roomId;
+  if (key === null || key.startsWith(SEAT_PREFIX)) return true;
+  const legacy = REMATCH_ASK_PREFIX + roomId;
+  return key === legacy || key.startsWith(legacy + ':');
 }
 
 function isCardLine(v: unknown): v is SavedCardLine {

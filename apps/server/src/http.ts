@@ -10,6 +10,10 @@
  *
  * V1-B3(요청 홍수): IP당 1초 창 요청 수는 app.ts가 전송 계층(admitHttpRequest)에 묻고, 넘으면 rejectTooManyRequests로
  * 429(Connection: close)를 보낸 뒤 연결을 닫는다. 벌점 중인 IP의 새 TCP 연결은 app.ts가 받자마자 끊는다.
+ *
+ * V1-R2(요청 본문 홍수): 본문 있는 요청(Transfer-Encoding 헤더 또는 Content-Length > 0)은 hasRequestBody로 가려
+ * rejectRequestBody가 413(Connection: close)을 쓰고 본문을 읽지 않은 채 바로 소켓을 끊는다(app.ts가 요청 창에 센 뒤 부른다).
+ * IP당 업그레이드 전 HTTP 연결 수 상한(V1-R2-잔여)은 app.ts가 TCP 연결을 받을 때 전송 계층에 묻고, 넘으면 요청을 읽기 전에 끊는다.
  */
 import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -140,6 +144,62 @@ export function rejectTooManyRequests(req: IncomingMessage, res: ServerResponse,
     'Retry-After': String(Math.max(1, Math.ceil(retryAfterSec))),
     'Cache-Control': 'no-store',
   });
+}
+
+/**
+ * 본문이 있는 요청인가(V1-R2): Transfer-Encoding 헤더가 있거나(값과 무관) Content-Length가 0이 아니다.
+ * 앱은 GET·HEAD만 쓰고 본문을 받지 않는다(fetch의 본문 없는 POST처럼 Content-Length: 0이면 본문 없음으로 본다)
+ */
+export function hasRequestBody(req: Pick<IncomingMessage, 'headers'>): boolean {
+  if (req.headers['transfer-encoding'] !== undefined) return true;
+  const len = req.headers['content-length'];
+  return len !== undefined && !/^\s*0+\s*$/.test(len);
+}
+
+/**
+ * 이 연결의 HTTP 파서가 본문 조각마다 JS를 부르지 않게 한다(V1-R2, 본문 있는 요청을 끊기 직전에만).
+ * 'request' 처리기는 파서가 머리를 다 읽은 순간(같은 읽기 안)에 불리고, 처리기가 돌아간 뒤 파서는 그 읽기(최대 64KiB)의
+ * 나머지를 마저 파싱한다. 1바이트 청크면 읽기 하나에 약 1만 번 '복사 + JS 콜백'이 들어 연결 하나에 수 ms가 된다.
+ * 파서 객체의 본문 콜백 자리(HTTPParser.kOnBody)를 비우면 Node가 복사·호출 없이 건너뛴다.
+ * Node 내부(socket.parser, HTTPParser.kOnBody)에 기대므로 모양이 다르면 아무것도 하지 않는다(그래도 바로 끊으므로 비용은
+ * 이미 받은 읽기 한 번 몫까지다). 파서는 연결 사이에 다시 쓰이므로 소켓이 닫히면 원래 콜백을 되돌린다
+ */
+function muteBodyCallbacks(sock: object): void {
+  const parser: unknown = Reflect.get(sock, 'parser');
+  if (typeof parser !== 'object' || parser === null) return;
+  const ctor: unknown = Reflect.get(parser, 'constructor');
+  const key: unknown = typeof ctor === 'function' ? Reflect.get(ctor, 'kOnBody') : undefined;
+  if (typeof key !== 'number') return;
+  const saved: unknown = Reflect.get(parser, key);
+  if (typeof saved !== 'function') return;
+  Reflect.set(parser, key, null);
+  const restore = () => {
+    Reflect.set(parser, key, saved);
+  };
+  if (typeof Reflect.get(sock, 'once') === 'function') (sock as { once(ev: string, fn: () => void): void }).once('close', restore);
+  else restore();
+}
+
+/**
+ * 본문 있는 요청 거절(V1-R2): 413(Connection: close + 보안 헤더)을 쓰고, 본문을 읽지 않은 채 **바로** 소켓을 끊는다.
+ * Node http는 응답이 끝난 뒤 남은 본문을 끝까지 읽어 버린다(청크마다 JS 콜백과 복사 한 번, requestTimeout까지).
+ * 응답이 다 나가길 기다리면 그동안 한 번의 읽기 이벤트에서 여러 번(최대 수 MB) 더 읽어 파싱하므로 기다리지 않는다.
+ * 지금 끊으면 이미 받은 읽기 한 번(최대 64KiB) 뒤로는 읽지 않고, 그 나머지도 muteBodyCallbacks로 JS를 부르지 않고 건너뛴다.
+ * 상대가 보낸 본문이 남아 있으면 커널이 RST로 끊어 413이 닿지 않을 수 있다(정상 브라우저는 본문을 보내지 않는다).
+ * 앞 응답이 남은 파이프라인 요청이면 응답 없이 끊는다
+ */
+export function rejectRequestBody(req: IncomingMessage, res: ServerResponse): void {
+  const sock = req.socket;
+  muteBodyCallbacks(sock);
+  if (res.socket && !limitedSockets.has(sock)) {
+    limitedSockets.add(sock);
+    res.shouldKeepAlive = false;
+    send(req, res, 413, 'text/plain; charset=utf-8', '요청 본문은 받지 않아요.', req.method === 'HEAD', {
+      Connection: 'close',
+      'Cache-Control': 'no-store',
+    });
+  }
+  sock.destroy();
 }
 
 export function createHttpHandler(opts: HttpHandlerOptions): (req: IncomingMessage, res: ServerResponse) => void {

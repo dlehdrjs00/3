@@ -212,11 +212,25 @@ export class RoomError extends Error {
 // 한 연결은 joined/resumed 이후 정확히 하나의 (gameId, roomId, seatId)에 묶인다.
 // 다시 create/join/resume 하면 새 좌석으로 다시 묶인다(예: 새 판).
 //
-// 전송 계층 제한(apps/server/src/ws.ts DEFAULT_LIMITS, startServer 옵션 limits로 조정, ARCHITECTURE 9.1·9.3):
-//  - IP당 동시 연결 상한을 넘으면 reqId 없는 {t:'error', code:'RATE_LIMITED'} 뒤 close 1013.
-//  - 연결당·IP 공용 토큰 버킷(ping 제외)을 넘은 요청은 error RATE_LIMITED(reqId 포함, 저장 안 함).
-//    끊긴 연결의 IP 버킷 잔량은 같은 IP의 새 연결이 이어받는다.
-//  - join 실패가 연결당 20회에 닿으면 마지막 error 뒤 close 1008. 처리 비용 폭주(프레임 홍수)도 close 1008.
+// 전송 계층 제한(apps/server/src/ws.ts DEFAULT_LIMITS와 app.ts, startServer 옵션 limits로 조정, ARCHITECTURE 9.1·9.3·9.4,
+// 값과 뜻은 README '배치 전제와 제한'). 모두 연결의 원격 IP 기준이다(X-Forwarded-For는 처리하지 않는다). 괄호 안은 운영 기본값.
+//  - IP당 동시 WebSocket 연결 상한(50)을 넘으면 reqId 없는 {t:'error', code:'RATE_LIMITED'} 뒤 close 1013.
+//  - 연결당 토큰 버킷(20, 초당 5)과 IP 공용 토큰 버킷(60, 초당 20): ping을 뺀 메시지 하나에 토큰 1개씩.
+//    어느 쪽이든 모자라면 error RATE_LIMITED(reqId 포함, 저장 안 함). 끊긴 연결의 버킷 잔량은 같은 IP의 새 연결이 이어받는다.
+//    IP당 방 생성(10분 20개)·join 실패(1분 10회)를 넘어도 error RATE_LIMITED. join 실패가 연결당 20회에 닿으면 마지막 error 뒤 close 1008.
+//  - ping 버킷(연결당 10, 초당 1): {t:'ping'}이 넘으면 error RATE_LIMITED(reqId 포함, 연결 유지).
+//    WebSocket 제어 ping(opcode 9)도 같은 버킷을 쓴다(autoPong 끔: 버킷 안에서만 pong, 넘치면 답하지 않음).
+//  - 프레임 계량: JSON 해석 전, 소켓 'data' 단계(ws 수신기보다 먼저)에서 앱 메시지·제어 ping·pong·close·이어짐 프레임(길이 0 포함)을
+//    모두 세어 연결(2000프레임·1MiB)과 IP 전체(4000프레임·2MiB)의 1초 창을 넘으면 오류 응답 없이 close 1008('flood') + 그 IP에 벌점(5초).
+//    IP 창은 같은 IP의 연결이 모두 닫혀도 그 창이 끝날 때까지 이어진다(다시 붙어도 새로 시작하지 않음).
+//  - 메시지 하나가 maxPayload(32KiB)를 넘으면 close 1009.
+//  - 쓰기 버퍼: 상대가 읽지 않아 서버에 쌓인 보낼 데이터가 연결당 8MiB 또는 그 IP 합 16MiB를 넘으면 그 연결을 바로 끊는다(close 프레임 없음).
+//  - 생존 확인: 30초마다 연결마다 무작위 8바이트(nonce)를 실은 제어 ping을 보내고, 같은 값의 pong이 다음 확인 전에 오지 않으면 끊는다.
+//  - 벌점 중인 IP의 새 TCP 연결은 요청을 읽기 전에 끊는다(클라이언트에는 close 1006). 열린 HTTP 연결의 업그레이드는 429. 이미 열린 WebSocket은 그대로.
+//  - 업그레이드 전 HTTP: IP당 1초 창 요청 200개(업그레이드 제외)를 넘으면 429(Connection: close) + 벌점.
+//    본문 있는 요청(Transfer-Encoding 헤더가 있거나 Content-Length ≠ 0)은 본문을 읽지 않고 413(Connection: close) 뒤 끊고 벌점.
+//    IP당 동시에 열린 업그레이드 전 HTTP 연결이 32개면 새 TCP 연결을 요청 전에 끊는다(벌점 없음).
+//    시간 제한: 머리 10초·요청 15초(넘으면 408)·keep-alive 5초. /ws 밖 경로의 업그레이드는 404.
 //  - 'view' push는 연결마다 직전 push와 serverNow만 다르면 보내지 않는다. 시계 보정은 pong.serverNow를 쓴다.
 //  - core가 내는 ROOM_CLOSED(isClosed) 결과에는 detail이 없다.
 // ---------------------------------------------------------------------------

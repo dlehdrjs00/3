@@ -7,13 +7,17 @@
  * 클라이언트 N5: 결과를 잃은 새 판 요청(create)이 한 번이라도 있었던 방에서는, 그 뒤에 생긴 새 판도(옛 연결의 create가
  * 늦게 처리됐을 수 있으므로) 이 기기에 좌석이 없으면 '누가 열었는지 확인하지 못했어요'로 그린다. 상태 줄(aria-live)이 새 판
  * 흐름의 문장(여는 중·확인 중·열리지 않음·오류)을 들고 있을 때 상자 내용이 바뀌면 상태 줄도 상자와 같은 사실로 바꾼다.
- * CN5-R: 그 표시는 화면 메모리가 아니라 이 기기 저장소(storage.ts 'wm:rematchAsk:<방 ID>')에 둔다. 보낼 때 pending, 끊겨 결과를
- * 잃으면 lost, 성공·거절 응답을 받으면 pending만 지운다. 그래서 새로 고친 화면, 같은 방 종료 화면을 연 다른 탭, 응답 전에 닫힌
- * 탭 뒤의 화면도 같은 판단을 한다. 다른 탭이 좌석·표시를 바꾸면(storage 사건) 상자를 다시 그린다(같은 기기 탭이 연 새 판은
- * '새 판을 열었어요'로 바뀐다).
+ * CN5-R: 그 표시는 화면 메모리가 아니라 이 기기 저장소(storage.ts 'wm:rematchAsk:<방 ID>:<요청 토큰>')에 요청마다 따로 둔다.
+ * 보낼 때 pending, 끊겨 결과를 잃으면 lost, 성공·거절 응답을 받으면 그 요청의 pending만 지운다. 그래서 새로 고친 화면, 같은 방
+ * 종료 화면을 연 다른 탭, 응답 전에 닫힌 탭 뒤의 화면도 같은 판단을 한다. 다른 탭이 좌석·표시를 바꾸면(storage 사건) 상자를 다시
+ * 그린다(같은 기기 탭이 연 새 판은 '새 판을 열었어요'로 바뀐다).
+ * CN5-R2: 같은 기기 두 탭이 거의 동시에 누르고 이긴 탭이 응답 전에 닫히면, 진 탭의 거절(REMATCH_EXISTS)은 자기 표시만 지우고
+ * 닫힌 탭의 pending은 남는다. 그래서 그 새 판을 '상대가 열었어요'로 단정하지 않고, 상태 줄도 서버 문장('…로 들어가 주세요')
+ * 대신 상자와 같은 '누가 열었는지 확인하지 못했어요'를 쓴다. 다른 기기끼리 동시에 누른 흔한 경우는 남는 표시가 없어 그대로다.
  */
 import type { AggregateReceipt, WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { h, replaceChildren, setBusy, setLiveText } from './dom.ts';
+import { newRematchToken } from './ids.ts';
 import { josa, localDateTime } from './lex.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
 import type { PhaseScreen, RoomCtx } from './room.ts';
@@ -370,13 +374,15 @@ export class EndedScreen implements PhaseScreen {
     const b0 = btn();
     if (b0) setBusy(b0, true);
     this.sayRematch('새 판을 여는 중…');
-    // 응답 전에 이 탭이 닫히거나 화면을 떠나도 새로 고친 화면·다른 탭이 결과를 모른다는 것을 알도록 먼저 적는다(CN5-R)
-    noteRematchAsk(this.ctx.roomId, 'pending');
+    // 응답 전에 이 탭이 닫히거나 화면을 떠나도 새로 고친 화면·다른 탭이 결과를 모른다는 것을 알도록 먼저 적는다(CN5-R).
+    // 요청마다 토큰을 따로 두어, 결과를 알게 되면 이 요청의 표시만 지운다(CN5-R2)
+    const token = newRematchToken();
+    noteRematchAsk(this.ctx.roomId, 'pending', token);
     try {
       const r = await this.ctx.conn.create({ rematchOf: this.ctx.roomId });
       const code = (r.view as WMView).code;
       saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code });
-      settleRematchAsk(this.ctx.roomId);
+      settleRematchAsk(this.ctx.roomId, token);
       this.ctx.goRoom(r.roomId);
     } catch (e) {
       this.busy = false;
@@ -388,15 +394,22 @@ export class EndedScreen implements PhaseScreen {
       if (reason.code === 'DISCONNECTED') {
         // 서버가 새 판을 만들었는지 알 수 없다(C15): 다시 연결되어 뷰를 받으면 update()에서 판정한다.
         // 그 판정 뒤에도 이 요청이 옛 연결에서 늦게 처리될 수 있으므로 표시(lost)를 이 기기에 남긴다(클라이언트 N5·CN5-R)
-        noteRematchAsk(this.ctx.roomId, 'lost');
+        noteRematchAsk(this.ctx.roomId, 'lost', token);
         this.rematchState = 'checking';
         this.sayRematch('연결이 끊겨 새 판이 열렸는지 확인 중이에요.');
         this.renderRematch(this.ctx.view());
         return;
       }
-      // 서버가 거절했다(새 판을 만들지 않음): pending 표시만 지운다. 상자를 먼저 맞추고 상태 줄은 이 오류로 둔다
-      settleRematchAsk(this.ctx.roomId);
+      // 서버가 거절했다(이 요청은 새 판을 만들지 않음): 이 요청의 pending 표시만 지운다. 상자를 먼저 맞추고 상태 줄은 이 오류로 둔다
+      settleRematchAsk(this.ctx.roomId, token);
       this.renderRematch(this.ctx.view(), false);
+      const code = this.ctx.view().ended?.rematchCode ?? null;
+      if (reason.code === 'REMATCH_EXISTS' && code && this.rematchKey === `unknown:${code}`) {
+        // 이 기기의 다른 요청(응답 전에 닫힌 탭 등) 결과를 모른다: 서버 문장('…로 들어가 주세요')은 상대가 연 판이라고 들리므로
+        // 상자와 같은 사실을 말한다(CN5-R2). 다른 기기끼리 동시에 누른 흔한 경우는 상자가 '상대가 열었어요'라 서버 문장 그대로다
+        this.sayRematch(unknownOpenedText(code), true);
+        return;
+      }
       this.sayRematch(`! ${reasonText(reason)}`, true);
     }
   }

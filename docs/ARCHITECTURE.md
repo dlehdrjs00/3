@@ -12,10 +12,11 @@
 
 - Node 22(내장 `node:sqlite`의 `DatabaseSync` 사용, 네이티브 모듈 없음), TypeScript 5.9, `tsx`로 서버 실행
 - 클라이언트: 바닐라 TypeScript + Vite 6 (프레임워크 없음), `apps/client`
-- 테스트: Vitest 3 (`npm test`), E2E: 전역 설치된 `playwright`(Chromium만 있음, WebKit 없음)
+- 테스트: Vitest 5.1.2 (`npm test`, 6단계에 3.2.7에서 올림, 9.4), E2E: 전역 설치된 `playwright`(Chromium만 있음, WebKit 없음)
 - 단일 루트 package.json(작업공간 없음). 패키지 간에는 **상대 경로 + `.ts` 확장자**로 import 한다.
   예: `import { analyze } from '../../word-mass/src/analyzer/index.ts'`
-- 새 npm 의존성 추가 금지(필요하면 보고). 이미 설치: ws, vite, vitest, tsx, typescript, concurrently
+- 새 npm 의존성 추가 금지(필요하면 보고). 이미 설치: ws, vite, vitest, tsx, typescript, concurrently.
+  버전은 `package.json`에 정확히 고정한다. 운영 의존성은 `ws` 8.23.1 하나다(9.4 결정 3)
 
 ## 1. 디렉터리와 소유권
 
@@ -31,8 +32,11 @@
 | `apps/server/**` | 방·원장 서버 담당 | HTTP 정적 제공 + WebSocket 전송 + tick |
 | `apps/client/**` | 클라이언트 UI 담당 | 화면 전체, 연습 모드 |
 | `tests/**` | 검수 담당 (각 담당은 자기 모듈 단위 테스트를 `packages/**/X.test.ts`에 둔다) | M1~M6 |
-| `e2e/**` | E2E·모바일 검수 담당 | Playwright 두 기기 시나리오 |
-| `docs/ACCEPTANCE.md` | 검수 담당들 | 검수 ID별 실행 환경·입력·관측 결과 |
+| `e2e/**` | E2E·모바일 검수 담당(4단계부터 클라이언트 트랙이 이어받음) | Playwright 두 기기 시나리오 |
+| `docs/ACCEPTANCE.md` | 팀장(문서 담당 위임) | 검수 색인: 검수 ID별 실행 환경·입력·관측 결과·구분, 알려진 틈 |
+| `docs/acceptance/automated.md` | 검수 담당(M1~M6) · 방·원장 서버 담당(서버 트랙, 6장 서버 회귀) | 자동 인수 테스트 결과, 서버 회귀·재현 측정 |
+| `docs/acceptance/e2e.md`, `docs/acceptance/devices.md` | 클라이언트 UI 담당(클라이언트 트랙) | E1~E16 두 기기 E2E 결과·클라이언트 결함 상태, 실기기 점검표 |
+| `docs/acceptance/playtest.md` | 검수 담당 · 클라이언트 UI 담당(클라이언트 트랙) | 사람 대상 재미·균형 검증 인계 |
 | `README.md` | 팀장 | 설치·실행·한 판 재현·테스트 명령 |
 
 ## 2. 규칙 요약
@@ -113,7 +117,7 @@ NFKC는 쓰지 않는다(호환 자모가 반쯤 조합되는 우회 경로가 �
   덮이지 않으면 그 어절 전체가 `error`(`UNREGISTERED`) 형태 하나가 된다. 오류 어절의 이동은 세지 않는다(어차피 전송 불가).
 - R2 긴 표현 우선: 단어 수가 가장 적은 분해를 고른다. 같으면 앞 단어가 더 긴 분해를 고른다.
 - R3 보조용언 자리: 앞 형태의 꼬리(TailTag)가 허가 조건이면(같은 어절 또는 바로 앞 어절의 마지막 형태) 보조용언 읽기(무료)를 고른다.
-  `기다려 줘` → [기다리다] + 보조 주다(무료). `그거 줘` → [주다](이동). 보조 전용 항목(`auxOnly`)은 허가 자리 밖에서 분석되지 않는다.
+  `기다려 줘` → [기다리다] + 보조 주다(무료). `그거 줘` → [주다] (이동). 보조 전용 항목(`auxOnly`)은 허가 자리 밖에서 분석되지 않는다.
 - R4 동형어: 같은 구간·같은 구조에서 이동 표제어가 둘 이상이면 `ambiguous` + `pendingSenses`. 선택(`choices`)이 구간·표면형과
   일치하고 후보에 있으면 그 표제어로 `move` 확정. 아니면 `invalidChoices`.
 - R5 무료/이동 동형 충돌은 **명시한 예외 표**로만 해결한다(`analyzer/rules/<버전>.ts`의 `exceptions`, 문서 `docs/EXCEPTIONS.md`).
@@ -228,19 +232,29 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
 ### 4.3 서버 (`apps/server/src/main.ts`, `app.ts`, `ws.ts`, `http.ts`)
 
 - 환경변수: `PORT`(기본 8787), `HOST`(기본 0.0.0.0), `WM_DB`(기본 `data/word-mass.sqlite`, `:memory:` 허용),
-  `WM_ALLOW_DICT_OVERRIDE`(테스트용, `1`·`true`·`yes`). 전송 계층 제한값을 바꾸는 환경 변수는 없다(9.3).
-- HTTP(`http.ts`): `apps/client/dist` 정적 제공(SPA 폴백), `GET /healthz`. WebSocket 경로 `/ws`(프로토콜은 room-core 계약, 다른 경로의 업그레이드는 404).
-  모든 응답에 보안 헤더(9.1 C18, CSP `connect-src`는 요청 Host로 만듦 9.3 N5). IP당 HTTP 요청 창을 넘으면 429(9.3 V1).
+  `WM_ALLOW_DICT_OVERRIDE`(테스트용, `1`·`true`·`yes`, 대소문자 무시). 전송 계층 제한값·HTTP 시간 제한을 바꾸는 환경 변수는 없다(9.3, 9.4 결정 8).
+- HTTP(`http.ts`, `app.ts`): `apps/client/dist` 정적 제공(SPA 폴백), `GET /healthz`. 앱은 GET·HEAD만 받는다(본문 없는 그 밖의 메서드는 405).
+  WebSocket 경로 `/ws`(프로토콜은 room-core 계약, 다른 경로의 업그레이드는 404).
+  앱이 만드는 응답(정적 파일·SPA 폴백·`/healthz`·404·405·413·429)에 보안 헤더(9.1 C18, CSP `connect-src`는 요청 Host로 만듦 9.3 N5).
+  Node가 직접 쓰는 408·400·431과 업그레이드 거절 응답(404·429)에는 보안 헤더가 없다(본문 없음).
+  처리 순서(9.4): TCP 연결을 받을 때 그 IP가 벌점 중이거나 IP당 업그레이드 전 HTTP 연결 수가 상한이면 요청을 읽기 전에 끊는다
+  → 요청마다 IP당 1초 요청 창에 센다(업그레이드 제외) → 본문 있는 요청(`Transfer-Encoding` 헤더가 있거나 `Content-Length` ≠ 0)은
+  그 IP에 벌점을 주고 413 + `Connection: close`를 쓴 뒤 본문을 읽지 않고 바로 끊는다(`Expect: 100-continue`도 100 없이 413)
+  → 창을 넘었으면 429(`Connection: close`, `Retry-After`) + 벌점 → 정적 처리기.
+  HTTP 시간 제한(`app.ts` `DEFAULT_HTTP_TIMEOUTS`): 머리 10초·요청 15초(넘으면 Node가 408로 닫음)·keep-alive 5초·검사 주기 1초.
+  keep-alive로 쉬는 시간은 머리·요청 시간에 세지 않고, WebSocket이 된 연결은 영향이 없다.
 - WebSocket(`ws.ts`, `app.ts`): `WebSocketServer({ noServer: true, maxPayload: limits.maxPayloadBytes, autoPong: false })`.
-  전송 계층 제한은 `TransportLimits`(운영 기본값 `DEFAULT_LIMITS`, 테스트·E2E용 `RELAXED_LIMITS`). 값과 뜻은 README '배치 전제와 제한'.
+  전송 계층 제한은 `TransportLimits`(운영 기본값 `DEFAULT_LIMITS`, 테스트·E2E용 `RELAXED_LIMITS`). 값과 뜻은 README '배치 전제와 제한', 현행 동작 요약은 9.4.
+  IP 상태(1초 창·벌점·버킷 잔량·방 생성·join 실패 기록·업그레이드 전 HTTP 연결 수)는 같은 IP의 연결이 모두 닫혀도 다 지난 뒤에만 지운다
+  (마지막 연결이 닫힐 때나 30초 생존 확인 때, 9.4 결정 1).
 - DB(`app.ts`): `openServerDb(dbPath) => { db, checkpointPending, scrubPending }`, `openDb(dbPath) => DatabaseSync`(DB만 돌려주는 얇은 포장, 테스트·파일 잔존 검사용으로 export).
   `busy_timeout 5000`, `secure_delete = ON`, 파일 DB면 `journal_mode = WAL`·`synchronous = NORMAL`.
   서버 수준 표시 테이블 `srv_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`(접두사 `srv_`): `secure_delete_scrubbed = '1'`이 없으면 `VACUUM` → 체크포인트(기다리지 않음)
   → 둘 다 끝났을 때만 표시. 체크포인트가 끝나지 못하면 `checkpointPending`을 `createRoomCore` 옵션으로 넘겨 첫 tick부터 다시 시도하고,
   `onCheckpointed`가 올 때 표시를 남긴다(9.3 N3·V2).
 - tick 1초 간격(`tickMs`, 0이면 자동 tick 없음). 접속 상태 변화 시 같은 버전으로 뷰 재발행(연결마다 직전 발행과 serverNow만 다르면 보내지 않음, 9.1 S3). 로그에 메시지 본문을 남기지 않는다.
-- `startServer({ port, host?, dbPath, clock?, tickMs?, allowDictOverride?, staticDir?, log?, limits?, deps? }) => Promise<{ port, close(), tickNow(), core, transport, db }>`(`main.ts`).
-  `limits`는 `Partial<TransportLimits>`이고 빠진 항목은 운영 기본값이다. `deps`를 넘기면 그 분석기·사전을 쓴다.
+- `startServer({ port, host?, dbPath, clock?, tickMs?, allowDictOverride?, staticDir?, log?, limits?, httpTimeouts?, deps? }) => Promise<{ port, close(), tickNow(), core, transport, db }>`(`main.ts`).
+  `limits`는 `Partial<TransportLimits>`이고 빠진 항목은 운영 기본값이다. `httpTimeouts`는 `Partial<HttpTimeouts>`(시험에서 짧게 줄일 때만). `deps`를 넘기면 그 분석기·사전을 쓴다.
   `app.ts`의 `startAppServer({ ...같은 옵션, deps })`는 엔진 주입을 필수로 받는 조립 함수다(가짜 엔진으로 서버 전체를 띄울 때).
 
 ## 5. 클라이언트 명세 (클라이언트 UI 담당)
@@ -388,3 +402,67 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
   Host는 `^[A-Za-z0-9.-]+(:\d{1,5})?$` 또는 대괄호 IPv6로 검증하고, 맞지 않으면 `'self'`만 쓴다. 나머지 지시어는 9.1 그대로다. 실기기 확인 항목은 `docs/acceptance/devices.md`에 둔다.
 - **클라이언트 N5**: 새 판 결과를 '열리지 않음'으로 판정한 뒤 코드가 생기면 상태 줄을 상자 내용과 맞춘다. 결과를 잃은 create가 있었던 화면에서는 이 기기에 좌석이 없는 새 판을 '상대가 열었다'고 단정하지 않는다.
 - **미루는 항목(알려진 틈)**: create 멱등 키(새 판 응답을 잃었을 때 그 좌석으로 돌아오기), 시작 전 좌석 반납(leave), `X-Forwarded-For` 처리, 제한값 환경 변수. 지금 범위에서는 안내 문구와 문서로 다룬다.
+
+### 9.4 6단계 마무리 결정 (팀장)
+
+6단계(서버·클라이언트 마무리, 의존성 갱신)의 결정을 다음과 같이 확정한다. 9.3 본문은 그때의 결정 기록으로 그대로 두고,
+구현과 달라진 곳은 이 절 끝의 '현행: 9.3 V1을 대신하는 요약'이 대신한다. 측정과 회귀 테스트는 `docs/acceptance/automated.md` 6.8·6.9절,
+클라이언트 쪽은 `docs/acceptance/e2e.md` 5.8절, 판정과 알려진 틈은 `docs/ACCEPTANCE.md`에 있다.
+
+1. **V1-R1 IP 1초 창 유지**: IP 1초 창(프레임·바이트·HTTP 요청)은 같은 IP의 연결이 모두 닫혀도 그 창이 끝날 때까지 유지한다.
+   직렬 다시 붙기(연결을 하나씩 열고 닫기)로 IP 상한을 새로 시작할 수 없다.
+   구현: 진행 중인 창이 있는 IP 상태는 마지막 연결이 닫혀도 지우지 않고, 30초 생존 확인이 창이 끝난 뒤 정리한다(4.3).
+2. **V1-R2 요청 본문**: 앱은 GET·HEAD만 쓰므로 본문이 있는 HTTP 요청(`Transfer-Encoding` 헤더가 있거나 `Content-Length` > 0)은
+   본문을 읽지 않고 413 + `Connection: close`로 끊는다.
+   구현: 응답이 다 나가길 기다리지 않고 바로 소켓을 끊고, 그 IP에 홍수 벌점(`floodPenaltyMs` 5초)을 주며, IP 요청 창에도 센다.
+   끊기 직전 그 연결 파서의 본문 콜백을 비워 이미 받은 읽기(최대 64KiB)의 남은 청크를 JS로 넘기지 않는다(Node 내부 모양이 다르면 건너뜀).
+   `Expect: 100-continue` 요청에도 `100 Continue` 없이 413이다.
+   HTTP 시간 제한(서버 담당 보고값, `app.ts` `DEFAULT_HTTP_TIMEOUTS`): 머리 10초(`headersTimeout`, 요청의 첫 바이트부터),
+   요청 15초(`requestTimeout`), keep-alive 대기 5초(`keepAliveTimeout`, Node 기본값 그대로), 검사 주기 1초(`connectionsCheckingInterval`, Node 기본 30초에서 줄임).
+   넘으면 Node가 408로 답하고 닫는다. keep-alive로 쉬는 시간은 세지 않고, WebSocket이 된 연결은 영향이 없다.
+3. **의존성**: `ws` 8.18.3 → 8.23.1(운영 의존성, 보안 권고 GHSA-58qx-3vcg-4xpx·GHSA-96hv-2xvq-fx4p 해소), `concurrently` 9.2.5, `vitest` 5.1.2(개발 의존성).
+   `npm audit` 0건(전체). ws를 올린 뒤에도 `autoPong: false`, 소켓 `'data'` 단계 계량, `maxPayload`가 그대로 동작함을 `security.test.ts`로 확인했다.
+4. **CN5-R2 새 판 요청 표시**: 새 판 요청 표시는 요청마다 nonce를 담고, 각 탭은 자기 nonce만 정리한다.
+   결과를 모르는 다른 요청이 남아 있으면 '누가 열었는지 확인하지 못했어요'로 둔다. 근본 해결(서버 멱등 create)은 계속 미룬다(결정 8).
+   구현: 요청 하나마다 키 하나 `wm:rematchAsk:<방 ID>:<요청 토큰>` = `{s: 'pending' | 'lost', at}`(토큰은 무작위 base64url 12자).
+   한 값에 토큰 목록을 담으면 같은 기기 두 탭이 동시에 읽고-고쳐-쓸 때 한쪽 쓰기를 잃으므로 키를 나눴다.
+   토큰 없는 옛 키 `wm:rematchAsk:<방 ID>`도 같은 뜻으로 읽되, 어느 요청의 것인지 모르므로 결과를 알아도 지우지 않는다(48시간 만료·좌석 잊기로만 지움).
+   `REMATCH_EXISTS` 거절을 받았는데 상자가 '모름'이면 상태 줄도 상자와 같은 문장을 쓴다.
+5. **처리 비용 방어의 범위**: 한 호스트·LAN 전제에서 '한 IP의 실수·장난이 다른 IP 사용자의 대화를 수십 ms 넘게 멈추지 않게' 하는 데까지다.
+   분산(다수 IP) 공격, 커널 단계 TCP 연결 홍수, IP 수 × 쓰기 버퍼 상한 합 같은 것은 범위 밖이며, 공개 인터넷에 둘 때는 역방향 프록시·방화벽이 맡는다(README '배치 전제와 제한').
+6. **지원 브라우저 목표**: 최근 Chrome·Edge·Firefox와 Safari 15 이상(빌드 대상 es2020, `Object.hasOwn` 대체 포함 9.1 S13).
+   실제 자동 확인은 Chromium 에뮬레이션뿐이며, 나머지는 `docs/acceptance/devices.md` 실기기 항목으로 남긴다.
+7. **e2e/out**: `e2e/out/`은 커밋하지 않는 산출물이다(실행할 때마다, `--only`로 일부만 돌려도 통째로 지우고 새로 쓴다).
+   검수 문서는 명령과 수치를 적고, 근거 실행 시각은 '마지막 확인'으로만 적는다.
+8. **계속 미루는 항목**: create 멱등 키, 시작 전 좌석 반납(leave), `X-Forwarded-For`, 제한값 환경 변수, iOS 실기기 IME 확인(C14). 9.3의 '미루는 항목'을 이 목록으로 바꾼다.
+
+**6단계 2차(서버 트랙, V1-R2-잔여)**: 결정 2를 넣은 뒤 재검증에서, 한 IP가 요청 없이 TCP 연결을 많이(1,000~5,000개) 미리 열어 둔 뒤 한꺼번에 본문을 쓰면
+연결마다 이미 받은 읽기 한 번씩을 파싱하느라 합이 수백 ms~1초가 된다는 것이 드러났다(결정 5의 범위를 넘음).
+서버 트랙은 IP당 업그레이드 전 HTTP 연결의 동시 수 상한 `maxHttpConnectionsPerIp`(운영 32, `TransportLimits`)를 더했다.
+TCP 연결을 받을 때부터 닫히거나 업그레이드 요청을 받을 때까지 세고, 상한이면 새 연결을 요청을 읽기 전에 끊는다(벌점 없음, 로그는 IP당 1초에 한 줄, IP 없음).
+WebSocket이 된 연결은 `maxConnectionsPerIp`(50)로 센다.
+
+9. **6단계 2차 확정(팀장)**: `maxHttpConnectionsPerIp` 32를 운영 기본값으로 확정한다. 독립 재검증에서 V1-R2와 V1-R2-잔여 모두 고침으로 판정됐다
+   (`pre_body_1000`·`pre_body_5000` 다른 IP 피해자 최대 지연 수백 ms~1초 → 수 ms~20ms, 회귀 0). 대가로 같은 IP(NAT) 뒤에서 동시에 페이지를 여는 브라우저는
+   약 16대까지다(20대가 한꺼번에 열면 일부 CSS·WebSocket 연결이 끊김, WebSocket은 다시 붙음). LAN에서는 기기마다 IP가 달라 영향이 없으므로 이 값을 유지하고,
+   README '배치 전제와 제한'과 알려진 틈에 적는다. `HOST`를 IPv6로 열면 /64 안의 여러 주소로 IP 단위 제한이 약해지므로 기본값 `0.0.0.0`(IPv4)을 권한다.
+
+**현행: 9.3 V1을 대신하는 요약**(5단계 V1 재수정 V1-B1~B3, 6단계 V1-R1·V1-R2·2차까지). 9.3 V1의 (1)~(3)과 다르면 이 목록을 따른다.
+
+- **ping**: 연결당 ping 버킷(10개, 초당 1개). 앱 `{t:'ping'}`이 넘으면 error `RATE_LIMITED`(연결 유지).
+  WebSocket 제어 ping(opcode 9)도 같은 버킷을 쓴다. `autoPong: false`로 두고 버킷 안에서만 pong 하며, 넘치면 답하지 않는다(9.3에는 제어 프레임이 없었다).
+- **계량 위치**: 9.3의 '`JSON.parse` 전에 연결당 프레임 수'는 ws가 메시지를 조립해 넘긴 뒤(`'message'` 사건)가 아니라 **소켓 `'data'` 단계**에서 센다
+  (`socket.prependListener('data')`, ws 수신기보다 먼저). 프레임 머리를 따라가며 앱 메시지뿐 아니라 제어 ping·pong·close,
+  FIN 없는 프레임 뒤의 이어짐 프레임(길이 0 포함), 업그레이드 요청과 함께 온 바이트까지 모든 프레임과 바이트를 센다.
+  창은 1초 고정 창이고 연결(2000프레임·1MiB)과 IP 전체(4000프레임·2MiB) 두 겹이다. 넘으면 오류 응답 없이 close 1008(`flood`), 읽기를 멈추고 250ms 뒤 끊으며,
+  그 IP에 벌점 5초를 준다. IP 창은 결정 1대로 연결이 모두 닫혀도 이어진다.
+- **벌점**: 원인은 프레임 홍수, HTTP 요청 창 초과, 본문 있는 HTTP 요청이다. 벌점 중인 IP의 새 TCP 연결은 요청을 읽기 전에 끊고(브라우저에는 close 1006으로 보임),
+  이미 열린 HTTP 연결의 업그레이드 요청은 429로 거절한다. 이미 열린 WebSocket은 그대로 둔다.
+- **`maxPayload` 32KiB**(정상 최대 send 프레임 약 11KB): 넘으면 ws가 1009로 닫고 전송 계층이 곧 끊는다.
+- **쓰기 버퍼 상한**(9.3에 없음, V1-B2): 상대가 읽지 않아 서버에 쌓인 보낼 데이터가 연결당 8MiB, 또는 자기 버퍼가 쌓인 연결에서 그 IP 연결들의 합이 16MiB를 넘으면
+  그 연결을 바로 끊는다(close 프레임 없음). 보낼 때와 생존 확인 때 검사한다.
+- **생존 확인**(9.3에 없음, V1-B2): 30초마다 연결마다 무작위 8바이트(nonce)를 실은 제어 ping을 보내고, 같은 값의 pong이 다음 확인 전에 오지 않은 연결은 끊는다
+  (읽지 않으면서 요청 없는 pong만 보내 연결을 붙잡아 두지 못하게).
+- **HTTP 요청 창**(9.3에 없음, V1-B3): IP당 1초 창 요청 200개(WebSocket 업그레이드 제외, 본문 있는 요청 포함). 넘으면 429(`Connection: close`, `Retry-After` 5) + 벌점.
+- **HTTP 본문·시간 제한·업그레이드 전 연결 수**: 결정 2와 위 '6단계 2차'.
+- 정상 놀이(같은 IP 두 사람, 다시 붙기 반복, 재연결 직후 확인 몰림, 느린 회선, 같은 IP의 브라우저 프로필 6개 × 탭 2개)는 운영 기본값에서 영향받지 않았다(automated.md 6.6~6.9).

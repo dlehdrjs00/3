@@ -20,11 +20,21 @@
  *      maxPayload 32KiB(1009). 정상 클라이언트의 최대 버스트는 닿지 않는다(재현 verify-server/v_flood_proc)
  *  V2  옛 DB를 처음 열 때 다른 연결이 읽고 있으면 표시를 남기지 않고, 첫 tick의 체크포인트가 끝난 뒤 표시(재현 v_n3 (b))
  *  N5  CSP connect-src를 요청 Host로(형식이 틀린 Host는 'self'만)
+ *
+ * 5단계 재검증 뒤 마무리(6단계)
+ *  V1-R1 같은 IP의 마지막 연결이 닫혀도 진행 중인 1초 창(프레임·바이트, HTTP 요청)을 지우지 않는다(재현 verify5-server/v5_flood ser_appping1·ser_http1b)
+ *  V1-R2 본문 있는 HTTP 요청은 본문을 읽지 않고 413 뒤 바로 끊고 그 IP에 벌점, HTTP 시간 제한(재현 v5_flood body_chunk1_49)
+ *
+ * 6단계 재검증 뒤 2차
+ *  V1-R2-잔여 IP당 업그레이드 전 HTTP 연결 수 상한(미리 열어 둔 연결 수천 개에 본문을 한꺼번에 써도 파싱은 상한까지만,
+ *             재현 verify6-server/v5_flood pre_body_1000)
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import diagnosticsChannel from 'node:diagnostics_channel';
+import { createServer as createHttpServer } from 'node:http';
 import { connect as netConnect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,8 +44,8 @@ import { MAX_COMMANDS_PER_SEAT, type CommandEnvelope, type ServerMessage } from 
 import { GAME_ID, RETENTION_MS, type WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { FakeClock, fakeAnalyze, fakePreview, mulberry32 } from '../../../packages/word-mass/src/adapter/fakeEngine.testutil.ts';
 import { FAKE_DICTS, activeRoom, cmd, fakeGetDict, makeHarness, send } from '../../../packages/word-mass/src/adapter/testHarness.testutil.ts';
-import { SCRUB_KEY, SERVER_META_TABLE, openDb, openServerDb, startAppServer, type AppServerOptions, type RunningServer } from './app.ts';
-import { CONTENT_SECURITY_POLICY, NOT_BUILT_HTML, contentSecurityPolicy, isCspSafeHost } from './http.ts';
+import { DEFAULT_HTTP_TIMEOUTS, SCRUB_KEY, SERVER_META_TABLE, openDb, openServerDb, startAppServer, type AppServerOptions, type RunningServer } from './app.ts';
+import { CONTENT_SECURITY_POLICY, NOT_BUILT_HTML, contentSecurityPolicy, isCspSafeHost, rejectRequestBody } from './http.ts';
 import { DEFAULT_LIMITS, RELAXED_LIMITS, newFrameScanner, scanFrames, type TransportLimits } from './ws.ts';
 
 const DEPS = { analyze: fakeAnalyze, getDict: fakeGetDict, currentDictVersion: 'fake-1' };
@@ -444,7 +454,7 @@ describe('S3 연결별 마지막 발행 뷰 지문', () => {
 // ===========================================================================
 
 describe('S4·S5 전송 계층 제한', () => {
-  it('운영 기본값은 9.1 그대로(+ N1의 IP 공용 버킷, V1의 ping 버킷·프레임 창·벌점·maxPayload·쓰기 버퍼·HTTP 요청 창)', () => {
+  it('운영 기본값은 9.1 그대로(+ N1의 IP 공용 버킷, V1의 ping 버킷·프레임 창·벌점·maxPayload·쓰기 버퍼·HTTP 요청 창·HTTP 연결 수)', () => {
     // 4단계 재검증 N1로 IP 공용 버킷(용량 60, 초당 20)을, 9.3 V1로 처리 비용 제한을 더했다. 9.1의 나머지 값은 그대로
     expect({ ...DEFAULT_LIMITS }).toEqual({
       maxConnectionsPerIp: 50,
@@ -462,6 +472,7 @@ describe('S4·S5 전송 계층 제한', () => {
       maxBufferedBytes: 8 * 1024 * 1024,
       maxIpBufferedBytes: 16 * 1024 * 1024,
       maxHttpRequestsPerSecond: 200,
+      maxHttpConnectionsPerIp: 32,
       maxPayloadBytes: 32 * 1024,
       createWindowMs: 600_000,
       maxCreatesPerWindow: 20,
@@ -1263,6 +1274,574 @@ describe('V1 재수정: 프로토콜 프레임(V1-B1)·쓰기 버퍼(V1-B2)·HTT
       expect(statusCount((await rawHttp(srv.port, get, '127.0.0.81')).text, 200)).toBe(1);
       await ws.close();
     } finally {
+      await srv.close();
+    }
+  });
+});
+
+// ===========================================================================
+// 6단계 마무리(9.3 V1의 남은 경로): IP 1초 창 유지(V1-R1)·HTTP 요청 본문(V1-R2)·HTTP 시간 제한
+// ===========================================================================
+
+/**
+ * 같은 IP로 WebSocket 하나를 열고 앱 ping n개를 보낸 뒤(마지막 것은 응답을 기다림) 닫는다(재현 verify5-server/churn_child appping).
+ * 서버가 닫은 연결이면 그 close 코드(1008 등), 끝까지 가서 내가 닫았으면 null
+ */
+async function pingCycle(srv: RunningServer, ip: string, n: number): Promise<number | null> {
+  const c = await Client.connect(srv.port, ip);
+  const frame = '{"t":"ping","reqId":"p"}';
+  for (let i = 0; i < n - 1; i++) c.ws.send(frame);
+  const last = c.request({ t: 'ping' }).then(
+    () => 'reply' as const,
+    () => 'timeout' as const,
+  );
+  const first = await Promise.race([last, c.closed.then(() => 'closed' as const)]);
+  if (first === 'closed') {
+    await waitConnections(srv, 0);
+    return c.closeCode;
+  }
+  await c.close();
+  await waitConnections(srv, 0);
+  return null;
+}
+
+/**
+ * 원시 소켓으로 요청 머리를 보내고 같은 조각(unit)을 64KiB 묶음으로 쉬지 않고 쓴다(서버가 닫거나 ms가 지날 때까지).
+ * 받은 바이트, 첫 쓰기부터 서버가 닫기까지 걸린 시간(ms 안에 닫히지 않았으면 null)
+ */
+function bodyFlood(port: number, ip: string, head: string, unit: Buffer, ms: number): Promise<{ text: string; closedAfterMs: number | null }> {
+  return new Promise((res) => {
+    const sock = netConnect({ port, host: '127.0.0.1', localAddress: ip });
+    const block = Buffer.concat(Array.from({ length: Math.ceil(65536 / unit.length) }, () => unit));
+    let text = '';
+    let isClosed = false;
+    let timedOut = false;
+    let t0 = performance.now();
+    const closed = new Promise<void>((r) => sock.once('close', () => r()));
+    sock.setEncoding('latin1');
+    sock.on('data', (d: string) => {
+      text += d;
+    });
+    sock.on('error', () => {});
+    const timer = setTimeout(() => {
+      timedOut = true;
+      sock.destroy();
+    }, ms);
+    void closed.then(() => {
+      isClosed = true;
+      clearTimeout(timer);
+      res({ text, closedAfterMs: timedOut ? null : performance.now() - t0 });
+    });
+    sock.once('connect', async () => {
+      t0 = performance.now();
+      sock.write(head);
+      while (!isClosed) {
+        if (!sock.write(block)) await Promise.race([new Promise((r) => sock.once('drain', r)), closed]);
+        else await new Promise((r) => setImmediate(r));
+      }
+    });
+  });
+}
+
+/** 열린 소켓에 요청 하나를 쓰고 응답 하나(Content-Length 만큼)를 받는다(keep-alive 시험용) */
+function requestOn(sock: Socket, request: string, ms = 3000): Promise<string> {
+  return new Promise((res, rej) => {
+    let buf = '';
+    const onData = (d: Buffer) => {
+      buf += d.toString('latin1');
+      const end = buf.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      const len = Number(/content-length: *(\d+)/i.exec(buf.slice(0, end))?.[1] ?? 0);
+      if (buf.length < end + 4 + len) return;
+      cleanup();
+      res(buf);
+    };
+    const onClose = () => {
+      cleanup();
+      rej(new Error(`응답 전에 닫힘: ${JSON.stringify(buf.slice(0, 40))}`));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      rej(new Error('응답 대기 시간 초과'));
+    }, ms);
+    const cleanup = () => {
+      clearTimeout(timer);
+      sock.off('data', onData);
+      sock.off('close', onClose);
+    };
+    sock.on('data', onData);
+    sock.once('close', onClose);
+    sock.write(request);
+  });
+}
+
+describe('V1 마무리: IP 1초 창 유지(V1-R1)·HTTP 요청 본문(V1-R2)·HTTP 시간 제한', () => {
+  it('V1-R1 운영값: 같은 IP로 \'연결 → 앱 ping 1999 → close\'를 되풀이해도 IP 창(4000프레임)이 이어져 셋째 안에 1008, 같은 IP 새 연결 거절. 창이 끝난 IP 상태는 생존 확인 때 정리', async () => {
+    // 재현 verify5-server/v5_flood ser_appping1: 전에는 마지막 연결이 닫힐 때 IP 상태(1초 창 포함)를 지워 4초에 34만 프레임, 닫힘 0
+    const lc = limitClock(); // 운영 제한값, 멈춘 제한 시계(모든 연결이 한 창에 들어가는 경우)
+    const { srv, logs } = await server({ limits: { now: lc.now } });
+    try {
+      const ip = '127.0.0.71';
+      const codes: Array<number | null> = [];
+      for (let i = 0; i < 3 && !codes.includes(1008); i++) codes.push(await pingCycle(srv, ip, DEFAULT_LIMITS.maxFramesPerSecond - 1));
+      // 연결 하나는 연결 창(2000) 아래라 끝까지 간다. IP 창은 연결이 닫혀도 이어져 셋째 안에 넘는다
+      expect(codes[0]).toBeNull();
+      expect(codes).toContain(1008);
+      expect(logs).toContain('[ws] 처리 비용 폭주(프레임 홍수)로 연결을 닫음 code=1008');
+      expect(await tryOpen(srv.port, ip)).toMatch(/^refused/);
+      expect(await tryOpen(srv.port, '127.0.0.72')).toBe('open');
+      await waitConnections(srv, 0);
+      // 연결이 없어도 벌점·진행 중인 창이 있는 IP 상태는 남는다(생존 확인도 지우지 않음)
+      expect(srv.transport.ipStateCount()).toBe(2);
+      srv.transport.heartbeat();
+      expect(srv.transport.ipStateCount()).toBe(2);
+      // 벌점과 창이 지나면 생존 확인 주기 정리가 지운다
+      lc.advance(DEFAULT_LIMITS.floodPenaltyMs + 1);
+      srv.transport.heartbeat();
+      expect(srv.transport.ipStateCount()).toBe(0);
+      expect(await tryOpen(srv.port, ip)).toBe('open');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('V1-R1 운영값: HTTP 150개 → 같은 IP WebSocket 열고 닫기 → HTTP 60개: 요청 창이 이어져 201번째가 429 + 벌점(같은 IP 새 TCP 연결 거절), 다른 IP는 그대로', async () => {
+    // 재현 verify5-server/v5_flood ser_http1b: 전에는 WebSocket을 한 번 열고 닫을 때마다 요청 창이 비어 4초에 200 응답 8만 개, 429 0
+    const lc = limitClock();
+    const { srv, logs } = await server({ limits: { now: lc.now } });
+    try {
+      const ip = '127.0.0.73';
+      const get = `GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:${srv.port}\r\nConnection: close\r\n\r\n`;
+      const one = async (from: string) => {
+        const r = await rawHttp(srv.port, get, from);
+        return r.refused ? 'refused' : r.text.slice(9, 12);
+      };
+      for (let i = 0; i < 150; i++) expect(await one(ip)).toBe('200');
+      // 프레임을 하나도 보내지 않고 닫는다(프레임 창이 아니라 요청 창만으로 IP 상태가 남아야 한다)
+      const w = await Client.connect(srv.port, ip);
+      w.ws.terminate();
+      await waitConnections(srv, 0);
+      const after: string[] = [];
+      for (let i = 0; i < 60; i++) after.push(await one(ip));
+      expect(after.slice(0, 50)).toEqual(Array(50).fill('200'));
+      expect(after[50]).toBe('429');
+      expect(after.slice(51)).toEqual(Array(9).fill('refused'));
+      expect(await tryOpen(srv.port, ip)).toMatch(/^refused/);
+      expect(logs.filter((l) => l.startsWith('[http]'))).toEqual(['[http] 요청 홍수로 429 응답 후 연결을 닫음']);
+      expect(await one('127.0.0.74')).toBe('200');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('V1-R2 운영값: 본문 있는 요청(chunked 1바이트 청크 홍수·Content-Length·GET에 Transfer-Encoding·HEAD에 본문)은 본문을 읽지 않고 413(Connection: close·보안 헤더) 뒤 곧 끊고 그 IP에 벌점. 다른 IP의 GET·HEAD·정적·SPA 폴백·healthz·WebSocket은 그대로', async () => {
+    // 재현 verify5-server/v5_flood body_chunk1_49: 전에는 1바이트 청크마다 파싱해 다른 IP 피해자 ping p50 845ms, 공격 뒤에도 12초 넘게 지속
+    const dir = mkdtempSync(join(tmpdir(), 'wm-v1r2-'));
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>v1r2</title>');
+    writeFileSync(join(dir, 'assets', 'app-1.js'), 'console.log(1)');
+    const { srv, logs } = await server({ staticDir: dir });
+    try {
+      const host = `Host: 127.0.0.1:${srv.port}`;
+      const getClose = `GET /healthz HTTP/1.1\r\n${host}\r\nConnection: close\r\n\r\n`;
+      const victim = await Client.connect(srv.port, '127.0.0.99');
+      // (1) Content-Length 본문(아직 보내지 않음): 413 + Connection: close + 보안 헤더, 서버가 닫음 → 그 IP 벌점
+      const r1 = await rawHttp(srv.port, `POST /healthz HTTP/1.1\r\n${host}\r\nContent-Length: 5\r\n\r\n`, '127.0.0.91');
+      expect(r1.text.startsWith('HTTP/1.1 413 ')).toBe(true);
+      const head1 = r1.text.split('\r\n\r\n')[0].toLowerCase();
+      expect(head1).toContain('connection: close');
+      expect(head1).toContain('content-security-policy: ');
+      expect(head1).toContain('x-content-type-options: nosniff');
+      expect(r1.closed).toBe(true);
+      expect((await rawHttp(srv.port, getClose, '127.0.0.91')).refused).toBe(true);
+      expect(await tryOpen(srv.port, '127.0.0.91')).toMatch(/^refused/);
+      expect(logs.filter((l) => l.startsWith('[http]'))).toEqual(['[http] 본문 있는 요청을 413으로 답하고 연결을 닫음']);
+      // (2) chunked 1바이트 청크를 쉬지 않고 쓴다: 서버가 곧 끊는다(받은 응답이 있으면 413), 같은 IP 새 연결 거절.
+      // 서버 쪽 소켓은 읽기 한 번(최대 64KiB) 뒤로는 읽지 않는다(응답이 다 나가길 기다리지 않고 바로 끊으므로)
+      const serverSockets: Socket[] = [];
+      const onSocket = (m: unknown) => {
+        const sock = (m as { socket?: Socket }).socket;
+        if (sock && sock.localPort === srv.port && sock.remoteAddress === '127.0.0.92') serverSockets.push(sock);
+      };
+      diagnosticsChannel.subscribe('net.server.socket', onSocket);
+      const flood = await bodyFlood(srv.port, '127.0.0.92', `POST /healthz HTTP/1.1\r\n${host}\r\nTransfer-Encoding: chunked\r\n\r\n`, Buffer.from('1\r\nx\r\n'), 3000);
+      expect(flood.closedAfterMs).not.toBeNull();
+      expect(flood.closedAfterMs as number).toBeLessThan(1000);
+      if (flood.text.length > 0) expect(flood.text.startsWith('HTTP/1.1 413 ')).toBe(true);
+      expect((await rawHttp(srv.port, getClose, '127.0.0.92')).refused).toBe(true);
+      diagnosticsChannel.unsubscribe('net.server.socket', onSocket);
+      expect(serverSockets.length).toBeGreaterThanOrEqual(1);
+      for (const sock of serverSockets) {
+        expect(sock.destroyed).toBe(true);
+        expect(sock.bytesRead).toBeLessThanOrEqual(64 * 1024);
+      }
+      // (3) 'Expect: 100-continue'도 '100 Continue'로 본문을 청하지 않고 바로 413. GET에 Transfer-Encoding, HEAD에 Content-Length도
+      // 본문 있는 요청(HEAD 응답은 머리만)
+      const r2 = await rawHttp(srv.port, `PUT /x HTTP/1.1\r\n${host}\r\nContent-Length: 10\r\nExpect: 100-continue\r\n\r\n`, '127.0.0.96');
+      expect(r2.text.startsWith('HTTP/1.1 413 ')).toBe(true);
+      const r3 = await rawHttp(srv.port, `GET / HTTP/1.1\r\n${host}\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n`, '127.0.0.93');
+      expect(r3.text.startsWith('HTTP/1.1 413 ')).toBe(true);
+      const r4 = await rawHttp(srv.port, `HEAD / HTTP/1.1\r\n${host}\r\nContent-Length: 3\r\n\r\n`, '127.0.0.94');
+      expect(r4.text.startsWith('HTTP/1.1 413 ')).toBe(true);
+      expect(r4.text.split('\r\n\r\n')[1]).toBe('');
+      // (4) 다른 IP의 정상 요청은 그대로(Content-Length: 0은 본문 없음)
+      const ok = (path: string, method = 'GET', extra = '') => rawHttp(srv.port, `${method} ${path} HTTP/1.1\r\n${host}\r\n${extra}Connection: close\r\n\r\n`, '127.0.0.95');
+      const index = await ok('/');
+      expect(index.text.startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect(index.text).toContain('<title>v1r2</title>');
+      const headIdx = await ok('/', 'HEAD');
+      expect(headIdx.text.startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect(headIdx.text.split('\r\n\r\n')[1]).toBe('');
+      const asset = await ok('/assets/app-1.js');
+      expect(asset.text.startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect(asset.text).toContain('console.log(1)');
+      const spa = await ok('/room/ABCD');
+      expect(spa.text.startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect(spa.text).toContain('<title>v1r2</title>');
+      expect((await ok('/missing.js')).text.startsWith('HTTP/1.1 404 ')).toBe(true);
+      expect((await ok('/healthz', 'GET', 'Content-Length: 0\r\n')).text.startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect((await ok('/healthz', 'POST', 'Content-Length: 0\r\n')).text.startsWith('HTTP/1.1 405 ')).toBe(true);
+      expect(await victim.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      const fresh = await Client.connect(srv.port, '127.0.0.95');
+      expect(await fresh.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      await Promise.all([victim.close(), fresh.close()]);
+      // 벌점은 본문 요청마다 새로 준 경우만 한 줄씩(IP·경로 없음)
+      expect(logs.filter((l) => l.startsWith('[http]')).every((l) => l === '[http] 본문 있는 요청을 413으로 답하고 연결을 닫음')).toBe(true);
+    } finally {
+      await srv.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('V1-R2: 끊기 전에 그 연결 파서의 본문 콜백을 비워 남은 1바이트 청크마다 복사·JS 호출을 하지 않고, 소켓이 닫히면 되돌린다(이 Node 버전에서 실제로 걸리는지)', async () => {
+    const seen: Array<{ saved: unknown; during: unknown; parser: object; key: number }> = [];
+    const hs = createHttpServer((req, res) => {
+      const parser = Reflect.get(req.socket, 'parser') as object;
+      const key = Reflect.get(Reflect.get(parser, 'constructor') as object, 'kOnBody') as number;
+      const saved = Reflect.get(parser, key);
+      rejectRequestBody(req, res);
+      seen.push({ saved, during: Reflect.get(parser, key), parser, key });
+    });
+    await new Promise<void>((r) => hs.listen(0, '127.0.0.1', () => r()));
+    try {
+      const port = (hs.address() as { port: number }).port;
+      const chunks = '1\r\nx\r\n'.repeat(10_000);
+      const r = await rawHttp(port, `POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n${chunks}`);
+      expect(r.closed).toBe(true);
+      expect(seen).toHaveLength(1);
+      expect(typeof seen[0].key).toBe('number');
+      expect(typeof seen[0].saved).toBe('function');
+      expect(seen[0].during).toBeNull();
+      // 파서는 다음 연결이 다시 쓰므로 닫힌 뒤 원래 콜백으로 되돌린다
+      const until = Date.now() + 2000;
+      while (Reflect.get(seen[0].parser, seen[0].key) !== seen[0].saved && Date.now() < until) await sleep(5);
+      expect(Reflect.get(seen[0].parser, seen[0].key)).toBe(seen[0].saved);
+    } finally {
+      await new Promise<void>((r) => hs.close(() => r()));
+    }
+  });
+
+  it('HTTP 시간 제한(운영값 머리 10초·요청 15초·keep-alive 5초·검사 1초, 시험은 짧게): 머리를 끝내지 않는 연결은 408로 닫히고, keep-alive로 쉬는 시간은 세지 않으며, WebSocket은 영향 없음', async () => {
+    expect(DEFAULT_HTTP_TIMEOUTS).toEqual({ headersTimeoutMs: 10_000, requestTimeoutMs: 15_000, keepAliveTimeoutMs: 5_000, checkIntervalMs: 1_000 });
+    const { srv } = await server({ limits: RELAXED_LIMITS, httpTimeouts: { headersTimeoutMs: 300, requestTimeoutMs: 400, checkIntervalMs: 50 } });
+    try {
+      const ws = await Client.connect(srv.port);
+      // 머리를 조금씩 보내며 끝내지 않는 연결(slowloris): 머리 시간 제한 뒤 408로 닫힌다
+      const slow = netConnect({ port: srv.port, host: '127.0.0.1' });
+      let slowText = '';
+      let slowClosedAt = 0;
+      slow.setEncoding('latin1');
+      slow.on('data', (d: string) => {
+        slowText += d;
+      });
+      slow.on('error', () => {});
+      const slowClosed = new Promise<void>((r) =>
+        slow.once('close', () => {
+          slowClosedAt = Date.now();
+          r();
+        }),
+      );
+      await new Promise<void>((r) => slow.once('connect', () => r()));
+      const slowStart = Date.now();
+      slow.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${srv.port}\r\n`);
+      const drip = setInterval(() => slow.write('X-Drip: 1\r\n'), 100);
+      await Promise.race([slowClosed, sleep(3000)]);
+      clearInterval(drip);
+      expect(slowClosedAt).toBeGreaterThan(0);
+      expect(slowClosedAt - slowStart).toBeLessThan(1500);
+      expect(slowText.startsWith('HTTP/1.1 408 ')).toBe(true);
+      // keep-alive: 응답 뒤 쉬는 시간(머리·요청 시간 제한보다 김)은 세지 않는다. 다음 요청도 같은 연결로 답한다
+      const ka = netConnect({ port: srv.port, host: '127.0.0.1' });
+      ka.on('error', () => {});
+      await new Promise<void>((r) => ka.once('connect', () => r()));
+      const get = `GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:${srv.port}\r\n\r\n`;
+      expect((await requestOn(ka, get)).startsWith('HTTP/1.1 200 ')).toBe(true);
+      await sleep(700);
+      expect((await requestOn(ka, get)).startsWith('HTTP/1.1 200 ')).toBe(true);
+      ka.destroy();
+      // 업그레이드가 끝난 WebSocket은 HTTP 요청 추적에서 빠진다: 요청 시간 제한을 몇 번 넘겨도 그대로
+      expect(ws.closeCode).toBeNull();
+      expect(await ws.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      await ws.close();
+    } finally {
+      await srv.close();
+    }
+  });
+});
+
+// ===========================================================================
+// 6단계 2차: 업그레이드 전 HTTP 연결 수(V1-R2-잔여)
+// ===========================================================================
+
+/** IP당 HTTP 연결 수 상한으로 끊을 때의 로그(IP당 1초에 한 줄) */
+const HTTP_CAP_LOG = '[http] IP당 HTTP 연결 수 상한을 넘은 연결을 받자마자 닫음';
+
+/** cond가 참이 될 때까지 기다린다(5ms 간격) */
+async function waitUntil(cond: () => boolean, what: string, ms = 5000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > until) throw new Error(`${what} 대기 시간 초과`);
+    await sleep(5);
+  }
+}
+
+/** 요청 없이 TCP 연결만 연다(연결되면 소켓) */
+function openRaw(port: number, ip: string): Promise<Socket> {
+  return new Promise((res, rej) => {
+    const sock = netConnect({ port, host: '127.0.0.1', localAddress: ip });
+    sock.on('error', () => {});
+    sock.once('connect', () => res(sock));
+    sock.once('close', () => rej(new Error('연결되기 전에 닫힘')));
+  });
+}
+
+/**
+ * 공격자 자식 프로세스(재현 verify6-server/r2/pre_child.mjs body). 인자: 포트, 쪽 끝 IP, 연결 수 n.
+ * 한 IP로 TCP 연결 n개를 요청 없이 열고, 모두 연결되거나 닫힌 뒤 300ms에 {"ready":true}를 알린다.
+ * 표준입력에 한 줄을 받으면 열린 연결마다 1바이트 chunked 본문 64KiB(청크 약 1.1만 개)를 한꺼번에 쓴다.
+ * 모두 닫히거나 3초가 지나면 {"done":true, closed, status(첫 응답 상태 코드별 연결 수, 응답 없음은 none)}을 알리고 끝난다.
+ * 서버와 다른 프로세스라 서버(이 테스트 프로세스) 이벤트 루프의 지연은 서버 몫만 남는다
+ */
+const PRE_OPENED_BODY_SCRIPT = String.raw`
+const net = require('node:net');
+const [port, ip, n] = [Number(process.argv[1]), process.argv[2], Number(process.argv[3])];
+const head = 'POST /healthz HTTP/1.1\r\nHost: 127.0.0.1:' + port + '\r\nTransfer-Encoding: chunked\r\n\r\n';
+const payload = Buffer.concat([Buffer.from(head), Buffer.from('1\r\nx\r\n'.repeat(10922))]);
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const socks = [];
+const status = {};
+let settled = 0;
+let closed = 0;
+let onAllClosed = null;
+for (let i = 0; i < n; i++) {
+  const s = net.connect({ port, host: '127.0.0.1', localAddress: ip });
+  let first = '';
+  let seen = false;
+  const settle = () => {
+    if (seen) return;
+    seen = true;
+    if (++settled === n) setTimeout(ready, 300);
+  };
+  s.on('error', () => {});
+  s.on('data', (d) => { if (first.length < 12) first += d.toString('latin1'); });
+  s.once('connect', settle);
+  s.once('close', () => {
+    settle();
+    closed++;
+    const k = first.slice(9, 12) || 'none';
+    status[k] = (status[k] || 0) + 1;
+    if (closed === n && onAllClosed) onAllClosed();
+  });
+  socks.push(s);
+}
+function ready() {
+  out({ ready: true, closedBeforeWrite: closed });
+  process.stdin.once('data', () => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      out({ done: true, closed, status });
+      for (const s of socks) s.destroy();
+      setTimeout(() => process.exit(0), 50);
+    };
+    for (const s of socks) if (!s.destroyed) s.write(payload);
+    if (closed === n) finish();
+    else {
+      onAllClosed = finish;
+      setTimeout(finish, 3000);
+    }
+  });
+}
+`;
+
+/** 자식 프로세스 표준출력의 JSON 줄 중 key가 true인 것을 기다린다 */
+function childJsonLines(child: ChildProcess): (key: string, ms: number) => Promise<Record<string, unknown>> {
+  const got: Array<Record<string, unknown>> = [];
+  const waiters: Array<() => void> = [];
+  let buf = '';
+  child.stdout?.on('data', (d) => {
+    buf += String(d);
+    for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      try {
+        got.push(JSON.parse(line) as Record<string, unknown>);
+      } catch {
+        // JSON이 아닌 줄은 무시
+      }
+    }
+    for (const w of [...waiters]) w();
+  });
+  return (key, ms) =>
+    new Promise((res, rej) => {
+      const check = (): boolean => {
+        const found = got.find((o) => o[key] === true);
+        if (!found) return false;
+        cleanup();
+        res(found);
+        return true;
+      };
+      const waiter = () => {
+        check();
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        rej(new Error(`자식 프로세스 '${key}' 대기 시간 초과`));
+      }, ms);
+      const cleanup = () => {
+        clearTimeout(timer);
+        const k = waiters.indexOf(waiter);
+        if (k >= 0) waiters.splice(k, 1);
+      };
+      if (!check()) waiters.push(waiter);
+    });
+}
+
+describe('6단계 2차: 업그레이드 전 HTTP 연결 수(V1-R2-잔여)', () => {
+  it('운영값: 한 IP가 요청 없이 미리 열어 둔 연결 1000개에 1바이트 청크 본문을 한꺼번에 써도, 받아 둔 연결은 IP당 상한(32)까지만이고 나머지는 요청을 읽기 전에 닫힌다. 서버 이벤트 루프 최대 지연 100ms 아래, 다른 IP는 그대로', async () => {
+    // 재현 verify6-server/v5_flood pre_body_1000: 전에는 1000연결을 모두 받아 연결마다 64KiB 읽기 하나를 파싱해(약 0.35ms씩)
+    // 다른 IP 피해자 ping 최대 332~395ms, 5000연결이면 773ms
+    const { srv, logs } = await server();
+    const ip = '127.0.0.61';
+    const n = 1000;
+    const cap = DEFAULT_LIMITS.maxHttpConnectionsPerIp;
+    // 공격자 연결의 서버 쪽 소켓. 받자마자 닫힌 소켓은 쪽 끝 주소를 다시 읽을 수 없으므로(닫기 전에 읽은 값만 남음)
+    // 피해자 연결 뒤부터 공격이 끝날 때까지 들어온 연결을 모두 모은다(그동안 다른 연결은 없다)
+    const serverSockets: Socket[] = [];
+    const onSocket = (m: unknown) => {
+      const sock = (m as { socket?: Socket }).socket;
+      if (sock && (sock.remoteAddress === ip || sock.remoteAddress === undefined)) serverSockets.push(sock);
+    };
+    let child: ChildProcess | null = null;
+    let lagTimer: ReturnType<typeof setInterval> | null = null;
+    try {
+      const victim = await Client.connect(srv.port, '127.0.0.99');
+      diagnosticsChannel.subscribe('net.server.socket', onSocket);
+      const attacker = spawn(process.execPath, ['--no-warnings', '-e', PRE_OPENED_BODY_SCRIPT, String(srv.port), ip, String(n)], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      child = attacker;
+      const next = childJsonLines(attacker);
+      await next('ready', 30_000);
+      // 서버는 TCP 연결 1000개를 모두 받았고(accept), 그중 상한까지만 남겨 두었다. 나머지는 받자마자 닫아 읽은 바이트가 없다
+      await waitUntil(() => serverSockets.length === n, '서버 쪽 연결 1000개');
+      expect(srv.transport.httpConnectionCount(ip)).toBe(cap);
+      expect(serverSockets.filter((s) => !s.destroyed)).toHaveLength(cap);
+      expect(logs.filter((l) => l === HTTP_CAP_LOG).length).toBeGreaterThanOrEqual(1);
+      // 한꺼번에 쓴다: 이 프로세스(서버)의 이벤트 루프 최대 지연을 1ms 타이머로 잰다
+      let maxLag = 0;
+      let last = performance.now();
+      lagTimer = setInterval(() => {
+        const now = performance.now();
+        maxLag = Math.max(maxLag, now - last - 1);
+        last = now;
+      }, 1);
+      attacker.stdin?.write('go\n');
+      const done = await next('done', 10_000);
+      await sleep(50);
+      clearInterval(lagTimer);
+      lagTimer = null;
+      diagnosticsChannel.unsubscribe('net.server.socket', onSocket);
+      expect(done.closed).toBe(n);
+      const status = done.status as Record<string, number>;
+      // 받아 둔 연결만 413(본문을 남긴 채 끊으므로 RST에 응답이 묻힐 수 있다), 나머지는 응답 없이 닫혔다
+      expect(Object.keys(status).every((k) => k === '413' || k === 'none')).toBe(true);
+      expect(status['413'] ?? 0).toBeLessThanOrEqual(cap);
+      expect(status.none ?? 0).toBeGreaterThanOrEqual(n - cap);
+      // 본문을 읽은(파싱한) 서버 쪽 연결은 상한 수뿐이고, 연결마다 읽기 한 번(최대 64KiB)
+      const readers = serverSockets.filter((s) => s.bytesRead > 0);
+      expect(readers).toHaveLength(cap);
+      for (const s of readers) expect(s.bytesRead).toBeLessThanOrEqual(64 * 1024);
+      expect(serverSockets.every((s) => s.destroyed)).toBe(true);
+      // 상한 × 연결당 비용(약 0.35ms)이라 십여 ms(고치기 전 1000연결 330~395ms). 공유 CPU에서 흔들림을 넉넉히 둔 경계
+      expect(maxLag).toBeLessThan(100);
+      // 다른 IP는 그대로, 그 IP는 본문 요청 벌점, 연결 수는 모두 돌려받았다
+      expect(await victim.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      expect(await tryOpen(srv.port, '127.0.0.62')).toBe('open');
+      expect(await tryOpen(srv.port, ip)).toMatch(/^refused/);
+      await waitUntil(() => srv.transport.httpConnectionCount(ip) === 0, 'HTTP 연결 수 0');
+      expect(logs.filter((l) => l.startsWith('[http]')).every((l) => l === HTTP_CAP_LOG || l === '[http] 본문 있는 요청을 413으로 답하고 연결을 닫음')).toBe(true);
+      await victim.close();
+    } finally {
+      if (lagTimer) clearInterval(lagTimer);
+      diagnosticsChannel.unsubscribe('net.server.socket', onSocket);
+      child?.kill();
+      await srv.close();
+    }
+  });
+
+  it('HTTP 연결 수는 업그레이드 전까지만 센다: WebSocket은 빠지고, 상한에서는 새 연결(WebSocket 포함)을 요청 전에 닫되 벌점은 없다. 열린 WebSocket·다른 IP는 그대로, 하나 닫으면 다시 받고, 열린 HTTP 연결이 있는 IP 상태는 지우지 않는다', async () => {
+    const lc = limitClock(); // 운영 제한값, 멈춘 제한 시계(로그 1초 창·IP 상태 정리를 시험이 정한다)
+    const { srv, logs } = await server({ limits: { now: lc.now } });
+    const ip = '127.0.0.63';
+    const cap = DEFAULT_LIMITS.maxHttpConnectionsPerIp;
+    const getClose = `GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:${srv.port}\r\nConnection: close\r\n\r\n`;
+    const raws: Socket[] = [];
+    try {
+      const ws1 = await Client.connect(srv.port, ip);
+      const ws2 = await Client.connect(srv.port, ip);
+      // 업그레이드 요청을 받은 연결은 HTTP 연결 수에서 빠진다(WebSocket 연결 수로 센다)
+      expect(srv.transport.httpConnectionCount(ip)).toBe(0);
+      for (let i = 0; i < cap; i++) raws.push(await openRaw(srv.port, ip));
+      await waitUntil(() => srv.transport.httpConnectionCount(ip) === cap, 'HTTP 연결 수 상한');
+      // 상한: 새 TCP 연결은 요청을 읽기 전에 닫힌다. WebSocket도 업그레이드 요청 전에는 HTTP 연결이라 같다. 로그는 1초에 한 줄
+      expect((await rawHttp(srv.port, getClose, ip)).refused).toBe(true);
+      expect(await tryOpen(srv.port, ip)).toMatch(/^refused/);
+      expect(logs.filter((l) => l.startsWith('[http]'))).toEqual([HTTP_CAP_LOG]);
+      // 먼저 열린 같은 IP의 WebSocket, 다른 IP의 HTTP는 그대로
+      expect(await ws1.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      expect(statusCount((await rawHttp(srv.port, getClose, '127.0.0.64')).text, 200)).toBe(1);
+      // WebSocket이 모두 닫히고 1초 창이 지나도, 열린 HTTP 연결이 있는 IP 상태는 정리하지 않는다(지우면 수가 0부터 다시 센다)
+      await Promise.all([ws1.close(), ws2.close()]);
+      await waitConnections(srv, 0);
+      lc.advance(1001);
+      srv.transport.heartbeat();
+      expect(srv.transport.httpConnectionCount(ip)).toBe(cap);
+      expect((await rawHttp(srv.port, getClose, ip)).refused).toBe(true);
+      expect(logs.filter((l) => l === HTTP_CAP_LOG)).toHaveLength(2);
+      // 하나 닫으면 다시 받는다(벌점 없음). 그 연결이 업그레이드하면 다시 빠진다
+      raws.pop()?.destroy();
+      await waitUntil(() => srv.transport.httpConnectionCount(ip) === cap - 1, 'HTTP 연결 하나 반환');
+      const ws3 = await Client.connect(srv.port, ip);
+      expect(srv.transport.httpConnectionCount(ip)).toBe(cap - 1);
+      expect(await ws3.request({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      // keep-alive로 응답을 받은 연결도 닫힐 때까지 센다
+      const ka = await openRaw(srv.port, ip);
+      raws.push(ka);
+      expect((await requestOn(ka, `GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:${srv.port}\r\n\r\n`)).startsWith('HTTP/1.1 200 ')).toBe(true);
+      expect(srv.transport.httpConnectionCount(ip)).toBe(cap);
+      // 모두 닫으면 0(업그레이드 때와 닫힐 때 두 번 불러도 한 번만 뺀다), 창이 지난 뒤 IP 상태도 정리된다
+      for (const r of raws) r.destroy();
+      await ws3.close();
+      await waitUntil(() => srv.transport.httpConnectionCount(ip) === 0, 'HTTP 연결 수 0');
+      await waitConnections(srv, 0);
+      lc.advance(1001);
+      srv.transport.heartbeat();
+      expect(srv.transport.ipStateCount()).toBe(0);
+      expect(logs.filter((l) => l.startsWith('[http]')).every((l) => l === HTTP_CAP_LOG)).toBe(true);
+    } finally {
+      for (const r of raws) r.destroy();
       await srv.close();
     }
   });
