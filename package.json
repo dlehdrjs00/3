@@ -20,15 +20,15 @@
     "smoke:client": "node apps/client/smoke.mjs"
   },
   "dependencies": {
-    "ws": "8.18.3"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
     "@types/ws": "8.18.1",
-    "concurrently": "9.2.1",
+    "concurrently": "9.2.5",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vite": "6.4.6",
-    "vitest": "3.2.7"
+    "vitest": "5.1.2"
   }
 }
