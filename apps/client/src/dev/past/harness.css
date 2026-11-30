@@ -1,0 +1,45 @@
+/* 개발 하네스 전용 막대 — 화면의 일부가 아님을 분명히 하려고 점선 자홍색 */
+.dev-bar {
+  margin: 8px max(16px, env(safe-area-inset-left));
+  padding: 8px 10px;
+  border: 2px dashed #d63aff;
+  border-radius: 10px;
+  background: rgba(214, 58, 255, 0.08);
+  color: inherit;
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dev-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.dev-bar a {
+  color: inherit;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.dev-bar a[aria-current='page'] {
+  background: #d63aff;
+  color: #fff;
+}
+.dev-bar select,
+.dev-bar button {
+  font: inherit;
+  min-height: 32px;
+}
+.dev-log {
+  margin: 0;
+  padding: 0 0 0 1.2em;
+  max-height: 7.5em;
+  overflow: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}

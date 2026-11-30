@@ -1,15 +1,36 @@
 /**
  * RoomService — 방 생성·입장·복귀·명령 중복 방지. [담당: 방 서버 작업자]
  * 공개 API 시그니처는 팀장 고정. 구현만 채운다.
+ *
+ * 명령 처리 순서 (protocol.ts 계약)
+ *  ① 세션 확인(봉투의 gameId/roomId 가 세션과 다르면 wrong_room)
+ *  ② 같은 (gameId, roomId, seatId, commandId) 영수증이 있으면 그대로 반환 — 버전 검사보다 먼저
+ *  ③ expectedVersion ≠ 현재 버전 → 'stale' 영수증 저장 + 그 좌석 최신 뷰
+ *  ④ 어댑터 적용 (예외는 거부 영수증 code 'internal')
+ *  ⑤ 승인 → store.commit(CAS) 로 상태+버전+영수증 원자 저장 / 거부 → 'rejected' 영수증만 저장
+ *  ⑥ 발신 좌석의 뷰를 돌려준다 (다른 좌석 발행은 전송 계층이 viewFor 로)
  */
 import type { GameAdapter } from './adapter.ts';
-import type { CommandEnvelope, JoinResult, Presence, Receipt } from './protocol.ts';
-import type { RoomStore } from './store.ts';
+import {
+  defaultRandomBytes,
+  generateRoomCode,
+  hashReconnectKey,
+  newReconnectKey,
+  normalizeRoomCode,
+  reconnectKeyMatches,
+  seedFromBytes,
+  uuidFromBytes,
+  type RandomBytesFn,
+} from './codes.ts';
+import { RoomError, type CommandEnvelope, type JoinResult, type Presence, type Receipt } from './protocol.ts';
+import type { RoomRecord, RoomStore } from './store.ts';
 
 export interface RoomServiceOptions {
   /** 테스트용 결정론 주입 */
   now?: () => number;
   randomBytes?: (n: number) => Uint8Array;
+  /** (추가) 어댑터 예외 등 내부 오류 기록. 기본은 아무것도 하지 않는다 */
+  onInternalError?: (error: unknown, context: { where: string; gameId: string; roomId?: string }) => void;
 }
 
 export interface SessionRef {
@@ -27,17 +48,427 @@ export interface CommandOutcome<V = unknown> {
   committed: boolean;
 }
 
-export declare class RoomService {
-  constructor(store: RoomStore, adapters: GameAdapter[], options?: RoomServiceOptions);
+/** 명령 ID·종류 길이 제한 */
+const MAX_COMMAND_ID = 200;
+const MAX_TYPE = 100;
+/** 방 코드 충돌 시 다시 뽑는 횟수 */
+const MAX_CODE_ATTEMPTS = 64;
+
+const SEP = '\u0000';
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+function errMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export class RoomService {
+  private readonly store: RoomStore;
+  private readonly adapters = new Map<string, GameAdapter>();
+  private readonly now: () => number;
+  private readonly rand: RandomBytesFn;
+  private readonly onInternalError: NonNullable<RoomServiceOptions['onInternalError']>;
+  /** (gameId, roomId) → 좌석별 연결 수. 같은 좌석에 소켓이 여럿이면 하나라도 남으면 connected */
+  private readonly connections = new Map<string, Map<string, number>>();
+
+  constructor(store: RoomStore, adapters: GameAdapter[], options: RoomServiceOptions = {}) {
+    this.store = store;
+    for (const a of adapters) {
+      if (!a || typeof a.gameId !== 'string' || a.gameId.length === 0) {
+        throw new Error('어댑터에 gameId 가 없다.');
+      }
+      if (this.adapters.has(a.gameId)) throw new Error(`같은 gameId 의 어댑터가 둘이다: ${a.gameId}`);
+      if (!Array.isArray(a.seats) || a.seats.length === 0) throw new Error(`좌석이 없는 어댑터: ${a.gameId}`);
+      if (new Set(a.seats).size !== a.seats.length) throw new Error(`좌석 ID 가 겹친다: ${a.gameId}`);
+      this.adapters.set(a.gameId, a);
+    }
+    this.now = options.now ?? (() => Date.now());
+    this.rand = options.randomBytes ?? defaultRandomBytes;
+    this.onInternalError = options.onInternalError ?? (() => {});
+  }
+
+  /** 등록된 게임 ID 목록 */
+  get gameIds(): string[] {
+    return [...this.adapters.keys()];
+  }
+
+  // ── 방 생성 ────────────────────────────────────────────────
+
   createRoom(
     gameId: string,
-    options?: Record<string, unknown>,
-  ): { roomId: string; roomCode: string; claimed?: JoinResult[] };
-  join(gameId: string, roomCode: string, seatId: string): JoinResult;
-  resume(gameId: string, roomId: string, seatId: string, reconnectKey: string): JoinResult;
-  handleCommand(session: SessionRef, envelope: CommandEnvelope): CommandOutcome;
-  viewFor(session: SessionRef): { version: number; view: unknown };
-  /** 연결 상태는 서버(전송 계층)가 알려준다 */
-  setConnected(session: SessionRef, connected: boolean): void;
-  presence(gameId: string, roomId: string): Presence;
+    options: Record<string, unknown> = {},
+  ): { roomId: string; roomCode: string; claimed?: JoinResult[] } {
+    const adapter = this.adapter(gameId);
+    if (options === undefined || options === null) options = {};
+    if (!isPlainObject(options)) throw new RoomError('bad_request', '방 옵션은 객체여야 한다.');
+    const claimAllRaw = options.claimAll;
+    if (claimAllRaw !== undefined && claimAllRaw !== null && typeof claimAllRaw !== 'boolean') {
+      throw new RoomError('bad_request', "옵션 'claimAll' 은 참/거짓이어야 한다.");
+    }
+    const claimAll = claimAllRaw === true;
+
+    let normalized: Record<string, unknown>;
+    try {
+      normalized = adapter.normalizeOptions ? adapter.normalizeOptions({ ...options }) : { ...options };
+    } catch (e) {
+      throw new RoomError('bad_request', `방 옵션이 잘못되었다: ${errMessage(e)}`);
+    }
+    if (!isPlainObject(normalized)) normalized = {};
+
+    const seed = seedFromBytes(this.rand);
+    let stateJson: string;
+    try {
+      const state = adapter.createState({ seed, options: normalized });
+      stateJson = JSON.stringify(state);
+      if (typeof stateJson !== 'string') throw new Error('초기 상태를 직렬화할 수 없다.');
+    } catch (e) {
+      this.onInternalError(e, { where: 'createState', gameId });
+      throw new RoomError('internal', '방 초기 상태를 만들지 못했다.');
+    }
+
+    const now = this.now();
+    const expiresAt = typeof adapter.retentionMs === 'number' && adapter.retentionMs > 0 ? now + adapter.retentionMs : null;
+
+    let record: RoomRecord | null = null;
+    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS && !record; attempt++) {
+      const roomCode = generateRoomCode(this.rand);
+      if (this.store.getRoomByCode(gameId, roomCode)) continue;
+      const candidate: RoomRecord = {
+        gameId,
+        roomId: uuidFromBytes(this.rand),
+        roomCode,
+        seed,
+        options: normalized,
+        stateJson,
+        version: 0,
+        createdAt: now,
+        updatedAt: now,
+        expiresAt,
+      };
+      try {
+        this.store.insertRoom(candidate);
+        record = candidate;
+      } catch (e) {
+        // 다른 프로세스가 같은 코드를 먼저 썼을 수 있다 — 코드가 잡혔으면 다시 뽑고, 아니면 진짜 오류
+        if (this.store.getRoomByCode(gameId, roomCode)) continue;
+        this.onInternalError(e, { where: 'insertRoom', gameId });
+        throw new RoomError('internal', '방을 저장하지 못했다.');
+      }
+    }
+    if (!record) throw new RoomError('internal', '빈 방 코드를 찾지 못했다. 잠시 뒤 다시 시도하라.');
+
+    const out: { roomId: string; roomCode: string; claimed?: JoinResult[] } = {
+      roomId: record.roomId,
+      roomCode: record.roomCode,
+    };
+    if (claimAll) {
+      out.claimed = adapter.seats.map((seatId) => this.claim(adapter, record!, seatId));
+    }
+    return out;
+  }
+
+  // ── 입장·복귀 ──────────────────────────────────────────────
+
+  join(gameId: string, roomCode: string, seatId: string): JoinResult {
+    const adapter = this.adapter(gameId);
+    const code = normalizeRoomCode(roomCode);
+    const room = code ? this.store.getRoomByCode(gameId, code) : null;
+    if (!room) throw new RoomError('room_not_found', '그런 방 코드가 없다.');
+    this.assertAlive(room);
+    this.assertSeat(adapter, seatId);
+    return this.claim(adapter, room, seatId);
+  }
+
+  resume(gameId: string, roomId: string, seatId: string, reconnectKey: string): JoinResult {
+    const adapter = this.adapter(gameId);
+    const room = typeof roomId === 'string' ? this.store.getRoom(gameId, roomId) : null;
+    if (!room) throw new RoomError('room_not_found', '그런 방이 없다.');
+    this.assertAlive(room);
+    this.assertSeat(adapter, seatId);
+    const seat = this.store.getSeat(gameId, room.roomId, seatId);
+    // 좌석이 비어 있어도 같은 오류 — 키 없이 좌석 점유 여부를 캐낼 수 없게
+    if (!seat || !reconnectKeyMatches(reconnectKey, seat.keyHash)) {
+      throw new RoomError('bad_reconnect_key', '재접속 키가 맞지 않는다.');
+    }
+    const view = this.project(adapter, room, seatId);
+    return {
+      gameId,
+      roomId: room.roomId,
+      roomCode: room.roomCode,
+      seatId,
+      reconnectKey,
+      version: room.version,
+      view,
+    };
+  }
+
+  // ── 명령 ──────────────────────────────────────────────────
+
+  handleCommand(session: SessionRef, envelope: CommandEnvelope): CommandOutcome {
+    if (!session || typeof session.gameId !== 'string' || typeof session.roomId !== 'string') {
+      throw new RoomError('not_joined', '좌석에 앉지 않았다.');
+    }
+    const env = this.checkEnvelope(envelope);
+    // ① 세션 확인
+    if (env.gameId !== session.gameId || env.roomId !== session.roomId) {
+      throw new RoomError('wrong_room', '이 연결이 앉은 방과 다른 방의 명령이다.');
+    }
+    const adapter = this.adapter(session.gameId);
+    this.assertSeat(adapter, session.seatId);
+    const { gameId, roomId, seatId } = session;
+    let room = this.store.getRoom(gameId, roomId);
+    if (!room) throw new RoomError('room_not_found', '그런 방이 없다.');
+
+    // ② 같은 명령의 영수증 — 버전 검사보다 먼저
+    const prior = this.store.getReceipt(gameId, roomId, seatId, env.commandId);
+    if (prior) return this.duplicateOutcome(adapter, room, seatId, prior);
+
+    this.assertAlive(room);
+
+    // ③ 버전 낡음
+    if (env.expectedVersion !== room.version) return this.staleOutcome(adapter, room, seatId, env);
+
+    // ④ 어댑터 적용 (상태는 저장본에서 새로 풀어 어댑터가 실수로 바꿔도 저장본은 안전)
+    let result: ReturnType<GameAdapter['apply']>;
+    let nextJson: string | null = null;
+    try {
+      const state = JSON.parse(room.stateJson) as unknown;
+      result = adapter.apply(state, seatId, { type: env.type, payload: env.payload });
+      if (!result || typeof result !== 'object' || typeof result.ok !== 'boolean') {
+        throw new Error('어댑터가 올바른 결과를 돌려주지 않았다.');
+      }
+      if (result.ok) {
+        nextJson = JSON.stringify(result.state);
+        if (typeof nextJson !== 'string') throw new Error('다음 상태를 직렬화할 수 없다.');
+      }
+    } catch (e) {
+      this.onInternalError(e, { where: 'apply', gameId, roomId });
+      const receipt: Receipt = {
+        commandId: env.commandId,
+        seatId,
+        type: env.type,
+        status: 'rejected',
+        version: room.version,
+        error: { code: 'internal', message: '명령을 처리하는 중에 서버 오류가 났다. 상태는 바뀌지 않았다.' },
+      };
+      return this.storeRejection(adapter, room, seatId, receipt);
+    }
+
+    if (!result.ok) {
+      const error: NonNullable<Receipt['error']> = {
+        code: String(result.code || 'rejected'),
+        message: String(result.message ?? ''),
+      };
+      if (result.details !== undefined) error.details = result.details;
+      const receipt: Receipt = {
+        commandId: env.commandId,
+        seatId,
+        type: env.type,
+        status: 'rejected',
+        version: room.version,
+        error,
+      };
+      return this.storeRejection(adapter, room, seatId, receipt);
+    }
+
+    // ⑤ 원자 커밋 (CAS)
+    const nextVersion = room.version + 1;
+    const receipt: Receipt = {
+      commandId: env.commandId,
+      seatId,
+      type: env.type,
+      status: 'committed',
+      version: nextVersion,
+    };
+    if (Array.isArray(result.events) && result.events.length > 0) receipt.events = result.events;
+    const ok = this.store.commit({
+      gameId,
+      roomId,
+      expectedVersion: room.version,
+      nextVersion,
+      stateJson: nextJson!,
+      receipt,
+      now: this.now(),
+    });
+    if (!ok) {
+      // 그사이 다른 쓰기가 끼어들었다 — 같은 명령이 이미 처리됐는지 먼저 보고, 아니면 낡음으로 처리
+      room = this.store.getRoom(gameId, roomId);
+      if (!room) throw new RoomError('room_not_found', '그런 방이 없다.');
+      const again = this.store.getReceipt(gameId, roomId, seatId, env.commandId);
+      if (again) return this.duplicateOutcome(adapter, room, seatId, again);
+      return this.staleOutcome(adapter, room, seatId, env);
+    }
+
+    // ⑥ 발신 좌석 뷰 (저장본과 같은 JSON 에서 투영)
+    const committedRoom: RoomRecord = { ...room, stateJson: nextJson!, version: nextVersion };
+    return { receipt, view: this.project(adapter, committedRoom, seatId), version: nextVersion, committed: true };
+  }
+
+  viewFor(session: SessionRef): { version: number; view: unknown } {
+    const adapter = this.adapter(session.gameId);
+    this.assertSeat(adapter, session.seatId);
+    const room = this.store.getRoom(session.gameId, session.roomId);
+    if (!room) throw new RoomError('room_not_found', '그런 방이 없다.');
+    return { version: room.version, view: this.project(adapter, room, session.seatId) };
+  }
+
+  // ── 접속 상태 ──────────────────────────────────────────────
+
+  /**
+   * 연결 상태는 서버(전송 계층)가 알려준다.
+   * 소켓 하나가 좌석에 붙을 때 true, 떨어질 때 false 를 **짝지어** 부른다 (좌석별 연결 수를 센다).
+   */
+  setConnected(session: SessionRef, connected: boolean): void {
+    const rk = session.gameId + SEP + session.roomId;
+    let seats = this.connections.get(rk);
+    if (!seats) {
+      if (!connected) return;
+      seats = new Map();
+      this.connections.set(rk, seats);
+    }
+    const n = (seats.get(session.seatId) ?? 0) + (connected ? 1 : -1);
+    if (n > 0) seats.set(session.seatId, n);
+    else seats.delete(session.seatId);
+    if (seats.size === 0) this.connections.delete(rk);
+  }
+
+  presence(gameId: string, roomId: string): Presence {
+    const adapter = this.adapter(gameId);
+    const room = this.store.getRoom(gameId, roomId);
+    if (!room) throw new RoomError('room_not_found', '그런 방이 없다.');
+    return this.presenceOf(adapter, room);
+  }
+
+  // ── 내부 ──────────────────────────────────────────────────
+
+  private adapter(gameId: string): GameAdapter {
+    const a = typeof gameId === 'string' ? this.adapters.get(gameId) : undefined;
+    if (!a) throw new RoomError('unknown_game', `등록되지 않은 게임이다: ${String(gameId)}`);
+    return a;
+  }
+
+  private assertSeat(adapter: GameAdapter, seatId: string) {
+    if (typeof seatId !== 'string' || !adapter.seats.includes(seatId)) {
+      throw new RoomError('seat_unknown', `이 게임에 없는 좌석이다: ${String(seatId)}`);
+    }
+  }
+
+  private assertAlive(room: RoomRecord) {
+    if (room.expiresAt !== null && this.now() >= room.expiresAt) {
+      throw new RoomError('room_expired', '보관 기한이 지난 방이다.');
+    }
+  }
+
+  private checkEnvelope(envelope: CommandEnvelope): CommandEnvelope {
+    if (!envelope || typeof envelope !== 'object') throw new RoomError('bad_request', '명령 봉투가 없다.');
+    const { gameId, roomId, commandId, expectedVersion, type } = envelope;
+    if (typeof gameId !== 'string' || typeof roomId !== 'string') {
+      throw new RoomError('bad_request', '명령 봉투에 gameId/roomId 가 없다.');
+    }
+    if (typeof commandId !== 'string' || commandId.length === 0 || commandId.length > MAX_COMMAND_ID) {
+      throw new RoomError('bad_request', `commandId 는 1~${MAX_COMMAND_ID}자 문자열이어야 한다.`);
+    }
+    if (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+      throw new RoomError('bad_request', 'expectedVersion 은 0 이상의 정수여야 한다.');
+    }
+    if (typeof type !== 'string' || type.length === 0 || type.length > MAX_TYPE) {
+      throw new RoomError('bad_request', `명령 종류(type)는 1~${MAX_TYPE}자 문자열이어야 한다.`);
+    }
+    return envelope;
+  }
+
+  /** 좌석 점유 + 재접속 키 발급 (해시만 저장) */
+  private claim(adapter: GameAdapter, room: RoomRecord, seatId: string): JoinResult {
+    if (this.store.getSeat(room.gameId, room.roomId, seatId)) {
+      throw new RoomError('seat_taken', '그 좌석은 이미 누군가 앉아 있다. 방 코드만으로는 좌석을 가져올 수 없다.');
+    }
+    // 뷰를 먼저 만든다 — 투영이 실패해도 좌석이 키 없이 잠기지 않게 (점유된 것으로 보고 투영)
+    const view = this.project(adapter, room, seatId, seatId);
+    const reconnectKey = newReconnectKey(this.rand);
+    const ok = this.store.claimSeat({
+      gameId: room.gameId,
+      roomId: room.roomId,
+      seatId,
+      keyHash: hashReconnectKey(reconnectKey),
+      claimedAt: this.now(),
+    });
+    if (!ok) {
+      throw new RoomError('seat_taken', '그 좌석은 이미 누군가 앉아 있다. 방 코드만으로는 좌석을 가져올 수 없다.');
+    }
+    return {
+      gameId: room.gameId,
+      roomId: room.roomId,
+      roomCode: room.roomCode,
+      seatId,
+      reconnectKey,
+      version: room.version,
+      view,
+    };
+  }
+
+  /** assumeClaimed: 아직 저장 전이지만 점유된 것으로 칠 좌석 */
+  private presenceOf(adapter: GameAdapter, room: RoomRecord, assumeClaimed?: string): Presence {
+    const claimed = new Set(this.store.listSeats(room.gameId, room.roomId).map((s) => s.seatId));
+    if (assumeClaimed !== undefined) claimed.add(assumeClaimed);
+    const conns = this.connections.get(room.gameId + SEP + room.roomId);
+    const out: Presence = {};
+    for (const seatId of adapter.seats) {
+      out[seatId] = { claimed: claimed.has(seatId), connected: (conns?.get(seatId) ?? 0) > 0 };
+    }
+    return out;
+  }
+
+  /** 좌석별 투영 — 저장된 JSON 에서 새로 풀어 넘긴다 */
+  private project(adapter: GameAdapter, room: RoomRecord, seatId: string, assumeClaimed?: string): unknown {
+    try {
+      const state = JSON.parse(room.stateJson) as unknown;
+      return adapter.view(state, seatId, {
+        roomId: room.roomId,
+        roomCode: room.roomCode,
+        version: room.version,
+        seatId,
+        presence: this.presenceOf(adapter, room, assumeClaimed),
+      });
+    } catch (e) {
+      this.onInternalError(e, { where: 'view', gameId: room.gameId, roomId: room.roomId });
+      throw new RoomError('internal', '화면 정보를 만들지 못했다.');
+    }
+  }
+
+  private duplicateOutcome(adapter: GameAdapter, room: RoomRecord, seatId: string, prior: Receipt): CommandOutcome {
+    return {
+      receipt: { ...prior, duplicate: true },
+      view: this.project(adapter, room, seatId),
+      version: room.version,
+      committed: false,
+    };
+  }
+
+  private staleOutcome(adapter: GameAdapter, room: RoomRecord, seatId: string, env: CommandEnvelope): CommandOutcome {
+    const receipt: Receipt = {
+      commandId: env.commandId,
+      seatId,
+      type: env.type,
+      status: 'stale',
+      version: room.version,
+      error: {
+        code: 'stale',
+        message: `그사이 상태가 바뀌었다(현재 버전 ${room.version}). 최신 화면을 보고 다시 시도하라.`,
+        details: { expectedVersion: env.expectedVersion, currentVersion: room.version },
+      },
+    };
+    this.store.putReceipt(room.gameId, room.roomId, receipt);
+    const stored = this.store.getReceipt(room.gameId, room.roomId, seatId, env.commandId);
+    if (stored && stored.status !== 'stale') return this.duplicateOutcome(adapter, room, seatId, stored);
+    return { receipt, view: this.project(adapter, room, seatId), version: room.version, committed: false };
+  }
+
+  private storeRejection(adapter: GameAdapter, room: RoomRecord, seatId: string, receipt: Receipt): CommandOutcome {
+    this.store.putReceipt(room.gameId, room.roomId, receipt);
+    return { receipt, view: this.project(adapter, room, seatId), version: room.version, committed: false };
+  }
 }

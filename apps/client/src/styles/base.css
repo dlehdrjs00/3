@@ -102,7 +102,7 @@ body {
   text-align: center;
 }
 .btn-sm {
-  min-height: 36px;
+  min-height: var(--tap); /* 작은 버튼도 터치 44px 유지 — 글자·여백만 줄인다 */
   padding: 4px 10px;
   font-size: 0.92em;
 }
@@ -202,6 +202,31 @@ body {
 .seat-switch {
   display: inline-flex;
   gap: 6px;
+}
+.brand-short {
+  display: none;
+}
+/* 좁은 화면: 상단 막대를 한두 줄로 — 긴 제목은 줄임말로, 줄바꿈 없이 가로로 붙인다 */
+@media (max-width: 640px) {
+  .topbar {
+    position: static;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    gap: 6px;
+  }
+  .brand-full {
+    display: none;
+  }
+  .brand-short {
+    display: inline;
+  }
+  .topbar .btn-sm {
+    padding: 4px 8px;
+    font-size: 0.85em;
+  }
+  .topbar .badge {
+    font-size: 0.78em;
+  }
 }
 
 .role-past {

@@ -191,6 +191,8 @@ export interface FunctionDef {
   rangeLabel: string;
   /** 충전: 시험 1회(스냅숏)당 사용 가능 횟수 또는 용량 */
   charges: number;
+  /** 'vessel' = 용량형(담고 비우기) · 'uses' = 소모형(쓸 때마다 1 감소) */
+  chargeKind: 'vessel' | 'uses';
   chargesLabel: string;
   targetsLabel: string; // 대상 설명
   ops: FunctionOpDef[];
@@ -348,7 +350,7 @@ export interface ReviewReport {
 export type PaperStatus =
   | 'draft' // 초안
   | 'reviewed' // 심사 완료(승인 가능), 제출 전
-  | 'stale' // 유물 버전 상승으로 낡은 심사서
+  | 'stale' // 표시 전용: 유물 stamp 상승으로 낡은 심사서(상태에는 'reviewed' 로 남고 PaperView 에서만 stale 로 투영)
   | 'ritual' // 기각: '제의용 도구, 재검토 대기' (수정 기회 소모 없음)
   | 'approved' // 제출되어 기능 부여됨(시험 중)
   | 'revising' // 시험 중 가설 수정 요청으로 되돌아옴
@@ -412,7 +414,7 @@ export interface Trial {
   snapshot: TrialSnapshot;
   /** 이번 시험의 사건 기록(되감기 시 초기화) */
   events: LayerEvent[];
-  /** 미확정 사건(예: 빚 회수 이벤트 진행 상황) — 관문 통과 시에만 확정 */
+  /** 예약 필드(현재 엔진은 항상 []). 미확정 사건은 events 로 관리하고 관문 통과 시 LayerRecord 로 확정한다. */
   pending: string[];
   resets: number;
 }
@@ -694,12 +696,18 @@ export interface PastTraceView {
   label: string;
   createdTick: number;
 }
+/** 그릇형 기능에 담기는 것의 종류 */
+export type ContentKind = 'darkness' | 'ember' | 'water';
+
 export interface PastArtifactView {
   id: ArtifactId;
   name: string;
   placedAt: NodeId | null;
+  /** 받침대 이름 문장(예: '2장 · 종루 · 남쪽 창턱 받침대'). 받침대에 없으면 null */
+  placedLabel: string | null;
   traces: PastTraceView[];
-  contents: { label: string; amount: number }[]; // 담긴 것
+  /** 담긴 것 — kind 로 그림을 고르고 label 로 글을 쓴다 */
+  contents: { kind: ContentKind; label: string; amount: number }[];
   fixedFunction: { functionId: FunctionId; name: string; icon: string } | null;
 }
 
@@ -717,11 +725,15 @@ export interface GrantView {
   icon: string;
   artifactId: ArtifactId;
   rangeLabel: string;
+  /** 'vessel' = 용량형(담고 비우기, chargesLeft 는 줄지 않음) · 'uses' = 소모형(쓸 때마다 chargesLeft 감소) */
+  chargeKind: 'vessel' | 'uses';
   chargesLeft: number;
   charges: number;
   chargesLabel: string;
   targetsLabel: string;
   ops: FunctionOpDef[];
+  /** 이 기능에 관련된 동작 힌트(미래 힌트 팔레트 강조용) */
+  hintIds: HintId[];
 }
 
 export interface FixedFunctionView {

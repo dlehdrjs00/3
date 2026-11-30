@@ -26,11 +26,13 @@ export function Badge(props: { tone: Tone; children: ComponentChildren; symbol?:
   );
 }
 
-export function Button(
-  props: JSX.HTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; small?: boolean },
-) {
-  const { variant = 'primary', small, class: cls, ...rest } = props;
-  return <button type="button" class={`btn btn-${variant}${small ? ' btn-sm' : ''} ${cls ?? ''}`} {...rest} />;
+export type ButtonProps = JSX.IntrinsicElements['button'] & { variant?: 'primary' | 'ghost' | 'danger'; small?: boolean };
+
+/** 기본 type="button" — rest 의 type(예: submit)이 덮어쓴다. disabled·aria-* 모두 통과. */
+export function Button(props: ButtonProps) {
+  const { variant = 'primary', small, class: cls, className, ...rest } = props;
+  const extra = [cls, className].filter((x) => typeof x === 'string' && x).join(' ');
+  return <button type="button" {...rest} class={`btn btn-${variant}${small ? ' btn-sm' : ''}${extra ? ` ${extra}` : ''}`} />;
 }
 
 export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; class?: string; id?: string; headingLevel?: 2 | 3 }) {

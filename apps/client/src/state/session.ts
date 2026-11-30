@@ -116,6 +116,37 @@ function wsUrl(): string {
   return override ?? defaultWsUrl();
 }
 
+/** 서버에 닿지 않으면 RoomClient 는 계속 재연결한다 — 로비 동작은 이 시간 안에 끝나지 않으면 포기하고 소켓을 닫는다. */
+const LOBBY_TIMEOUT_MS = 10000;
+
+function withTimeout<T>(p: Promise<T>, onTimeout: () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout();
+      reject(Object.assign(new Error('timeout'), { code: 'connect_timeout' }));
+    }, LOBBY_TIMEOUT_MS);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** 실패한 로비 시도의 소켓을 정리한다 */
+function drop(...roles: Role[]) {
+  for (const r of roles) {
+    clients[r]?.close();
+    delete clients[r];
+  }
+  set({ views: {}, conn: {} });
+}
+
 function errText(e: unknown): string {
   const err = e as { code?: string; message?: string };
   const map: Record<string, string> = {
@@ -123,6 +154,7 @@ function errText(e: unknown): string {
     seat_taken: '그 역할은 이미 다른 사람이 앉아 있습니다. 방 코드만으로는 좌석을 가져올 수 없습니다.',
     bad_reconnect_key: '재접속 키가 맞지 않습니다.',
     room_expired: '보관 기한이 지난 방입니다.',
+    connect_timeout: '서버에 연결하지 못했습니다. 서버가 켜져 있는지, 같은 주소로 접속했는지 확인한 뒤 다시 시도하세요.',
   };
   return (err.code && map[err.code]) || err.message || '알 수 없는 오류';
 }
@@ -133,11 +165,17 @@ export const actions = {
     try {
       const c = new RoomClient<GameView>(wsUrl());
       bind(seat, c);
-      const created = await c.create(GAME_ID, {});
-      const r = await c.join(GAME_ID, created.roomCode, seat);
+      const r = await withTimeout(
+        (async () => {
+          const created = await c.create(GAME_ID, {});
+          return c.join(GAME_ID, created.roomCode, seat);
+        })(),
+        () => drop(seat),
+      );
       rememberTicket(c.seat!);
       set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false });
     } catch (e) {
+      drop(seat);
       set({ busy: false, lobbyError: errText(e) });
     }
   },
@@ -147,23 +185,25 @@ export const actions = {
     try {
       const c = new RoomClient<GameView>(wsUrl());
       bind(seat, c);
-      const r = await c.join(GAME_ID, roomCode.trim().toUpperCase(), seat);
+      const r = await withTimeout(c.join(GAME_ID, roomCode.trim().toUpperCase(), seat), () => drop(seat));
       rememberTicket(c.seat!);
       set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false });
     } catch (e) {
+      drop(seat);
       set({ busy: false, lobbyError: errText(e) });
     }
   },
 
   async resume(t: SeatTicket) {
     set({ busy: true, lobbyError: null });
+    const role = t.seatId as Role;
     try {
-      const role = t.seatId as Role;
       const c = new RoomClient<GameView>(wsUrl());
       bind(role, c);
-      await c.resume(t);
+      await withTimeout(c.resume(t), () => drop(role));
       set({ mode: 'seat', activeSeat: role, roomCode: t.roomCode, busy: false });
     } catch (e) {
+      drop(role);
       set({ busy: false, lobbyError: errText(e) });
     }
   },
@@ -174,17 +214,24 @@ export const actions = {
     try {
       const past = new RoomClient<GameView>(wsUrl());
       bind('past', past);
-      const created = await past.create(GAME_ID, { practice: true, claimAll: true });
-      const tickets = created.claimed ?? [];
-      const pt = tickets.find((x) => x.seatId === 'past');
-      const ft = tickets.find((x) => x.seatId === 'future');
-      if (!pt || !ft) throw new Error('연습 좌석을 받지 못했습니다');
-      await past.resume({ gameId: GAME_ID, roomId: pt.roomId, roomCode: pt.roomCode, seatId: 'past', reconnectKey: pt.reconnectKey });
-      const fut = new RoomClient<GameView>(wsUrl());
-      bind('future', fut);
-      await fut.resume({ gameId: GAME_ID, roomId: ft.roomId, roomCode: ft.roomCode, seatId: 'future', reconnectKey: ft.reconnectKey });
+      const created = await withTimeout(
+        (async () => {
+          const created = await past.create(GAME_ID, { practice: true, claimAll: true });
+          const tickets = created.claimed ?? [];
+          const pt = tickets.find((x) => x.seatId === 'past');
+          const ft = tickets.find((x) => x.seatId === 'future');
+          if (!pt || !ft) throw new Error('연습 좌석을 받지 못했습니다');
+          await past.resume({ gameId: GAME_ID, roomId: pt.roomId, roomCode: pt.roomCode, seatId: 'past', reconnectKey: pt.reconnectKey });
+          const fut = new RoomClient<GameView>(wsUrl());
+          bind('future', fut);
+          await fut.resume({ gameId: GAME_ID, roomId: ft.roomId, roomCode: ft.roomCode, seatId: 'future', reconnectKey: ft.reconnectKey });
+          return created;
+        })(),
+        () => drop('past', 'future'),
+      );
       set({ mode: 'practice', activeSeat: 'past', roomCode: created.roomCode, busy: false });
     } catch (e) {
+      drop('past', 'future');
       set({ busy: false, lobbyError: errText(e) });
     }
   },

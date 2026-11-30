@@ -202,3 +202,22 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 | B 불의 혼(안쪽 그을음 → 화로 불씨 → 갈림길 빛새 → 발판) · 빚: 2장 탄 자국 면 조사 | D 반사(안쪽 닦기 → 창턱에서 관측 틈으로 반사 → 레버) | F 물 거르기(흙탕물 붓기 → 수로 거르기 → 신호대) |
 
 A/B × C/D × E/F = 8. 각 경로는 엉뚱한 곳 사용 → resetTrial → 회복 도 함께 검증한다.
+
+
+## 15. 통합 시 확정한 결정 (팀장)
+
+1차 구현 뒤 작업자 질의에 대한 확정 사항. 코드와 테스트는 이 결정을 따른다.
+
+| 항목 | 결정 |
+|---|---|
+| 논문 잠금 코드 | 승인되어 시험 중인 논문(`approved`)에 대한 draft/review/submit 은 `paper_locked`. 관문 고착 뒤 논문(`fixed`, 이전 장 포함)은 `already_fixed` (§8-6 이 §9 보다 우선). |
+| explore 단계의 조사 | `investigate` 는 gate/ended 를 뺀 모든 단계에서 **이미 출토된** 유물에 허용. explore 중에는 이월 유물·탄 자국 벽돌만 해당하므로 2장 벽돌 빚을 explore 중에도 회수할 수 있다(빚은 진행을 막지 않는다는 원칙과 일치). |
+| `PaperStatus 'stale'` | 표시 전용. 상태에는 `reviewed` 로 남고 PaperView 투영 때만 `stale`. 실패 명령은 상태를 바꾸지 않는다. |
+| `Trial.pending` | 예약 필드(항상 `[]`). 미확정 사건은 `trial.events` 로 관리하고 관문 통과 시 LayerRecord 로 확정. |
+| 미래 지층 뷰 | `LayerRecordView` 는 같은 모양이지만 미래 투영에서는 `events[].data`·`debts[].data`·해결 위치 칸·`resourcesAfter` 를 비운 정화본이다. |
+| 영수증 events | 발신 좌석 시점 문장이라 비밀 값이 들어 있을 수 있다 → 영수증은 **발신 좌석에만** 보내고, 다른 좌석에는 투영 뷰만 방송한다. |
+| 같은 좌석 다중 소켓 | 허용(탭 두 개 등). 모든 소켓이 같은 좌석 뷰를 받고, 하나라도 붙어 있으면 presence=connected. |
+| 보관 기한 | 생성 시각 + `retentionMs`(14일) 고정. 만료 뒤 7일 유예 후 `purgeExpired` 로 정리. |
+| 뷰 계약 보강 | `GrantView.chargeKind`('vessel'=용량형, 'uses'=소모형)·`GrantView.hintIds`, `PastArtifactView.contents[].kind`·`placedLabel` 추가 — 클라이언트가 문구 문자열이나 정적 표를 해석하지 않게 한다. |
+| 과거 손 유물 이름 | 과거는 실물을 보므로 실제 이름. 미래만 기능 고착 전 `unknownName`. |
+| 칸 이름 노출 | 받침대 출토 맥락·검은 띠 맥락처럼 **설계상 증거 문장**에 든 칸 이름은 미래에게 보인다. 과거의 **현재 위치**·비밀 값(표식·걸쇠·문양)은 미래 뷰에 없다. |

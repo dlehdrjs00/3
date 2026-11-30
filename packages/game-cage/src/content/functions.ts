@@ -24,6 +24,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 1,
     rangeLabel: '지금 선 칸 또는 인접한 칸',
     charges: 1,
+    chargeKind: 'vessel',
     chargesLabel: '새장 용량: 어둠 1단위',
     targetsLabel: '어둠이 고인 칸',
     ops: [
@@ -53,6 +54,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 0,
     rangeLabel: '지금 선 칸',
     charges: 1,
+    chargeKind: 'vessel',
     chargesLabel: '빛새 1마리(불씨 1개)씩',
     targetsLabel: '화로의 남은 불씨 → 표식이 있는 칸',
     ops: [
@@ -87,6 +89,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 'linked',
     rangeLabel: '연결된 시설(종틀에 이어진 걸쇠)',
     charges: 2,
+    chargeKind: 'uses',
     chargesLabel: '울림 2회',
     targetsLabel: '종틀에 매단 판 → 이어진 걸쇠',
     ops: [
@@ -116,6 +119,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 1,
     rangeLabel: '햇빛 드는 칸에서 인접한 칸으로',
     charges: 2,
+    chargeKind: 'uses',
     chargesLabel: '해 기울기 2회',
     targetsLabel: '햇빛 드는 칸 → 인접한 칸 하나',
     ops: [
@@ -145,6 +149,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 0,
     rangeLabel: '지금 선 칸',
     charges: 1,
+    chargeKind: 'vessel',
     chargesLabel: '그릇 용량: 물 1',
     targetsLabel: '우물 → 부표가 있는 연못',
     ops: [
@@ -171,6 +176,7 @@ export const FUNCTIONS: Record<FunctionId, FunctionDef> = {
     range: 1,
     rangeLabel: '지금 선 칸 또는 인접한 칸',
     charges: 2,
+    chargeKind: 'uses',
     chargesLabel: '거름망 여유 2회',
     targetsLabel: '막힌 수로의 거름판',
     ops: [{ op: 'filter', label: '그릇으로 물 거르기', hint: '흙탕물을 구멍 난 면으로 부어 한 칸의 막힘을 거른다.' }],

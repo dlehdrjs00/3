@@ -49,5 +49,7 @@ export interface RoomStore {
     receipt: Receipt;
     now: number;
   }): boolean;
+  /** (선택) before 이전에 만료된 방과 그 좌석·영수증을 지운다. 지운 방 수를 돌려준다. 서버는 있으면 주기적으로 부른다. */
+  purgeExpired?(before: number): number;
   close?(): void;
 }

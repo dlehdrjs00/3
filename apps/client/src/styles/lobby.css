@@ -1,0 +1,345 @@
+/*
+ * 로비 — 방 만들기 / 코드로 입장 / 이어하기 / 1인 연습. [담당: 과거·로비 UI 작업자]
+ * 기본(양피지) 토큰 위에, 역할 선택 카드만 과거(따뜻한 어둠)·미래(차가운 석판) 색을 미리 보여 준다.
+ */
+
+.lobby {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 16px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lobby :where(p) {
+  margin: 0;
+}
+
+.lobby-hero {
+  display: grid;
+  gap: 14px;
+  align-items: center;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+@media (min-width: 768px) {
+  .lobby-hero {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    padding: 24px;
+    gap: 24px;
+  }
+}
+.lobby-art {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.lobby-hero-text {
+  min-width: 0;
+}
+.lobby-kicker {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.lobby-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.5rem, 6.4vw, 2.2rem);
+  line-height: 1.25;
+  margin: 4px 0 10px;
+  word-break: keep-all;
+}
+.lobby-lede {
+  margin-bottom: 8px;
+  word-break: keep-all;
+}
+.lobby-rule {
+  padding: 8px 12px;
+  border-left: 4px solid var(--accent);
+  background: #fbf6ee;
+  border-radius: 0 8px 8px 0;
+}
+
+.lobby-error {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 2px solid var(--bad);
+  color: var(--bad);
+  background: #fdf0ef;
+  font-weight: 600;
+}
+.lobby-busy {
+  color: var(--info);
+  font-weight: 600;
+  display: grid;
+  gap: 8px;
+}
+.lobby-slow {
+  color: var(--warn);
+  font-weight: 500;
+}
+.lobby-slow .btn {
+  margin-left: 4px;
+  color: var(--fg);
+}
+
+.lobby-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 768px) {
+  .lobby-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.lobby-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.lobby-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lobby-card-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-family: var(--font-serif);
+}
+
+/* 역할 선택 */
+.role-pick {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.role-pick legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.role-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 520px) {
+  .role-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.role-option {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  min-height: 64px;
+  background: #fff;
+}
+.role-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.role-option:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.role-option-past.is-checked {
+  background: #14100c;
+  color: #f3e6d0;
+  border-color: #ffb547;
+  box-shadow: inset 0 0 40px rgba(255, 181, 71, 0.18);
+}
+.role-option-future.is-checked {
+  background: #dfe6ea;
+  color: #14202a;
+  border-color: #2c5d8f;
+}
+.role-glyph {
+  font-size: 1.8rem;
+  line-height: 1;
+  min-width: 1.2em;
+  text-align: center;
+  flex: none;
+}
+.role-text {
+  min-width: 0;
+}
+.role-name {
+  display: block;
+  font-weight: 800;
+}
+.role-check {
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.role-desc {
+  display: block;
+  font-size: 0.88rem;
+  opacity: 0.88;
+}
+.role-pick:disabled .role-option {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lobby-split {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lobby-sub {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  min-width: 0;
+}
+.lobby-sub > * {
+  max-width: 100%;
+}
+.lobby-sub-title {
+  margin: 0;
+  font-size: 1rem;
+}
+.lobby-help {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.lobby-label {
+  font-weight: 700;
+}
+.lobby-join {
+  align-items: stretch;
+}
+.lobby-join-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lobby-code {
+  flex: 1 1 150px;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--tap);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.4rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 2px solid var(--line);
+  background: #fff;
+  color: var(--fg);
+}
+.lobby-code::placeholder {
+  color: #b5ab9e;
+}
+.lobby-code[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.lobby-join-row .btn {
+  flex: 0 1 auto;
+}
+.lobby-field-error {
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.lobby-invite {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff4e5;
+  border: 1px solid var(--warn);
+}
+.lobby-join.is-invited .lobby-code {
+  border-color: var(--warn);
+}
+
+/* 이어하기 */
+.ticket-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ticket-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+}
+.ticket-code b {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em;
+  font-size: 1.1rem;
+}
+.ticket-role {
+  font-size: 0.85rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-weight: 600;
+}
+.ticket-role-past {
+  color: #8a4a12;
+}
+.ticket-role-future {
+  color: var(--info);
+}
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lobby-practice .btn {
+  align-self: flex-start;
+}
+.lobby-foot {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}

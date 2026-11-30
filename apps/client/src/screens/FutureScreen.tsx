@@ -1,5 +1,254 @@
-/** [담당: 미래·도록 UI 작업자] 미래(고고학자) 화면 — 차가운 지면과 돋보기 */
+/**
+ * [담당: 미래·도록 UI 작업자] 미래(고고학자) 화면 — 차가운 지면과 돋보기.
+ * 미래는 과거의 화면을 볼 수 없다. 아는 것은 조사한 증거와 과거의 단계 라벨뿐이다.
+ * 휴대폰 세로: 유물 뷰어 → 증거 → 작성 → 심사서 → 논문 → 힌트·기록 한 열.
+ * 태블릿·가로: 2열, 넓은 화면: 3열.
+ */
+import { useEffect, useState } from 'preact/hooks';
+import type { ArtifactId, FutureView } from '@cage/game';
 import type { FutureScreenProps } from '../ui/types.ts';
-export function FutureScreen(_props: FutureScreenProps) {
-  return <main class="theme-future">미래 화면 (작업 중)</main>;
+import { Badge, LiveRegion } from '../ui/common.tsx';
+import { ArtifactViewer } from './future/ArtifactViewer.tsx';
+import { EvidenceBoard } from './future/EvidenceBoard.tsx';
+import { PaperComposer } from './future/PaperComposer.tsx';
+import { PaperList } from './future/PaperList.tsx';
+import { ReviewPanel } from './future/ReviewPanel.tsx';
+import { TrialPanel } from './future/TrialPanel.tsx';
+import { HintPanel } from './future/HintPanel.tsx';
+import { DebtsPanel, ExhibitsPanel, FeedPanel, GatePanel, LayersPanel } from './future/RecordPanels.tsx';
+import {
+  CITE_MAX,
+  buildDraftPayload,
+  draftFromPaper,
+  emptyDraft,
+  findAction,
+  isPaperPhase,
+  latestReviewed,
+  paperArtifacts,
+  safeParse,
+  type DraftState,
+} from './future/draft.ts';
+import { PHASE_STEPS } from './future/labels.ts';
+import { committed, useAct } from './future/useAct.ts';
+
+function PhaseSteps(props: { phase: FutureView['common']['chapter']['phase'] }) {
+  const cur = props.phase === 'ended' ? PHASE_STEPS.length : PHASE_STEPS.findIndex((s) => s.id === props.phase);
+  return (
+    <ol class="fx-steps" aria-label="장 진행 단계">
+      {PHASE_STEPS.map((s, i) => {
+        const state = i < cur ? 'done' : i === cur ? 'now' : 'todo';
+        return (
+          <li key={s.id} class={`fx-step is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+            <span class="fx-step-sym" aria-hidden="true">
+              {state === 'done' ? '●' : state === 'now' ? '◉' : '○'}
+            </span>
+            <span>{s.label}</span>
+            {state === 'now' ? <span class="sr-only"> (지금)</span> : state === 'done' ? <span class="sr-only"> (지남)</span> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function FutureScreen(props: FutureScreenProps) {
+  const v = props.view;
+  const ch = v.common.chapter;
+  const act = useAct(props.send);
+  const [draft, setDraft] = useState<DraftState>(() => emptyDraft());
+  const [selectedPaper, setSelectedPaper] = useState<string | null>(null);
+
+  // 장이 바뀌면 작성 상태를 비운다
+  useEffect(() => {
+    setDraft(emptyDraft());
+    setSelectedPaper(null);
+  }, [ch.id]);
+
+  const writable = paperArtifacts(v.museum);
+  const newPending = v.museum.some((a) => !a.excavated && !a.carriedFrom && a.id !== 'brick');
+  const ended = v.common.ended || ch.phase === 'ended';
+  const canInvestigate = !ended && ch.phase !== 'gate' && v.museum.some((a) => a.excavated);
+  const hintAction = findAction(v.actions, 'sendHint');
+  const draftAction = findAction(v.actions, 'draftPaper');
+  const reviseAction = findAction(v.actions, 'requestRevision');
+  const advanceAction = findAction(v.actions, 'advance');
+
+  const reviewPaper = v.papers.find((p) => p.id === selectedPaper && p.review) ?? latestReviewed(v.papers);
+  const lastLayer = v.layers[v.layers.length - 1];
+
+  const toggleCite = (id: string) => {
+    const has = draft.cited.includes(id);
+    if (!has && draft.cited.length >= CITE_MAX) return;
+    setDraft({ ...draft, cited: has ? draft.cited.filter((x) => x !== id) : [...draft.cited, id] });
+  };
+
+  const onInvestigate = (artifactId: ArtifactId, partId: string) => {
+    void act.run(`inv:${artifactId}:${partId}`, 'investigate', { artifactId, partId });
+  };
+
+  const onSave = async (alsoReview: boolean) => {
+    const artifactId = draft.artifactId && writable.some((a) => a.id === draft.artifactId) ? draft.artifactId : (writable[0]?.id ?? null);
+    const d = { ...draft, artifactId };
+    const parse = d.rawText.trim() && artifactId ? safeParse(d.rawText, ch.id, artifactId) : ({ ok: false } as const);
+    const payload = buildDraftPayload(d, parse, v.evidence, v.papers);
+    if (!payload) return;
+    const before = new Set(v.papers.map((p) => p.id));
+    const res = await act.run(alsoReview ? 'draft+review' : 'draft', 'draftPaper', { ...payload });
+    if (!committed(res)) return;
+    const nv = res!.view as FutureView;
+    const saved = payload.paperId ?? nv.papers?.find((p) => !before.has(p.id))?.id ?? null;
+    setDraft({ ...d, paperId: saved });
+    if (saved && alsoReview) {
+      const r2 = await props.send('reviewPaper', { paperId: saved });
+      if (committed(r2)) setSelectedPaper(saved);
+    }
+  };
+
+  const onReview = async (paperId: string) => {
+    const res = await act.run(`review:${paperId}`, 'reviewPaper', { paperId });
+    if (committed(res)) setSelectedPaper(paperId);
+  };
+
+  const lastFeed = v.feed[v.feed.length - 1]?.text ?? '';
+
+  return (
+    <main class="theme-future fx-screen" aria-labelledby="fx-chapter-title">
+      <LiveRegion text={lastFeed} />
+      <header class="fx-head">
+        <div class="fx-head-top">
+          <div class="fx-head-titles">
+            <p class="fx-kicker">
+              미래 · 고고학자의 전시실 — {ch.index + 1}/{ch.total} 지층 · {ch.place} · {ch.timeOfDay}
+            </p>
+            <h1 class="fx-title" id="fx-chapter-title">
+              {ch.title}
+            </h1>
+          </div>
+          <div class="fx-chips">
+            <Badge tone="info" symbol="◉">
+              {ch.phaseLabel}
+            </Badge>
+            {v.common.practice ? (
+              <Badge tone="warn" symbol="✎">
+                연습
+              </Badge>
+            ) : null}
+          </div>
+        </div>
+        <PhaseSteps phase={ch.phase} />
+        <p class="fx-intro">{ch.intro}</p>
+        <div class="fx-past" role="group" aria-label="과거 상태">
+          <span class="fx-past-k">
+            <span aria-hidden="true">⌂</span> 과거
+          </span>
+          <span class="fx-past-label">{v.pastStatus.label}</span>
+          {v.pastStatus.trialActive ? (
+            <Badge tone="warn" symbol="⚑">
+              시험 중
+            </Badge>
+          ) : (
+            <Badge tone="muted" symbol="·">
+              시험 아님
+            </Badge>
+          )}
+          {v.pastStatus.trialResets > 0 ? (
+            <Badge tone="warn" symbol="↺">
+              되감기 {v.pastStatus.trialResets}회
+            </Badge>
+          ) : null}
+        </div>
+      </header>
+
+      {ch.phase === 'gate' ? (
+        <GatePanel layer={lastLayer} advance={advanceAction} busy={act.busy} onAdvance={() => void act.run('advance', 'advance', {})} />
+      ) : null}
+      {ended ? (
+        <section class="panel fx-ended" aria-label="도록 완성">
+          <p>
+            <b aria-hidden="true">■</b> 모든 지층이 고착되었습니다. 도록은 화면 오른쪽 아래 ‘도록 다시 보기’로 열 수 있습니다.
+          </p>
+        </section>
+      ) : null}
+      {v.grant ? (
+        <TrialPanel
+          grant={v.grant}
+          resets={v.pastStatus.trialResets}
+          canRevise={!!reviseAction?.enabled}
+          reviseReason={reviseAction?.reason}
+          busy={act.busy}
+          onRevise={() => void act.run('revise', 'requestRevision', {})}
+        />
+      ) : null}
+
+      <div class="fx-layout">
+        <div class="fx-col fx-col-a">
+          <ArtifactViewer
+            museum={v.museum}
+            evidence={v.evidence}
+            newPending={newPending}
+            canInvestigate={canInvestigate}
+            investigateReason={ch.phase === 'gate' || ended ? '지층이 고착되어 지금은 조사할 수 없습니다.' : undefined}
+            busy={act.busy}
+            onInvestigate={onInvestigate}
+          />
+          <EvidenceBoard
+            evidence={v.evidence}
+            museum={v.museum}
+            cited={draft.cited}
+            onToggle={toggleCite}
+            onClear={() => setDraft({ ...draft, cited: [] })}
+          />
+        </div>
+        <div class="fx-col fx-col-b">
+          {!ended && ch.phase !== 'gate' ? (
+            <PaperComposer
+              chapterId={ch.id}
+              artifacts={writable}
+              evidence={v.evidence}
+              papers={v.papers}
+              tiles={v.tiles}
+              draftAction={draftAction}
+              draft={draft}
+              setDraft={setDraft}
+              busy={act.busy}
+              onSave={(r) => void onSave(r)}
+            />
+          ) : null}
+          <ReviewPanel paper={reviewPaper} />
+          <PaperList
+            papers={v.papers}
+            actions={v.actions}
+            museum={v.museum}
+            canEdit={isPaperPhase(ch.phase)}
+            busy={act.busy}
+            selectedId={reviewPaper?.id ?? null}
+            editingId={draft.paperId}
+            onReview={(id) => void onReview(id)}
+            onSubmit={(id) => void act.run(`submit:${id}`, 'submitPaper', { paperId: id })}
+            onEdit={(p) => {
+              setDraft(draftFromPaper(p));
+              setSelectedPaper(p.review ? p.id : selectedPaper);
+              document.getElementById('fx-raw')?.focus();
+            }}
+            onSelect={(id) => setSelectedPaper(id)}
+          />
+        </div>
+        <div class="fx-col fx-col-c">
+          <HintPanel
+            palette={v.hintPalette}
+            sent={v.hintsSent}
+            grant={v.grant}
+            enabled={!!hintAction?.enabled && !ended && ch.phase !== 'gate'}
+            reason={ended || ch.phase === 'gate' ? '지층이 고착된 뒤에는 힌트를 보낼 수 없습니다.' : hintAction?.reason}
+            busy={act.busy}
+            onSend={(hintId) => void act.run(`hint:${hintId}`, 'sendHint', { hintId })}
+          />
+          <DebtsPanel debts={v.debts} />
+          <ExhibitsPanel exhibits={v.exhibits} />
+          <LayersPanel layers={v.layers} />
+          <FeedPanel feed={v.feed} />
+        </div>
+      </div>
+    </main>
+  );
 }

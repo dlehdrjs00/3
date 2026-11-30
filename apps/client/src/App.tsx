@@ -57,7 +57,10 @@ export function App() {
     <div class={`app role-${role}${practice ? ' is-practice' : ''}`}>
       <header class="topbar">
         <div class="topbar-left">
-          <strong class="brand">학계에서는 이것을 새장으로 본다</strong>
+          <strong class="brand">
+            <span class="brand-full">학계에서는 이것을 새장으로 본다</span>
+            <span class="brand-short" aria-hidden="true">새장</span>
+          </strong>
           {s.roomCode ? (
             <span class="room-code" aria-label={`방 코드 ${s.roomCode}`}>
               방 <b>{s.roomCode}</b>
@@ -76,7 +79,7 @@ export function App() {
                   aria-pressed={r === role}
                   onClick={() => actions.switchSeat(r)}
                 >
-                  {r === 'past' ? '⌂ 과거 · 광부' : '⌕ 미래 · 고고학자'}
+                  {r === 'past' ? '⌂ 과거' : '⌕ 미래'}
                 </Button>
               ))}
             </div>
