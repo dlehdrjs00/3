@@ -1,6 +1,7 @@
 /** 박자 타임라인 — 가로 스크롤, 배우별 트랙. DOM 버튼 격자(탭·키보드·스크린리더). */
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
+import { gridMove } from './a11y';
 import { h } from './dom';
 import { errorCauses, stillBoundText } from './diagnose';
 import { actorShape, failLabel, shortActionLabel } from './labels';
@@ -32,6 +33,8 @@ export class Timeline {
   private headCells: HTMLButtonElement[] = [];
   private rowLabels = new Map<ActorId, HTMLElement>();
   private lastScrollBeat = -1;
+  /** 로빙 tabindex: Tab 으로 멈추는 칸은 하나(0 줄 = 머리 칸, 1.. = 배우 줄). 화살표·Home/End·PageUp/Down 으로 옮긴다 */
+  private active: { row: number; beat: number } = { row: 0, beat: 1 };
 
   constructor(level: LevelData, cb: TimelineCallbacks) {
     this.level = level;
@@ -39,13 +42,13 @@ export class Timeline {
     this.grid = h('div', {
       class: 'tl-grid',
       role: 'grid',
-      'aria-label': '박자 타임라인',
+      'aria-label': '박자 타임라인 — 화살표로 칸 이동, Home·End 처음·끝 박, Enter 로 고르기',
       style: { gridTemplateColumns: `var(--tl-label-w) repeat(${N}, ${CELL_W}px)` },
     });
     // 머리 줄
     this.grid.appendChild(h('div', { class: 'tl-corner tl-label', role: 'rowheader' }, h('span', null, '박'), h('small', null, '판정')));
     for (let n = 1; n <= N; n++) {
-      const b = h('button', { class: 'tl-head', type: 'button', 'data-beat': n, 'data-head': '1', 'data-testid': `tl-head-${n}` });
+      const b = h('button', { class: 'tl-head', type: 'button', 'data-beat': n, 'data-head': '1', 'data-testid': `tl-head-${n}`, tabindex: n === 1 ? '0' : '-1' });
       this.headCells.push(b);
       this.grid.appendChild(b);
     }
@@ -66,6 +69,7 @@ export class Timeline {
           'data-beat': n,
           'data-actor': a.id,
           'data-testid': `tl-${a.id}-${n}`,
+          tabindex: '-1',
         });
         this.actorCells.set(`${a.id}:${n}`, b);
         this.grid.appendChild(b);
@@ -83,6 +87,24 @@ export class Timeline {
       ),
       this.scroller,
     );
+    // 격자 안 화살표: 이웃 칸으로 초점만 옮김(고르기는 Enter/Space = 버튼 누르기). 창(window) 단축키로 새지 않게 막는다
+    this.grid.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const t = (ev.target as HTMLElement).closest('button');
+      if (!t) return;
+      const pos = this.posOf(t);
+      if (!pos) return;
+      const mv = gridMove(ev.key, pos.row, pos.beat, level.actors.length + 1, N);
+      if (!mv) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.setActive(mv.row, mv.beat, true);
+    });
+    this.grid.addEventListener('focusin', (ev) => {
+      const t = (ev.target as HTMLElement).closest('button');
+      const pos = t ? this.posOf(t) : null;
+      if (pos) this.setActive(pos.row, pos.beat, false);
+    });
     this.grid.addEventListener('click', (ev) => {
       const t = (ev.target as HTMLElement).closest('button');
       if (!t) return;
@@ -93,9 +115,44 @@ export class Timeline {
     });
   }
 
+  private cellAt(row: number, beat: number): HTMLButtonElement | undefined {
+    if (row <= 0) return this.headCells[beat - 1];
+    const a = this.level.actors[row - 1];
+    return a ? this.actorCells.get(`${a.id}:${beat}`) : undefined;
+  }
+
+  private posOf(el: Element): { row: number; beat: number } | null {
+    const beat = Number(el.getAttribute('data-beat'));
+    if (!beat) return null;
+    if (el.getAttribute('data-head')) return { row: 0, beat };
+    const i = this.level.actors.findIndex((a) => a.id === el.getAttribute('data-actor'));
+    return i >= 0 ? { row: i + 1, beat } : null;
+  }
+
+  /** Tab 이 멈출 칸을 (row, beat) 로 옮긴다(이전 칸은 tabindex -1). focus=true 면 그 칸에 초점 */
+  private setActive(row: number, beat: number, focus: boolean): void {
+    const prev = this.cellAt(this.active.row, this.active.beat);
+    const next = this.cellAt(row, beat);
+    if (!next) return;
+    if (prev && prev !== next) prev.tabIndex = -1;
+    next.tabIndex = 0;
+    this.active = { row, beat };
+    if (focus) next.focus({ preventScroll: false });
+  }
+
+  /** 지금 Tab 이 멈추는 칸(검수·테스트용) */
+  activeCell(): HTMLButtonElement | undefined {
+    return this.cellAt(this.active.row, this.active.beat);
+  }
+
   update(s: Session, ts: TimelineState): void {
     const L = this.level;
     const N = L.totalBeats;
+    // 로빙 tabindex: 격자 안에 초점이 없으면 Tab 정지 칸을 계획 박(고른 배우 줄, 없으면 머리 줄)으로 맞춘다
+    if (!this.grid.contains(document.activeElement)) {
+      const row = ts.selectedActor ? L.actors.findIndex((a) => a.id === ts.selectedActor) + 1 : 0;
+      this.setActive(Math.max(0, row), Math.max(1, Math.min(N, ts.planBeat)), false);
+    }
     for (let n = 1; n <= N; n++) {
       const hc = this.headCells[n - 1];
       const marks: string[] = [];
@@ -259,6 +316,7 @@ export class Timeline {
   }
 
   focusCell(beat: number, actorId: ActorId): void {
-    this.actorCells.get(`${actorId}:${beat}`)?.focus({ preventScroll: false });
+    const row = this.level.actors.findIndex((a) => a.id === actorId) + 1;
+    if (row > 0) this.setActive(row, beat, true);
   }
 }

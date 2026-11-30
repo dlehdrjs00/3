@@ -308,7 +308,8 @@ export const SOLUTIONS: SolutionSpec[] = [
     levelId: 'rehearsal1',
     name: '집게를 안 옮김(대조)',
     description:
-      '집게를 3레일에 둔 채 연결·가동 → 그림자가 작아 8박 교대 실패(장치 IoU < 0.80). 막내는 턱 역할 소품을 놓지 못해 ' +
+      '집게를 3레일에 둔 채 연결·가동 → 그림자가 작아 8박 교대 실패(장치 IoU q1 0.52·q3 0.51 < 0.80, 안내 꼬리 ' +
+      '"가동 중인 빨래집게(3레일·1열) — 바퀴 주기·위상·장치 자리 확인"). 막내는 턱 역할 소품을 놓지 못해 ' +
       '9박 트랩 거부(쥔 채로는 나갈 수 없음) → 자리에서 계속 손으로 하품하다 16박 마감을 넘겨 MISSED_BUS.',
     expect: 'fail',
     expectFailReasons: ['MISSED_BUS'],
@@ -383,10 +384,13 @@ export const SOLUTIONS: SolutionSpec[] = [
     levelId: 'main',
     name: '잘못된 위상',
     description:
-      'A 와 같되 턱 바퀴 위상을 1 로(한 칸 틀림). 집게가 7·11·15…박에 하품 → 8박 교대 실패(장치 IoU 0.14), 12박부터 턱 큐 실패 +4 누적. ' +
-      '막내는 턱 역할 소품을 놓지 못해 11박 트랩 거부 → 통로에 남아 20박 막차를 놓치고, 통로가 막혀 둘째·맏이도 못 나감(MISSED_BUS).',
+      'A 와 같되 턱 바퀴 위상을 1 로(한 칸 틀림). 집게가 7·11·15…박(턱 빈 박)에 하품 → 8박 교대 실패(장치 그림자 q1 IoU 0.13, ' +
+      '안내 꼬리 "가동 중인 빨래집게(2레일·1열) — 바퀴 주기·위상·장치 자리 확인"). 7·11·15…107박 하품마다 잠금 전 걸쇠 유지 실패 ' +
+      '(턱 제자리 q1 0.49 — 교대 실패로 역할 소품이 남아 섞임) +4, 12박부터 턱 필수 큐(q1 0.56) 실패 +4 누적 → 55박 의심 100(SUSPICION), 최종 의심 208. ' +
+      '막내는 턱 역할 소품을 놓지 못해 11박 트랩 거부 → 통로에 남아 20박 막차를 놓치고, 통로가 막혀 둘째·맏이도 못 나감(MISSED_BUS). ' +
+      '무대가 잠기지 않으므로 POST_EXIT_CUE 는 없다.',
     expect: 'fail',
-    expectFailReasons: ['MISSED_BUS'],
+    expectFailReasons: ['MISSED_BUS', 'SUSPICION'],
     plan: planOf('main', VARIANTS.wrongPhase),
   },
   {
@@ -416,10 +420,11 @@ export const SOLUTIONS: SolutionSpec[] = [
     levelId: 'main',
     name: '엉뚱한 박의 하품',
     description:
-      'A 와 같되 턱 바퀴를 주기 2·위상 0 으로 → 집게가 4의 배수 박(필수)뿐 아니라 짝수 박마다 하품. 필수 박 큐·교대는 모두 맞고 전체 IoU 도 0.97 이상이지만, ' +
-      '턱 빈 박(6·10…42박)마다 걸쇠 유지 IoU 0.14 로 +4(잠금 전), 잠금(43박) 뒤 46·50·54…박에는 POST_EXIT_CUE(R-7.4b). 의심 116.',
+      'A 와 같되 턱 바퀴를 주기 2·위상 0 으로 → 집게가 4의 배수 박(필수)뿐 아니라 짝수 박마다 하품. 필수 박 큐·교대는 모두 맞고 전체 IoU 도 0.93 이상(≥ 0.90)이지만, ' +
+      '턱 빈 박마다 걸쇠 유지 실패 +4 — 6박은 q1 0.49(교대 전이라 역할 소품이 섞임), 10~42박은 0.14(잠금 전, +4 만). ' +
+      '잠금(43박) 뒤 46·50·54…110박은 0.14 로 +4 와 POST_EXIT_CUE(R-7.4b), 94박 의심 100(SUSPICION). 최종 의심 116 = A 의 8 + 4 × 27박.',
     expect: 'fail',
-    expectFailReasons: ['POST_EXIT_CUE'],
+    expectFailReasons: ['POST_EXIT_CUE', 'SUSPICION'],
     plan: planOf('main', VARIANTS.doubleYawn),
   },
   {
@@ -552,9 +557,14 @@ export const SOLUTION_PROBES: Record<string, SolutionProbe> = {
     ],
   },
   'main-wrong-phase': {
+    suspicionFinal: 208,
     handovers: [{ beat: 8, roleId: 'jaw', ok: false }],
     rejected: [{ beat: 11, actor: 'maknae', messageIncludes: BOUND_EXIT }],
-    beats: [{ beat: 12, error: true }],
+    beats: [
+      { beat: 10, error: false },
+      { beat: 11, error: true }, // 잠금 전 턱 걸쇠 유지(하품)만으로 +4
+      { beat: 12, error: true }, // 턱 필수 큐
+    ],
   },
   'main-no-handover': {
     suspicionFinal: 8,
@@ -569,8 +579,10 @@ export const SOLUTION_PROBES: Record<string, SolutionProbe> = {
     ],
   },
   'main-double-yawn': {
+    suspicionFinal: 116,
     handovers: [{ beat: 8, roleId: 'jaw', ok: true }],
     beats: [
+      { beat: 6, error: true },
       { beat: 9, error: false },
       { beat: 10, error: true },
       { beat: 46, error: true },

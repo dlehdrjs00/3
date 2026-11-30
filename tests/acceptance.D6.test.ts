@@ -6,11 +6,14 @@
  * 여기서는 그 바탕이 되는 두 가지를 엔진·화면 순수 함수로 고정한다.
  *  (1) 실패 패널(src/ui/diagnose.ts diagnoseFailure)이 저장 대조군마다 "누가·몇 박"을 지목하는가
  *  (2) 첫 1분 안내(리허설 1)가 정답으로 인정하는 칸(R-12.12 until.planned.cell)이 실제로 교대가 성공하는 유일한 칸인가
+ *  5단계(검수 추가): O-12 — 잠금 뒤 '멈춘 채 틀린 자세'(CueCheck.moved=false)의 원인을 바퀴 정지·재가동 박의 배우로 짚는가,
+ *   O-9 — 교대 실패 꼬리가 장치 마스크에서 빠진 예비 장치를 짚지 않고 가동 중인 장치의 주기·위상·자리를 처방하는가
  */
 import { describe, expect, it } from 'vitest';
-import { initialState, legalActions, planIssues, simulate, type FailRecord, type LevelData, type Plan } from '../src/core/index';
+import { initialState, legalActions, planIssues, simulate, type Action, type FailRecord, type LevelData, type Plan } from '../src/core/index';
 import { SOLUTIONS, getLevel } from '../src/levels/index';
-import { REH1_A_ITEMS, planOf, type Item } from '../src/levels/solutions';
+import { MAIN_A_ITEMS, REH1_A_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
+import { CELLS } from '../src/levels/stage';
 import { diagnoseFailure } from '../src/ui/diagnose';
 
 function diagFor(level: LevelData, plan: Plan, f: FailRecord) {
@@ -85,6 +88,70 @@ describe('D6 실패 패널이 고칠 배우·박을 지목한다 — 저장 대�
     const lines = diagFor(level, sol.plan, f);
     expect(lines.find((l) => l.beat === 11)!.text).toContain('턱 역할을 쥔 채 퇴장 불가 — 먼저 8박(●)에 교대');
     expect(lines.some((l) => l.kind === 'fix' && l.beat === 8 && l.actorId === 'maknae')).toBe(true);
+  });
+
+  // 5단계(O-12): 잠금 뒤 제자리 실패가 '움직임'이 아니라 '멈춰 있음'(CueCheck.moved=false)일 때, 원인을 바퀴 정지·재가동 박의 그 배우로 짚는가
+  it('D6 (O-12) A + 둘째 30박 꼬리 바퀴 정지·32박 재가동·34·35박 퇴장: 44박(꼬리 빈 박) 멈춘 채 틀린 자세 — 원인 30·32박 둘째, 고칠 것 첫 줄 30박 둘째', () => {
+    const level = getLevel('main');
+    const walk: Action = { type: 'move', path: [{ r: CELLS.pass.r, c: CELLS.pass.c }], gait: 'walk' };
+    const walkOut: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+    const items = editItems(
+      MAIN_A_ITEMS,
+      [[26, 'dul'], [27, 'dul']],
+      [
+        [30, 'dul', { type: 'stop', wheel: 'tailWheel' }],
+        [32, 'dul', { type: 'start', wheel: 'tailWheel' }],
+        [34, 'dul', walk],
+        [35, 'dul', walkOut],
+      ],
+    );
+    const plan = planOf('main', items);
+    const r = simulate(level, plan);
+    // 계획에서 셈: 둘째 35박 탑승(마감 35), 맏이 43박 → 잠금 43박. 44박은 잠금 뒤 첫 꼬리 빈 박
+    expect(r.outcome.exitBeats.dul).toBe(35);
+    expect(r.outcome.lastExitBeat).toBe(43);
+    const f = r.outcome.failures[0]!;
+    expect(`${f.beat}박 ${f.reason} ${f.roleId}`).toBe('44박 POST_EXIT_CUE tail');
+    const hold = r.reports[43]!.cueChecks.find((c) => c.kind === 'hold' && c.roleId === 'tail')!;
+    expect(hold.ok).toBe(false);
+    expect(hold.moved).toBe(false);
+    expect(r.states[43]!.actuators.tailArm!.p).toBe(r.states[44]!.actuators.tailArm!.p); // 44박에 꼬리 회전팔이 움직이지 않음
+    expect(f.message).toContain('꼬리 장치가 직전 자세와 다른 자세로 멈춰 있음');
+    expect(f.message).not.toContain('엉뚱한 박에 움직');
+    const lines = diagFor(level, plan, f);
+    const seen = JSON.stringify(lines.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`));
+    expect(lines.find((l) => l.kind === 'cause' && l.beat === 44)?.text, seen).toContain('움직임 없이 직전 자세와 다른 자세로 멈춰 있음');
+    expect(lines.some((l) => l.kind === 'cause' && l.beat === 30 && l.actorId === 'dul' && l.text.includes('30박 둘째: 꼬리 바퀴 정지')), seen).toBe(true);
+    expect(lines.some((l) => l.kind === 'cause' && l.beat === 32 && l.actorId === 'dul' && l.text.includes('32박 둘째: 꼬리 바퀴 재가동')), seen).toBe(true);
+    const fix = lines.find((l) => l.kind === 'fix')!;
+    expect([fix.actorId, fix.beat], seen).toEqual(['dul', 30]);
+    expect(fix.text).toContain('30박 정지·32박 재가동을 빼거나 바퀴 위상을 다시 맞추기');
+  });
+
+  // 5단계(O-9): 교대 실패 꼬리가 장치 마스크에서 이미 빠진 예비 장치를 짚지 않고, 실제 원인(가동 중인 집게의 위상)을 처방하는가
+  it('D6 (O-9) 잘못된 위상 + 6박 예비 턱 부채(연결 안 함): 8박 교대 실패 꼬리 = 가동 중인 빨래집게(2레일·1열)만, 처방 = 주기·위상·자리(못·캠 없음) — 7박 막내', () => {
+    const level = getLevel('main');
+    const items = editItems(VARIANTS.wrongPhase, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]);
+    const plan = planOf('main', items);
+    const r = simulate(level, plan);
+    expect(r.reports[5]!.actions.find((a) => a.actorId === 'maknae')).toMatchObject({ ok: true, action: { type: 'install', tool: 'jawFan' } });
+    const h8 = r.reports[7]!.handovers[0]!;
+    expect(h8.ok).toBe(false);
+    const TAIL = '턱: 장치 그림자 q1 IoU 0.13 < 0.80 · 턱 창 안 장치: 가동 중인 빨래집게(2레일·1열) — 바퀴 주기·위상·장치 자리 확인';
+    expect(h8.reason).toBe(TAIL);
+    // 예비 부채가 없는 저장 대조군 main-wrong-phase 와 글자까지 같다(예비 장치는 원인이 아님)
+    expect(simulate(level, planOf('main', VARIANTS.wrongPhase)).reports[7]!.handovers[0]!.reason).toBe(TAIL);
+    const f = r.outcome.failures[0]!;
+    expect(`${f.beat}박 ${f.reason}`).toBe('20박 MISSED_BUS');
+    const lines = diagFor(level, plan, f);
+    const seen = JSON.stringify(lines.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`));
+    const c8 = lines.find((l) => l.kind === 'cause' && l.beat === 8)!;
+    expect(c8.text, seen).toContain(TAIL);
+    expect(c8.text).not.toMatch(/턱 부채|연결 안 된/);
+    const fix7 = lines.find((l) => l.kind === 'fix' && l.beat === 7)!;
+    expect(fix7.actorId, seen).toBe('maknae');
+    expect(fix7.text).toContain('교대 전 박에 빨래집게(2레일·1열)의 바퀴 주기·위상(조정)이나 장치 자리를 확인');
+    expect(lines.some((l) => l.text.includes('못·캠')), seen).toBe(false);
   });
 });
 

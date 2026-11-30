@@ -367,7 +367,10 @@ export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?:
 
 /**
  * 부위 창 W 안에 그림자가 한 픽셀이라도 닿는 비고정 작동기(kind 'device')의 toolId — 캐스터 순(레벨 도구 순).
- * 교대 실패 안내용: R-5.8 장치 마스크 D 에 섞여 IoU 를 떨어뜨린 장치를 찾는다. 판정 값은 바꾸지 않는다.
+ * 두 곳에 쓴다: (1) 교대 실패 안내(engine stuckDeviceHint — R-5.8 장치 그림자가 모자랄 때 창 안 장치를 짚음, 안내만),
+ * (2) R-7.4b 잠금 전 걸쇠 유지 검사의 발동 조건 — 이 박에 움직인 비고정 작동기가 부위 창에 닿는가(engine holdMoved).
+ * (2) 는 잠금 전 hold 검사 여부를 정하므로 판정(오차 +4)에 영향을 준다. 잠금 뒤에는 CueCheck.moved(실패 문구)만 가른다.
+ * 이 함수 자체는 마스크·IoU 값을 바꾸지 않는다.
  */
 export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId): ToolId[] {
   const part = levelIndex(level).part.get(partId);

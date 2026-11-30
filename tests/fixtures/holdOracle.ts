@@ -11,6 +11,8 @@
  *    닿을 때만 검사. ("p(q) ≠ p_prev" 를 p 대신 그림자 모양으로 판정 — 같은 성질을 다른 경로로 잰다)
  *  - 값: q 마다 IoU(H∩W, T∩W), H = 역할 소품 그림자 ∪ (kind 'device' 이고 직전 박 끝 상태에서 신호의 actuatorId 로
  *    한 번이라도 나오는 작동기) 그림자. 4개 모두 ≥ CUE_IOU_MIN 이면 ok.
+ *  - moved(CueCheck.moved, 5단계 계약): 위 "움직인 장치가 부위 창에 닿음" 조건 그 자체 — 잠금 전 검사는 정의상 늘 true,
+ *    잠금 뒤에는 false 일 수 있다(움직임 없이 직전 자세와 다른 자세로 멈춰 있음). 엔진 holdMoved 를 쓰지 않고 같은 경로로 다시 잰다.
  */
 import {
   CUE_IOU_MIN,
@@ -34,6 +36,8 @@ export interface OracleHold {
   roleId: string;
   ok: boolean;
   ious: number[];
+  /** 이 박에 움직인 비고정 작동기의 그림자가 부위 창에 닿았는가 (CueCheck.moved) */
+  moved: boolean;
 }
 
 const Q: Subpose[] = [0, 1, 2, 3];
@@ -101,17 +105,20 @@ export function holdOracle(level: LevelData, plan: Plan, res: SimResult, n: numb
   for (const role of level.roles) {
     if (isRequiredBeat(level, role.id, n)) continue;
     const win = level.parts.find((p) => p.id === role.partId)!.window!;
-    const checked =
-      prev.locked ||
-      (moved.size > 0 && scenes.some((sc) => sc.casters.some((c) => c.kind === 'device' && moved.has(c.toolId ?? '') && touches(level, c, win))));
+    const movedInWin =
+      moved.size > 0 && scenes.some((sc) => sc.casters.some((c) => c.kind === 'device' && moved.has(c.toolId ?? '') && touches(level, c, win)));
+    const checked = prev.locked || movedInWin;
     if (!checked) continue;
     const ious = scenes.map((sc) => holdIoUOracle(level, sc, role.partId, linked));
-    out.push({ roleId: role.id, ok: ious.every((x) => x >= CUE_IOU_MIN), ious });
+    out.push({ roleId: role.id, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, moved: movedInWin });
   }
   return out;
 }
 
 /** 엔진 보고서의 hold 기록을 같은 모양으로 */
 export function engineHolds(res: SimResult, n: number): OracleHold[] {
-  return res.reports[n - 1]!.cueChecks.filter((c) => c.kind === 'hold').map((c) => ({ roleId: c.roleId, ok: c.ok, ious: c.ious }));
+  // moved 가 빠진(undefined) 기록은 계약 위반 — 그대로 옮겨 판정기의 boolean 과 어긋나게 둔다
+  return res.reports[n - 1]!.cueChecks
+    .filter((c) => c.kind === 'hold')
+    .map((c) => ({ roleId: c.roleId, ok: c.ok, ious: c.ious, moved: c.moved as boolean }));
 }

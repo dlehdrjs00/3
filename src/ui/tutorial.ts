@@ -7,7 +7,8 @@ import { h } from './dom';
 
 export interface TutorialHost {
   focusEl(focus: TutorialStep['focus']): HTMLElement | null;
-  onDone(skipped: boolean): void;
+  /** hadFocus: 끝날 때 키보드 초점이 말풍선 안에 있었는가(그러면 화면이 초점을 이어받는다) */
+  onDone(skipped: boolean, hadFocus?: boolean): void;
   cursor(): number;
   /** 칸 이름(예: '2레일·1열') — 틀린 칸 안내용 */
   cellName?(c: CellRef): string;
@@ -50,7 +51,8 @@ export class TutorialRunner {
     // 왼쪽: 머리줄(안내·단계·조건) + 본문, 오른쪽: 건너뛰기/다음 — 휴대폰 도크 높이를 아끼려고 두 칸으로 놓는다
     this.el = h(
       'div',
-      { class: 'tutorial', role: 'dialog', 'aria-live': 'polite', 'aria-label': '안내', 'data-testid': 'tutorial' },
+      // 모달이 아닌 안내 말풍선(화면을 조작하며 읽음) — 초점을 가두지 않으므로 dialog 가 아니라 이름 붙은 영역
+      { class: 'tutorial', role: 'region', 'aria-live': 'polite', 'aria-label': '안내', 'data-testid': 'tutorial' },
       h(
         'div',
         { class: 'tut-main' },
@@ -69,6 +71,7 @@ export class TutorialRunner {
   private show(): void {
     const st = this.step;
     if (!st) return this.finish(false);
+    const hadFocus = this.el.contains(document.activeElement);
     this.textEl.textContent = st.text;
     this.el.classList.remove('tut-retry');
     this.hintEl.removeAttribute('role');
@@ -82,6 +85,12 @@ export class TutorialRunner {
           ? `· ${st.until.beat}박까지 진행하면 넘어가요`
           : '';
     this.setFocus(st.focus);
+    // 키보드로 '다음'을 눌러 그 버튼이 숨으면(직접 예약·박 진행 단계) 초점을 강조한 영역의 첫 버튼으로 옮긴다 — 본문으로 떨어지지 않게
+    if (hadFocus && this.nextBtn.hidden && !this.el.contains(document.activeElement)) {
+      const sel = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      const t = [...(this.focused?.querySelectorAll<HTMLElement>(sel) ?? [])].find((x) => x.getClientRects().length > 0);
+      (t ?? this.el.querySelector<HTMLElement>('[data-testid="btn-tut-skip"]'))?.focus({ preventScroll: true });
+    }
     if (st.until.kind === 'beat' && this.host.cursor() >= st.until.beat) {
       window.setTimeout(() => this.onBeat(this.host.cursor()), 0);
     }
@@ -147,8 +156,9 @@ export class TutorialRunner {
   finish(skipped: boolean): void {
     if (!this.active) return;
     this.active = false;
+    const hadFocus = this.el.contains(document.activeElement);
     this.focused?.classList.remove('tut-focus');
     this.el.remove();
-    this.host.onDone(skipped);
+    this.host.onDone(skipped, hadFocus);
   }
 }

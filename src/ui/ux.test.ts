@@ -2,6 +2,9 @@
  * UX 단위 테스트(화면 없이): 무대 뒤 도식 배치·라벨 충돌 회피·탭 스냅, 할 일 점검표, 실패 원인 추적.
  * 4단계 회귀: F4 탭·놓기 해석(resolvePointer), O-1 노출 원인 줄의 배우, 교대 실패 처방(연결/가동),
  * 잠금 전 걸쇠 유지(hold) 실패 표시(errorCauses), 이동 미리보기 노출 예상 = 엔진 판정.
+ * 5단계 회귀: O-9 가동 중인 장치 처방(c 항목), O-12 잠금 뒤 hold 실패의 moved 구분 처방, L-11 미리보기 경고 순서,
+ * 키보드(타임라인 로빙 이동·창 Tab 가두기·다음 단계 초점) 순수 함수.
+ * 5단계 보완: 조작 버튼이 막히거나 사라질 때 초점 되살리기(B1 재생 중 한 박 · B2 0박 되감기 · B3 실패 다시 보기 → 직전 박).
  */
 import { describe, expect, it } from 'vitest';
 import { legalActions, simulate, planIssues, validateAction } from '../core';
@@ -16,9 +19,16 @@ import {
   handoverBeatFor,
   handoverDeviceHint,
   handoverFixText,
+  holdWhy,
+  previewInfo,
+  previewParts,
   stillBoundText,
+  stuckDevicePointers,
   worstCueSubpose,
 } from './diagnose';
+import { controlDisabled, controlFallback, gridMove, intentSelectors, rescueOrder, trapTarget } from './a11y';
+import { MAIN_A_ITEMS, VARIANTS, editItems, planOf } from '../levels/solutions';
+import { CELLS } from '../levels/stage';
 import { miniHit, miniWindow } from './miniTimeline';
 import { planGoals } from './goals';
 import { Session } from './session';
@@ -364,13 +374,13 @@ describe('4단계: 원인 줄·처방', () => {
 
   it('교대 실패 사유 꼬리 읽기(handoverDeviceHint)와 처방(handoverFixText)', () => {
     const un = '턱: 장치 그림자 q1 IoU 0.00 < 0.80 · 턱 창 안 장치: 연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음) — 못·캠 연결';
-    expect(handoverDeviceHint(un)).toEqual({ part: '턱', unlinked: ['빨래집게(2레일·1열)'], stopped: [] });
+    expect(handoverDeviceHint(un)).toEqual({ part: '턱', running: [], unlinked: ['빨래집게(2레일·1열)'], stopped: [] });
     expect(handoverFixText(un)).toMatch(/빨래집게\(2레일·1열\)에 신호가 없어 장치로 치지 않음: .*못·캠으로 바퀴에 연결/);
     const st = '턱: 장치 그림자 q3 IoU 0.14 < 0.80 · 턱 창 안 장치: 바퀴가 멈춘 빨래집게(2레일·1열) — 바퀴 가동(다음 박부터 효력)';
-    expect(handoverDeviceHint(st)).toEqual({ part: '턱', unlinked: [], stopped: ['빨래집게(2레일·1열)'] });
+    expect(handoverDeviceHint(st)).toEqual({ part: '턱', running: [], unlinked: [], stopped: ['빨래집게(2레일·1열)'] });
     expect(handoverFixText(st)).toMatch(/바퀴가 멈춰 있음: .*바퀴 ‘가동’/);
     const both = '턱: 장치 그림자 q1 IoU 0.00 < 0.80 · 턱 창 안 장치: 연결 안 된 예비 집게(2레일·2열)(장치로 치지 않음), 바퀴가 멈춘 빨래집게(2레일·1열) — 못·캠 연결 / 바퀴 가동(다음 박부터 효력)';
-    expect(handoverDeviceHint(both)).toEqual({ part: '턱', unlinked: ['예비 집게(2레일·2열)'], stopped: ['빨래집게(2레일·1열)'] });
+    expect(handoverDeviceHint(both)).toEqual({ part: '턱', running: [], unlinked: ['예비 집게(2레일·2열)'], stopped: ['빨래집게(2레일·1열)'] });
     expect(handoverDeviceHint('턱: 장치 그림자 q1 IoU 0.13 < 0.80')).toBeNull();
     expect(handoverFixText(undefined)).toContain('레일');
   });
@@ -395,9 +405,8 @@ describe('4단계: 원인 줄·처방', () => {
     expect(fx.text).not.toContain('레일(조명');
   });
 
-  it('위상만 틀린 경우(main-wrong-phase)는 꼬리가 없어 예전 처방(레일·위상·가동)', () => {
-    const lines = diag('main', solPlan('main-wrong-phase'), (f) => f.reason === 'MISSED_BUS');
-    expect(lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!.text).toContain('레일(조명 쪽일수록 그림자가 큼)·위상·가동');
+  it('꼬리가 없으면 예전 처방(레일·위상·가동)', () => {
+    expect(handoverFixText('턱: 장치 그림자 q1 IoU 0.13 < 0.80')).toBe('장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인');
   });
 });
 
@@ -455,5 +464,236 @@ describe('4단계: 이동 미리보기의 노출 예상 = 엔진 판정(재감�
       expect(pv.report.maxExposure).toBeCloseTo(ref.maxExposure, 10);
       expect(pv.report.exposedActors).toEqual(ref.exposedActors);
     }
+  });
+});
+
+describe('5단계 O-9: 교대 실패 꼬리의 가동 중인 장치(c 항목) 처방', () => {
+  const C_TAIL = '턱: 장치 그림자 q1 IoU 0.13 < 0.80 · 턱 창 안 장치: 가동 중인 빨래집게(2레일·1열) — 바퀴 주기·위상·장치 자리 확인';
+  const C_FIX = '교대 전 박에 빨래집게(2레일·1열)의 바퀴 주기·위상(조정)이나 장치 자리를 확인 — 목표 윤곽과 겹치게';
+
+  it('계약 문자열: c 항목 읽기와 처방', () => {
+    expect(handoverDeviceHint(C_TAIL)).toEqual({ part: '턱', running: ['빨래집게(2레일·1열)'], unlinked: [], stopped: [] });
+    expect(handoverFixText(C_TAIL)).toBe(C_FIX);
+  });
+
+  it('계약 문자열: c → b 순서, a 는 c 가 있으면 처방하지 않음(엔진도 넣지 않지만 섞여 와도 무시)', () => {
+    const cb = '턱: 장치 그림자 q1 IoU 0.10 < 0.80 · 턱 창 안 장치: 가동 중인 빨래집게(2레일·1열), 바퀴가 멈춘 턱 부채(3레일·1열) — 바퀴 주기·위상·장치 자리 확인 / 바퀴 가동(다음 박부터 효력)';
+    expect(handoverDeviceHint(cb)).toEqual({ part: '턱', running: ['빨래집게(2레일·1열)'], unlinked: [], stopped: ['턱 부채(3레일·1열)'] });
+    expect(handoverFixText(cb)).toBe(`${C_FIX} / 턱 부채(3레일·1열)의 바퀴가 멈춰 있음: 교대 전 박에 바퀴 ‘가동’(다음 박부터 효력)`);
+    const cba = cb.replace(' — ', ', 연결 안 된 예비 집게(2레일·2열)(장치로 치지 않음) — ');
+    expect(handoverDeviceHint(cba)?.unlinked).toEqual(['예비 집게(2레일·2열)']);
+    expect(handoverFixText(cba)).not.toContain('못·캠');
+  });
+
+  it('실제 엔진 출력: wrongPhase + 6박 예비 턱 부채 → 꼬리 c 항목, 고칠 것은 주기·위상·자리, [7박 보기]·막내', () => {
+    const items = editItems(VARIANTS.wrongPhase, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]);
+    const p = planOf('main', items);
+    const full = simulate(MAIN, p);
+    const ho8 = full.reports[7]!.handovers.find((h) => h.actorId === 'maknae')!;
+    expect(ho8.ok).toBe(false);
+    expect(ho8.reason).toBe(C_TAIL);
+    const f = full.outcome.failures.find((x) => x.reason === 'MISSED_BUS')!;
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
+    expect(fx.text).toContain(C_FIX);
+    expect(fx.text).not.toContain('못·캠');
+    expect(fx.beat).toBe(7);
+    expect(fx.actorId).toBe('maknae');
+  });
+
+  it('실제 엔진 출력: 위상만 틀린 경우(main-wrong-phase)도 c 항목 처방', () => {
+    const p = solPlan('main-wrong-phase');
+    const full = simulate(MAIN, p);
+    const f = full.outcome.failures.find((x) => x.reason === 'MISSED_BUS')!;
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
+    expect(fx.text).toContain(C_FIX);
+    expect(fx.beat).toBe(7);
+  });
+});
+
+describe('5단계 O-12: 잠금 뒤 빈 박 hold 실패를 CueCheck.moved 로 나눠 처방', () => {
+  // 검토관 재현: A + 둘째 30박 꼬리 바퀴 정지·32박 재가동·34·35박 퇴장 → 44박 POST_EXIT_CUE(moved=false)
+  const stuckPlan = () =>
+    planOf(
+      'main',
+      editItems(MAIN_A_ITEMS, [[26, 'dul'], [27, 'dul']], [
+        [30, 'dul', { type: 'stop', wheel: 'tailWheel' }],
+        [32, 'dul', { type: 'start', wheel: 'tailWheel' }],
+        [34, 'dul', { type: 'move', path: [CELLS.pass], gait: 'walk' }],
+        [35, 'dul', { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' }],
+      ]),
+    );
+
+  it('moved=false: 원인 줄 "멈춰 있음", 고칠 곳 30박 둘째 정지 → 32박 재가동, 고칠 것은 정지·재가동 빼기/위상, [30박 보기] = 둘째', () => {
+    const p = stuckPlan();
+    const full = simulate(MAIN, p);
+    const f = full.outcome.failures[0]!;
+    expect(f.reason).toBe('POST_EXIT_CUE');
+    expect(f.beat).toBe(44);
+    const cc = full.reports[43]!.cueChecks.find((c) => c.kind === 'hold' && !c.ok)!;
+    expect(cc.moved).toBe(false);
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const causes = lines.filter((l) => l.kind === 'cause');
+    expect(causes[0]!.text).toContain('44박(꼬리 빈 박)에 꼬리 장치가 움직임 없이 직전 자세와 다른 자세로 멈춰 있음 — 필수 박 동작이 빠짐');
+    expect(causes[0]!.text).not.toContain('엉뚱한 박');
+    expect(causes[1]).toMatchObject({ text: '30박 둘째: 꼬리 바퀴 정지', beat: 30, actorId: 'dul' });
+    expect(causes[2]).toMatchObject({ text: '32박 둘째: 꼬리 바퀴 재가동', beat: 32, actorId: 'dul' });
+    const fx = lines.find((l) => l.kind === 'fix')!;
+    expect(fx.text).toContain('30박 정지·32박 재가동을 빼거나 바퀴 위상을 다시 맞추기');
+    expect(fx).toMatchObject({ beat: 30, actorId: 'dul' });
+    // 판정 막대·타임라인·미니 타임라인이 쓰는 짧은 까닭
+    expect(errorCauses(MAIN, full.reports[43]!)).toContain('꼬리 제자리 0.22: 멈춘 채 틀린 자세');
+    expect(holdWhy(cc)).toBe('멈춘 채 틀린 자세');
+  });
+
+  it('moved=false 가 섞인 의심 실패(SUSPICION) 원인 줄: "꼬리 제자리 실패 N박(멈춘 채 틀린 자세)", 고칠 것은 정지 박', () => {
+    const p = stuckPlan();
+    const full = simulate(MAIN, p);
+    const f = full.outcome.failures.find((x) => x.reason === 'SUSPICION')!;
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const err = lines.find((l) => l.kind === 'cause' && /오차 \+4/.test(l.text))!;
+    expect(err.text).toMatch(/꼬리 제자리 실패 \d+박\(멈춘 채 틀린 자세\)/);
+    expect(err.text).not.toContain('빈 박에 움직임');
+    const fx = lines.find((l) => l.kind === 'fix' && /정지/.test(l.text))!;
+    expect(fx).toMatchObject({ beat: 30, actorId: 'dul' });
+  });
+
+  it('moved=true(main-double-yawn 46박): 예전 문구 유지 — "엉뚱한 박에 움직임" + 3박 막내 바퀴 주기', () => {
+    const p = solPlan('main-double-yawn');
+    const full = simulate(MAIN, p);
+    const f = full.outcome.failures.find((x) => x.reason === 'POST_EXIT_CUE')!;
+    const cc = full.reports[f.beat - 1]!.cueChecks.find((c) => c.kind === 'hold' && !c.ok)!;
+    expect(cc.moved).toBe(true);
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    expect(lines[0]!.text).toContain('엉뚱한 박에 움직임');
+    expect(lines[0]!.text).not.toContain('멈춰 있음');
+    expect(lines.some((l) => l.kind === 'cause' && l.beat === 3 && l.actorId === 'maknae' && /턱 바퀴 주기 2·위상 0/.test(l.text))).toBe(true);
+    expect(errorCauses(MAIN, full.reports[f.beat - 1]!).some((w) => w.endsWith(': 빈 박에 움직임'))).toBe(true);
+  });
+
+  it('stuckDevicePointers: 정지가 없으면 마지막 조정(과 그 뒤) — main-A 에 40박 꼬리 바퀴 주기 조정만 넣은 경우', () => {
+    const items = editItems(MAIN_A_ITEMS, [], []);
+    const p = planOf('main', items);
+    const struct = simulate(MAIN, p, { judge: false });
+    const ptr = stuckDevicePointers(MAIN, 'tail', { struct, plan: p }, 44);
+    // A 의 꼬리 바퀴 예약 중 가장 최근 조정/가동(정지 없음) — 박·배우가 붙고 글에 바퀴 이름이 있다
+    expect(ptr.length).toBeGreaterThan(0);
+    expect(ptr.every((x) => x.beat < 44 && /꼬리 바퀴/.test(x.text))).toBe(true);
+    expect(ptr[0]!.kind === 'tune' || ptr[0]!.kind === 'start').toBe(true);
+  });
+});
+
+describe('5단계 O-8·L-11: 미리보기 문장은 경고(◉ 노출·△ 오차)를 맨 앞에', () => {
+  it('합성 보고서: ◉ → △ → 윤곽 → 노출 최대 순서', () => {
+    const t = previewInfo(getLevel('rehearsal2'), {
+      minIoU: 0.99,
+      maxExposure: 0.37,
+      exposureAdded: 10,
+      errorAdded: 4,
+      exposedActors: ['maknae'],
+      cueChecks: [],
+    });
+    expect(t.startsWith('◉ +10 노출 예상(막내)')).toBe(true);
+    expect(t.indexOf('◉')).toBeLessThan(t.indexOf('△ +4 오차 예상'));
+    expect(t.indexOf('△ +4 오차 예상')).toBeLessThan(t.indexOf('윤곽 IoU 최소 0.99'));
+    expect(t.indexOf('윤곽')).toBeLessThan(t.indexOf('노출 최대 37%'));
+    expect(previewInfo(getLevel('rehearsal2'), { minIoU: 0.99, maxExposure: 0.01, exposureAdded: 0, errorAdded: 0, exposedActors: [], cueChecks: [] })).toBe(
+      '윤곽 IoU 최소 0.99 · 노출 최대 1%',
+    );
+  });
+
+  it('리허설 2 4박 통로 진입(엔진 미리보기): "◉ +10 노출 예상(막내) · 윤곽 IoU 최소 … · 노출 최대 37%" — e2e 정규식(노출 최대 N% · ◉ +10 노출 예상(막내))도 그대로 맞음', () => {
+    const lv = getLevel('rehearsal2');
+    const s = new Session(lv, { levelId: 'rehearsal2', entries: [] });
+    const pv = s.preview('maknae', { type: 'move', path: [{ r: 1, c: 2 }], gait: 'walk' }, 4)!;
+    const t = previewInfo(lv, pv.report);
+    expect(t).toMatch(/^◉ \+10 노출 예상\(막내\) · 윤곽 IoU 최소 [0-9.]+ · 노출 최대 37%$/);
+    expect(previewParts(lv, pv.report).warn).toBe('◉ +10 노출 예상(막내)');
+    expect(t.match(/노출 최대 (\d+)%/)?.[1]).toBe('37');
+  });
+});
+
+describe('5단계 키보드: 타임라인 로빙 이동·창 Tab 가두기·다음 단계 초점 (순수 함수)', () => {
+  it('gridMove: 화살표·Home/End·PageUp/Down, 가장자리에서 멈춤, 다른 키는 null', () => {
+    expect(gridMove('ArrowRight', 0, 1, 4, 110)).toEqual({ row: 0, beat: 2 });
+    expect(gridMove('ArrowLeft', 0, 1, 4, 110)).toEqual({ row: 0, beat: 1 });
+    expect(gridMove('ArrowDown', 3, 5, 4, 110)).toEqual({ row: 3, beat: 5 });
+    expect(gridMove('ArrowUp', 1, 5, 4, 110)).toEqual({ row: 0, beat: 5 });
+    expect(gridMove('End', 2, 5, 4, 110)).toEqual({ row: 2, beat: 110 });
+    expect(gridMove('Home', 2, 50, 4, 110)).toEqual({ row: 2, beat: 1 });
+    expect(gridMove('PageDown', 1, 105, 4, 110)).toEqual({ row: 1, beat: 110 });
+    expect(gridMove('PageUp', 1, 5, 4, 110)).toEqual({ row: 1, beat: 1 });
+    expect(gridMove('Enter', 1, 5, 4, 110)).toBeNull();
+    expect(gridMove('Tab', 1, 5, 4, 110)).toBeNull();
+  });
+
+  it('trapTarget: 끝에서 처음으로, 처음에서 끝으로(Shift), 창 밖이면 처음/끝, 가운데는 기본 이동', () => {
+    expect(trapTarget(3, 2, false)).toBe(0);
+    expect(trapTarget(3, 0, true)).toBe(2);
+    expect(trapTarget(3, -1, false)).toBe(0);
+    expect(trapTarget(3, -1, true)).toBe(2);
+    expect(trapTarget(3, 1, false)).toBeNull();
+    expect(trapTarget(3, 1, true)).toBeNull();
+    expect(trapTarget(1, 0, false)).toBe(0);
+    expect(trapTarget(0, -1, false)).toBe(-1);
+  });
+
+  it('intentSelectors: 배우 → 분류, 분류(설치) → 도구, 도구·걸음 → 후보, 예약 → 다음 박 분류', () => {
+    expect(intentSelectors('cats', false, null)[0]).toContain('.btn.cat.on');
+    expect(intentSelectors('afterCat', false, 'install')[0]).toContain('.chip.tool');
+    expect(intentSelectors('afterCat', false, 'move')[0]).toContain('.cand');
+    expect(intentSelectors('afterCat', true, 'install')[0]).toContain('.cand');
+    expect(intentSelectors('afterSub', true, 'install')[0]).toContain('.cand');
+    expect(intentSelectors('afterCand', false, null)[0]).toContain('.btn.cat.on');
+  });
+});
+
+describe('5단계 보완: 초점을 가진 조작 버튼이 막히거나 사라질 때 옮겨 갈 곳(B1~B3)', () => {
+  const T = MAIN.totalBeats;
+  const st = (cursor: number, playing = false, loading = false) => controlDisabled({ cursor, total: T, playing, loading });
+
+  it('controlDisabled = renderControls 규칙: 재생 중 한 박, 0박 되감기, 끝 박 한 박·재생, 불러오는 중 셋 다', () => {
+    expect(st(0)).toEqual({ rewind: true, step: false, play: false });
+    expect(st(5, true)).toEqual({ rewind: false, step: true, play: false });
+    expect(st(T)).toEqual({ rewind: false, step: true, play: true });
+    expect(st(T, true)).toEqual({ rewind: false, step: true, play: false });
+    expect(st(5, false, true)).toEqual({ rewind: true, step: true, play: true });
+  });
+
+  it('B1 한 박에 초점 + P: 재생 중 한 박이 막히면 재생/정지 버튼으로(0박에서 재생 시작해도 같음)', () => {
+    expect(controlFallback(st(0, true))).toBe('btn-play');
+    expect(controlFallback(st(40, true))).toBe('btn-play');
+    expect(rescueOrder('controls')).toEqual(['group', 'controls']);
+  });
+
+  it('B2 되감기로 0박: 되감기가 막히면 한 박으로', () => {
+    expect(controlFallback(st(0))).toBe('btn-step');
+  });
+
+  it('B3 실패 다시 보기 → 직전 박: 세부 자세 막대가 닫혀 "실패 원인" 버튼이 사라지면 같은 testid → 같은 칸 → 조작 버튼(한 박)', () => {
+    const s = new Session(MAIN, { levelId: 'main', entries: [] });
+    let fail: number | null = null;
+    while (fail === null && s.cursor < s.total) {
+      const r = s.step();
+      if (r && r.failures.length) fail = r.beat;
+    }
+    expect(fail).toBe(20); // 빈 계획: 20박 막내 막차 놓침(접근성 보고 재현 조건)
+    s.rewind();
+    expect(s.cursor).toBe(19);
+    expect(rescueOrder('inspect')).toEqual(['same', 'zone', 'controls']);
+    expect(controlFallback(controlDisabled({ cursor: s.cursor, total: s.total, playing: false, loading: false }))).toBe('btn-step');
+  });
+
+  it('끝 박(결과 창 뒤): 한 박·재생이 막히면 되감기, 불러오는 중이면 메뉴(늘 쓸 수 있음)', () => {
+    expect(controlFallback(st(T))).toBe('btn-rewind');
+    expect(controlFallback(st(5, false, true))).toBe('btn-menu');
+  });
+
+  it('행동 바·초상·그 밖은 예전처럼 초상으로 — 조작 버튼으로 끌어가지 않는다', () => {
+    expect(rescueOrder('action')).toEqual(['same', 'zone', 'portrait']);
+    expect(rescueOrder('portraits')).toEqual(['same', 'zone', 'portrait']);
+    expect(rescueOrder('other')).toEqual(['same', 'portrait']);
+    for (const z of ['action', 'portraits', 'other'] as const) expect(rescueOrder(z)).not.toContain('controls');
   });
 });

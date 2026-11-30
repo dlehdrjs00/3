@@ -7,6 +7,8 @@
  * 재감사(3단계):
  *  RA3 교대 실패 안내 — 창 안의 연결 안 된 장치·바퀴 멈춘 장치를 이름·칸으로 알린다(R-5.8·R-12.6).
  *      4단계(R-12.6 대안 B): 장치 마스크 = 고정물 아님 ∧ 신호가 연결된 작동기 → 감사 S1·S2(연결 안 된 예비 장치)는 이제 성공.
+ *      5단계(O-9): 가동 중인 바퀴에 걸린 장치는 '가동 중인 …' 항목 + '바퀴 주기·위상·장치 자리 확인' 처방(그때는 연결 안 된 예비 장치를 짚지 않음).
+ *      세 경우의 사유 전문·순서 규칙은 core.rules5 가 고정한다.
  *  RA4 걸쇠 유지 큐(kind 'hold')의 ious 는 q0~q3 순, 필수 큐(kind 'required')는 지정 서브포즈 순 — UI 가 최악 자세를 고를 때의 계약
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -373,15 +375,25 @@ describe('RA3 교대 실패 안내·장치 마스크 (R-5.8, R-12.6 대안 B: �
     expect(s2r.outcome.suspicionFinal).toBe(12);
   });
 
-  it('신호가 살아 있는 장치의 실패(잘못된 위상·작은 집게)에는 안내를 붙이지 않고, 성공한 교대에는 사유가 없다', () => {
-    const wp = ho8(VARIANTS.wrongPhase).ho;
+  it('가동 중인 바퀴에 걸린 장치의 실패(잘못된 위상·작은 집게)는 "가동 중인 …" 꼬리 + 주기·위상·자리 처방(O-9), 성공한 교대에는 사유가 없다', () => {
+    // 근거: 두 계획 모두 집게에 못(래치 아님)이 턱 바퀴에 걸렸고 그 바퀴는 5박 가동 → 8박 시작 상태에서 running(R-6.2)
+    const running = ' — 바퀴 주기·위상·장치 자리 확인';
+    const wpr = ho8(VARIANTS.wrongPhase);
+    const wp = wpr.ho;
     expect(wp.ok).toBe(false);
-    expect(wp.reason).toBe('턱: 장치 그림자 q1 IoU 0.13 < 0.80');
-    expect(wp.reason).not.toContain('창 안 장치');
+    expect(wpr.r.states[7]!.wheels.jawWheel!.running).toBe(true);
+    expect(wpr.r.states[7]!.signals.jawNail).toMatchObject({ type: 'nail', sourceId: 'jawWheel', actuatorId: 'clamp' });
+    expect(wp.reason).toBe(`턱: 장치 그림자 q1 IoU 0.13 < 0.80 · 턱 창 안 장치: 가동 중인 빨래집게(2레일·1열)${running}`);
     const small = sol('reh1-small-clamp');
-    const sr = simulate(getLevel('rehearsal1'), small.plan).reports[7]!.handovers[0]!;
+    const sres = simulate(getLevel('rehearsal1'), small.plan);
+    const sr = sres.reports[7]!.handovers[0]!;
     expect(sr.ok).toBe(false);
-    expect(sr.reason).not.toContain('창 안 장치');
+    expect(sres.states[7]!.wheels.jawWheel!.running).toBe(true);
+    // 리허설 1 의 집게는 3레일·1열에 그대로(1박 옮기기를 뺌) — 장치 자리를 처방에 넣는 까닭
+    expect(sres.states[7]!.actuators.clamp!.cell).toEqual(CELLS.jawCanon);
+    expect(sr.reason).toMatch(/ · 턱 창 안 장치: 가동 중인 빨래집게\(3레일·1열\) — 바퀴 주기·위상·장치 자리 확인$/);
+    expect(sr.reason).not.toContain('연결 안 된');
+    expect(sr.reason).not.toContain('바퀴가 멈춘');
     for (const id of ['main-A', 'main-B']) {
       const r = simulate(lv, sol(id).plan);
       for (const rep of r.reports) for (const h of rep.handovers) expect(h.reason, `${id} ${rep.beat}박`).toBeUndefined();

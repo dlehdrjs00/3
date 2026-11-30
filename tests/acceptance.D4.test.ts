@@ -11,6 +11,8 @@
  *   R-12.6 대안 B(장치 마스크 = 신호가 연결된 비고정 작동기)는 A·B·대조군 값에 영향 없음(예비 장치가 없으므로).
  *   검수 추가(4단계): 잠금 전 타이밍 오차(main-early-double-yawn·main-flap-wing)가 몸통에 묻히지 않고 +4 로 드러나는지,
  *   main-wrong-phase 의심 208(= 4 × 52박)의 구성. 박 번호는 계획(바퀴 조정·가동 박, R-6.2 카운터)과 필수 박 잔여류에서 셈한다.
+ * 5단계(검수 추가): 밸런스 관찰 R-7.6 — 최소 펄럭임 엄폐(맏이 21박 주기 2 → 25박 되돌림) 의심 16 < 정상 날개 들킴 18 < 오래 펄럭임 56.
+ *   팀장 결정으로 가중치는 그대로 두고 이 대소만 고정한다(뒤집히면 알림). 재미·긴장 영향은 사람 플레이테스트(QA §10).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -478,6 +480,47 @@ describe('D4 잠금 전 타이밍 오차는 몸통에 묻히지 않고 +4 로 �
     expect(holdFailBeats(normal)).toEqual([]);
     expect(normal.outcome.suspicionFinal).toBe(A.outcome.suspicionFinal + SUSPICION_EXPOSURE);
     expect(fw.outcome.suspicionFinal).toBeGreaterThan(normal.outcome.suspicionFinal);
+  });
+
+  it('D4 (5단계 밸런스 관찰, R-7.6) 최소 펄럭임 엄폐: 맏이가 21박에 날개 바퀴 주기 2·위상 0, 25박에 주기 4·위상 2 로 되돌림 → 더 펄럭이는 날개 빈 박은 24·25박 둘뿐 → 의심 16 < 정상 날개 들킴 18 < 오래 펄럭임 56', () => {
+    // 계획에서 셈(R-6.2 c = (n + phase) mod period, 쌍못 pins [0,1], 조정은 다음 박부터 효력):
+    //   22~25박은 주기 2·위상 0 → 매 박 발화, 정상(주기 4·위상 2)은 n ≡ 2,3 (mod 4)만 → 더 발화하는 박 = 24·25 = 날개 빈 박
+    const pins = (level.tools.find((t) => t.id === 'wingNail') as { pins: number[] }).pins;
+    const fires = (period: number, phase: number, n: number) => pins.map((p) => p % period).includes((n + phase) % period);
+    const extra = range(22, 25).filter((n) => fires(2, 0, n) && !fires(4, 2, n));
+    expect(extra).toEqual([24, 25]);
+    for (const n of extra) expect(isRequiredBeat(level, 'wing', n), `${n}박`).toBe(false);
+    const walk = (cell: CellRef): Action => ({ type: 'move', path: [{ r: cell.r, c: cell.c }], gait: 'walk' });
+    const walkOut: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+    const exit2425 = editItems(MAIN_A_ITEMS, [[26, 'dul'], [27, 'dul']], [[24, 'dul', walk(CELLS.pass)], [25, 'dul', walkOut]]);
+    const mini = runCached(
+      'miniflap',
+      editItems(exit2425, [], [
+        [21, 'mat', { type: 'tune', wheel: 'wingWheel', period: 2, phase: 0 }],
+        [25, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 }],
+      ]),
+    );
+    const normal = runCached('A-dul-24-25', exit2425);
+    expect(mini.outcome.success).toBe(true);
+    expect(mini.outcome.failures).toEqual([]);
+    expect(mini.outcome.exitBeats.dul).toBe(25);
+    // 24박: 올라간 날개가 통로의 둘째를 가려 노출 +10 없음 — 대신 24·25박 날개 걸쇠 유지 실패(잠금 전 → +4 만)
+    expect(mini.reports[23]!.maxExposure).toBeLessThanOrEqual(0.1);
+    expect(mini.reports.filter((x) => x.exposureAdded > 0)).toEqual([]);
+    expect(holdFailBeats(mini, 'wing')).toEqual(extra);
+    for (const n of extra) {
+      const h = mini.reports[n - 1]!.cueChecks.find((c) => c.kind === 'hold' && c.roleId === 'wing')!;
+      expect(h.ok, `${n}박`).toBe(false);
+      expect(h.moved, `${n}박 — 그 박에 날개가 움직임`).toBe(true);
+      expect(mini.reports[n - 1]!.failures, `${n}박 — 잠금(43박) 전`).toEqual([]);
+    }
+    expect(errBeats(mini)).toEqual(union(errBeats(A), extra));
+    expect(mini.outcome.suspicionFinal).toBe(A.outcome.suspicionFinal + SUSPICION_ERROR * extra.length);
+    expect(mini.outcome.suspicionFinal).toBe(16);
+    expect(normal.outcome.suspicionFinal).toBe(18);
+    expect(runCached('main-flap-wing', VARIANTS.flapWing).outcome.suspicionFinal).toBe(56);
+    // 팀장 결정(R-7.6): 가중치는 원 요구 값 — 두 실수의 차이 2 는 사람 플레이테스트에서 관찰(QA §10)
+    expect(normal.outcome.suspicionFinal - mini.outcome.suspicionFinal).toBe(SUSPICION_EXPOSURE - 2 * SUSPICION_ERROR);
   });
 });
 

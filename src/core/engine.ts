@@ -200,33 +200,39 @@ function fmt(x: number): string {
 }
 
 /**
- * 교대 실패 안내(R-5.8·R-12.6): 부위 창 안에 그림자가 닿았지만 이 박에 기계 신호로 움직일 수 없는 장치를 짚는다.
- *  - 연결 안 된 장치(신호 0개): 장치 마스크에서 빠진다(R-12.6) — 그 장치로 교대하려면 못·캠을 걸어야 한다.
- *  - 바퀴가 멈춘 장치: 바퀴 신호만 걸렸는데 그 바퀴가 박 시작에 멈춰 있음(R-6.2) — 장치 그림자가 제자리에 얼어 있다.
- * 판정은 바꾸지 않는다.
+ * 교대 실패 안내(R-5.8·R-12.6): 장치 그림자 IoU 가 모자란 교대에서, 부위 창 W 에 그림자가 닿은 비고정 작동기를
+ * 박 시작 상태(prev — 장치 마스크·신호 계산과 같은 기준, R-6.2·R-12.6)로 셋으로 나눠 짚는다.
+ *  c) 가동 중인 장치: 래치가 아닌 신호(못·캠)가 하나라도 박 시작에 running 인 바퀴에 걸림 — 장치는 신호대로 움직였는데
+ *     모양이 안 맞았다 → 바퀴 주기·위상·장치 자리(레일·칸)를 확인.
+ *  b) 바퀴가 멈춘 장치: 래치 아닌 신호만 걸렸고 그 바퀴가 모두 박 시작에 멈춰 있음 — 그림자가 제자리에 얼어 있다 → 바퀴 가동.
+ *  a) 연결 안 된 장치(신호 0개): 장치 마스크에서 빠진다(R-12.6) → 그 장치로 교대하려면 못·캠 연결.
+ *     단 c 가 하나라도 있으면 a 는 넣지 않는다 — 마스크에서 이미 빠진 예비 장치는 실패 원인이 아니다(O-9).
+ * 꼬리 형식(UI diagnose 가 읽는 계약): ` · {부위} 창 안 장치: {항목 ', '} — {처방 ' / '}`, 항목 순서 c → b → a(같은 종류는 inWin 순),
+ * 처방은 항목 종류 순서대로 중복 없이. 짚을 장치가 없으면 ''. 판정은 바꾸지 않는다.
  */
 function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inWin: ReadonlySet<string>): string {
   const ix = levelIndex(level);
-  const items: string[] = [];
-  let unlinked = false;
-  let stopped = false;
+  const running: string[] = [];
+  const stopped: string[] = [];
+  const unlinked: string[] = [];
   for (const id of inWin) {
     const a = prev.actuators[id];
     if (!a || a.fixed) continue;
     const sigs = Object.values(prev.signals).filter((sg) => sg.actuatorId === id);
     const name = `${ix.tool.get(id)?.name ?? id}(${cellLabel(level, a.cell)})`;
-    if (sigs.length === 0) {
-      unlinked = true;
-      items.push(`연결 안 된 ${name}(장치로 치지 않음)`);
-    } else if (sigs.every((sg) => sg.type !== 'latch' && prev.wheels[sg.sourceId] !== undefined && !prev.wheels[sg.sourceId]!.running)) {
-      stopped = true;
-      items.push(`바퀴가 멈춘 ${name}`);
-    }
+    const wheelOf = (sourceId: string) => prev.wheels[sourceId];
+    if (sigs.length === 0) unlinked.push(`연결 안 된 ${name}(장치로 치지 않음)`);
+    else if (sigs.some((sg) => sg.type !== 'latch' && wheelOf(sg.sourceId)?.running === true)) running.push(`가동 중인 ${name}`);
+    else if (sigs.every((sg) => sg.type !== 'latch' && wheelOf(sg.sourceId) !== undefined && !wheelOf(sg.sourceId)!.running))
+      stopped.push(`바퀴가 멈춘 ${name}`);
   }
+  const shown = running.length ? [] : unlinked;
+  const items = [...running, ...stopped, ...shown];
   if (!items.length) return '';
   const fixes: string[] = [];
-  if (unlinked) fixes.push('못·캠 연결');
-  if (stopped) fixes.push('바퀴 가동(다음 박부터 효력)');
+  if (running.length) fixes.push('바퀴 주기·위상·장치 자리 확인');
+  if (stopped.length) fixes.push('바퀴 가동(다음 박부터 효력)');
+  if (shown.length) fixes.push('못·캠 연결');
   return ` · ${partName} 창 안 장치: ${items.join(', ')} — ${fixes.join(' / ')}`;
 }
 
@@ -264,11 +270,13 @@ export function stepBeat(
   const hvDev: number[][] = rb.handovers.map(() => []);
   const hvRole: number[][] = rb.handovers.map(() => []);
   const hDes = rb.handovers.map((h) => designatedOf(ix.role.get(h.roleId)!));
-  /** 교대 부위 창에 그림자가 닿은 장치(지정 서브포즈 합집합) — 실패 안내용 */
+  /** 교대 부위 창에 그림자가 닿은 장치(지정 서브포즈 합집합) — 교대 실패 안내(stuckDeviceHint)용, 판정 값은 바꾸지 않음 */
   const hInWin: Array<Set<string>> = rb.handovers.map(() => new Set<string>());
   // R-7.4b 걸쇠 유지 검사: 역할 빈 박마다 4개 서브포즈 걸쇠 유지 IoU 를 잰다.
   //  - 잠금 뒤(prev.locked): 항상 검사(실패 = 오차 +4 + POST_EXIT_CUE).
   //  - 잠금 전: 고정물 아닌 작동기가 이 박 안에서 움직이고(p(q) ≠ 직전 박 끝 p) 그 그림자가 부위 창에 닿을 때만 검사(실패 = 오차 +4).
+  // holdMoved[k] = '움직인 비고정 작동기(moving)의 그림자가 그 역할 부위 창에 닿음'(devicesInWindow). 잠금 전과 뒤 모두 계산해
+  // CueCheck.moved 로 남긴다 — 잠금 전에는 검사 발동 조건이라 판정에 영향을 주고, 잠금 뒤에는 실패 문구(O-12)만 가른다.
   const holdCand = judge ? level.roles.filter((r) => !roleRequired(r, n)) : [];
   const holdIoUs: number[][] = holdCand.map(() => []);
   const moving = new Set<string>();
@@ -287,7 +295,7 @@ export function stepBeat(
     if (judge) subposes.push(evaluateScene(level, scene, false).judge);
     holdCand.forEach((r, k) => {
       holdIoUs[k]!.push(holdIoU(level, scene, r.id, linked));
-      // 잠금 뒤에도 계산한다: 검사 여부에는 쓰지 않고 CueCheck.moved(실패 안내)에만 쓴다.
+      // 잠금 전: 검사 여부를 정한다(R-7.4b). 잠금 뒤: 검사는 항상 — 여기선 CueCheck.moved(POST_EXIT_CUE 문구)만 정한다.
       if (!holdMoved[k] && moving.size > 0) {
         const partId = ix.role.get(r.id)!.partId;
         if (devicesInWindow(level, scene, partId).some((id) => moving.has(id))) holdMoved[k] = true;

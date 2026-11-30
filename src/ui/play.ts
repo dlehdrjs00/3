@@ -81,12 +81,24 @@ import {
 import type { SaveStore } from './save';
 type DisplayOutcomeLike = { boarded: Record<string, boolean | null>; exitBeats: Record<string, number | null> };
 import { drawScreen, type FrameKind, type ScreenFrame } from './screenRender';
-import { cueLabel, diagnoseFailure, errorCauses, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
+import { cueLabel, diagnoseFailure, holdWhy, previewInfo, previewParts, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
 import { planGoals, type GoalItem } from './goals';
 import { Session } from './session';
 import { MiniTimeline } from './miniTimeline';
 import { Timeline } from './timeline';
 import { TutorialRunner } from './tutorial';
+import {
+  controlDisabled,
+  controlFallback,
+  focusables,
+  intentSelectors,
+  keyboardFocused,
+  rescueOrder,
+  trapTarget,
+  type ControlId,
+  type FocusIntent,
+  type FocusZone,
+} from './a11y';
 
 export interface PlayHost {
   store: SaveStore;
@@ -174,6 +186,7 @@ export class PlayScreen {
   private btnPlay!: HTMLButtonElement;
   private btnStep!: HTMLButtonElement;
   private btnRewind!: HTMLButtonElement;
+  private btnMenu!: HTMLButtonElement;
   private btnGuides!: HTMLButtonElement;
   private speedBtns: HTMLButtonElement[] = [];
   private timeline!: Timeline;
@@ -199,9 +212,21 @@ export class PlayScreen {
   /** 마지막으로 실패 패널을 띄운 박(검사 막대에서 '실패 원인' 다시 열기) */
   private lastFailBeat: number | null = null;
   private flashTimer = 0;
-  private ghostInfo = new WeakMap<object, string>();
+  private ghostInfo = new WeakMap<object, { info: string; warn: string }>();
 
   private showBriefingOnMount = false;
+  /** 맨 앞 '행동 바로 건너뛰기'(키보드 초점일 때만 보임) */
+  private skipLink!: HTMLButtonElement;
+  /** 키보드로 고른 뒤 다시 그린 행동 바에서 초점을 옮길 다음 단계 */
+  private focusIntent: FocusIntent | null = null;
+  /** 재생 중 '한 박'이 막혀 초점을 '재생/정지'로 옮겨 둠(B1) — 멈추면 '한 박'으로 돌려준다(Space = 한 박 유지) */
+  private parkedStep = false;
+  /** 다시 그린 뒤 초점을 줄 분류 버튼(안내가 예약을 거부해 분류가 풀렸을 때 — 다시 고르게) */
+  private focusCat: string | null = null;
+  /** 다시 그린 뒤 초점을 줄 배우 초상(Esc 로 선택을 풀 때) */
+  private focusPortrait: ActorId | null = null;
+  /** 겹침 창을 연 요소(닫으면 초점 복원) — 창 안에서 다른 창을 열면 처음 연 요소를 유지 */
+  private overlayReturn: { el: HTMLElement | null; testid: string | null; fallback: 'skip' | 'step' } | null = null;
 
   constructor(host: PlayHost, level: LevelData, opts: { plan?: Plan | null; cursor?: number; tutorial?: boolean; briefing?: boolean }) {
     this.host = host;
@@ -276,7 +301,11 @@ export class PlayScreen {
     this.elPortraits.style.setProperty('--n-actors', String(Math.max(1, L.actors.length)));
     this.elPortraits.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest('[data-actor]');
-      if (b) this.selectActor(b.getAttribute('data-actor'), true);
+      if (!b) return;
+      const kb = this.kbdClick(ev);
+      this.selectActor(b.getAttribute('data-actor'), true);
+      // 키보드로 배우를 고르면 초점은 행동 바의 분류 버튼으로(해제면 같은 초상에 남음)
+      if (kb && this.selectedActor) this.focusIntent = 'cats';
     });
 
     // 관객 스크린
@@ -300,7 +329,7 @@ export class PlayScreen {
       class: 'bs-canvas',
       tabindex: '0',
       role: 'application',
-      'aria-label': '무대 뒤 도면: 배우·칸·장치를 탭하세요. 화살표나 Tab 으로 후보를 고르고 Enter 로 확정',
+      'aria-label': '무대 뒤 도면: 배우·칸·장치를 탭하세요. 화살표로 후보를 고르고 Enter 로 확정(Tab 은 다음 영역으로)',
       'data-testid': 'backstage',
     });
     this.elBsHint = h('span', { class: 'bs-hint' });
@@ -342,7 +371,10 @@ export class PlayScreen {
     const grid = h('div', { class: 'stage-grid' }, screenPanel, bsPanel, this.timeline.el);
     this.elGrid = grid;
     this.elBsPanel = bsPanel;
-    const root = h('div', { class: 'play', 'data-testid': 'play' }, top, this.elPortraits, grid, dock, this.elOverlay);
+    // 키보드: 맨 앞 Tab 정지 — 누르면 행동 바(고른 배우의 분류 버튼, 배우가 없으면 배우 초상)로 초점을 옮긴다
+    this.skipLink = h('button', { class: 'skip-link', type: 'button', 'data-testid': 'skip-action' }, '행동 바로 건너뛰기');
+    this.skipLink.addEventListener('click', () => this.focusActionBar());
+    const root = h('div', { class: 'play', 'data-testid': 'play' }, this.skipLink, top, this.elPortraits, grid, dock, this.elOverlay);
     this.panels = {
       screen: screenPanel,
       backstage: bsPanel,
@@ -380,6 +412,7 @@ export class PlayScreen {
     }
     const menu = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-menu', 'aria-label': '메뉴' }, h('span', { class: 'ico' }, '☰'), h('span', null, '메뉴'));
     menu.addEventListener('click', () => this.openMenu());
+    this.btnMenu = menu;
     return h('nav', { class: 'controls', 'aria-label': '진행 조작', 'data-focus': 'controls' }, this.btnRewind, this.btnStep, this.btnPlay, speeds, menu);
   }
 
@@ -685,6 +718,7 @@ export class PlayScreen {
     if (this.disposed) return;
     if (this.dirtyDom) {
       this.dirtyDom = false;
+      const keep = this.captureFocus();
       this.renderTop();
       this.renderPortraits();
       this.renderAction();
@@ -700,9 +734,135 @@ export class PlayScreen {
       };
       this.timeline.update(this.session, ts);
       if (this.mode !== 'wide') this.mini.update(this.session, ts);
+      this.restoreFocus(keep);
     }
     this.renderScreen();
     this.renderBackstage();
+  }
+
+  // ───────────────────────────── 키보드 초점 ─────────────────────────────
+
+  /** 키보드(Enter/Space)로 누른 클릭인가: detail 0 이고 그 버튼이 키보드 초점(:focus-visible) */
+  private kbdClick(ev: MouseEvent): boolean {
+    const t = (ev.target as HTMLElement | null)?.closest('button');
+    return ev.detail === 0 && !!t && keyboardFocused(t);
+  }
+
+  /** 다시 그리기 전 키보드 초점 기억: testid 와 칸(행동 바·초상·세부 자세 막대·진행 조작 줄·그 밖) */
+  private captureFocus(): { el: HTMLElement; testid: string | null; zone: HTMLElement | null; kind: FocusZone } | null {
+    const ae = document.activeElement as HTMLElement | null;
+    if (!ae || ae === document.body || !this.root.contains(ae) || this.elOverlay.contains(ae)) return null;
+    if (!keyboardFocused(ae) && !this.focusIntent) return null;
+    const zones: Array<[HTMLElement, FocusZone]> = [
+      [this.elAction, 'action'],
+      [this.elPortraits, 'portraits'],
+      [this.elInspect, 'inspect'],
+      [this.elControls, 'controls'],
+    ];
+    const z = zones.find(([el]) => el.contains(ae));
+    return { el: ae, testid: ae.getAttribute('data-testid'), zone: z?.[0] ?? null, kind: z?.[1] ?? 'other' };
+  }
+
+  /** 지금 Tab 으로 갈 수 있는가(연결됨·비활성 아님·숨김 아님·크기 있음) */
+  private focusUsable(el: HTMLElement | null): el is HTMLElement {
+    return !!el && el.isConnected && focusables(el.parentElement ?? this.root).includes(el);
+  }
+
+  /**
+   * 다시 그린 뒤: 다음 단계 의도가 있으면 그 버튼. 아니면 초점을 가졌던 요소가 아직 쓸 수 있으면 그대로 두고,
+   * 쓸 수 없게 됐으면(비활성·숨김·사라짐) 칸별 순서(rescueOrder)로 옮긴다 — 같은 testid → 같은 칸 → 조작 버튼/초상.
+   * 초점을 가진 버튼이 이번에 disabled·hidden 이 되면 브라우저는 다음 그리기 때 초점을 body 로 떨어뜨리므로(B1~B3),
+   * '아직 activeElement 인가'만 보지 않고 쓸 수 있는지까지 본다.
+   */
+  private restoreFocus(keep: ReturnType<PlayScreen['captureFocus']>): void {
+    const intent = this.focusIntent;
+    this.focusIntent = null;
+    if (intent && this.applyIntent(intent)) return;
+    const fc = this.focusCat;
+    this.focusCat = null;
+    if (fc) {
+      const cb = this.elAction.querySelector<HTMLElement>(`[data-testid="cat-${fc}"]`);
+      if (this.focusUsable(cb)) {
+        cb.focus({ preventScroll: true });
+        return;
+      }
+      if (this.applyIntent('cats')) return;
+    }
+    const pid = this.focusPortrait;
+    this.focusPortrait = null;
+    const pb = pid ? this.elPortraits.querySelector<HTMLElement>(`[data-actor="${pid}"]`) : null;
+    if (pb) {
+      pb.focus({ preventScroll: true });
+      return;
+    }
+    if (this.parkedStep) {
+      if (document.activeElement !== this.btnPlay) this.parkedStep = false;
+      else if (this.focusUsable(this.btnStep)) {
+        this.parkedStep = false;
+        this.btnStep.focus({ preventScroll: true });
+        return;
+      }
+    }
+    if (!keep) return;
+    if (document.activeElement === keep.el && this.focusUsable(keep.el)) return;
+    let t: HTMLElement | null = null;
+    for (const step of rescueOrder(keep.kind)) {
+      if (step === 'same') {
+        const byId = keep.testid ? this.root.querySelector<HTMLElement>(`[data-testid="${keep.testid}"]`) : null;
+        if (this.focusUsable(byId)) t = byId;
+      } else if (step === 'zone') {
+        t = keep.zone ? (focusables(keep.zone)[0] ?? null) : null;
+      } else if (step === 'group') {
+        const g = keep.el.closest<HTMLElement>('[role="group"]');
+        t = g && this.elControls.contains(g) ? (focusables(g)[0] ?? null) : null;
+      } else if (step === 'controls') t = this.controlButton();
+      else t = this.portraitButton();
+      if (t) break;
+    }
+    if (!t) return;
+    t.focus({ preventScroll: true });
+    if (keep.el === this.btnStep && t === this.btnPlay) this.parkedStep = true;
+  }
+
+  /** 진행 조작 줄에서 지금 쓸 수 있는 첫 버튼(한 박 → 재생/정지 → 되감기 → 메뉴) */
+  private controlButton(): HTMLElement | null {
+    const s = this.session;
+    const id = controlFallback(controlDisabled({ cursor: s.cursor, total: s.total, playing: this.playing, loading: !!this.loading }));
+    const map: Record<ControlId, HTMLButtonElement> = { 'btn-step': this.btnStep, 'btn-play': this.btnPlay, 'btn-rewind': this.btnRewind, 'btn-menu': this.btnMenu };
+    const b = map[id];
+    if (this.focusUsable(b)) return b;
+    return [this.btnStep, this.btnPlay, this.btnRewind, this.btnMenu].find((x) => this.focusUsable(x)) ?? null;
+  }
+
+  private applyIntent(intent: FocusIntent): boolean {
+    const sels = intentSelectors(intent, !!this.pick.sub, this.pick.category);
+    for (const sel of sels) {
+      const el = focusables(this.elAction).find((x) => x.matches(sel));
+      if (el) {
+        el.focus({ preventScroll: true });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private portraitButton(): HTMLElement | null {
+    return (
+      this.elPortraits.querySelector<HTMLElement>(`[data-actor="${this.selectedActor ?? ''}"]`) ?? this.elPortraits.querySelector<HTMLElement>('button')
+    );
+  }
+
+  /** '행동 바로 건너뛰기': 고른 배우가 있으면 분류 버튼(켜진 것), 없으면 배우 초상 */
+  focusActionBar(): void {
+    if (this.selectedActor) {
+      if (this.applyIntent('cats')) return;
+      const f = focusables(this.elAction)[0];
+      if (f) {
+        f.focus({ preventScroll: true });
+        return;
+      }
+    }
+    this.portraitButton()?.focus({ preventScroll: true });
   }
 
   private renderTop(): void {
@@ -799,9 +959,10 @@ export class PlayScreen {
 
   private renderControls(): void {
     const s = this.session;
-    this.btnRewind.disabled = s.cursor <= 0 || !!this.loading;
-    this.btnStep.disabled = s.cursor >= s.total || this.playing || !!this.loading;
-    this.btnPlay.disabled = (s.cursor >= s.total && !this.playing) || !!this.loading;
+    const dis = controlDisabled({ cursor: s.cursor, total: s.total, playing: this.playing, loading: !!this.loading });
+    this.btnRewind.disabled = dis.rewind;
+    this.btnStep.disabled = dis.step;
+    this.btnPlay.disabled = dis.play;
     this.btnPlay.classList.toggle('on', this.playing);
     this.btnPlay.setAttribute('aria-pressed', this.playing ? 'true' : 'false');
     replaceChildren(
@@ -831,7 +992,7 @@ export class PlayScreen {
     return { scene: sceneOfState(L, s.state), beat: s.cursor, q: null };
   }
 
-  private ghost(): { scene: Scene; label: string; bad: boolean; info: string } | null {
+  private ghost(): { scene: Scene; label: string; bad: boolean; info: string; warn: string } | null {
     if (this.anim || this.inspect || this.playing || this.loading) return null;
     const s = this.session;
     const actor = this.drag?.action?.actorId ?? this.selectedActor;
@@ -851,27 +1012,24 @@ export class PlayScreen {
       pv = s.preview(this.level.actors[0].id, null, b);
     }
     if (!pv) return null;
-    let info = this.ghostInfo.get(pv) ?? '';
-    if (!this.ghostInfo.has(pv)) {
+    let gi = this.ghostInfo.get(pv);
+    if (!gi) {
       try {
         // 엔진이 그 박을 진행할 때와 같은 판정(네 서브포즈): 노출 최대·윤곽 최소·부위 큐
-        const r = pv.report;
-        const names = r.exposedActors.map((id) => this.level.actors.find((a) => a.id === id)?.name ?? id).join('·');
-        const why = r.errorAdded ? errorCauses(this.level, r).join(' · ') : '';
-        info =
-          `윤곽 IoU 최소 ${fix2(r.minIoU)} · 노출 최대 ${pct(r.maxExposure)}` +
-          (r.exposureAdded ? ` ◉ +10 노출 예상(${names})` : '') +
-          (r.errorAdded ? ` △ +4 오차 예상${why ? `(${why})` : ''}` : '');
+        // 경고(◉ 노출·△ 오차)를 문장 맨 앞에 — 휴대폰 판정 줄이 넘쳐도 보이는 칸 안에 남는다(O-8)
+        const parts = previewParts(this.level, pv.report);
+        gi = { info: previewInfo(this.level, pv.report), warn: parts.warn };
       } catch {
-        info = '';
+        gi = { info: '', warn: '' };
       }
-      this.ghostInfo.set(pv, info);
+      this.ghostInfo.set(pv, gi);
     }
     return {
       scene: pv.scene,
       label: `미리보기 ${shownBeat}박 끝`,
       bad: !pv.accepted,
-      info: pv.accepted ? info : `거부: ${pv.message ?? ''}`,
+      info: pv.accepted ? gi.info : `거부: ${pv.message ?? ''}`,
+      warn: pv.accepted ? gi.warn : '',
     };
   }
 
@@ -1120,7 +1278,13 @@ export class PlayScreen {
         ([0, 1, 2, 3] as Subpose[]).map((q) => {
           const b = h(
             'button',
-            { class: `btn seg-btn${this.inspect?.q === q ? ' on' : ''}`, type: 'button', 'aria-pressed': this.inspect?.q === q ? 'true' : 'false' },
+            {
+              class: `btn seg-btn${this.inspect?.q === q ? ' on' : ''}`,
+              type: 'button',
+              'aria-pressed': this.inspect?.q === q ? 'true' : 'false',
+              'data-testid': `inspect-q-${q}`,
+              'aria-label': `세부 자세 ${q + 1}/4`,
+            },
             `${q + 1}/4`,
           );
           b.addEventListener('click', () => {
@@ -1163,7 +1327,18 @@ export class PlayScreen {
       this.elJudge.appendChild(
         h('span', { class: 'j-item' }, beat === 0 ? `0박 초기 자세 · ${clockLabel(L, 0)}` : `${beat}박`),
       );
-      if (pending) this.elJudge.appendChild(h('span', { class: `j-item ${pending.bad ? 'bad' : 'info'}` }, `${pending.label}: ${pending.info}`));
+      // 미리보기 항목(경고가 문장 맨 앞): 휴대폰(세로·가로)에서는 CSS order 로 박 이름보다 앞에 둬 가로 스크롤 없이 보이게(O-8·L-11)
+      if (pending)
+        this.elJudge.appendChild(
+          h(
+            'span',
+            { class: `j-item j-preview ${pending.bad ? 'bad' : 'info'}`, 'data-testid': 'judge-preview' },
+            `${pending.label}: `,
+            // 경고는 굵은 빨강으로(글은 그대로: '◉ +10 노출 예상(막내) · 윤곽 …')
+            pending.warn ? h('b', { class: 'j-warn' }, pending.warn) : null,
+            pending.warn ? pending.info.slice(pending.warn.length) : pending.info,
+          ),
+        );
       return;
     }
     const items: HTMLElement[] = [];
@@ -1182,13 +1357,21 @@ export class PlayScreen {
     for (const cc of rep.cueChecks) {
       if (cc.kind === 'hold') {
         if (cc.ok) holdOk.push(roleName(L, cc.roleId));
-        // 잠금 전(+4 만)·잠금 뒤(POST_EXIT_CUE) 공통 — 무엇이 틀렸는지 한 줄로
+        // 잠금 전(+4 만)·잠금 뒤(POST_EXIT_CUE) 공통 — 무엇이 틀렸는지 한 줄로.
+        // moved=false(잠금 뒤에만): 움직이지 않았는데 틀린 자세로 멈춰 있음(정지·재가동으로 필수 박 동작이 빠짐, O-12)
         else
           items.push(
             h(
               'span',
-              { class: 'j-item bad', 'data-cue': 'hold', title: `${roleName(L, cc.roleId)} 빈 박: 제자리 IoU ${cc.ious.map(fix2).join('/')} (1~4/4 자세, 0.80 이상이어야 함)` },
-              `✕ ${cueLabel(L, cc)} ${fix2(Math.min(...cc.ious))} — 빈 박(○)엔 멈춰 있어야 함`,
+              {
+                class: 'j-item bad',
+                'data-cue': 'hold',
+                'data-moved': cc.moved === false ? '0' : '1',
+                title: `${roleName(L, cc.roleId)} 빈 박: 제자리 IoU ${cc.ious.map(fix2).join('/')} (1~4/4 자세, 0.80 이상이어야 함) — ${holdWhy(cc)}`,
+              },
+              cc.moved === false
+                ? `✕ ${cueLabel(L, cc)} ${fix2(Math.min(...cc.ious))} — ${holdWhy(cc)}(필수 박 동작이 빠짐)`
+                : `✕ ${cueLabel(L, cc)} ${fix2(Math.min(...cc.ious))} — 빈 박(○)엔 멈춰 있어야 함`,
             ),
           );
         continue;
@@ -1361,12 +1544,14 @@ export class PlayScreen {
         h('span', null, CATEGORY_LABEL[cat]),
         cat !== 'wait' ? h('small', null, disabled ? '불가' : String(n)) : null,
       );
-      b.addEventListener('click', () => {
+      b.addEventListener('click', (ev) => {
         if (disabled) {
           toast(why || '할 수 있는 행동이 없음');
           return;
         }
+        const kb = this.kbdClick(ev);
         this.setCategory(cat);
+        if (kb) this.focusIntent = 'afterCat';
       });
       tabs.appendChild(b);
     }
@@ -1398,7 +1583,7 @@ export class PlayScreen {
           h('span', null, sub.label),
           h('small', null, toolTypeLabel(L, toolId)),
         );
-        chip.addEventListener('click', () => {
+        chip.addEventListener('click', (ev) => {
           if (this.drag?.active) return;
           if (disabled) {
             toast(req ? reqMsg ?? '' : `${sub.label}: 손 닿는 곳에 놓을 자리가 없음`);
@@ -1407,6 +1592,7 @@ export class PlayScreen {
           this.pick = { ...emptyPick(), category: 'install', sub: sub.key };
           this.pending = null;
           this.canvasFocus = -1;
+          if (this.kbdClick(ev)) this.focusIntent = 'afterSub';
           this.invalidate(true);
         });
         chip.addEventListener('pointerdown', (ev) => {
@@ -1436,10 +1622,11 @@ export class PlayScreen {
               : '🏃 달리기 2칸',
         );
         b.title = gait === 'walk' ? '허리를 굽혀 한 칸 걷기(몸이 낮음)' : '곧게 서서 1~2칸 달리기(머리가 드러나기 쉬움)';
-        b.addEventListener('click', () => {
+        b.addEventListener('click', (ev) => {
           if (!n) return toast('그 걸음으로 갈 수 있는 칸이 없음');
           this.pick = { ...this.pick, category: 'move', gait };
           this.pending = null;
+          if (this.kbdClick(ev)) this.focusIntent = 'afterSub';
           this.invalidate(true);
         });
         g.appendChild(b);
@@ -1457,9 +1644,10 @@ export class PlayScreen {
           h('span', { class: 'ico' }, sub.icon),
           sub.label,
         );
-        b.addEventListener('click', () => {
+        b.addEventListener('click', (ev) => {
           this.pick = { ...this.pick, category: 'adjust', sub: sub.key };
           this.pending = null;
+          if (this.kbdClick(ev)) this.focusIntent = 'afterSub';
           this.invalidate(true);
         });
         g.appendChild(b);
@@ -1483,8 +1671,9 @@ export class PlayScreen {
         { class: 'chip list-toggle', type: 'button', 'aria-expanded': 'false', 'data-testid': 'btn-list' },
         `☰ 목록 ${visible.length}`,
       );
-      tg.addEventListener('click', () => {
+      tg.addEventListener('click', (ev) => {
         this.listOpen = true;
+        if (this.kbdClick(ev)) this.focusIntent = 'afterSub';
         this.invalidate(true);
       });
       // 같은 줄(걸음·대상·작업대)에 붙여 도크 높이를 아낀다
@@ -1509,7 +1698,15 @@ export class PlayScreen {
           },
           label,
         );
-        b.addEventListener('click', () => this.schedule(actorId, a, beat, true));
+        b.addEventListener('click', (ev) => {
+          const kb = this.kbdClick(ev);
+          const cat = this.pick.category;
+          this.schedule(actorId, a, beat, true);
+          // 키보드로 예약해 계획 박이 다음 박으로 넘어갔으면 그 박의 분류 버튼으로(같은 박이면 같은 후보 testid 로 되살림)
+          if (kb && this.session.planBeat !== beat) this.focusIntent = 'afterCand';
+          // 안내가 틀린 칸이라 거부해 고르던 분류가 풀렸으면(R-12.12) 같은 후보 번호는 이제 다른 행동이다 — 방금 쓴 분류 버튼으로
+          else if (kb && cat && !this.pick.category) this.focusCat = cat;
+        });
         b.addEventListener('focus', () => this.setPending(a));
         b.addEventListener('pointerenter', (ev) => {
           if ((ev as PointerEvent).pointerType === 'mouse') this.setPending(a);
@@ -2262,20 +2459,13 @@ export class PlayScreen {
     const visible = this.visibleNow(legal);
     const cands = this.selectedActor ? canvasTargets(this.level, legal, this.pick, visible) : [];
     const k = ev.key;
-    if ((k === 'ArrowRight' || k === 'ArrowDown' || (k === 'Tab' && !ev.shiftKey)) && cands.length) {
-      if (k === 'Tab' && this.canvasFocus >= cands.length - 1) {
-        this.canvasFocus = -1;
-        return; // 다음 요소로 포커스 이동 허용
-      }
+    // 후보 이동은 화살표만 — Tab 은 다음 영역으로 넘어간다(5단계: 후보 수만큼 Tab 이 갇혀 행동 바까지 멀었음)
+    if ((k === 'ArrowRight' || k === 'ArrowDown') && cands.length) {
       ev.preventDefault();
       ev.stopPropagation();
       this.canvasFocus = (this.canvasFocus + 1) % cands.length;
       this.focusPendingFromCanvas(cands, visible);
-    } else if ((k === 'ArrowLeft' || k === 'ArrowUp' || (k === 'Tab' && ev.shiftKey)) && cands.length) {
-      if (k === 'Tab' && this.canvasFocus <= 0) {
-        this.canvasFocus = -1;
-        return;
-      }
+    } else if ((k === 'ArrowLeft' || k === 'ArrowUp') && cands.length) {
       ev.preventDefault();
       ev.stopPropagation();
       this.canvasFocus = (this.canvasFocus - 1 + cands.length) % cands.length;
@@ -2303,10 +2493,16 @@ export class PlayScreen {
 
   private onKey(e: KeyboardEvent): void {
     if (this.disposed) return;
-    if (isTextInput(document.activeElement)) return;
+    // 겹침 창(role=dialog, aria-modal): Tab 은 창 안에서만 돈다(글 입력 칸 포함)
+    if (e.key === 'Tab' && this.elOverlay.firstChild && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      this.trapTab(e);
+      return;
+    }
+    if (isTextInput(document.activeElement) && !(e.key === 'Escape' && this.elOverlay.firstChild)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if (this.elOverlay.querySelector('.overlay.modal') && k !== 'Escape') return;
+    // 겹침 창이 떠 있으면 단축키를 막는다(Esc = 닫기만)
+    if (this.elOverlay.firstChild && k !== 'Escape') return;
     if (document.activeElement === this.bsCanvas && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Tab'].includes(k)) return;
     if (/^[1-9]$/.test(k)) {
       const a = this.level.actors[Number(k) - 1];
@@ -2336,6 +2532,7 @@ export class PlayScreen {
     }
     if (k === 'Escape') {
       if (this.elOverlay.firstChild) {
+        e.preventDefault();
         this.closeOverlay();
         return;
       }
@@ -2344,7 +2541,13 @@ export class PlayScreen {
       } else if (this.pending || this.pick.sub || this.pick.category) {
         this.pick = { ...emptyPick(), gait: this.pick.gait };
         this.pending = null;
-      } else this.selectActor(null);
+        // 행동 바 안에서 Esc(고르던 것 취소): 초점은 분류 버튼으로 — 후보 버튼에 남아 미리보기가 다시 켜지지 않게
+        if (this.elAction.contains(document.activeElement)) this.focusIntent = 'cats';
+      } else {
+        // 배우 선택 해제: 행동 바 안에 초점이 있었으면 방금 놓은 배우의 초상으로
+        if (this.elAction.contains(document.activeElement)) this.focusPortrait = this.selectedActor;
+        this.selectActor(null);
+      }
       this.invalidate(true);
       return;
     }
@@ -2443,13 +2646,37 @@ export class PlayScreen {
 
   // ───────────────────────────── 겹침 창 ─────────────────────────────
 
-  private closeOverlay(): void {
+  /** 겹침 창 닫기. restore=true 면 창을 연 요소(없으면 대신할 곳)로 초점을 되돌린다 */
+  private closeOverlay(restore = true): void {
+    const had = !!this.elOverlay.firstChild;
     clear(this.elOverlay);
     this.failPanelBeat = null;
+    const ret = this.overlayReturn;
+    this.overlayReturn = null;
+    if (!had || !restore || !ret || this.disposed) return;
+    let t: HTMLElement | null = this.focusUsable(ret.el) ? ret.el : null;
+    if (!t && ret.testid) {
+      const byId = this.root.querySelector<HTMLElement>(`[data-testid="${ret.testid}"]`);
+      if (this.focusUsable(byId)) t = byId;
+    }
+    if (!t && ret.fallback === 'step') t = this.controlButton();
+    (t ?? this.skipLink).focus({ preventScroll: true });
   }
 
-  private overlay(card: HTMLElement, modal = true): void {
+  /**
+   * 겹침 창 열기(소개·메뉴·실패·결과·복원·내보내기 — 모두 role=dialog/alertdialog, aria-modal=true).
+   * Tab 은 창 안에서만 돌고(trapTab), Esc 로 닫으며, 닫으면 연 요소로 초점을 되돌린다.
+   * fallback: 연 요소가 없을 때(자동으로 뜬 창) 초점을 돌려줄 곳 — 'skip'(맨 앞 건너뛰기) / 'step'(한 박·재생·되감기)
+   */
+  private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip'): void {
+    if (!this.elOverlay.firstChild || !this.overlayReturn) {
+      const ae = document.activeElement as HTMLElement | null;
+      const el = ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
+      this.overlayReturn = { el, testid: el?.getAttribute('data-testid') ?? null, fallback };
+    }
     clear(this.elOverlay);
+    card.setAttribute('aria-modal', 'true');
+    if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
     const wrap = h('div', { class: `overlay${modal ? ' modal' : ''}` }, card);
     if (modal) {
       wrap.addEventListener('click', (e) => {
@@ -2458,7 +2685,19 @@ export class PlayScreen {
     }
     this.elOverlay.appendChild(wrap);
     const f = card.querySelector<HTMLElement>('button, textarea, input');
-    f?.focus({ preventScroll: true });
+    (f ?? card).focus({ preventScroll: true });
+  }
+
+  /** 겹침 창 Tab 가두기: 창 밖에 초점이 있거나 끝에서 넘어가면 창 안 처음/끝으로 */
+  private trapTab(e: KeyboardEvent): void {
+    const card = this.elOverlay.querySelector<HTMLElement>('[aria-modal="true"]');
+    if (!card) return;
+    const list = focusables(card);
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const to = trapTarget(list.length, i, e.shiftKey);
+    if (to === null) return;
+    e.preventDefault();
+    (to < 0 ? card : list[to]!).focus({ preventScroll: true });
   }
 
   showFailure(beat: number): void {
@@ -2511,7 +2750,7 @@ export class PlayScreen {
       h('p', { class: 'muted small' }, '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.'),
       h('div', { class: 'row' }, rw, rs, cont),
     );
-    this.overlay(card, false);
+    this.overlay(card, false, 'step');
     if (this.host.store.extras.sound) click('fail');
     this.invalidate(true);
   }
@@ -2547,9 +2786,11 @@ export class PlayScreen {
   /** 원인 박으로 가기: 진행한 박이면 세부 자세 검사, 그 배우를 골라 그 박 계획을 연다 */
   jumpTo(beat: number, actorId: ActorId | null): void {
     const s = this.session;
+    const kb = keyboardFocused(document.activeElement);
     this.pause();
-    clear(this.elOverlay);
-    this.failPanelBeat = null;
+    this.closeOverlay();
+    // 키보드로 [N박 보기]를 눌렀으면 그 배우의 행동 바(분류 버튼)로 초점을 옮긴다 — 없으면 창을 연 요소에 남음
+    if (kb && actorId) this.focusIntent = 'cats';
     s.ensure(Math.min(beat, s.total));
     const rep = s.report(beat);
     this.inspect = rep && beat <= s.cursor ? { beat, q: this.worstQ(rep) } : null;
@@ -2688,7 +2929,7 @@ export class PlayScreen {
       fails.length ? h('ul', { class: 'fail-list' }, fails) : null,
       h('div', { class: 'row wrap' }, nextB, replay, fix, title),
     );
-    this.overlay(card);
+    this.overlay(card, true, 'step');
     this.invalidate(true);
   }
 
@@ -2792,7 +3033,12 @@ export class PlayScreen {
         'div',
         { class: 'card menu-card', role: 'dialog', 'aria-label': '메뉴', 'data-testid': 'menu' },
         h('h2', null, '메뉴'),
-        h('p', { class: 'muted small' }, '키보드: 1·2·3 배우 · 화살표/Tab 대상 · Enter 확정 · Space 한 박 · P 재생 · Backspace 되감기 · Esc 취소'),
+        h(
+          'p',
+          { class: 'muted small', 'data-testid': 'menu-keys' },
+          '키보드: 1·2·3 배우 · 화살표 대상(무대 뒤 후보) · Enter 확정 · Space 한 박 · P 재생 · Backspace 되감기 · Esc 취소·창 닫기 · ',
+          '첫 Tab = ‘행동 바로 건너뛰기’ · 타임라인은 Tab 한 번에 들어가 화살표로 박·배우, Home·End 처음·끝 박, Enter 고르기 · 창이 떠 있으면 Tab 은 창 안에서만',
+        ),
         h('div', { class: 'col' }, items),
       ),
     );
@@ -2870,10 +3116,12 @@ export class PlayScreen {
       visibleBottom: (r) => this.visibleBottomFor(r),
       cursor: () => this.session.cursor,
       cellName: (c) => cellLabel(this.level, c),
-      onDone: () => {
+      onDone: (_skipped, hadFocus) => {
         this.host.store.setTutorialDone(this.level.id);
         this.tutorial = null;
         this.invalidate(true);
+        // 말풍선의 '건너뛰기'·'시작'을 키보드로 눌렀으면 초점을 행동 바(배우)로 — 본문으로 떨어지지 않게
+        if (hadFocus) this.focusActionBar();
       },
     });
     if (this.root.isConnected) this.mountTutorialEl();
