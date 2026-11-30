@@ -1,5 +1,7 @@
 /**
  * 대화상자·서랍(<dialog>). Esc 로 닫힌다(브라우저 기본 cancel). 바깥(배경)을 눌러도 닫힌다.
+ * 닫히면 연 버튼(returnFocus)으로 포커스를 돌려준다. Safari 는 버튼을 눌러도 포커스를 주지 않으므로
+ * document.activeElement 에 기대지 않고 연 버튼을 직접 받는다.
  * - confirmDialog: 확인 한 번(지금 끝내기)
  * - pickLexeme: 낱말 하나 고르기(손 내밀기)
  * - openBuilder: [낱말로 만들기] 서랍 — 키보드 없이 문장 완성
@@ -19,10 +21,11 @@ interface Opened {
 
 let dialogSeq = 0;
 
-function openDialog(className: string, title: string, body: HTMLElement[], onClosed?: () => void): Opened {
+function openDialog(className: string, title: string, body: HTMLElement[], onClosed?: () => void, returnFocus?: HTMLElement | null): Opened {
   dialogSeq += 1;
   const titleId = `dlg-title-${dialogSeq}`;
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const opener = returnFocus ?? active;
   const closeBtn = h('button', { type: 'button', class: 'btn small ghost dlg-close', 'aria-label': '닫기' }, '닫기 ✕');
   const dialog = h(
     'dialog',
@@ -39,7 +42,7 @@ function openDialog(className: string, title: string, body: HTMLElement[], onClo
   dialog.addEventListener('close', () => {
     dialog.remove();
     onClosed?.();
-    if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+    if (opener && document.contains(opener) && !(opener instanceof HTMLButtonElement && opener.disabled)) opener.focus({ preventScroll: true });
   });
   document.body.appendChild(dialog);
   try {
@@ -50,12 +53,12 @@ function openDialog(className: string, title: string, body: HTMLElement[], onClo
   return { dialog, close };
 }
 
-export function confirmDialog(opts: { title: string; body: string; confirm: string; cancel: string; danger?: boolean }): Promise<boolean> {
+export function confirmDialog(opts: { title: string; body: string; confirm: string; cancel: string; danger?: boolean; returnFocus?: HTMLElement | null }): Promise<boolean> {
   return new Promise((resolve) => {
     let answer = false;
     const yes = h('button', { type: 'button', class: `btn ${opts.danger ? 'danger' : 'primary'}` }, opts.confirm);
     const no = h('button', { type: 'button', class: 'btn' }, opts.cancel);
-    const d = openDialog('confirm', opts.title, [h('p', { class: 'dlg-body' }, opts.body), h('div', { class: 'dlg-actions' }, no, yes)], () => resolve(answer));
+    const d = openDialog('confirm', opts.title, [h('p', { class: 'dlg-body' }, opts.body), h('div', { class: 'dlg-actions' }, no, yes)], () => resolve(answer), opts.returnFocus);
     yes.addEventListener('click', () => {
       answer = true;
       d.close();
@@ -65,13 +68,25 @@ export function confirmDialog(opts: { title: string; body: string; confirm: stri
   });
 }
 
-/** 이동 낱말 목록(검색) — 누르면 onPick */
-function lexemeList(dict: CompiledDict, mine: Pocket, theirs: Pocket | null, partnerName: string, onPick: (id: string, li: HTMLElement) => void, first: string[] = []): HTMLElement {
+/**
+ * 이동 낱말 목록(검색) — 누르면 onPick.
+ * mine/theirs 는 그릴 때마다 읽는다(서랍을 연 동안 메시지가 오가도 개수가 최신).
+ */
+function lexemeList(
+  dict: CompiledDict,
+  mineOf: () => Pocket,
+  theirsOf: (() => Pocket) | null,
+  partnerName: string,
+  onPick: (id: string, li: HTMLElement) => void,
+  first: string[] = [],
+): { el: HTMLElement; refresh(): void } {
   const search = h('input', { type: 'search', class: 'search', placeholder: '표제어 찾기(예: 저녁, 기다리다)', 'aria-label': '표제어 찾기', enterkeyhint: 'search' });
   const list = h('ul', { class: 'lex-list' });
   const ids = [...new Set([...first.filter((id) => dict.moving.has(id)), ...[...dict.movingIds].sort((a, b) => shortName(dict, a).localeCompare(shortName(dict, b), 'ko'))])];
   const render = (): void => {
     const q = search.value.trim();
+    const mine = mineOf();
+    const theirs = theirsOf ? theirsOf() : null;
     const items: HTMLElement[] = [];
     for (const id of ids) {
       const name = shortName(dict, id);
@@ -95,11 +110,18 @@ function lexemeList(dict: CompiledDict, mine: Pocket, theirs: Pocket | null, par
   };
   search.addEventListener('input', render);
   render();
-  return h('div', { class: 'lex-picker' }, search, list);
+  return { el: h('div', { class: 'lex-picker' }, search, list), refresh: render };
 }
 
 /** 손 내밀기: 낱말 하나 고르기 */
-export function pickLexeme(opts: { dict: CompiledDict; mine: Pocket; theirs: Pocket; partnerName: string; first?: string[] }): Promise<string | null> {
+export function pickLexeme(opts: {
+  dict: CompiledDict;
+  mine: () => Pocket;
+  theirs: () => Pocket;
+  partnerName: string;
+  first?: string[];
+  returnFocus?: HTMLElement | null;
+}): Promise<string | null> {
   return new Promise((resolve) => {
     let picked: string | null = null;
     const body = [
@@ -118,15 +140,22 @@ export function pickLexeme(opts: { dict: CompiledDict; mine: Pocket; theirs: Poc
           d.close();
         },
         opts.first,
-      ),
+      ).el,
     ];
-    const d = openDialog('drawer picker', '손 내밀기 — 낱말 고르기', body, () => resolve(picked));
+    const d = openDialog('drawer picker', '손 내밀기 — 낱말 고르기', body, () => resolve(picked), opts.returnFocus);
     d.dialog.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
   });
 }
 
 /** [낱말로 만들기] 서랍 */
-export function openBuilder(opts: { dict: CompiledDict; composer: Composer; mine: () => Pocket; first?: string[]; summary: () => string }): void {
+export function openBuilder(opts: {
+  dict: CompiledDict;
+  composer: Composer;
+  mine: () => Pocket;
+  first?: string[];
+  summary: () => string;
+  returnFocus?: HTMLElement | null;
+}): void {
   const { dict, composer } = opts;
   const draftEl = h('p', { class: 'draft-mini', 'aria-live': 'polite' });
   const sumEl = h('p', { class: 'draft-sum' });
@@ -169,7 +198,7 @@ export function openBuilder(opts: { dict: CompiledDict; composer: Composer; mine
   panelMoving.appendChild(
     lexemeList(
       dict,
-      opts.mine(),
+      opts.mine,
       null,
       '',
       (id, li) => {
@@ -207,7 +236,7 @@ export function openBuilder(opts: { dict: CompiledDict; composer: Composer; mine
         fl.querySelector<HTMLButtonElement>('button')?.focus();
       },
       opts.first,
-    ),
+    ).el,
   );
 
   // 무료 팔레트
@@ -271,13 +300,18 @@ export function openBuilder(opts: { dict: CompiledDict; composer: Composer; mine
     ),
   );
   const done = h('button', { type: 'button', class: 'btn primary' }, '다 만들었어요 · 닫기');
-  const d = openDialog('drawer builder', '낱말로 만들기', [
-    draftEl,
-    editRow,
-    h('div', { class: 'tabs', role: 'tablist', 'aria-label': '낱말 종류' }, tabMoving, tabFree),
-    h('div', { class: 'builder-scroll' }, panelMoving, panelFree),
-    h('footer', { class: 'dlg-foot' }, sumEl, done),
-  ]);
+  const d = openDialog(
+    'drawer builder',
+    '낱말로 만들기',
+    [
+      h('div', { class: 'draft-bar' }, draftEl, editRow),
+      h('div', { class: 'tabs', role: 'tablist', 'aria-label': '낱말 종류' }, tabMoving, tabFree),
+      h('div', { class: 'builder-scroll' }, panelMoving, panelFree),
+      h('footer', { class: 'dlg-foot' }, sumEl, done),
+    ],
+    undefined,
+    opts.returnFocus,
+  );
   done.addEventListener('click', () => d.close());
   refreshDraft();
   tabMoving.focus();

@@ -69,7 +69,7 @@ export function mountPractice(root: HTMLElement): () => void {
     },
     { idPrefix: 'practice', actions: [builderBtn] },
   );
-  builderBtn.addEventListener('click', () => openBuilder({ dict, composer, mine: () => bal.A, first: attention(), summary: () => composer.summary() }));
+  builderBtn.addEventListener('click', () => openBuilder({ dict, composer, mine: () => bal.A, first: attention(), summary: () => composer.summary(), returnFocus: builderBtn }));
 
   const head = h(
     'header',
@@ -85,9 +85,13 @@ export function mountPractice(root: HTMLElement): () => void {
     { class: 'chat-layout practice' },
     head,
     side,
-    h('div', { class: 'banners' }, hintEl, noticeEl),
-    h('main', { id: 'main', tabindex: '-1', class: 'chat-main' }, scrollEl),
-    h('div', { class: 'composer-wrap' }, composer.el),
+    h(
+      'div',
+      { class: 'chat-col' },
+      h('div', { class: 'banners' }, hintEl, noticeEl),
+      h('main', { id: 'main', tabindex: '-1', class: 'chat-main' }, scrollEl),
+      h('div', { class: 'composer-wrap' }, composer.el),
+    ),
   );
   replaceChildren(root, layout);
   document.title = '60초 혼자 연습 · 말의 질량 보존 메신저';

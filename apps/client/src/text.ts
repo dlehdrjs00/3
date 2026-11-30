@@ -58,15 +58,24 @@ export function cleanDraft(value: string, caret: number): CleanResult {
 const NO_SPACE_BEFORE = /^[.,?!~…)'"’”]/u;
 const PUNCT_NEXT = /^[\s.,?!~…)'"’”]/u;
 
-export function insertAt(value: string, caret: number, piece: string): { value: string; start: number; end: number; caret: number } {
+/**
+ * 결과: value(새 값), [start,end) = 넣은 낱말 구간, caret = 넣은 뒤 커서.
+ * at·removed·added = 편집 하나로 본 변화(옛 값의 [at, at+removed) 가 길이 added 인 글로 바뀜). 뜻 선택 위치를 옮길 때 쓴다.
+ * 문장부호(?, ! 등)는 앞말에 붙인다: 커서 앞 공백을 지우고 붙인다("먹자 " + "?" → "먹자?").
+ */
+export function insertAt(
+  value: string,
+  caret: number,
+  piece: string,
+): { value: string; start: number; end: number; caret: number; at: number; removed: number; added: number } {
   const pos = Math.max(0, Math.min(caret, value.length));
-  const before = value.slice(0, pos);
-  const after = value.slice(pos);
   const attach = NO_SPACE_BEFORE.test(piece);
+  const before = attach ? value.slice(0, pos).replace(/[ ]+$/u, '') : value.slice(0, pos);
+  const after = value.slice(pos);
   const lead = !attach && before.length > 0 && !/\s$/u.test(before) && !/[('"‘“]$/u.test(before) ? ' ' : '';
   const trail = after.length > 0 && !PUNCT_NEXT.test(after) ? ' ' : '';
   const start = before.length + lead.length;
   const end = start + piece.length;
   const next = before + lead + piece + trail + after;
-  return { value: next, start, end, caret: end + trail.length };
+  return { value: next, start, end, caret: end + trail.length, at: before.length, removed: pos - before.length, added: lead.length + piece.length + trail.length };
 }

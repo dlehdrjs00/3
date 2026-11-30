@@ -5,7 +5,9 @@
  * - 분석은 서버와 같은 analyze(방의 사전 버전). 칩은 ledger/pure.ts 의 annotate.
  * - IME 조합 중(compositionstart~end, isComposing, keyCode 229)에는 "입력 중 · 참고용"으로 보이고 Enter 로 보내지 않는다.
  *   조합을 확정하는 Enter 는 확정만 한다. 줄바꿈은 넣지 않는다.
- * - 뜻 선택은 canonical 오프셋의 SenseChoice 로 보내고, 글이 바뀌면 같은 표면형·같은 순서의 구간에 다시 맞춘다.
+ * - 뜻 선택은 canonical 오프셋의 SenseChoice 로 보낸다. 글이 바뀌면 고른 구간의 시작 위치를 편집 위치에 맞춰 옮기고
+ *   (앞뒤 공통 부분 비교, 낱말 넣기·제안 바꾸기는 정확한 편집 위치), 옮긴 자리에 같은 표면형의 뜻 미선택 구간이 있을 때만 다시 적용한다.
+ *   같은 표면형이 여럿일 때 "몇 번째"로 맞추면 앞에 같은 낱말을 넣는 순간 고른 뜻이 다른 구간으로 옮겨 가므로 위치로 맞춘다.
  */
 import { analyze, choicesFor } from '../../../packages/word-mass/src/analyzer/index.ts';
 import { MAX_TEXT_LEN, type Analysis, type CompiledDict, type MoveLine, type SendPayload, type SenseChoice } from '../../../packages/word-mass/src/contracts.ts';
@@ -29,10 +31,51 @@ export interface ComposerHost {
 }
 
 interface Selection {
+  /** 마지막으로 분석한 canonical 기준 구간 시작 */
+  start: number;
   surface: string;
-  /** 같은 표면형의 뜻 미선택 구간 중 몇 번째인가(0부터) */
-  nth: number;
   lexemeId: string;
+}
+
+/** 편집 하나: canonical 의 [at, at+removed) 가 길이 added 인 글로 바뀌었다 */
+interface Edit {
+  at: number;
+  removed: number;
+  added: number;
+}
+
+/** 편집 하나로 설명되는가(앞·뒤 글이 그대로인가) */
+function editFits(prev: string, next: string, e: Edit): boolean {
+  return (
+    e.at >= 0 &&
+    e.at + e.removed <= prev.length &&
+    next.length - prev.length === e.added - e.removed &&
+    prev.slice(0, e.at) === next.slice(0, e.at) &&
+    prev.slice(e.at + e.removed) === next.slice(e.at + e.added)
+  );
+}
+
+/**
+ * 옛 글의 위치 → 새 글의 위치. 바뀐 구간 안이면 -1.
+ * 1) 정확한 편집(낱말 넣기)이 있으면 그것, 2) 편집 뒤 커서 위치로 본 넣기·지우기가 앞뒤 글과 맞으면 그것
+ *    ("꺼져" 앞에 "꺼져 "를 붙여 넣으면 앞뒤 공통 부분만으로는 어느 쪽이 새 것인지 모른다),
+ * 3) 아니면 앞뒤 공통 부분.
+ */
+function positionMapper(prev: string, next: string, edit: Edit | null, caret: number | null): (pos: number) => number {
+  const byEdit = (e: Edit) => (pos: number) => (pos < e.at ? pos : pos >= e.at + e.removed ? pos - e.removed + e.added : -1);
+  if (edit && editFits(prev, next, edit)) return byEdit(edit);
+  if (caret !== null) {
+    const d = next.length - prev.length;
+    const guess: Edit | null = d > 0 ? { at: caret - d, removed: 0, added: d } : d < 0 ? { at: caret, removed: -d, added: 0 } : null;
+    if (guess && editFits(prev, next, guess)) return byEdit(guess);
+  }
+  let p = 0;
+  const max = Math.min(prev.length, next.length);
+  while (p < max && prev.charCodeAt(p) === next.charCodeAt(p)) p++;
+  let q = 0;
+  while (q < max - p && prev.charCodeAt(prev.length - 1 - q) === next.charCodeAt(next.length - 1 - q)) q++;
+  const delta = next.length - prev.length;
+  return (pos) => (pos < p ? pos : pos >= prev.length - q ? pos + delta : -1);
 }
 
 export interface ComposerOptions {
@@ -66,6 +109,10 @@ export class Composer {
   private base!: Analysis;
   private final!: Analysis;
   private applied: SenseChoice[] = [];
+  /** 다음 분석에서 뜻 선택 위치를 옮길 때 쓸 정확한 편집(낱말 넣기·제안 바꾸기). 없으면 앞뒤 공통 부분으로 짐작한다 */
+  private pendingEdit: Edit | null = null;
+  /** 마지막 입력 직후 커서(편집 위치 짐작용) */
+  private caretAfterInput: number | null = null;
   private annots: MorphAnnotation[] = [];
   private openError: number | null = null;
   private sending = false;
@@ -215,7 +262,12 @@ export class Composer {
     if (this.ta.readOnly) return;
     const focused = document.activeElement === this.ta;
     const caret = focused ? (this.ta.selectionStart ?? this.ta.value.length) : Math.min(this.caret, this.ta.value.length);
-    const r = insertAt(this.ta.value, caret, piece);
+    const before = this.ta.value;
+    const r = insertAt(before, caret, piece);
+    // 입력칸 값이 canonical(+끝 공백)과 같을 때만 정확한 편집 위치를 canonical 위치로 쓸 수 있다
+    if (before.startsWith(this.base.canonical) && r.at + r.removed <= this.base.canonical.length) {
+      this.pendingEdit = { at: r.at, removed: r.removed, added: r.added };
+    }
     this.ta.value = r.value;
     this.caret = r.caret;
     this.issue = null;
@@ -289,6 +341,7 @@ export class Composer {
 
   private onTextChanged(): void {
     this.caret = this.ta.selectionStart ?? this.ta.value.length;
+    this.caretAfterInput = this.caret;
     this.issue = null;
     this.openError = null;
     this.analyzeDraft();
@@ -338,21 +391,22 @@ export class Composer {
     const { dict } = this.host;
     const text = this.ta.value;
     const base = analyze(text, dict);
-    // 저장된 뜻 선택을 지금 글의 같은 표면형·같은 순서 구간에 다시 맞춘다
-    const nthOf = new Map<string, number>();
-    const slots = base.pendingSenses.map((p) => {
-      const n = nthOf.get(p.surface) ?? 0;
-      nthOf.set(p.surface, n + 1);
-      return { p, nth: n };
-    });
+    // 저장된 뜻 선택을 편집 위치만큼 옮겨, 옮긴 자리의 같은 표면형 뜻 미선택 구간에 다시 맞춘다
+    const prevCanonical = this.base ? this.base.canonical : '';
+    const map =
+      prevCanonical === base.canonical ? (pos: number) => pos : positionMapper(prevCanonical, base.canonical, this.pendingEdit, this.caretAfterInput);
+    this.pendingEdit = null;
+    this.caretAfterInput = null;
     const kept: Selection[] = [];
     const applied: SenseChoice[] = [];
     for (const sel of this.selections) {
-      const slot = slots.find((s) => s.p.surface === sel.surface && s.nth === sel.nth);
-      if (!slot || !slot.p.candidates.some((c) => c.lexemeId === sel.lexemeId)) continue;
-      if (applied.some((a) => a.start === slot.p.start)) continue;
-      kept.push(sel);
-      applied.push({ start: slot.p.start, end: slot.p.end, surface: slot.p.surface, lexemeId: sel.lexemeId });
+      const start = map(sel.start);
+      if (start < 0) continue;
+      const slot = base.pendingSenses.find((p) => p.start === start && p.surface === sel.surface);
+      if (!slot || !slot.candidates.some((c) => c.lexemeId === sel.lexemeId)) continue;
+      if (applied.some((a) => a.start === slot.start)) continue;
+      kept.push({ start, surface: sel.surface, lexemeId: sel.lexemeId });
+      applied.push({ start: slot.start, end: slot.end, surface: slot.surface, lexemeId: sel.lexemeId });
     }
     this.selections = kept;
     this.applied = applied;
@@ -381,14 +435,10 @@ export class Composer {
     for (const c of candidates) this.choose(c.surface, c.start, lexemeId);
   }
 
+  /** start 는 지금 base(마지막 분석) 기준 */
   private choose(surface: string, start: number, lexemeId: string | null): void {
-    let nth = 0;
-    for (const p of this.base.pendingSenses) {
-      if (p.start === start) break;
-      if (p.surface === surface) nth += 1;
-    }
-    this.selections = this.selections.filter((s) => !(s.surface === surface && s.nth === nth));
-    if (lexemeId) this.selections.push({ surface, nth, lexemeId });
+    this.selections = this.selections.filter((s) => s.start !== start);
+    if (lexemeId) this.selections.push({ start, surface, lexemeId });
   }
 
   /** 지금 이동 내역(문장 순서) */
@@ -497,11 +547,8 @@ export class Composer {
 
     // 뜻 고르기(뜻이 둘 이상인 구간마다 한 줄)
     const rows: HTMLElement[] = [];
-    const nthOf = new Map<string, number>();
     for (const p of this.base.pendingSenses) {
-      const nth = nthOf.get(p.surface) ?? 0;
-      nthOf.set(p.surface, nth + 1);
-      const sel = this.selections.find((s) => s.surface === p.surface && s.nth === nth);
+      const sel = this.selections.find((s) => s.start === p.start && s.surface === p.surface);
       rows.push(
         h(
           'div',

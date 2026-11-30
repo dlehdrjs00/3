@@ -33,14 +33,53 @@ export function setReduceMotion(v: boolean): void {
 
 document.documentElement.classList.toggle('reduce-motion', reduceMotionPref);
 
+function systemReduceQuery(): MediaQueryList | null {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 움직임 줄이기 토글. 이 기기 설정(localStorage)을 바꾼다.
+ * 기기(시스템) 설정이 이미 움직임을 줄이고 있으면 켜진 채로 잠그고 "기기 설정으로 켜짐"이라고 알려 준다
+ * (토글을 꺼도 애니메이션이 돌아오지 않으므로 꺼진 것처럼 보이면 안 된다).
+ * 화면이 바뀌어 토글이 문서에서 빠지면 동기화 목록에서도 빠진다.
+ */
 export function motionToggle(): HTMLElement {
-  const box = h('input', { type: 'checkbox', class: 'toggle-input', checked: reduceMotionPref });
+  const box = h('input', { type: 'checkbox', class: 'toggle-input' });
+  const note = h('small', { class: 'sub toggle-note', hidden: true }, ' 기기 설정으로 켜짐');
+  const label = h('label', { class: 'toggle' }, box, h('span', null, '움직임 줄이기'), note);
+  const mq = systemReduceQuery();
+  const render = (): void => {
+    const system = !!mq?.matches;
+    box.checked = system || reduceMotionPref;
+    box.disabled = system;
+    note.hidden = !system;
+  };
   box.addEventListener('change', () => setReduceMotion(box.checked));
-  const sync = (v: boolean): void => {
-    box.checked = v;
+  // 토글은 화면을 그릴 때 바로 문서에 붙으므로, 나중에 불렸을 때 문서 밖이면 사라진 화면의 것이다
+  const sync = (): void => {
+    if (!label.isConnected) {
+      motionListeners.delete(sync);
+      try {
+        mq?.removeEventListener('change', sync);
+      } catch {
+        // 무시
+      }
+      return;
+    }
+    render();
   };
   motionListeners.add(sync);
-  return h('label', { class: 'toggle' }, box, h('span', null, '움직임 줄이기'));
+  try {
+    mq?.addEventListener('change', sync);
+  } catch {
+    // 옛 브라우저: 시스템 설정 변화는 다음 화면에서 반영
+  }
+  render();
+  return label;
 }
 
 // ------------------------------------------------------------------ 윗줄

@@ -2,6 +2,8 @@
  * 대화 화면(phase active).
  * 머리(남은 시간 · 상대 접속 · 지금 끝내기) / 주머니 / 손 내밀기 / 메시지 목록 / 작성기.
  * 휴대폰 세로: 머리 → 주머니 요약 → 메시지 → 하단 작성기. 넓은 화면(≥900px): 왼쪽 대화+작성기 | 오른쪽 주머니.
+ * 높이가 낮은 가로 화면(휴대폰 가로): 왼쪽 대화+작성기 | 오른쪽 머리+주머니(메시지 자리를 먼저 지킨다).
+ * 안내 줄·메시지·작성기는 .chat-col 하나로 묶여 있어 레이아웃마다 한 덩어리로 옮겨진다.
  */
 import { LAST_CALL_MS, type ChatMessageView, type MoveLine, type SendPayload, type WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { Composer, type SendResult } from './composer.ts';
@@ -16,7 +18,8 @@ import { motionToggle, reducedMotion } from './ui.ts';
 
 const RECENT_RECEIVED_MSGS = 3;
 const MAX_RECEIVED_CHIPS = 8;
-const OTHER_TAB_TIMEOUT_MS = 20_000;
+/** 같은 좌석 다른 탭의 '보내는 중' 잠금 최대 시간. 그 탭이 닫히거나 응답을 못 받아 'pending off'가 오지 않아도 이 시간이 지나면 풀린다 */
+export const OTHER_TAB_TIMEOUT_MS = 20_000;
 
 export function receiptLine(ctxDict: Parameters<typeof formatMoves>[0], m: ChatMessageView): string {
   if (m.moves.length === 0) return '이동 없음(무료어만)';
@@ -50,9 +53,16 @@ export class ChatScreen implements PhaseScreen {
   private lastCallShown = false;
   private lastCallDismissed = false;
   private otherTabPendingUntil = 0;
+  private otherTabTimer = 0;
+  /** 이 탭이 지금 send 응답을 기다리는 중인가(다른 탭 잠금 알림용) */
+  private sendingNow = false;
   private timeUp = false;
   private busy = false;
   private onVisibility = (): void => this.flushAcks();
+  /** 보내던 중에 탭이 닫히면 다른 탭의 잠금을 바로 푼다(시간 제한을 기다리지 않게) */
+  private onPageHide = (): void => {
+    if (this.sendingNow) this.postPending(false);
+  };
 
   constructor(private readonly ctx: RoomCtx) {
     const v = ctx.view();
@@ -120,7 +130,14 @@ export class ChatScreen implements PhaseScreen {
       { idPrefix: 'chat', actions: [builderBtn, this.signalBtn] },
     );
     builderBtn.addEventListener('click', () =>
-      openBuilder({ dict, composer: this.composer, mine: () => this.ctx.view().pockets.mine, first: this.attention(), summary: () => this.composer.summary() }),
+      openBuilder({
+        dict,
+        composer: this.composer,
+        mine: () => this.ctx.view().pockets.mine,
+        first: this.attention(),
+        summary: () => this.composer.summary(),
+        returnFocus: builderBtn,
+      }),
     );
     this.signalBtn.addEventListener('click', () => void this.signal());
 
@@ -134,9 +151,13 @@ export class ChatScreen implements PhaseScreen {
       { class: 'chat-layout' },
       head,
       side,
-      h('div', { class: 'banners' }, this.lastCallEl, this.signalEl, this.actionStatus),
-      h('main', { id: 'main', tabindex: '-1', class: 'chat-main' }, this.scrollEl),
-      h('div', { class: 'composer-wrap' }, this.composer.el),
+      h(
+        'div',
+        { class: 'chat-col' },
+        h('div', { class: 'banners' }, this.lastCallEl, this.signalEl, this.actionStatus),
+        h('main', { id: 'main', tabindex: '-1', class: 'chat-main' }, this.scrollEl),
+        h('div', { class: 'composer-wrap' }, this.composer.el),
+      ),
     );
 
     // ---- 자동 확인(받은 메시지가 화면에 보이면 ack)
@@ -155,6 +176,7 @@ export class ChatScreen implements PhaseScreen {
           )
         : null;
     document.addEventListener('visibilitychange', this.onVisibility);
+    window.addEventListener('pagehide', this.onPageHide);
 
     // ---- 다른 탭(같은 좌석)에서 보내는 중이면 버튼을 막는다
     let ch: BroadcastChannel | null = null;
@@ -168,8 +190,7 @@ export class ChatScreen implements PhaseScreen {
       ch.onmessage = (e: MessageEvent) => {
         const d = e.data as { t?: string; on?: boolean };
         if (d?.t !== 'pending') return;
-        this.otherTabPendingUntil = d.on ? Date.now() + OTHER_TAB_TIMEOUT_MS : 0;
-        this.composer.refresh();
+        this.setOtherTabPending(!!d.on);
       };
     }
 
@@ -218,12 +239,44 @@ export class ChatScreen implements PhaseScreen {
   destroy(): void {
     this.pockets.destroy();
     window.clearInterval(this.timer);
+    window.clearTimeout(this.otherTabTimer);
+    this.otherTabTimer = 0;
     this.observer?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    window.removeEventListener('pagehide', this.onPageHide);
+    // 보내던 중에 화면을 떠나면(종료 등) 다른 탭이 시간 제한까지 기다리지 않게 먼저 알린다
+    if (this.sendingNow) this.postPending(false);
     try {
       this.channel?.close();
     } catch {
       // 무시
+    }
+  }
+
+  // ---------------------------------------------------------------- 다른 탭(같은 좌석)
+
+  /** 다른 탭의 '보내는 중' 알림. 켜지면 시간 제한 타이머를 걸어 그 탭이 사라져도 스스로 풀리게 한다 */
+  private setOtherTabPending(on: boolean): void {
+    window.clearTimeout(this.otherTabTimer);
+    this.otherTabTimer = 0;
+    if (on) {
+      this.otherTabPendingUntil = Date.now() + OTHER_TAB_TIMEOUT_MS;
+      this.otherTabTimer = window.setTimeout(() => {
+        this.otherTabTimer = 0;
+        this.otherTabPendingUntil = 0;
+        this.composer.refresh();
+      }, OTHER_TAB_TIMEOUT_MS);
+    } else {
+      this.otherTabPendingUntil = 0;
+    }
+    this.composer.refresh();
+  }
+
+  private postPending(on: boolean): void {
+    try {
+      this.channel?.postMessage({ t: 'pending', on });
+    } catch {
+      // 닫힌 채널 등: 다른 탭은 시간 제한으로 풀린다
     }
   }
 
@@ -403,15 +456,21 @@ export class ChatScreen implements PhaseScreen {
   }
 
   private async send(p: SendPayload): Promise<SendResult> {
-    this.channel?.postMessage({ t: 'pending', on: true });
+    this.sendingNow = true;
+    this.postPending(true);
     try {
       const res = await this.ctx.cmd('send', p);
       if (res.outcome.status === 'accepted') return { ok: true };
-      return { ok: false, reason: reasonFromOutcome(res.outcome, this.ctx.dict, true) };
+      // STALE_VERSION 직후 받은 새 뷰의 마지막 메시지가 내 좌석 것이면 상대가 아니라 내 다른 탭(기기)이 먼저 보낸 것이다
+      const v = this.ctx.view();
+      const last = v.messages[v.messages.length - 1];
+      const lastFromMe = !!last && last.from === v.you;
+      return { ok: false, reason: reasonFromOutcome(res.outcome, this.ctx.dict, true, { lastFromMe }) };
     } catch (e) {
       return { ok: false, reason: reasonFromError(e) };
     } finally {
-      this.channel?.postMessage({ t: 'pending', on: false });
+      this.sendingNow = false;
+      this.postPending(false);
     }
   }
 
@@ -452,13 +511,30 @@ export class ChatScreen implements PhaseScreen {
     } finally {
       this.busy = false;
       if (this.ctx.view().phase === 'active') this.renderAll(this.ctx.view());
+      // 누른 버튼(거두기·숨기기)이 사라졌으면 포커스를 잃지 않게 [손 내밀기]로 옮긴다
+      this.keepFocus(() => this.signalBtn);
     }
+  }
+
+  /** 포커스가 사라진 요소·비활성 버튼에 남았으면 대신할 곳으로 옮긴다(키보드·화면 낭독기 사용자의 자리 유지) */
+  private keepFocus(fallback: () => HTMLElement | null | undefined): void {
+    const a = document.activeElement;
+    const lost = !a || a === document.body || !a.isConnected || (a instanceof HTMLButtonElement && a.disabled);
+    if (!lost) return;
+    const el = fallback();
+    if (el && el.isConnected && !(el instanceof HTMLButtonElement && el.disabled)) el.focus({ preventScroll: true });
   }
 
   private async signal(): Promise<void> {
     if (this.busy) return;
-    const v = this.ctx.view();
-    const id = await pickLexeme({ dict: this.ctx.dict, mine: v.pockets.mine, theirs: v.pockets.theirs, partnerName: this.ctx.partnerName(), first: this.attention() });
+    const id = await pickLexeme({
+      dict: this.ctx.dict,
+      mine: () => this.ctx.view().pockets.mine,
+      theirs: () => this.ctx.view().pockets.theirs,
+      partnerName: this.ctx.partnerName(),
+      first: this.attention(),
+      returnFocus: this.signalBtn,
+    });
     if (!id) return;
     this.busy = true;
     this.showAction('');
@@ -471,6 +547,8 @@ export class ChatScreen implements PhaseScreen {
     } finally {
       this.busy = false;
       if (this.ctx.view().phase === 'active') this.renderAll(this.ctx.view());
+      // 손을 내밀면 [손 내밀기]가 비활성이 되어 포커스가 사라진다 → 방금 생긴 [거두기]로
+      this.keepFocus(() => this.signalEl.querySelector<HTMLButtonElement>('.signal.mine button') ?? this.signalBtn);
     }
   }
 
@@ -481,6 +559,7 @@ export class ChatScreen implements PhaseScreen {
       confirm: '지금 끝내기',
       cancel: '계속 대화하기',
       danger: true,
+      returnFocus: this.endBtn,
     });
     if (!ok) return;
     this.endBtn.disabled = true;

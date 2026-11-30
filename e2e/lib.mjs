@@ -281,6 +281,8 @@ export class Scenario {
  * page.routeWebSocket 으로 /ws 를 가로챈다. 평소에는 그대로 전달하고 모든 프레임을 rec 에 기록한다.
  * rec.control.refuse = true 이면 새 연결을 서버에 잇지 않고 바로 닫는다(연결 실패 흉내).
  * rec.control.onClientMessage(json, raw, conn) 가 'handled' 를 돌려주면 서버로 보내지 않는다(붙잡기·끊기용).
+ * rec.control.onServerMessage(json, raw, conn) 가 문자열을 돌려주면 그 문자열을 화면에 대신 보낸다(뷰 바꿔치기용),
+ * 'handled' 면 화면에 보내지 않는다. rec.recv 에는 서버가 실제로 보낸 프레임이 남는다.
  */
 export async function tapSockets(page, rec) {
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -302,6 +304,14 @@ export async function tapSockets(page, rec) {
     srv.onMessage((m) => {
       const j = parseJson(m);
       rec.recv.push(j);
+      if (c.onServerMessage) {
+        const r = c.onServerMessage(j, m, conn);
+        if (r === 'handled') return;
+        if (typeof r === 'string') {
+          ws.send(r);
+          return;
+        }
+      }
       ws.send(m);
     });
   });

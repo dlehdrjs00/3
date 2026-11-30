@@ -57,23 +57,35 @@ const GUIDE: Record<string, string> = {
 };
 
 const PARTNER_FIRST = '상대가 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.';
+/** 같은 좌석의 다른 탭(또는 다른 기기)이 먼저 보내 버전이 바뀐 경우 */
+const SELF_FIRST = '다른 탭에서 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.';
+/** 미리보기 이동 내역이 서버 분석과 다를 때: 같은 글·같은 뜻 선택이면 화면 번들과 서버의 분석기·사전이 다를 때만 생긴다 */
+const PREVIEW_DIFF_GUIDE = '화면의 사전이 서버와 다를 수 있어요. 새로 고침한 뒤 다시 확인해 주세요.';
+
+export interface OutcomeContext {
+  /** STALE_VERSION 직후 받은 새 뷰의 마지막 메시지를 내 좌석이 보냈는가(= 내 다른 탭이 먼저 보냄) */
+  lastFromMe?: boolean;
+}
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** 명령 거절 결과 → 문구 */
-export function reasonFromOutcome(o: CommandOutcome, dict: CompiledDict | null, inActive = true): Reason {
+export function reasonFromOutcome(o: CommandOutcome, dict: CompiledDict | null, inActive = true, ctx: OutcomeContext = {}): Reason {
   const code = o.code ?? 'REJECTED';
   const msg = o.message ?? '요청이 거절되었어요.';
   const d = isObj(o.detail) ? o.detail : {};
-  if (code === 'STALE_VERSION' || code === 'PREVIEW_MISMATCH') {
+  if (code === 'STALE_VERSION') {
     return {
       code,
-      headline: inActive ? PARTNER_FIRST : '방 상태가 바뀌었어요. 바뀐 내용을 확인한 뒤 다시 눌러 주세요.',
+      headline: inActive ? (ctx.lastFromMe ? SELF_FIRST : PARTNER_FIRST) : '방 상태가 바뀌었어요. 바뀐 내용을 확인한 뒤 다시 눌러 주세요.',
       guidance: msg,
       reanalyze: true,
     };
+  }
+  if (code === 'PREVIEW_MISMATCH') {
+    return { code, headline: msg, guidance: PREVIEW_DIFF_GUIDE, reanalyze: true };
   }
   const r: Reason = { code, headline: msg, guidance: GUIDE[code] ?? '' };
   if (code === 'INSUFFICIENT' && Array.isArray(d.shortages)) {

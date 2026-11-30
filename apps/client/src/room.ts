@@ -4,11 +4,14 @@
  * - 이 기기의 localStorage 'wm:seat:<roomId>' 로 resume 한다. 같은 방을 두 탭에서 열면 둘 다 같은 좌석으로 복귀한다.
  * - 뷰 교체: 받은 version 이 지금 version 이상이면 바꾼다(같은 버전 갱신 있음).
  * - 서버 시각 보정: offset = view.serverNow - Date.now() (받은 순간). 남은 시간 = endsAt - (Date.now() + offset).
+ * - 사전 내용 지문: 뷰의 dictHash 가 이 화면 번들의 dictFingerprint(같은 버전 사전)와 다르면 새로 고침 안내 띠를 띄운다.
+ *   서버가 최종 권한이므로 발송은 막지 않는다(서버가 다시 분석해 다르면 PREVIEW_MISMATCH 등으로 거절한다).
  */
 import type { CommandEnvelope, CommandResponse, JoinResult } from '../../../packages/room-core/src/contracts.ts';
 import { GAME_ID, type CompiledDict, type DictDef, type Seat, type WMView } from '../../../packages/word-mass/src/contracts.ts';
+import { dictFingerprint } from '../../../packages/word-mass/src/dict/fingerprint.ts';
 import { ChatScreen } from './chat.ts';
-import { h, replaceChildren } from './dom.ts';
+import { announce, h, replaceChildren } from './dom.ts';
 import { EndedScreen } from './ended.ts';
 import { newCommandId } from './ids.ts';
 import { dictDefFor, dictFor } from './lex.ts';
@@ -45,6 +48,36 @@ export interface PhaseScreen {
   update(v: WMView, prev: WMView): void;
   onConn?(s: ConnStatus): void;
   destroy(): void;
+}
+
+export const DICT_MISMATCH_TEXT = '화면의 사전이 서버와 달라요. 새로 고침해 주세요';
+
+/**
+ * 사전 지문 안내 띠. aria-live 영역은 처음부터 문서에 있어야 읽히므로 빈 채로 만들어 두고 내용만 바꾼다.
+ * 화면(로비·대화·종료)이 바뀔 때마다 그 화면의 안내 자리(.banners 또는 main 맨 앞)로 옮긴다.
+ */
+function dictBannerEl(): { el: HTMLElement; set(mismatch: boolean, version: string): void } {
+  const el = h('div', { class: 'dict-banner', role: 'status', 'aria-live': 'polite', hidden: true });
+  let shown = false;
+  return {
+    el,
+    set(mismatch: boolean, version: string) {
+      if (mismatch === shown) return;
+      shown = mismatch;
+      if (!mismatch) {
+        el.hidden = true;
+        el.textContent = '';
+        return;
+      }
+      replaceChildren(
+        el,
+        h('span', { class: 'dict-banner-text' }, h('span', { 'aria-hidden': 'true' }, '! '), `${DICT_MISMATCH_TEXT}.`, h('small', { class: 'sub' }, ` (사전 ${version})`)),
+        h('button', { type: 'button', class: 'btn small', onClick: () => location.reload() }, '새로 고침'),
+      );
+      el.hidden = false;
+      announce(`${DICT_MISMATCH_TEXT}.`);
+    },
+  };
 }
 
 function messageScreen(root: HTMLElement, title: string, body: string, actions: HTMLElement[] = []): void {
@@ -113,6 +146,7 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
   let connState: ConnStatus = conn.status;
 
   const banner = h('div', { class: 'conn-banner', role: 'status', hidden: true });
+  const dictBanner = dictBannerEl();
   const host = h('div', { class: 'room-host' });
   replaceChildren(root, h('div', { class: 'room-shell' }, banner, host));
   replaceChildren(host, h('div', { class: 'page' }, appBar(), h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, h('p', { class: 'boot', role: 'status' }, '방으로 돌아가는 중…'))));
@@ -186,10 +220,14 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
         return;
       }
     }
+    // 사전 내용 지문(서버가 준 값이 없으면 비교하지 않는다)
+    dictBanner.set(typeof v.dictHash === 'string' && v.dictHash !== '' && v.dictHash !== dictFingerprint(def as DictDef), v.dictVersion);
     if (!prev || !screen || prev.phase !== v.phase) {
       screen?.destroy();
       screen = v.phase === 'lobby' ? new LobbyScreen(ctx) : v.phase === 'active' ? new ChatScreen(ctx) : new EndedScreen(ctx);
       replaceChildren(host, screen.el);
+      const slot = screen.el.querySelector<HTMLElement>('.banners') ?? screen.el.querySelector<HTMLElement>('main');
+      slot?.prepend(dictBanner.el);
       screen.onConn?.(connState);
       const main = host.querySelector<HTMLElement>('#main');
       if (prev && main) main.focus({ preventScroll: true });
