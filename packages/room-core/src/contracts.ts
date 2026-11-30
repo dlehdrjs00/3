@@ -12,6 +12,9 @@
  *     RoomError TOO_MANY_COMMANDS, 저장 안 함) → (필요 시) 닫힌 방 판정(adapter.isClosed → ROOM_CLOSED 거절)
  *     → (필요 시) 버전 검사 → 어댑터 처리(SAVEPOINT) → 버전+1 → 결과 저장 → COMMIT → 좌석별 뷰 발행.
  *     중복 여부는 버전 검사보다 먼저 확인한다. 닫힌 방 판정도 버전 검사보다 먼저다(늦게 온 전송은 STALE이 아니라 ROOM_CLOSED).
+ *     상한 예외: 상한에 닿은 좌석이라도 어댑터가 closesRoom으로 커밋한 명령(방을 닫는 명령, 예: end)은 처리·저장한다.
+ *     그 밖의 결과(닫힌 방·버전 불일치·어댑터 거절·닫지 않는 커밋)는 전체 롤백 뒤 TOO_MANY_COMMANDS다.
+ *     방은 한 번만 닫히므로 좌석당 저장 수는 최대 상한+1이다(상한에 닿아도 [지금 끝내기]로 마칠 수 있게).
  *  3. 같은 좌석·같은 commandId 재전송에는 처음 처리한 CommandOutcome을 그대로(duplicate=true) 돌려준다.
  *     수락·거절 모두 최종 결과로 저장한다. 거절된 명령을 다시 시도하려면 클라이언트가 새 commandId를 쓴다.
  *  4. 발신 좌석은 접속 세션에서 확인한다. 봉투(payload)에 적힌 좌석은 믿지 않는다.
@@ -30,7 +33,7 @@ export interface Clock {
   now(): number;
 }
 
-/** 좌석당 저장 명령 상한(같은 방). 넘으면 RoomError TOO_MANY_COMMANDS(저장 안 함) */
+/** 좌석당 저장 명령 상한(같은 방). 넘으면 RoomError TOO_MANY_COMMANDS(저장 안 함). 방을 닫는 명령만 예외(핵심 규칙 2) */
 export const MAX_COMMANDS_PER_SEAT = 2000;
 
 /** 공통 명령 봉투 */
@@ -208,6 +211,14 @@ export class RoomError extends Error {
 // WebSocket 전송 프로토콜 v1 (JSON 텍스트 프레임)
 // 한 연결은 joined/resumed 이후 정확히 하나의 (gameId, roomId, seatId)에 묶인다.
 // 다시 create/join/resume 하면 새 좌석으로 다시 묶인다(예: 새 판).
+//
+// 전송 계층 제한(apps/server/src/ws.ts DEFAULT_LIMITS, startServer 옵션 limits로 조정, ARCHITECTURE 9.1·9.3):
+//  - IP당 동시 연결 상한을 넘으면 reqId 없는 {t:'error', code:'RATE_LIMITED'} 뒤 close 1013.
+//  - 연결당·IP 공용 토큰 버킷(ping 제외)을 넘은 요청은 error RATE_LIMITED(reqId 포함, 저장 안 함).
+//    끊긴 연결의 IP 버킷 잔량은 같은 IP의 새 연결이 이어받는다.
+//  - join 실패가 연결당 20회에 닿으면 마지막 error 뒤 close 1008. 처리 비용 폭주(프레임 홍수)도 close 1008.
+//  - 'view' push는 연결마다 직전 push와 serverNow만 다르면 보내지 않는다. 시계 보정은 pong.serverNow를 쓴다.
+//  - core가 내는 ROOM_CLOSED(isClosed) 결과에는 detail이 없다.
 // ---------------------------------------------------------------------------
 
 export type ClientMessage =

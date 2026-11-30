@@ -329,7 +329,7 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
 - **S10**: `GameAdapter.isClosed?(tx, meta, now): boolean`. room-core는 중복 확인 뒤·버전 검사 전에 이것이 true이고 새 버전이 필요한 명령이면 `ROOM_CLOSED`로 거절한다.
 - **S11**: 같은 좌석의 같은 commandId인데 저장된 type과 다르면 오류 `COMMAND_ID_REUSED`(저장 안 함).
 - **S12**: 거절 detail에는 사전에 있는 표제어 id만 담는다(없으면 생략).
-- **S13**: `ledger/pure.ts`는 `Object.hasOwn`으로만 잔액을 읽고, 잔액 객체는 null-prototype이다.
+- **S13**: `ledger/pure.ts`는 자기 속성으로만 잔액을 읽고(`Object.hasOwn`, 없으면 같은 뜻의 `Object.prototype.hasOwnProperty.call` — 클라이언트 빌드 대상 es2020·Safari 15.4 미만 대비), 잔액 객체는 null-prototype이다.
 - **S14**: create·join·resume의 gameId·code·roomId·reconnectKey가 문자열이 아니면 `BAD_REQUEST`.
 - 전송 계층 오류 코드 목록에 `RATE_LIMITED`, `TOO_MANY_COMMANDS`, `COMMAND_ID_REUSED`를 더한다. 클라이언트는 각각 한국어 안내를 보이고 초안을 유지한다.
 - **보안 헤더(C18)**: 서버 정적 응답에 `Content-Security-Policy: default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
@@ -348,3 +348,22 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
 - **새 오류 코드**: `RATE_LIMITED`(잠시 뒤 같은 commandId로 자동 재시도), `TOO_MANY_COMMANDS`, `COMMAND_ID_REUSED`, `MESSAGE_LIMIT`에 한국어 안내, 초안 유지. STALE_VERSION 안내에는 서버 문구를 덧붙이지 않는다.
 - **받은 낱말 칩**은 `formOptions[0]`(대화용 기본 선택지, 예: 먹어)을 넣는다. 5장의 '기본형'은 이 뜻으로 읽는다.
 - **H5** 비보안 컨텍스트(LAN IP 접속과 같은 조건)에서 E2E 한 판(만들기·입장·보내기·링크 복사 대체 경로)을 돌린다.
+
+### 9.3 4단계 재검증 뒤 결정 (팀장)
+
+1차 수정 → 독립 검증 → 재수정 → 재검증에서 나온 계약 변경 요청과 새 결함을 다음과 같이 확정한다.
+
+- **N4 상한 예외**: 좌석당 명령 상한에 닿아도 방을 닫는 명령(closesRoom 커밋)은 처리·저장한다. 나머지는 전체 롤백 뒤 `TOO_MANY_COMMANDS`(room-core 계약 핵심 규칙 2). 좌석당 저장 수는 최대 상한+1.
+- **N1 IP 공용 토큰 버킷**: 같은 IP의 모든 연결이 버킷 하나(용량 60, 초당 20, ping 제외)를 나눠 쓰고, 끊긴 연결의 잔량은 같은 IP의 새 연결이 이어받는다(다시 붙기 우회 차단).
+  limits 필드 이름은 `ipBucketCapacity`, `ipRefillPerSecond`. 제한값을 바꾸는 환경 변수는 두지 않는다. 한 NAT IP나 역방향 프록시 뒤의 여러 사용자는 이 버킷을 함께 쓴다(한 호스트·LAN 배치 전제).
+- **N2·N3 체크포인트**: 체크포인트는 기다리지 않는다(그동안 busy_timeout 0). 끝나지 못하면 tick마다 다시 시도한다.
+  `openDb`는 파일 DB를 처음 열 때 한 번 `VACUUM` 하고 서버 수준 표시 테이블 `srv_meta(key, value)`에 `secure_delete_scrubbed='1'`을 남기며, 기동 때마다 `wal_checkpoint(TRUNCATE)`를 한다.
+  테이블 접두사는 `core_`·`wm_`에 서버 수준 `srv_`를 더한다. 이전 버전으로 쓰던 `data/` DB는 지우지 않아도 된다(사전을 바꿨을 때 지우라는 8장 지침은 그대로).
+- **V2(N3의 남은 틈)**: 표시(`srv_meta`)는 정리가 실제로 끝났을 때만 남긴다. `VACUUM`을 표시 테이블 생성보다 먼저 하고, 기동 체크포인트가 끝나지 못하면 room-core가 첫 tick부터 다시 시도한다.
+- **V1 처리 비용 폭주**: 빈도 제한이 메시지 처리 비용까지 막아야 한다. 전송 계층은 (1) ping도 별도의 작은 버킷으로 센다(정상 클라이언트의 ping 주기는 절대 막지 않음),
+  (2) `JSON.parse` 전에 연결당 프레임 수를 세어 정상 클라이언트가 결코 닿지 않는 수준의 홍수가 이어지면 close 1008로 끊는다,
+  (3) WebSocket `maxPayload`를 정상 최대 메시지의 몇 배 수준으로 낮춘다. 정상 놀이(같은 IP 두 사람, 다시 붙기 반복, 재연결 직후 확인 몰림)는 영향받지 않아야 한다.
+- **N5 CSP connect-src**: 옛 Safari(15.4 미만)가 같은 호스트 `ws:`를 `'self'`로 막는 문제에 대비해 요청 Host로 만든 `connect-src 'self' ws://<Host> wss://<Host>`를 쓴다.
+  Host는 `^[A-Za-z0-9.-]+(:\d{1,5})?$` 또는 대괄호 IPv6로 검증하고, 맞지 않으면 `'self'`만 쓴다. 나머지 지시어는 9.1 그대로다. 실기기 확인 항목은 `docs/acceptance/devices.md`에 둔다.
+- **클라이언트 N5**: 새 판 결과를 '열리지 않음'으로 판정한 뒤 코드가 생기면 상태 줄을 상자 내용과 맞춘다. 결과를 잃은 create가 있었던 화면에서는 이 기기에 좌석이 없는 새 판을 '상대가 열었다'고 단정하지 않는다.
+- **미루는 항목(알려진 틈)**: create 멱등 키(새 판 응답을 잃었을 때 그 좌석으로 돌아오기), 시작 전 좌석 반납(leave), `X-Forwarded-For` 처리, 제한값 환경 변수. 지금 범위에서는 안내 문구와 문서로 다룬다.
