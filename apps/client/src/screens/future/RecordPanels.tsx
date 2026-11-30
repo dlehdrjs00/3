@@ -166,7 +166,7 @@ export function FeedPanel(props: { feed: FeedEntry[] }) {
                 {FEED_SYM[e.tone]}
               </span>
               <span class="fx-feed-text">{e.text}</span>
-              <span class="fx-feed-tick">tick {e.tick}</span>
+              <span class="fx-feed-tick">시각 {e.tick}</span>
             </li>
           ))}
         </ol>

@@ -86,7 +86,7 @@ function pastActions(state: GameState): ActionView[] {
 
   for (const choice of gateChoices(ch.id)) {
     const payload: Record<string, unknown> = choice === undefined ? {} : { choice };
-    out.push(action(state, 'past', 'pressGate', payload, gateChoiceLabel(ch.id, choice), 'gate'));
+    out.push(action(state, 'past', 'pressGate', payload, gateChoiceLabel(state, choice), 'gate'));
   }
   return out;
 }

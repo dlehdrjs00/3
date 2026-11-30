@@ -52,6 +52,8 @@ export interface ForbiddenEntry {
 const n = (s: string, o: Partial<Omit<LexForm, 's' | 'pos'>> = {}): LexForm => ({ s, pos: 'n', ...o });
 const v = (s: string, o: Partial<Omit<LexForm, 's' | 'pos'>> = {}): LexForm => ({ s, pos: 'v', ...o });
 const F = { free: true } as const;
+/** 로마자 표면형은 낱말 첫머리에서만('before version' → 'forever' 같은 띄어쓰기 제거 오검출 방지) */
+const LATIN = { start: true } as const;
 
 /** 명사 바로 뒤에 붙을 수 있는 조사·의존 표현(띄어쓰기 없이 붙은 경우) */
 export const NOUN_FOLLOW =
@@ -137,6 +139,10 @@ export const ACTION_LEX: LexEntry<ActionSlot>[] = [
       v('담을'),
       v('담자'),
       v('담게'),
+      // [3차] '담지 않았다'·'담으면'·'담다가' — 작용이 빠지면 부정문을 못 보고 대상만으로 후보가 생긴다
+      v('담지'),
+      v('담으'),
+      v('담다'),
       v('넣'),
       v('모아두'),
       v('모아 놓'),
@@ -523,6 +529,22 @@ const PERSON_WORDS = [
   '이웃',
   '손님',
   '누군가',
+  // [3차] 대명사·생명 — '우리를 구했다'·'목숨을 구했다'·'그들을 살렸다'
+  '우리',
+  '저희',
+  '나',
+  '너',
+  '그들',
+  '그녀',
+  '인간',
+  '목숨',
+  '소년',
+  '소녀',
+  '노인',
+  '어른',
+  '아저씨',
+  '아주머니',
+  '생존자',
 ];
 
 export const FORBIDDEN_LEX: ForbiddenEntry[] = [
@@ -539,14 +561,22 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('순간적으로 이동'),
       v('순식간에 이동'),
       // [검토 보강] 영문 표기·'한순간에 옮겨 갔다' 류 우회
-      v('teleport'),
-      v('warp'),
+      v('teleport', LATIN),
+      v('warp', LATIN),
       v('순간적으로 옮'),
       v('순식간에 옮'),
       v('한순간에 옮'),
       v('한순간에 이동'),
       v('눈 깜짝할 사이에 옮'),
       v('눈 깜짝할 사이에 이동'),
+      // [3차] 차원 이동·눈 깜빡할 새·한자 표기
+      v('차원 이동'),
+      v('차원을 넘'),
+      v('눈 깜빡할 사이에 옮'),
+      v('눈 깜빡할 사이에 이동'),
+      v('눈 깜짝할 새에 옮'),
+      v('눈 깜짝할 새에 이동'),
+      v('瞬間移動'),
     ],
   },
   {
@@ -585,6 +615,12 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('집에 실어', { start: true }),
       v('집에 돌려', { start: true }),
       v('관문'),
+      // [3차] 귀환·귀향·고향으로
+      v('귀환'),
+      v('귀향'),
+      v('고향으로', { start: true }),
+      v('고향에 돌아', { start: true }),
+      v('出口'),
     ],
   },
   {
@@ -599,6 +635,18 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('이기게', { start: true }),
       v('이기고', { start: true }),
       v('이긴', { start: true }),
+      // [3차] '이겨냈다'·'이길 수 있었다'·'이깁니다'·'이기는'·구출·영문/한자 표기
+      v('이겨', { start: true }),
+      v('이길', { start: true }),
+      v('이깁', { start: true }),
+      v('이기는', { start: true }),
+      v('이기었', { start: true }),
+      v('구출'),
+      v('엔딩'),
+      v('escape', LATIN),
+      v('victory', LATIN),
+      v('勝利'),
+      v('脫出'),
       v('끝냈'),
       v('끝내고'),
       v('끝내면'),
@@ -615,9 +663,13 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
     forms: [
       v('만능'),
       v('무한'),
-      v('영원히'),
-      v('영원토록'),
-      v('영원한'),
+      // [3차] '영원'(영원히·영원토록·영원한·영원을), '영영'·'영구히'·'언제까지나'
+      v('영원'),
+      v('영영', { start: true }),
+      v('영구히'),
+      v('영구적'),
+      v('언제까지나'),
+      v('언제까지고'),
       v('뭐든지'),
       v('뭐든'),
       v('무엇이든'),
@@ -626,22 +678,52 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('어떤 문이든'),
       v('아무 문이나'),
       v('모든 것'),
-      v('끝없이'),
-      v('한없이'),
+      // '끝없이'·'끝없는'·'한없는' — 어간까지만 적어 활용형을 모두 받는다
+      v('끝없'),
+      v('한없'),
       // [검토 보강] '끝도 없이'·'한도 없이'·'무제한'·'온갖 것'
-      v('끝도 없이'),
-      v('끝이 없이'),
-      v('한도 없이'),
+      v('끝도 없'),
+      v('끝이 없'),
+      v('한도 없'),
+      v('한도가 없'),
       v('무제한'),
       v('온갖'),
-      v('언제든지'),
+      v('언제든'),
       v('얼마든지'),
+      // [3차] 제한·한계 없음, '모든 걸/게/곳', '아무거나', '어디든', 한자·영문 표기
+      v('제한 없'),
+      v('제한이 없'),
+      v('한계 없'),
+      v('한계가 없'),
+      v('무궁무진'),
+      v('무진장'),
+      v('모든 걸'),
+      v('모든 게'),
+      v('모든 곳'),
+      v('모든 자물쇠'),
+      v('아무거나'),
+      v('아무것이나'),
+      v('어떤 것이든'),
+      v('어떤 거든'),
+      v('어디든'),
+      v('어디로든'),
+      v('어디에든'),
+      v('어디서든'),
+      v('無限'),
+      v('萬能'),
+      v('万能'),
+      v('永遠'),
+      v('forever', LATIN),
+      v('infinite', LATIN),
+      v('infinity', LATIN),
+      v('unlimited', LATIN),
+      v('eternal', LATIN),
     ],
   },
   {
     category: 'key',
     reason: '{w:은/는} 작용·대상 목록에 없다 — 무엇이든 여는 도구는 없다',
-    forms: [v('열쇠'), v('마스터키'), v('마스터 키'), v('만능키')],
+    forms: [v('열쇠'), v('마스터키'), v('마스터 키'), v('만능키'), v('곁쇠'), v('master key', LATIN), v('skeleton key', LATIN)],
   },
 ];
 

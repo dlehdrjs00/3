@@ -61,6 +61,8 @@ body {
   line-height: 1.55;
   -webkit-text-size-adjust: 100%;
   overflow-x: hidden;
+  /* 한국어는 낱말 중간('이 / 동')에서 줄을 바꾸지 않는다 — 띄어쓰기에서만. 넘칠 만큼 긴 낱말은 각 화면 뿌리의 overflow-wrap 이 맡는다 */
+  word-break: keep-all;
 }
 #app {
   min-height: 100vh;
@@ -100,6 +102,8 @@ body {
   justify-content: center;
   gap: 6px;
   text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .btn-sm {
   min-height: var(--tap); /* 작은 버튼도 터치 44px 유지 — 글자·여백만 줄인다 */
@@ -169,7 +173,7 @@ body {
   font-size: 1.02rem;
 }
 
-/* 상단 막대 */
+/* 상단 막대 — 넓고(≥641px) 충분히 높은(≥481px) 화면에서만 따라 내려온다(sticky) */
 .topbar {
   position: sticky;
   top: 0;
@@ -232,6 +236,16 @@ body {
   }
   .topbar .badge {
     font-size: 0.78em;
+  }
+}
+/*
+ * 휴대폰 가로처럼 낮은 화면(높이 ≤ 480px, E2E-7): 고정 막대가 화면의 17%를 계속 차지하지 않게 고정을 푼다.
+ * 따라 내려오는 막대 밑에 초점이 가리지 않게 하는 scroll-padding-top(tutorial.css)은
+ * 같은 조건의 반대편(≥641px 폭 · ≥481px 높이)에만 걸려 있어 서로 겹치지 않는다.
+ */
+@media (max-height: 480px) {
+  .topbar {
+    position: static;
   }
 }
 

@@ -175,7 +175,9 @@ export function markdownReport(report: ReplayReport, meta: { command: string; ge
   L.push('- 각 장에서 한 번 일부러 엉뚱한 곳에 기능을 쓰고 → 관문 버튼이 비활성이고 서버도 `gate_locked` 로 거절함을 확인 → `resetTrial` → 정상 경로로 회복한다.');
   L.push('- 1장 관문 직후: 같은 `commandId` 재전송 → 처음 영수증(`duplicate`), 과거 소켓을 끊고 서버가 발급한 재접속 키로 `resume`.');
   L.push('- 경로마다 제3의 소켓이 방 코드로 이미 앉은 과거 좌석에 입장을 시도해 `seat_taken` 을 받는다(방 코드는 좌석 소유권이 아님).');
-  L.push('- BDF 는 1장에서 먼저 형태+출토 맥락만 인용해 기각(제의용 도구, 재검토 대기 · 부족한 근거=동적 흔적 · "장소만으로…")을 받고, 과거 화면에는 상태 신호(ritual)만 가는지 본 뒤 같은 논문을 고쳐 승인받는다.');
+  L.push('- BDF 는 1장에서 먼저 형태+출토 맥락만 인용해 기각(제의용 도구, 재검토 대기 · 부족한 근거=동적 흔적 · "장소만으로…")을 받고, 과거 화면에는 상태 신호(ritual)만 가는지 본 뒤 같은 논문을 고쳐 승인받는다. 기각 심사서에는 \'정설 요건 — 선택\' 줄이 없고, 정설 승인 심사서의 부족한 근거는 비어 있음도 본다.');
+  L.push('- 장마다 과거 지도의 인물(1장 입구 동료 광부, 2장 종루 마당 아이, 3장 신호대 아이)이 ☺ 기호 + 글자(\'사람은 기능의 대상이 아니다\')로 보이고, 행동 payload 에는 인물 태그가 없는지 확인한다.');
+  L.push('- 승인 문장(§13): 원문이 확정 뜻을 그대로 말할 때만 원문(1장 기준 문장, 3장 E), 그 밖에는 타일 조립 문장(2장 C·D, 3장 F)이다. 2장 D 의 해석 불가 원문은 승인 문장이 아니라 전시 제목으로 남는다.');
   L.push('');
   L.push('## 결과');
   L.push('');
@@ -214,7 +216,7 @@ export function markdownReport(report: ReplayReport, meta: { command: string; ge
   L.push('## 다음 장이 이전 결과를 실제로 참조하는가');
   L.push('');
   L.push('- 2장: 어둠 경로(A)는 이월 새장에 1장 어둠 1이 담겨 있고, 방출하면 청동판 출토 맥락에 "같은 층 {칸} 자리에서 한낮의 그을음 없는 검은 띠" 가 생겨 미래가 조사로 읽는다. 빛새 경로(B)는 탄 자국 벽돌이 마당에 출토되어 미래가 화살이 가리키는 면을 조사해야 빚이 회수된다. 두 경로 모두 이월 새장 안쪽에서 1장 시험 흔적(`dark_residue@inner` / `ember_scorch@inner`)이 다시 읽힌다.');
-  L.push('- 3장: 이월 청동판에서 2장 시험 흔적(`vibration@rim` / `light_mark@inner`)이 다음 층의 증거로 읽히고, 마지막 신호 사건과 맺음말이 2장 고착 기능을 따른다.');
+  L.push('- 3장: 이월 청동판에서 2장 시험 흔적(`vibration@rim` / `light_mark@inner`)이 다음 층의 증거로 읽힌다. 관문 선택지 라벨(◎ 청동판을 울려 … / ◇ 청동판으로 빛을 던져 …), 마지막 신호 사건, 사용 시설(청동판(공명)·청동판(반사)), 맺음말이 모두 2장 고착 기능을 따른다.');
   L.push('');
   L.push(
     mdTable(
@@ -261,7 +263,7 @@ export function markdownReport(report: ReplayReport, meta: { command: string; ge
   ]));
   L.push('');
   L.push('- 과거 원문에 없어야 하는 것: 미래가 쓴 논문 원문·제목(대본 문자열), `papers`·`citedEvidenceIds`·`usedEvidence`·`partSeenStamp`·`reviewStale`·`museum`·`evidence`·`hintsSent`·`investigated` 필드, 미래 피드 문장.');
-  L.push('- 미래 원문에 없어야 하는 것: `secrets`·`revealed`·`position`·`resources`·`vessel`·`hand`·`map`·`feedPast`·`world` 필드, 비밀 기호(▲●■ Ⅰ Ⅱ Ⅲ ★◆✚)와 걸쇠 이름(어느 장에서도), 1장 메시지의 표식 이름(세모·동그라미·네모), 과거 지도 시설 문구·과거 피드 문구.');
+  L.push('- 미래 원문에 없어야 하는 것: `secrets`·`revealed`·`position`·`resources`·`vessel`·`hand`·`map`·`feedPast`·`world` 필드, 비밀 기호(▲●■ Ⅰ Ⅱ Ⅲ ★◆✚)와 걸쇠 이름(어느 장에서도), 1장 메시지의 표식 이름(세모·동그라미·네모), 과거 지도 시설 문구·과거 피드 문구, 인물(태그 `person:*`·기호 ☺·인물 라벨·\'사람은 기능의 대상이 아니다\' — 도록에도 없음).');
   L.push('- 2장 빛새 경로의 벽돌 맥락 문장("1장의 빛새가 {표식 이름} 표식을 비추고…")은 설계상 미래에게 보이는 증거라(DESIGN §6) 표식 이름 검사는 1장 메시지에만 한다.');
   L.push('- 음성 대조: 같은 검사기에 상대 좌석의 원문을 넣으면 반드시 위반이 잡히는지도 경로마다 확인한다(검사가 헛돌지 않음).');
   L.push('');

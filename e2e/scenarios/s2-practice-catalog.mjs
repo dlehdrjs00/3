@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Scenario, auditBadges, deviceProfile, monitor, pick, waitTextIn } from '../lib/helpers.mjs';
+import { Scenario, auditBadges, consoleErrorsCheck, deviceProfile, monitor, pick, waitTextIn } from '../lib/helpers.mjs';
 import { mineChapter, seat, startPractice } from '../lib/flows.mjs';
 
 export async function run(env) {
@@ -24,15 +24,43 @@ export async function run(env) {
     }, { pages });
     const sockets = mon.sockets;
     sc.check('연습은 좌석 두 개를 소켓 두 개로 잡는다', sockets >= 2, { sockets });
+    {
+      // 연습 안내(공개 튜토리얼): 첫 단계 '흔적 남기기', 좌석 '과거'
+      const g = page.locator('[data-testid="tut-guide"]');
+      const step = await g.getAttribute('data-step', { timeout: 3000 }).catch(() => null);
+      const now = (await page.locator('[data-testid="tut-now"]').first().innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+      sc.extra.tutorial = { startStep: step, startNow: now.slice(0, 120) };
+      sc.check('연습 안내: 시작 단계 data-step="trace"(흔적 남기기)', step === 'trace', { step, now: now.slice(0, 120) });
+    }
     await sc.shot(page, 'practice-past-start');
 
-    await mineChapter(sc, { pp: page, pm: mon, fp: page, fm: mon, sw: (r) => seat(page, r), route: 'A' });
+    // 좌석 교대: 연습 안내가 '…좌석으로 바꾸기'(tut-switch)를 보이면 그것을 누르고, 아니면 위쪽 교대 막대를 쓴다
+    const switches = { guide: 0, topbar: 0, guideSteps: [] };
+    const sw = async (r) => {
+      const want = r === 'past' ? '과거' : '미래';
+      const active = await page.locator(`[data-testid="seat-switch-${r}"]`).getAttribute('aria-pressed', { timeout: 3000 }).catch(() => null);
+      if (active === 'true') return;
+      const tsw = page.locator('[data-testid="tut-switch"]');
+      if ((await tsw.count()) && (await tsw.first().isVisible()) && (await tsw.first().innerText({ timeout: 3000 })).includes(want)) {
+        switches.guideSteps.push(await page.locator('[data-testid="tut-guide"]').getAttribute('data-step', { timeout: 3000 }).catch(() => null));
+        await tsw.first().click();
+        switches.guide++;
+      } else switches.topbar++;
+      await seat(page, r);
+    };
+    await mineChapter(sc, { pp: page, pm: mon, fp: page, fm: mon, sw, route: 'A' });
+    sc.extra.seatSwitches = switches;
+    sc.check(`연습 안내의 좌석 바꾸기 버튼(tut-switch)으로 교대 ${switches.guide}회 (위쪽 막대 ${switches.topbar}회, 단계 ${switches.guideSteps.join('·')})`, switches.guide >= 2, switches);
 
     await sc.step('연습 관문 → 도록 화면(표지·도판·마지막 면)', async () => {
       const cat = await pick('catalog', [
         { how: 'testid', loc: page.locator('[data-testid="catalog"]') },
         { how: 'css', loc: page.locator('main.catalog') },
       ], { timeout: 10000 });
+      const step = await page.locator('[data-testid="tut-guide"]').getAttribute('data-step', { timeout: 3000 }).catch(() => null);
+      const done = (await page.locator('[data-testid="tut-now"]').first().innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+      sc.extra.tutorial.endStep = step;
+      sc.check('연습 안내: 도록에서 "연습 완료"(data-step=complete)', step === 'complete' && /연습 완료/.test(done), { step, done: done.slice(0, 120) });
       const t = await cat.innerText();
       if (!/도판 1/.test(t)) throw new Error('도판 1 없음');
       if (!/마지막 면/.test(t)) throw new Error('마지막 면 없음');
@@ -99,15 +127,20 @@ export async function run(env) {
       const back = await pick('catalog-back', [{ how: 'role', loc: page.getByRole('button', { name: /게임 화면으로/ }) }]);
       await back.click();
       env.shared.badgeAudits.push({ where: 'S2 연습 종료 후 게임 화면', ...(await auditBadges(page)) });
-      const again = await pick('catalog-reopen', [{ how: 'role', loc: page.getByRole('button', { name: /도록 다시 보기/ }) }]);
+      const again = await pick('catalog-reopen', [
+        { how: 'testid', loc: page.locator('[data-testid="catalog-reopen"]') },
+        { how: 'role', loc: page.getByRole('button', { name: /도록 다시 보기/ }) },
+      ]);
       await again.click();
-      await pick('catalog', [{ how: 'css', loc: page.locator('main.catalog') }]);
+      await pick('catalog', [
+        { how: 'testid', loc: page.locator('[data-testid="catalog"]') },
+        { how: 'css', loc: page.locator('main.catalog') },
+      ]);
     }, { pages });
   } catch (e) {
     err = e;
   } finally {
-    const errs = [...mon.consoleErrors, ...mon.pageErrors];
-    sc.check('콘솔·페이지 오류 0', errs.length === 0, errs.slice(0, 10));
+    consoleErrorsCheck(sc, [mon]);
     await ctx.close().catch(() => {});
   }
   return sc.finish(err);

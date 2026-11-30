@@ -15,7 +15,7 @@ import { FutureScreen } from './screens/FutureScreen.tsx';
 import { CatalogScreen } from './screens/CatalogScreen.tsx';
 import { PracticeGuide, TUT_TITLE_ID } from './tutorial/PracticeGuide.tsx';
 import { Badge, Button } from './ui/common.tsx';
-import { connAnnouncement, presenceAnnouncement, viewAnnouncement } from './ui/announce.ts';
+import { closedNote, connAnnouncement, isRoomGone, presenceAnnouncement, viewAnnouncement } from './ui/announce.ts';
 import type { ConnState } from './net/roomClient.ts';
 import type { Send } from './ui/types.ts';
 
@@ -26,13 +26,20 @@ const CONN_LABEL: Record<string, { text: string; tone: 'good' | 'warn' | 'bad' |
   closed: { text: '끊김', tone: 'bad' },
   idle: { text: '대기', tone: 'info' },
 };
+/** 연결이 닫혔고 그 이유가 방이 사라진 것일 때 상단 막대 배지 */
+const ROOM_GONE_LABEL = { text: '방 사라짐', tone: 'bad' as const };
 
-/** 연결이 끊겼을 때 화면 위쪽에 보이는 안내(기호 + 글자) */
-const CONN_NOTE: Partial<Record<ConnState, string>> = {
-  connecting: '방에 연결하는 중이다.',
-  reconnecting: '연결이 끊겨 다시 붙는 중이다 — 보낸 행동은 연결되면 같은 번호로 다시 전송된다.',
-  closed: '연결이 끊겼다. 위쪽 ‘나가기’ 뒤 로비의 ‘이어하기’로 같은 좌석에 돌아올 수 있다.',
-};
+/**
+ * 연결이 끊겼을 때 화면 위쪽에 보이는 안내(기호 + 글자).
+ * 'closed' 는 마지막 오류 코드로 가른다 — 방이 사라졌으면(room_not_found·room_expired·bad_reconnect_key)
+ * '이어하기'로 돌아올 수 없으니 새 방을 만들라고 안내한다(ui/announce.ts closedNote).
+ */
+function connNoteFor(conn: ConnState | undefined, lastErrorCode: string | undefined): string | null {
+  if (conn === 'connecting') return '방에 연결하는 중이다.';
+  if (conn === 'reconnecting') return '연결이 끊겨 다시 붙는 중이다 — 보낸 행동은 연결되면 같은 번호로 다시 전송된다.';
+  if (conn === 'closed') return closedNote(lastErrorCode);
+  return null;
+}
 
 function Toasts() {
   const s = useSession();
@@ -51,9 +58,10 @@ function Toasts() {
  * 중요한 상태 변화 알림(aria-live). 활성 좌석 뷰 하나와 그 좌석의 연결 상태만 본다.
  * 같은 문장이 다시 와도 읽히도록 순번을 key 로 붙여 노드를 갈아 끼운다.
  */
-function Announcer({ view, conn }: { view: GameView | undefined; conn: ConnState | undefined }) {
+function Announcer({ view, conn, lastErrorCode }: { view: GameView | undefined; conn: ConnState | undefined; lastErrorCode: string | undefined }) {
   const prevView = useRef<GameView | undefined>(view);
   const prevConn = useRef<ConnState | undefined>(conn);
+  const prevGone = useRef<boolean>(isRoomGone(lastErrorCode));
   const [polite, setPolite] = useState<{ n: number; text: string }>({ n: 0, text: '' });
   const [urgent, setUrgent] = useState<{ n: number; text: string }>({ n: 0, text: '' });
   useEffect(() => {
@@ -62,12 +70,18 @@ function Announcer({ view, conn }: { view: GameView | undefined; conn: ConnState
     if (parts.length) setPolite((p) => ({ n: p.n + 1, text: parts.join(' ') }));
   }, [view]);
   useEffect(() => {
-    const a = connAnnouncement(prevConn.current, conn);
+    const gone = isRoomGone(lastErrorCode);
+    const goneNow = gone && !prevGone.current;
+    prevGone.current = gone;
+    let a = connAnnouncement(prevConn.current, conn, lastErrorCode);
+    // 오류 알림이 'closed' 보다 늦게 오면(같은 렌더에 묶이지 않은 경우) 방이 사라졌다는 안내를 따로 한 번 더 한다
+    if (!a && goneNow && conn === 'closed') a = connAnnouncement('open', 'closed', lastErrorCode);
     prevConn.current = conn;
     if (!a) return;
-    if (a.urgent) setUrgent((p) => ({ n: p.n + 1, text: a.text }));
-    else setPolite((p) => ({ n: p.n + 1, text: a.text }));
-  }, [conn]);
+    const ann = a;
+    if (ann.urgent) setUrgent((p) => ({ n: p.n + 1, text: ann.text }));
+    else setPolite((p) => ({ n: p.n + 1, text: ann.text }));
+  }, [conn, lastErrorCode]);
   return (
     <>
       <div class="sr-only" role="status" aria-live="polite" data-testid="announce-polite">
@@ -189,8 +203,10 @@ export function App() {
   const conn = s.conn[role];
   const send: Send = (type, payload) => actions.send(type, payload ?? {}, role);
   const practice = s.mode === 'practice';
-  const c = CONN_LABEL[conn ?? 'idle']!;
-  const connNote = conn && conn !== 'open' && conn !== 'idle' ? CONN_NOTE[conn] : null;
+  const lastErrorCode = s.lastErrorCode[role];
+  const connNote = connNoteFor(conn, lastErrorCode);
+  const roomGone = conn === 'closed' && isRoomGone(lastErrorCode);
+  const c = roomGone ? ROOM_GONE_LABEL : CONN_LABEL[conn ?? 'idle']!;
 
   const switchFromGuide = (r: Role) => {
     focusNext.current = `#${TUT_TITLE_ID}`;
@@ -204,7 +220,7 @@ export function App() {
         뒤쪽의 빈 자리(null)에 걸려 형제 컴포넌트를 새로 만들 수 있다 — 그러면 알림 상태가 사라진다.
         같은 이유로 조건부 조각(연결 배너·도록 다시 보기)은 늘 있는 빈 칸(slot) 안에 넣는다.
       */}
-      <Announcer key="announcer" view={view} conn={conn} />
+      <Announcer key="announcer" view={view} conn={conn} lastErrorCode={lastErrorCode} />
       <Toasts key="toasts" />
       <header class="topbar" key="topbar">
         <div class="topbar-left">
@@ -249,7 +265,11 @@ export function App() {
       </header>
       <div class="slot" key="conn-slot">
         {connNote ? (
-          <p class={`conn-banner tone-${conn === 'closed' ? 'bad' : 'warn'} no-print`} data-testid="conn-banner">
+          <p
+            class={`conn-banner tone-${conn === 'closed' ? 'bad' : 'warn'} no-print`}
+            data-testid="conn-banner"
+            data-gone={roomGone ? 'true' : undefined}
+          >
             <span aria-hidden="true">{conn === 'closed' ? '✕ ' : '△ '}</span>
             {connNote}
           </p>

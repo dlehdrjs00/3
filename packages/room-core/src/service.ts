@@ -9,12 +9,24 @@
  *  ④ 어댑터 적용 (예외는 거부 영수증 code 'internal')
  *  ⑤ 승인 → store.commit(CAS) 로 상태+버전+영수증 원자 저장 / 거부 → 'rejected' 영수증만 저장
  *  ⑥ 발신 좌석의 뷰를 돌려준다 (다른 좌석 발행은 전송 계층이 viewFor 로)
+ *
+ * 입장·생성 멱등 (RR-13, 팀장 결정)
+ *  - join/createRoom 은 선택 인자 claimNonce(클라이언트 비밀 난수, 소문자 hex 32~128자)를 받는다. 해시만 저장한다.
+ *  - 이미 점유된 좌석에 같은 nonce 로 join → 새 재접속 키를 발급(keyHash 교체, 이전 키 무효)해 같은 JoinResult 모양으로.
+ *    nonce 가 없거나 다르거나 유효 시간(CLAIM_NONCE_TTL_MS, 처음 점유 시각부터)이 지났으면 지금처럼 seat_taken.
+ *  - 같은 게임에서 같은 nonce 로 createRoom → 새 방을 만들지 않고 처음 방을 돌려준다(claimAll 이면 모든 좌석 새 키).
+ *    같은 nonce 로 다른 요청(옵션이 다름)이거나 유효 시간이 지났으면 bad_request.
+ *  - 방 코드는 좌석 소유권이 아니다: nonce 는 처음 보낸 클라이언트만 알고, 어떤 응답에도 되돌려 주지 않는다.
  */
 import type { GameAdapter } from './adapter.ts';
 import {
+  CLAIM_NONCE_TTL_MS,
   defaultRandomBytes,
   generateRoomCode,
+  hashClaimNonce,
+  hashesEqual,
   hashReconnectKey,
+  isClaimNonce,
   newReconnectKey,
   normalizeRoomCode,
   reconnectKeyMatches,
@@ -31,6 +43,8 @@ export interface RoomServiceOptions {
   randomBytes?: (n: number) => Uint8Array;
   /** (추가) 어댑터 예외 등 내부 오류 기록. 기본은 아무것도 하지 않는다 */
   onInternalError?: (error: unknown, context: { where: string; gameId: string; roomId?: string }) => void;
+  /** (추가) claimNonce 로 다시 받을 수 있는 시간(ms). 기본 CLAIM_NONCE_TTL_MS(10분) */
+  claimNonceTtlMs?: number;
 }
 
 export interface SessionRef {
@@ -56,10 +70,24 @@ const MAX_CODE_ATTEMPTS = 64;
 
 const SEP = '\u0000';
 
+const SEAT_TAKEN_MESSAGE = '그 좌석은 이미 누군가 앉아 있다. 방 코드만으로는 좌석을 가져올 수 없다.';
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
+}
+
+function joinResult(room: RoomRecord, seatId: string, reconnectKey: string, view: unknown): JoinResult {
+  return {
+    gameId: room.gameId,
+    roomId: room.roomId,
+    roomCode: room.roomCode,
+    seatId,
+    reconnectKey,
+    version: room.version,
+    view,
+  };
 }
 
 function errMessage(e: unknown): string {
@@ -83,6 +111,7 @@ export class RoomService {
   private readonly now: () => number;
   private readonly rand: RandomBytesFn;
   private readonly onInternalError: NonNullable<RoomServiceOptions['onInternalError']>;
+  private readonly claimNonceTtlMs: number;
   /** (gameId, roomId) → 좌석별 연결 수. 같은 좌석에 소켓이 여럿이면 하나라도 남으면 connected */
   private readonly connections = new Map<string, Map<string, number>>();
 
@@ -100,6 +129,8 @@ export class RoomService {
     this.now = options.now ?? (() => Date.now());
     this.rand = options.randomBytes ?? defaultRandomBytes;
     this.onInternalError = options.onInternalError ?? (() => {});
+    const ttl = options.claimNonceTtlMs;
+    this.claimNonceTtlMs = typeof ttl === 'number' && Number.isFinite(ttl) && ttl >= 0 ? ttl : CLAIM_NONCE_TTL_MS;
   }
 
   /** 등록된 게임 ID 목록 */
@@ -109,11 +140,17 @@ export class RoomService {
 
   // ── 방 생성 ────────────────────────────────────────────────
 
+  /**
+   * 방 생성. claimNonce 를 주면 멱등: 같은 게임에서 같은 nonce 의 방이 이미 있으면(유효 시간 안, 같은 요청)
+   * 새로 만들지 않고 그 방을 돌려준다 — claimAll 이면 그 nonce 로 점유한 좌석마다 새 키를 발급한다.
+   */
   createRoom(
     gameId: string,
     options: Record<string, unknown> = {},
+    claimNonce?: string,
   ): { roomId: string; roomCode: string; claimed?: JoinResult[] } {
     const adapter = this.adapter(gameId);
+    const nonceHash = this.claimNonceHash(claimNonce);
     if (options === undefined || options === null) options = {};
     if (!isPlainObject(options)) throw new RoomError('bad_request', '방 옵션은 객체여야 한다.');
     const claimAllRaw = options.claimAll;
@@ -129,6 +166,12 @@ export class RoomService {
       throw new RoomError('bad_request', `방 옵션이 잘못되었다: ${errMessage(e)}`);
     }
     if (!isPlainObject(normalized)) normalized = {};
+
+    // 같은 nonce 로 이미 만든 방 — 응답이 유실돼 다시 온 요청이다
+    if (nonceHash !== null) {
+      const prior = this.store.getRoomByClaimNonce(gameId, nonceHash);
+      if (prior) return this.replayCreate(adapter, prior, normalized, claimAll, nonceHash);
+    }
 
     const seed = seedFromBytes(this.rand);
     let stateJson: string;
@@ -159,11 +202,17 @@ export class RoomService {
         createdAt: now,
         updatedAt: now,
         expiresAt,
+        claimNonceHash: nonceHash,
       };
       try {
         this.store.insertRoom(candidate);
         record = candidate;
       } catch (e) {
+        // 다른 프로세스가 같은 nonce 로 먼저 만들었다 — 그 방을 돌려준다
+        if (nonceHash !== null) {
+          const raced = this.store.getRoomByClaimNonce(gameId, nonceHash);
+          if (raced) return this.replayCreate(adapter, raced, normalized, claimAll, nonceHash);
+        }
         // 다른 프로세스가 같은 코드를 먼저 썼을 수 있다 — 코드가 잡혔으면 다시 뽑고, 아니면 진짜 오류
         if (this.store.getRoomByCode(gameId, roomCode)) continue;
         this.onInternalError(e, { where: 'insertRoom', gameId });
@@ -177,21 +226,27 @@ export class RoomService {
       roomCode: record.roomCode,
     };
     if (claimAll) {
-      out.claimed = adapter.seats.map((seatId) => this.claim(adapter, record!, seatId));
+      out.claimed = adapter.seats.map((seatId) => this.claim(adapter, record!, seatId, nonceHash));
     }
     return out;
   }
 
   // ── 입장·복귀 ──────────────────────────────────────────────
 
-  join(gameId: string, roomCode: string, seatId: string): JoinResult {
+  /**
+   * 방 코드로 빈 좌석에 앉는다. claimNonce 를 주면 멱등: 그 좌석을 같은 nonce 로 점유했었다면(유효 시간 안)
+   * 새 재접속 키를 발급해 같은 모양으로 돌려준다. nonce 가 없거나 다르면 seat_taken.
+   */
+  join(gameId: string, roomCode: string, seatId: string, claimNonce?: string): JoinResult {
     const adapter = this.adapter(gameId);
+    // 형식 검사가 먼저 — 형식 오류는 방이 있는지 알려 주지 않는다
+    const nonceHash = this.claimNonceHash(claimNonce);
     const code = normalizeRoomCode(roomCode);
     const room = code ? this.store.getRoomByCode(gameId, code) : null;
     if (!room) throw new RoomError('room_not_found', '그런 방 코드가 없다.');
     this.assertAlive(room);
     this.assertSeat(adapter, seatId);
-    return this.claim(adapter, room, seatId);
+    return this.claim(adapter, room, seatId, nonceHash);
   }
 
   resume(gameId: string, roomId: string, seatId: string, reconnectKey: string): JoinResult {
@@ -402,11 +457,51 @@ export class RoomService {
     return envelope;
   }
 
-  /** 좌석 점유 + 재접속 키 발급 (해시만 저장) */
-  private claim(adapter: GameAdapter, room: RoomRecord, seatId: string): JoinResult {
-    if (this.store.getSeat(room.gameId, room.roomId, seatId)) {
-      throw new RoomError('seat_taken', '그 좌석은 이미 누군가 앉아 있다. 방 코드만으로는 좌석을 가져올 수 없다.');
+  /** claimNonce 검사·해시. 없으면 null, 형식이 틀리면 bad_request */
+  private claimNonceHash(claimNonce: unknown): string | null {
+    if (claimNonce === undefined || claimNonce === null) return null;
+    if (!isClaimNonce(claimNonce)) {
+      throw new RoomError('bad_request', 'claimNonce 는 소문자 16진수 32~128자여야 한다.');
     }
+    return hashClaimNonce(claimNonce);
+  }
+
+  /** 저장된 nonce 해시가 제시된 것과 같고 유효 시간 안인가 (상수 시간 비교) */
+  private nonceValid(stored: string | null | undefined, given: string | null, since: number): boolean {
+    if (given === null || typeof stored !== 'string') return false;
+    const same = hashesEqual(given, stored);
+    return same && this.now() < since + this.claimNonceTtlMs;
+  }
+
+  /** 같은 nonce 로 다시 온 create: 처음 방을 돌려준다 (claimAll 이면 그 좌석들 새 키) */
+  private replayCreate(
+    adapter: GameAdapter,
+    room: RoomRecord,
+    normalized: Record<string, unknown>,
+    claimAll: boolean,
+    nonceHash: string,
+  ): { roomId: string; roomCode: string; claimed?: JoinResult[] } {
+    if (!this.nonceValid(room.claimNonceHash, nonceHash, room.createdAt)) {
+      throw new RoomError('bad_request', '이미 쓴 claimNonce 다(유효 시간이 지났다). 새 값으로 다시 요청하라.');
+    }
+    // 같은 nonce 는 같은 요청에만 — 옵션이 다르면 처음 결과를 돌려주지 않는다
+    if (JSON.stringify(normalized) !== JSON.stringify(room.options ?? {})) {
+      throw new RoomError('bad_request', '같은 claimNonce 로 다른 방 생성 요청을 보냈다. 새 값으로 다시 요청하라.');
+    }
+    this.assertAlive(room);
+    const out: { roomId: string; roomCode: string; claimed?: JoinResult[] } = { roomId: room.roomId, roomCode: room.roomCode };
+    // 일부 좌석만 점유된 채 실패했던 claimAll 도 여기서 마저 점유한다 (남이 앉은 좌석이면 seat_taken)
+    if (claimAll) out.claimed = adapter.seats.map((seatId) => this.claim(adapter, room, seatId, nonceHash));
+    return out;
+  }
+
+  /**
+   * 좌석 점유 + 재접속 키 발급 (해시만 저장).
+   * 이미 점유된 좌석이면: 같은 claimNonce(유효 시간 안)일 때만 새 키를 발급하고, 아니면 seat_taken.
+   */
+  private claim(adapter: GameAdapter, room: RoomRecord, seatId: string, nonceHash: string | null = null): JoinResult {
+    const existing = this.store.getSeat(room.gameId, room.roomId, seatId);
+    if (existing) return this.reclaim(adapter, room, seatId, existing.claimNonceHash, existing.claimedAt, nonceHash);
     // 뷰를 먼저 만든다 — 투영이 실패해도 좌석이 키 없이 잠기지 않게 (점유된 것으로 보고 투영)
     const view = this.project(adapter, room, seatId, seatId);
     const reconnectKey = newReconnectKey(this.rand);
@@ -416,19 +511,40 @@ export class RoomService {
       seatId,
       keyHash: hashReconnectKey(reconnectKey),
       claimedAt: this.now(),
+      claimNonceHash: nonceHash,
     });
     if (!ok) {
-      throw new RoomError('seat_taken', '그 좌석은 이미 누군가 앉아 있다. 방 코드만으로는 좌석을 가져올 수 없다.');
+      // 다른 프로세스가 먼저 앉았다 — 같은 nonce 의 재시도였다면 그쪽 점유를 이어받는다
+      const raced = this.store.getSeat(room.gameId, room.roomId, seatId);
+      if (raced) return this.reclaim(adapter, room, seatId, raced.claimNonceHash, raced.claimedAt, nonceHash);
+      throw new RoomError('seat_taken', SEAT_TAKEN_MESSAGE);
     }
-    return {
+    return joinResult(room, seatId, reconnectKey, view);
+  }
+
+  /** 이미 점유된 좌석을 같은 nonce 로 되찾는다 — 새 키 발급(이전 키 무효). nonce 가 안 맞으면 seat_taken */
+  private reclaim(
+    adapter: GameAdapter,
+    room: RoomRecord,
+    seatId: string,
+    storedNonceHash: string | null | undefined,
+    claimedAt: number,
+    nonceHash: string | null,
+  ): JoinResult {
+    // nonce 가 없을 때·틀렸을 때·만료됐을 때 모두 같은 오류·같은 문장 — 좌석에 nonce 가 있는지 캐낼 수 없게
+    if (!this.nonceValid(storedNonceHash, nonceHash, claimedAt)) throw new RoomError('seat_taken', SEAT_TAKEN_MESSAGE);
+    // 뷰를 먼저 만든다 — 투영이 실패하면 키를 바꾸지 않는다(이전 키가 살아 있어 다시 시도할 수 있다)
+    const view = this.project(adapter, room, seatId);
+    const reconnectKey = newReconnectKey(this.rand);
+    const ok = this.store.rekeySeat({
       gameId: room.gameId,
       roomId: room.roomId,
-      roomCode: room.roomCode,
       seatId,
-      reconnectKey,
-      version: room.version,
-      view,
-    };
+      claimNonceHash: storedNonceHash!,
+      keyHash: hashReconnectKey(reconnectKey),
+    });
+    if (!ok) throw new RoomError('seat_taken', SEAT_TAKEN_MESSAGE);
+    return joinResult(room, seatId, reconnectKey, view);
   }
 
   /** assumeClaimed: 아직 저장 전이지만 점유된 것으로 칠 좌석 */

@@ -354,15 +354,24 @@ describe('[review-room] RoomClient · 가짜 소켓', () => {
     expect(f.sockets).toHaveLength(1);
   });
 
-  it('ROOM-client-disconnect: 응답 전에 끊긴 입장·생성 요청은 걸려 있지 않고 disconnected 로 끝난다 (명령은 재전송 대상으로 남는다)', async () => {
+  it('ROOM-client-disconnect: 응답 전에 끊긴 입장·생성 요청은 걸려 있지 않고, 같은 claimNonce 로 한 번 다시 보낸 뒤에도 끊기면 disconnected 로 끝난다 (명령은 재전송 대상으로 남는다)', async () => {
+    // RR-13 이후 계약: 입장·생성은 응답 전에 끊기면 재연결 뒤 같은 claimNonce 로 **한 번만** 자동 재시도한다
     const { f, client } = make();
-    const joinP = client.join(GAME, TICKET.roomCode, 'red');
+    const joinP = client.join(GAME, 'HJKLM', 'red');
     f.sockets[0]!.accept();
     await waitFor(() => !!f.sockets[0]!.last('join'));
     f.sockets[0]!.drop();
+    expect(await settleWithin(joinP, 100), '재시도를 기다리는 중').toBe('pending');
+    await waitFor(() => f.sockets.length === 2, 2000);
+    f.sockets[1]!.accept();
+    await waitFor(() => !!f.sockets[1]!.last('join'));
+    expect(f.sockets[1]!.last('join')!.claimNonce).toBe(f.sockets[0]!.last('join')!.claimNonce);
+    f.sockets[1]!.drop();
     const r = await settleWithin(joinP, 300);
     expect(r, '입장 약속이 걸려 있으면 안 된다').not.toBe('pending');
     expect(r !== 'pending' && !r.ok && r.error.code).toBe('disconnected');
+    await sleep(700);
+    expect(f.sockets.filter((s) => s.sent.some((m) => m.t === 'join'))).toHaveLength(2);
   });
 
   it('ROOM-client-resend: 복귀(resume) 응답 전에 보낸 명령은 복귀가 끝난 뒤 한 번만 나간다 (resume → cmd 순서, 중복 전송 없음)', async () => {

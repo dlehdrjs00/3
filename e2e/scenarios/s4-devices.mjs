@@ -3,11 +3,56 @@
  *  Pixel 7 세로·가로 (Android Chrome UA), iPad (gen 7) 세로·가로 (iPad Safari UA 이지만 엔진은 Chromium → Safari 엔진 미검증)
  * 화면마다(로비 / 과거 탐색 / 과거 시험 / 미래 심사 / 도록):
  *  (a) 가로 넘침 없음  (b) 보이는 조작 요소 터치 목표 ≥ 44×44(예외 목록화)  (c) hasTouch 로 tap() 조작이 실제 명령을 보냄  (d) 콘솔·페이지 오류 0
- * 덧붙여(경고): 화면 전환 때 스크롤 위치, 입력 글꼴 16px 미만(iOS Safari 는 초점 때 확대).
+ *  (e) [E2E-5] 버튼 글자가 낱말 중간에서 줄바꿈되지 않음
+ * 화면 전환: [E2E-1] 과거 탐색·도록은 맨 위(scrollY 0)에서 시작. [E2E-7] 높이 ≤480 이면 상단 막대 고정 해제, 넓고 높으면 sticky+scroll-padding.
+ * 새 배치: 과거 탐색 화면의 첫 행동 버튼 위치(연습 — 위쪽 연습 안내 포함, 관찰).
+ * 회전(세로 프로필만): 미래 논문 작성(원문·제목·인용·같은 DOM·초점)과 과거 되감기 확인 대화가 세로→가로→세로 회전 뒤에도 남는가.
+ * 덧붙여(경고): 입력 글꼴 16px 미만(iOS Safari 는 초점 때 확대).
  * 조작은 1인 연습 방에서 전부 tap() 으로 한다(좌석 교대 막대 포함).
  */
-import { Scenario, auditOverflow, auditTouchTargets, deviceProfile, monitor, sentCommands } from '../lib/helpers.mjs';
+import {
+  Scenario,
+  auditMidWordBreaks,
+  auditOverflow,
+  auditTouchTargets,
+  consoleErrorsCheck,
+  deviceProfile,
+  firstActionInfo,
+  monitor,
+  scrollTop,
+  sentCommands,
+  topbarInfo,
+} from '../lib/helpers.mjs';
 import { mineChapter, seat, startPractice } from '../lib/flows.mjs';
+
+/** 세로 프로필의 회전 대상(같은 기기의 가로 프로필 뷰포트) */
+const ROTATE_TO = {
+  'M-android-portrait': { width: 863, height: 360 },
+  'M-ipad-portrait': { width: 1080, height: 810 },
+};
+
+async function settle(page, ms = 400) {
+  await page.waitForTimeout(ms);
+}
+
+/** 미래 논문 작성 칸 상태(값·같은 DOM 표식·초점·인용 체크) */
+async function composerState(page) {
+  return page.evaluate(() => {
+    const raw = document.querySelector('#fx-raw');
+    const title = document.querySelector('#fx-title');
+    const boxes = [...document.querySelectorAll('.fx-evidence input[type=checkbox], [aria-label*="증거 보드"] input[type=checkbox]')];
+    return {
+      raw: raw?.value ?? null,
+      title: title?.value ?? null,
+      sameNode: !!raw && raw.__e2eMark === 'rot',
+      focused: document.activeElement === raw,
+      selStart: raw?.selectionStart ?? null,
+      cited: boxes.map((b) => b.checked),
+      wide: window.matchMedia('(min-width: 768px)').matches,
+      vw: window.innerWidth,
+    };
+  });
+}
 
 export const PROFILES = [
   { qa: 'M-android-portrait', device: 'Pixel 7', label: 'Android Chrome 세로' },
@@ -58,16 +103,20 @@ export async function run(env) {
       const scrollY = await page.evaluate(() => Math.round(window.scrollY));
       const ov = await auditOverflow(page);
       const tt = await auditTouchTargets(page);
+      const mw = await auditMidWordBreaks(page);
       const fonts = await inputFonts(page);
       const smallFonts = fonts.filter((f) => f.px < 16);
       const shot = await sc.shot(page, `${prof.qa}-${screen}`);
-      const r = { screen, overflow: ov, touch: tt, scrollYOnArrive: scrollY, smallInputFonts: smallFonts, screenshot: shot };
+      const r = { screen, overflow: ov, touch: tt, midWord: mw, scrollYOnArrive: scrollY, smallInputFonts: smallFonts, screenshot: shot };
       rec.screens.push(r);
       sc.check(`${prof.qa} ${screen}: (a) 가로 넘침 없음 (scrollWidth ${ov.scrollWidth} ≤ ${ov.innerWidth})`, !ov.docOverflow && ov.offenderCount === 0, ov.offenders);
       sc.check(`${prof.qa} ${screen}: (b) 터치 목표 ≥44×44 (${tt.total}개 중 미달 ${tt.smallCount}, 예외 ${tt.exceptions.length})`, tt.smallCount === 0, tt.small, 'error');
+      sc.check(`${prof.qa} ${screen}: (e) [E2E-5] 버튼 ${mw.checked}개 낱말 중간 줄바꿈 ${mw.count}곳`, mw.count === 0, mw.breaks);
       if (smallFonts.length) sc.check(`${prof.qa} ${screen}: 입력 글꼴 ≥16px(iOS 초점 확대 방지)`, false, smallFonts, 'warn');
       return r;
     };
+    const portraitRotate = ROTATE_TO[prof.qa];
+    const baseViewport = opts.viewport;
 
     try {
       await sc.step(`${prof.qa} 로비 열기`, async () => {
@@ -83,6 +132,55 @@ export async function run(env) {
         if (after - before < 1) throw new Error('create 를 보내지 않았다');
       }, { pages });
       await audit('past-explore');
+      {
+        const r = rec.screens.at(-1);
+        sc.check(`${prof.qa} [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY ${r.scrollYOnArrive})`, r.scrollYOnArrive === 0, { scrollY: r.scrollYOnArrive });
+        // [E2E-7] 상단 막대: 높이 ≤480 이면 static(내리면 사라짐), 폭 ≥641·높이 ≥481 이면 sticky + scroll-padding-top
+        const tb = await topbarInfo(page);
+        rec.topbar = tb;
+        const vp = opts.viewport;
+        const expect = vp.height <= 480 ? 'static' : vp.width >= 641 ? 'sticky' : 'static';
+        const ok =
+          tb &&
+          tb.position === expect &&
+          (expect === 'sticky' ? tb.visibleAfterScroll && parseFloat(tb.scrollPaddingTop) >= tb.height : !(tb.scrolledBy > tb.height && tb.visibleAfterScroll));
+        sc.check(
+          `${prof.qa} [E2E-7] 상단 막대 ${tb?.position}(기대 ${expect}) 높이 ${tb?.height}px=${tb?.ratio}화면, 400px 내린 뒤 ${tb?.visibleAfterScroll ? '보임' : '사라짐'}, scroll-padding-top ${tb?.scrollPaddingTop}`,
+          ok,
+          tb,
+        );
+        // 좁은 화면 '바로 가기'(past-jump): '지도' 링크를 tap → 지도 패널이 화면 안으로 오고 초점도 옮겨진다
+        const jump = page.locator('[data-testid="past-jump"]');
+        if (await jump.count()) {
+          await jump.getByRole('link', { name: /지도/ }).first().tap();
+          // 부드러운 스크롤이 멈출 때까지(위치가 세 번 연속 같을 때까지) 기다린다
+          const readJ = () =>
+            page.evaluate(() => {
+              const el = document.getElementById('past-mapcard');
+              const r = el?.getBoundingClientRect();
+              return { exists: !!el, top: r ? Math.round(r.top) : null, vh: window.innerHeight, focused: document.activeElement === el, scrollY: Math.round(window.scrollY) };
+            });
+          let j = await readJ();
+          for (let i = 0, still = 0; i < 40 && still < 3; i++) {
+            await page.waitForTimeout(100);
+            const nj = await readJ();
+            still = nj.top === j.top ? still + 1 : 0;
+            j = nj;
+          }
+          rec.jumpNav = j;
+          sc.check(`${prof.qa} 바로 가기 '지도' tap → 지도 패널이 화면 안(top ${j.top}px)·초점 이동`, j.exists && j.top !== null && j.top >= -2 && j.top < j.vh / 2 && j.focused, j);
+        }
+        // 새 배치: 연습(위쪽 연습 안내 포함)에서 첫 행동 버튼 위치 — 관찰
+        await scrollTop(page);
+        const fa = await firstActionInfo(page);
+        rec.firstAction = fa;
+        sc.check(
+          `${prof.qa} [새 배치] 연습 과거 탐색: 첫 행동 버튼 top ${fa.top}px (${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
+          fa.found && fa.bottom <= fa.vh,
+          fa,
+          'warn',
+        );
+      }
 
       let traceCmds = 0;
       await mineChapter(sc, {
@@ -98,11 +196,86 @@ export async function run(env) {
           traceCmds = sentCommands(mon, 'makeTrace').length;
           rec.tap.push({ what: '흔적·이동·받침대(tap)', commands: sentCommands(mon).length });
         },
+        afterWrite: portraitRotate
+          ? async () => {
+              await sc.step(`${prof.qa} 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로`, async () => {
+                // 인용 하나를 미리 체크하고, 원문 칸에 초점·표식을 둔다
+                const firstBox = page.locator('.fx-evidence input[type=checkbox]').first();
+                if (await firstBox.count()) await firstBox.locator('xpath=ancestor::label[1]').tap();
+                await page.locator('#fx-raw').evaluate((el) => {
+                  el.__e2eMark = 'rot';
+                  el.focus();
+                  el.setSelectionRange(5, 5);
+                });
+                const before = await composerState(page);
+                await page.setViewportSize(portraitRotate);
+                await settle(page);
+                const mid = await composerState(page);
+                await sc.shot(page, `${prof.qa}-rotated-future`);
+                await page.setViewportSize(baseViewport);
+                await settle(page);
+                const after = await composerState(page);
+                rec.rotation = { ...(rec.rotation ?? {}), future: { before, mid, after } };
+                const same = (a) => a.raw === before.raw && a.title === before.title && JSON.stringify(a.cited) === JSON.stringify(before.cited);
+                sc.check(
+                  `${prof.qa} 회전: 미래 원문·제목·인용(${before.cited.filter(Boolean).length}개) 보존 (가로 ${mid.vw}px wide=${mid.wide} · 세로 복귀 ${after.vw}px)`,
+                  before.raw && same(mid) && same(after) && before.cited.some(Boolean),
+                  { before, mid, after },
+                );
+                sc.check(`${prof.qa} 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지`, mid.sameNode && after.sameNode && mid.focused && after.focused, {
+                  mid: { sameNode: mid.sameNode, focused: mid.focused, selStart: mid.selStart },
+                  after: { sameNode: after.sameNode, focused: after.focused, selStart: after.selStart },
+                });
+                return `가로 ${portraitRotate.width}×${portraitRotate.height} 왕복`;
+              }, { pages });
+            }
+          : undefined,
         onReview: async () => {
           await audit('future-review');
         },
         afterReveal: async () => {
           await audit('past-trial');
+          if (!portraitRotate) return;
+          await sc.step(`${prof.qa} 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소`, async () => {
+            const reset = page.locator('[data-testid="past-action-resetTrial"]');
+            if (!(await reset.count())) return '되감기 행동 없음(건너뜀)';
+            await page.locator('#past-actions').evaluate((el) => {
+              el.__e2eMark = 'rot';
+            });
+            const resetsBefore = sentCommands(mon, 'resetTrial').length;
+            await reset.first().scrollIntoViewIfNeeded();
+            await reset.first().tap();
+            await page.locator('dialog[open]').first().waitFor({ state: 'visible', timeout: 4000 });
+            const dlgState = () =>
+              page.evaluate(() => {
+                const d = document.querySelector('dialog[open]');
+                const pa = document.querySelector('#past-actions');
+                return {
+                  open: !!d,
+                  title: d?.querySelector('h2, h3, [id]')?.textContent?.trim()?.slice(0, 40) ?? null,
+                  focusInside: !!d && d.contains(document.activeElement),
+                  panelSameNode: !!pa && pa.__e2eMark === 'rot',
+                  vw: window.innerWidth,
+                };
+              });
+            const before = await dlgState();
+            await page.setViewportSize(portraitRotate);
+            await settle(page);
+            const mid = await dlgState();
+            await sc.shot(page, `${prof.qa}-rotated-past-dialog`);
+            await page.setViewportSize(baseViewport);
+            await settle(page);
+            const after = await dlgState();
+            rec.rotation = { ...(rec.rotation ?? {}), pastDialog: { before, mid, after } };
+            sc.check(`${prof.qa} 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안`, before.open && mid.open && after.open && mid.focusInside && after.focusInside, { before, mid, after });
+            sc.check(`${prof.qa} 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)`, mid.panelSameNode && after.panelSameNode, { mid: mid.panelSameNode, after: after.panelSameNode });
+            await page.locator('[data-testid="confirm-cancel"]').first().tap();
+            await page.waitForTimeout(200);
+            const closed = (await page.locator('dialog[open]').count()) === 0;
+            const resetsAfter = sentCommands(mon, 'resetTrial').length;
+            sc.check(`${prof.qa} 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄`, closed && resetsAfter === resetsBefore, { closed, resetsBefore, resetsAfter });
+            return '대화 유지 확인';
+          }, { pages });
         },
       });
       sc.check(`${prof.qa} (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 ${traceCmds}회 포함)`, traceCmds >= 1, { traceCmds });
@@ -110,15 +283,14 @@ export async function run(env) {
       rec.tap.push({ what: '1장 전체(tap)', commandsSent: sentCommands(mon).length, committed });
       await audit('catalog');
       rec.catalogScrollY = rec.screens.at(-1).scrollYOnArrive;
+      sc.check(`${prof.qa} [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY ${rec.catalogScrollY})`, rec.catalogScrollY === 0, { scrollY: rec.catalogScrollY });
     } catch (e) {
       err = err ?? e;
       rec.failed = String(e?.message ?? e).slice(0, 300);
     } finally {
-      rec.errors = [...mon.consoleErrors.map((x) => `console: ${x}`), ...mon.pageErrors.map((x) => `page: ${x}`)];
-      sc.check(`${prof.qa} (d) 콘솔·페이지 오류 0`, rec.errors.length === 0, rec.errors.slice(0, 10));
-      const scrolled = rec.screens.filter((s) => s.screen !== 'lobby' && s.screen !== 'future-review' && s.screen !== 'past-trial' && s.scrollYOnArrive > 0);
-      if (scrolled.length)
-        sc.check(`${prof.qa} 화면 전환 때 맨 위에서 시작`, false, scrolled.map((s) => `${s.screen}: scrollY ${s.scrollYOnArrive}`), 'warn');
+      const ce = consoleErrorsCheck(sc, [mon], `${prof.qa} (d) 콘솔·페이지 오류 0`);
+      rec.errors = [...ce.errs, ...ce.bad];
+      rec.faviconRequests = ce.fav.length;
       await ctx.close().catch(() => {});
     }
   }

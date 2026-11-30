@@ -9,13 +9,17 @@ import {
   auditBadges,
   auditOverflow,
   auditTouchTargets,
+  consoleErrorsCheck,
   deviceProfile,
   findKeys,
+  firstActionInfo,
   monitor,
   pastAction,
   pick,
   press,
   receivedViews,
+  scrollTop,
+  tickAudit,
   waitTextIn,
 } from '../lib/helpers.mjs';
 import { createRoom, futureAdvance, futureInvestigate, futureScreen, futureTab, joinRoom, lobbyButton, mineChapter, pastAdvance, pastScreen } from '../lib/flows.mjs';
@@ -55,8 +59,35 @@ async function openPair(env, mons) {
 }
 
 function errorsCheck(sc, mons) {
-  const errs = mons.flatMap((m) => [...m.consoleErrors.map((e) => `${m.label} console: ${e}`), ...m.pageErrors.map((e) => `${m.label} page: ${e}`)]);
-  sc.check('콘솔·페이지 오류 0', errs.length === 0, errs.slice(0, 10));
+  consoleErrorsCheck(sc, mons);
+}
+
+/**
+ * RR-13 입장·생성 멱등: 보낸 create/join 의 claimNonce(소문자 hex 64자) 가 어떤 받은 프레임에도 실리지 않는다.
+ * (서버는 해시만 저장한다 — 원문이 되돌아오면 다른 좌석·로그로 새는 길이 된다)
+ */
+export function claimNonceCheck(sc, mons, label) {
+  const sent = mons.flatMap((m) => m.sent.filter((f) => f.msg.t === 'create' || f.msg.t === 'join').map((f) => ({ who: m.label, t: f.msg.t, nonce: f.msg.claimNonce })));
+  const nonces = sent.map((x) => x.nonce).filter((n) => typeof n === 'string');
+  const wellFormed = sent.length > 0 && sent.every((x) => typeof x.nonce === 'string' && /^[0-9a-f]{64}$/.test(x.nonce));
+  const distinct = new Set(nonces).size === nonces.length;
+  const leaks = [];
+  for (const m of mons) for (const f of m.received) {
+    const raw = JSON.stringify(f.msg);
+    for (const n of nonces) if (raw.includes(n)) leaks.push(`${m.label} ← ${f.msg.t}`);
+  }
+  sc.check(`${label}: [RR-13] create/join 이 claimNonce(hex 64자, 서로 다름)를 보낸다 (${sent.length}건)`, wellFormed && distinct, sent.map((x) => `${x.who} ${x.t} ${String(x.nonce).slice(0, 8)}…`));
+  sc.check(`${label}: [RR-13] 받은 프레임 어디에도 claimNonce 원문이 없다`, leaks.length === 0, leaks.slice(0, 5));
+}
+
+/** SA-R51 인물: 과거 지도 글자에는 ☺+'사람은 기능의 대상이 아니다', 미래 좌석 프레임에는 인물 정보가 없다 */
+async function personCheck(sc, pp, fm, label, nodeRe) {
+  const here = (await pp.locator('[data-testid="past-here"]').first().innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+  const hasSym = await pp.locator('[data-testid="past-here"] .feat-sym', { hasText: '☺' }).count();
+  sc.check(`${label}: [SA-R51] 과거 '지금 칸'에 인물 ☺ + '사람은 기능의 대상이 아니다' 글자`, hasSym > 0 && /사람은 기능의 대상이 아니다/.test(here) && nodeRe.test(here), here.slice(0, 200));
+  const futRaw = fm.received.map((f) => JSON.stringify(f.msg)).join('\n');
+  const leaks = ['person:', '☺', '사람은 기능의 대상', '동료 광부', '올려다보는 아이'].filter((w) => futRaw.includes(w));
+  sc.check(`${label}: [SA-R51] 미래 좌석이 받은 프레임에 인물 정보 없음`, leaks.length === 0, leaks);
 }
 
 export async function run(env) {
@@ -79,10 +110,31 @@ export async function run(env) {
       await joinRoom(fp, code, 'future');
     }, { pages });
     {
-      // 서버는 입장 때 다른 좌석에 {t:'presence'} 만 보낸다. 과거 화면 배지는 view.common.presence 를 읽어 다음 뷰까지 낡는다.
+      // BUG-presence-stale(2차 보고, 3차 해결 확인): 서버는 입장 때 다른 좌석에 {t:'presence'} 만 보낸다.
+      // 화면은 세션의 최신 presence 를 덮어 읽어야 한다(withLivePresence) — 다음 명령 전에 바로 바뀌어야 통과.
       const gotPresence = await waitTextIn(pp.locator('main'), /미래 접속 중/, 4000).then(() => true, () => false);
       const presenceMsg = pm.received.some((f) => f.msg.t === 'presence' && f.msg.presence?.future?.connected);
-      sc.check('A 상대 접속 표시: 미래 입장 직후 과거 화면 "미래 접속 중"', gotPresence, { presenceMsgReceived: presenceMsg, shown: gotPresence ? '미래 접속 중' : '미래 좌석 비어 있음(낡은 표시)' }, 'known', 'BUG-presence-stale');
+      const shown = (await pp.locator('.past-head-badges').innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+      sc.check('A [BUG-presence-stale 해결] 미래 입장 직후(명령 없이) 과거 화면 "미래 접속 중"', gotPresence, { presenceMsgReceived: presenceMsg, shown });
+      const futShown = await waitTextIn(fp.locator('main'), /과거 접속 중/, 4000).then(() => true, () => false);
+      sc.check('A 미래 화면에도 상대 접속 배지 "과거 접속 중"', futShown, (await fp.locator('.fx-chips').innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' '));
+    }
+    await personCheck(sc, pp, fm, 'A 1장 갱도 입구', /동료 광부/);
+    {
+      // SA-R10: 1장 과거 소개문은 실명(빗장 있는 속 빈 새장)을 쓰고 쓰임은 모른다고 말한다
+      const intro = (await pp.locator('.past-intro').first().textContent({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+      sc.check('A [SA-R10] 1장 과거 역할 소개에 실명 "빗장 있는 속 빈 새장" + 쓰임은 미래가 정함', /빗장 있는 속 빈 새장/.test(intro) && /쓰임은 미래의 설명이 정한다/.test(intro), intro.slice(0, 160));
+    }
+    {
+      // 새 좁은 배치(3차): 휴대폰 세로 2인 과거 화면에서 첫 행동 버튼이 첫 화면 안에 있다(행동 → 역할 소개 → 지도 …)
+      await scrollTop(pp);
+      const fa = await firstActionInfo(pp);
+      sc.extra.firstAction = { duoPixel7: fa };
+      sc.check(
+        `A [새 배치] Pixel 7 세로 2인 과거: 첫 행동 버튼이 첫 화면 안 (top ${fa.top}px·bottom ${fa.bottom}px / 화면 ${fa.vh}px = ${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
+        fa.found && fa.bottom <= fa.vh && fa.actionsBeforeMap === true && fa.slots?.[0] === 'actions',
+        fa,
+      );
     }
     await sc.shot(pp, 'A-past-start');
     await sc.shot(fp, 'A-future-start');
@@ -94,6 +146,11 @@ export async function run(env) {
     }, { pages });
     await sc.shot(pp, 'A-past-gate', { fullPage: false });
     await sc.shot(fp, 'A-future-gate');
+    {
+      // E2E-4(2차 보고, 3차 해결 확인): 미래 화면(증거 보드·발굴 일지·힌트)에 영문 'tick' 이 없고 '시각 N' 으로 쓴다
+      const t = await tickAudit(fp);
+      sc.check(`A [E2E-4] 미래 화면에 영문 'tick' 없음, '시각 N' ${t.sigak}곳`, t.tickCount === 0 && t.sigak > 0, t);
+    }
     const exhibitsBefore = await fp.locator('.fx-exhibit').count();
 
     // 확정 직후 재접속(C4): 과거 페이지를 닫고 같은 기기(컨텍스트)에서 '이어하기'
@@ -126,6 +183,7 @@ export async function run(env) {
       await waitTextIn(fp.locator('main'), /2장 · 종루/, 8000);
     }, { pages });
 
+    await personCheck(sc, pp, fm, 'A 2장 종루 마당', /아이/);
     await sc.step('A 2장 빚: 과거 화면에 열린 빚(어둠 풀기) 표시', async () => {
       const t = await waitTextIn(pp.locator('main'), /열림 — 관문 전에 회수/, 8000);
       return /새장의 어둠/.test(t) ? '빚 문구 확인' : '빚 표시';
@@ -160,13 +218,14 @@ export async function run(env) {
     env.shared.badgeAudits.push({ where: 'S1 A 2장 과거(빚 회수 후)', ...(await auditBadges(pp)) });
     env.shared.badgeAudits.push({ where: 'S1 A 2장 미래(빚 회수 후)', ...(await auditBadges(fp)) });
     env.shared.debtText = {
-      past: (await pp.locator('.past-debts').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300),
-      future: (await fp.locator('.fx-debts').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300),
+      past: (await pp.locator('.past-debts').innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ').slice(0, 300),
+      future: (await fp.locator('.fx-debts').innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ').slice(0, 300),
     };
     separationCheck(sc, pm, fm, 'A');
     // 재접속 전 과거 페이지의 프레임도 검사
     const pmOld = mons.find((m) => m.label === 'past');
     if (pmOld) separationCheck(sc, pmOld, fm, 'A(재접속 전)');
+    claimNonceCheck(sc, [pmOld ?? pm, fm, pm], 'A');
 
     // ── B) 빛새 경로 (별도 방) ─────────────────────────────
     ({ pastCtx, futCtx, pp, fp, pm, fm } = await openPair(env, mons));
@@ -205,6 +264,7 @@ export async function run(env) {
     await sc.shot(pp, 'B-past-ch2');
     sc.check('A/B 경로의 2장 빚 회수 결과가 다르다', sc.extra.routes.A.debtResolution !== sc.extra.routes.B.debtResolution, sc.extra.routes);
     separationCheck(sc, pm, fm, 'B');
+    claimNonceCheck(sc, [pm, fm], 'B');
   } catch (e) {
     err = e;
   } finally {

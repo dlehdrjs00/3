@@ -11,7 +11,9 @@
  *  - 비밀 값 기호(표식 ▲●■, 걸쇠 Ⅰ Ⅱ Ⅲ, 문양 ★◆✚)와 걸쇠 이름 — 어느 장에서도
  *  - 1장 메시지의 표식 이름(세모·동그라미·네모). 2장 빛새 경로의 벽돌 맥락 문장은 설계상 표식 이름을 담는다(§6)
  *  - 과거 전용 문구(과거 지도 시설 설명·과거 피드)
+ *  - 인물(SA-R51): 과거 지도 전용 태그 person:*, 기호 ☺, 인물 라벨, '사람은 기능의 대상이 아니다'
  */
+import { PERSON_LABELS, PERSON_RULE_NOTE } from '@cage/game';
 import type { RawEntry } from './wsSeat.ts';
 
 export interface AuditIssue {
@@ -98,6 +100,13 @@ export function auditFutureRaw(raw: RawEntry[]): AuditResult {
   }
   for (const phrase of ['화로 — 남은 불씨', '우물 — 남은 물', '바닥 표식:', '풀릴 걸쇠', '깃발 문양', '수차 문양', '표식이 드러났다:', '옮겼다.']) {
     needles.push({ text: phrase, why: '과거 화면·피드 문구' });
+  }
+  // 인물은 과거 지도에만 보인다(SA-R51) — 미래에게는 태그·기호·라벨 어느 것도 내려가지 않는다
+  needles.push({ text: 'person:', why: '인물 태그(과거 지도 전용)' });
+  needles.push({ text: '☺', why: '인물 기호(과거 지도 전용)' });
+  needles.push({ text: PERSON_RULE_NOTE, why: '인물 라벨(과거 지도 전용)' });
+  for (const byChapter of Object.values(PERSON_LABELS)) {
+    for (const label of Object.values(byChapter)) needles.push({ text: label, why: '인물 라벨(과거 지도 전용)' });
   }
   return scan('future', raw, needles);
 }

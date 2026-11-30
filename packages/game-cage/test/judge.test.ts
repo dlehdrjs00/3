@@ -78,7 +78,8 @@ describe('승인', () => {
     expect(r.orthodox).toBe(false);
     expect(r.usedEvidence.map((l) => l.role)).toEqual(['form', 'trace']);
     expect(r.supportedActions).toEqual([{ op: 'capture', label: '새장을 열어 어둠 담기' }]);
-    expect(r.missing).toEqual([]);
+    // 승인됐지만 정설 미달 — 부족한 근거에 선택 항목(관련 맥락)만 (SA-R31)
+    expect(r.missing).toEqual([{ kind: 'context', label: '관련 출토 맥락(정설 요건 — 선택)' }]);
     expect(r.nextActions.length).toBeGreaterThan(0);
   });
 

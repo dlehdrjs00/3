@@ -57,7 +57,7 @@ export function HintPanel(props: {
               <span class="fx-hint-icon-sm" aria-hidden="true">
                 {h.icon}
               </span>{' '}
-              {h.label} <span class="fx-muted">· tick {h.tick}</span>
+              {h.label} <span class="fx-muted">· 시각 {h.tick}</span>
             </li>
           ))}
         </ol>

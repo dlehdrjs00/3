@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { GAME_ID, type CommandType, type GameView, type Role } from '@cage/game';
 import { RoomClient, defaultWsUrl, type CommandResult, type ConnState, type SeatTicket } from '../net/roomClient.ts';
 import type { Presence } from '@cage/room-core';
+import { isRoomGone, roomGoneText } from '../ui/announce.ts';
 
 export type Mode = 'lobby' | 'seat' | 'practice';
 
@@ -27,6 +28,11 @@ export interface SessionState {
   toasts: Toast[];
   savedTickets: SeatTicket[];
   lobbyError: string | null;
+  /**
+   * 좌석별 마지막 오류 코드(방 클라이언트 onError). 연결이 'closed' 일 때 방이 사라진 경우
+   * (room_not_found·room_expired·bad_reconnect_key)를 가려 '이어하기' 대신 새 방 안내를 보이는 데 쓴다.
+   */
+  lastErrorCode: Partial<Record<Role, string>>;
 }
 
 const STORAGE_KEY = `${GAME_ID}:tickets:v1`;
@@ -59,6 +65,7 @@ let state: SessionState = {
   toasts: [],
   savedTickets: typeof localStorage !== 'undefined' ? loadTickets() : [],
   lobbyError: null,
+  lastErrorCode: {},
 };
 const listeners = new Set<() => void>();
 const clients: Partial<Record<Role, RoomClient<GameView>>> = {};
@@ -103,12 +110,29 @@ export function forgetTicket(t: SeatTicket) {
   set({ savedTickets: list });
 }
 
+/**
+ * 방 클라이언트가 알린 오류(복귀 실패·요청 없는 서버 오류). 마지막 오류 코드를 좌석별로 남기고,
+ * 방이 사라진 오류면 그 좌석의 저장된 표를 지운다 — 로비 '이어하기' 목록에 다시 실패할 표가 남지 않게.
+ */
+function onClientError(role: Role, client: RoomClient<GameView>, e: { code: string; message: string }) {
+  // 이미 버린(나가기·로비 실패 정리) 클라이언트의 늦은 알림은 무시한다
+  if (clients[role] !== client) return;
+  set({ lastErrorCode: { ...state.lastErrorCode, [role]: e.code } });
+  if (isRoomGone(e.code)) {
+    const seat = client.seat;
+    if (seat) forgetTicket(seat);
+    toast(roomGoneText(e.code), 'bad');
+    return;
+  }
+  toast(`${e.message}`, 'bad');
+}
+
 function bind(role: Role, client: RoomClient<GameView>) {
   clients[role] = client;
   client.onView(({ view }) => set({ views: { ...state.views, [role]: view } }));
   client.onState((s) => set({ conn: { ...state.conn, [role]: s } }));
   client.onPresence((p) => set({ presence: p }));
-  client.onError((e) => toast(`${e.message}`, 'bad'));
+  client.onError((e) => onClientError(role, client, e));
 }
 
 function wsUrl(): string {
@@ -147,16 +171,36 @@ function drop(...roles: Role[]) {
   set({ views: {}, conn: {} });
 }
 
-function errText(e: unknown): string {
-  const err = e as { code?: string; message?: string };
-  const map: Record<string, string> = {
-    room_not_found: '그런 방 코드가 없습니다.',
-    seat_taken: '그 역할은 이미 다른 사람이 앉아 있습니다. 방 코드만으로는 좌석을 가져올 수 없습니다.',
-    bad_reconnect_key: '재접속 키가 맞지 않습니다.',
-    room_expired: '보관 기한이 지난 방입니다.',
-    connect_timeout: '서버에 연결하지 못했습니다. 서버가 켜져 있는지, 같은 주소로 접속했는지 확인한 뒤 다시 시도하세요.',
-  };
-  return (err.code && map[err.code]) || err.message || '알 수 없는 오류';
+const ERR_TEXT: Record<string, string> = {
+  room_not_found: '그런 방 코드가 없습니다.',
+  seat_taken: '그 역할은 이미 다른 사람이 앉아 있습니다. 방 코드만으로는 좌석을 가져올 수 없습니다.',
+  bad_reconnect_key: '재접속 키가 맞지 않습니다.',
+  room_expired: '보관 기한이 지난 방입니다.',
+  connect_timeout: '서버에 연결하지 못했습니다. 서버가 켜져 있는지, 같은 주소로 접속했는지 확인한 뒤 다시 시도하세요.',
+  rate_limited: '틀린 방 코드를 너무 많이 넣었습니다. 1분 뒤 다시 시도하세요.',
+  disconnected: '응답을 받기 전에 연결이 끊겼습니다. 다시 시도하세요.',
+};
+
+/** 오류 → 사용자 문구 (코드별 안내, 없으면 서버 메시지) */
+export function errText(e: unknown): string {
+  const err = (e ?? {}) as { code?: string; message?: string };
+  return (err.code && ERR_TEXT[err.code]) || err.message || '알 수 없는 오류';
+}
+
+/**
+ * 명령 전송이 거절(예외)로 끝났을 때 띄울 토스트 문구. null 이면 띄우지 않는다.
+ *  - userClosed: 사용자가 '나가기'로 연결을 닫은 뒤 끝난 거절(닫힘 'closed') → 조용히.
+ *  - 방이 사라진 뒤(lastErrorCode)의 'closed' 거절 → '방이 사라졌습니다' 안내.
+ *  - 방이 사라진 오류 자체는 오류 알림(onError)이 이미 토스트를 띄웠다 → 두 번 띄우지 않는다.
+ */
+export function sendFailureText(e: unknown, ctx: { userClosed: boolean; lastErrorCode?: string | null }): string | null {
+  const code = (e as { code?: string } | null)?.code;
+  if (code === 'closed') {
+    if (ctx.userClosed) return null;
+    if (isRoomGone(ctx.lastErrorCode)) return roomGoneText(ctx.lastErrorCode);
+  }
+  if (isRoomGone(code) && ctx.lastErrorCode === code) return null;
+  return errText(e);
 }
 
 export const actions = {
@@ -173,7 +217,7 @@ export const actions = {
         () => drop(seat),
       );
       rememberTicket(c.seat!);
-      set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false });
+      set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false, lastErrorCode: {} });
     } catch (e) {
       drop(seat);
       set({ busy: false, lobbyError: errText(e) });
@@ -187,7 +231,7 @@ export const actions = {
       bind(seat, c);
       const r = await withTimeout(c.join(GAME_ID, roomCode.trim().toUpperCase(), seat), () => drop(seat));
       rememberTicket(c.seat!);
-      set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false });
+      set({ mode: 'seat', activeSeat: seat, roomCode: r.roomCode, busy: false, lastErrorCode: {} });
     } catch (e) {
       drop(seat);
       set({ busy: false, lobbyError: errText(e) });
@@ -201,9 +245,16 @@ export const actions = {
       const c = new RoomClient<GameView>(wsUrl());
       bind(role, c);
       await withTimeout(c.resume(t), () => drop(role));
-      set({ mode: 'seat', activeSeat: role, roomCode: t.roomCode, busy: false });
+      set({ mode: 'seat', activeSeat: role, roomCode: t.roomCode, busy: false, lastErrorCode: {} });
     } catch (e) {
       drop(role);
+      const code = (e as { code?: string } | null)?.code;
+      if (isRoomGone(code)) {
+        // 다시 눌러도 같은 실패 — 저장된 표를 지운다
+        forgetTicket(t);
+        set({ busy: false, lobbyError: `${roomGoneText(code)} 이 좌석은 ‘이어하기’ 목록에서 지웠습니다.` });
+        return;
+      }
       set({ busy: false, lobbyError: errText(e) });
     }
   },
@@ -229,7 +280,7 @@ export const actions = {
         })(),
         () => drop('past', 'future'),
       );
-      set({ mode: 'practice', activeSeat: 'past', roomCode: created.roomCode, busy: false });
+      set({ mode: 'practice', activeSeat: 'past', roomCode: created.roomCode, busy: false, lastErrorCode: {} });
     } catch (e) {
       drop('past', 'future');
       set({ busy: false, lobbyError: errText(e) });
@@ -252,7 +303,10 @@ export const actions = {
       if (r.status === 'stale') toast('그사이 상태가 바뀌었습니다. 최신 화면으로 갱신했으니 다시 시도하세요.', 'warn');
       return res;
     } catch (e) {
-      toast(errText(e), 'bad');
+      // '나가기'로 이 클라이언트를 닫았거나(목록에서 빠짐) 로비로 돌아간 뒤에 끝난 거절이면 조용히
+      const userClosed = clients[seat!] !== c || state.mode === 'lobby';
+      const text = sendFailureText(e, { userClosed, lastErrorCode: seat ? state.lastErrorCode[seat] : undefined });
+      if (text) toast(text, 'bad');
       return null;
     }
   },
@@ -262,6 +316,6 @@ export const actions = {
       clients[k]?.close();
       delete clients[k];
     }
-    set({ mode: 'lobby', activeSeat: null, roomCode: null, views: {}, conn: {}, presence: {} });
+    set({ mode: 'lobby', activeSeat: null, roomCode: null, views: {}, conn: {}, presence: {}, lastErrorCode: {} });
   },
 };

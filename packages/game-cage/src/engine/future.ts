@@ -148,8 +148,10 @@ export function cmdDraftPaper(state: GameState, ctx: Ctx, p: Record<string, unkn
   } else {
     meaningSource = null;
   }
-  // 해석 불가·금지 표현 문장은 제목이 비면 원문을 전시 제목으로 보존한다(DESIGN §9·§10 "전시 제목으로만 보존")
-  if (!title && rawText && (parse.unknown || parse.forbidden.length > 0)) title = truncate(rawText, LIMITS.title);
+  // 해석 불가·금지 표현 문장, 그리고 승인 문장이 원문이 아닌 경우(타일로 다른 뜻을 확정 — approvedSentence 와 같은 규칙)는
+  // 제목이 비면 원문을 전시 제목으로 보존한다(DESIGN §9·§10 "전시 제목으로만 보존")
+  const rawNotSentence = rawText.length > 0 && meaning !== null && approvedSentence(rawText, meaning) !== rawText;
+  if (!title && rawText && (parse.unknown || parse.forbidden.length > 0 || rawNotSentence)) title = truncate(rawText, LIMITS.title);
 
   let paper: Paper;
   if (existing) {

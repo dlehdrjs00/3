@@ -56,6 +56,10 @@ export const cageAdapter: GameAdapter<GameState, GameView> = {
       if (typeof v !== 'boolean') throw new Error(`옵션 '${key}' 는 참/거짓이어야 한다.`);
       out[key] = v;
     }
+    // 한 소켓이 두 좌석 키를 모두 받는 것은 1인 연습에서만 — 본편 2인 정보 분리를 스스로 우회하지 못하게 한다
+    if (out.claimAll === true && out.practice !== true) {
+      throw new Error("옵션 'claimAll'(두 좌석 한꺼번에 차지)은 1인 연습(practice)에서만 쓸 수 있다.");
+    }
     return out;
   },
 };

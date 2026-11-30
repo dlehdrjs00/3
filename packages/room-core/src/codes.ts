@@ -102,9 +102,34 @@ export function hashReconnectKey(key: string): string {
 /** 제시된 키가 저장된 해시와 맞는지 상수 시간 비교 */
 export function reconnectKeyMatches(key: unknown, storedHash: string): boolean {
   if (typeof key !== 'string' || key.length === 0 || key.length > 512) return false;
-  const c = nodeCrypto();
-  const a = Buffer.from(hashReconnectKey(key), 'hex');
-  const b = Buffer.from(storedHash, 'hex');
+  return hashesEqual(hashReconnectKey(key), storedHash);
+}
+
+/** 두 sha256 hex 해시를 상수 시간으로 비교한다 (형식이 다르거나 비었으면 false) */
+export function hashesEqual(aHex: unknown, bHex: unknown): boolean {
+  if (typeof aHex !== 'string' || typeof bHex !== 'string') return false;
+  const a = Buffer.from(aHex, 'hex');
+  const b = Buffer.from(bHex, 'hex');
   if (a.length !== b.length || a.length === 0) return false;
-  return c.timingSafeEqual(a, b);
+  return nodeCrypto().timingSafeEqual(a, b);
+}
+
+// ── 입장·생성 멱등 토큰 (claimNonce, RR-13) ──────────────────────
+//
+// 클라이언트가 join/create 마다 만들어 보내는 비밀 난수. 서버는 해시만 저장한다.
+// 'joined'/'created' 응답이 망에서 사라져도 같은 nonce 로 다시 보내면 같은 좌석(방)의 새 재접속 키를 받는다.
+// 방 코드는 좌석 소유권이 아니다 — nonce 를 아는 쪽(처음 보낸 클라이언트)만 되찾을 수 있다.
+
+/** claimNonce 형식: 소문자 16진수 32~128자 (128~512비트). 클라이언트는 32바이트(64자)를 만든다 */
+export const CLAIM_NONCE_RE = /^[0-9a-f]{32,128}$/;
+/** claimNonce 로 다시 받을 수 있는 시간 — 좌석은 처음 점유 시각, 방은 생성 시각부터 */
+export const CLAIM_NONCE_TTL_MS = 10 * 60 * 1000;
+
+export function isClaimNonce(v: unknown): v is string {
+  return typeof v === 'string' && CLAIM_NONCE_RE.test(v);
+}
+
+/** claimNonce 해시 (sha256 hex, 재접속 키 해시와 도메인을 가른다). 저장소에는 이 값만 남긴다. */
+export function hashClaimNonce(nonce: string): string {
+  return nodeCrypto().createHash('sha256').update('cage-room-claim-nonce\u0000', 'utf8').update(nonce, 'utf8').digest('hex');
 }

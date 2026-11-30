@@ -34,11 +34,11 @@ function partName(museum: FutureArtifactView[], artifactId: ArtifactId, partId: 
 }
 
 function timeText(e: FutureEvidenceView): string {
-  const seen = `조사 tick ${e.investigatedTick}`;
+  const seen = `조사 시각 ${e.investigatedTick}`;
   if (e.kind === 'trace' && e.createdTick !== undefined) {
-    return `생성 tick ${e.createdTick}${e.layerVersion !== undefined ? ` · 지층 v${e.layerVersion}` : ''} · ${seen}`;
+    return `생성 시각 ${e.createdTick}${e.layerVersion !== undefined ? ` · 지층 v${e.layerVersion}` : ''} · ${seen}`;
   }
-  if (e.kind === 'context' && e.createdTick !== undefined) return `생성 tick ${e.createdTick} · ${seen}`;
+  if (e.kind === 'context' && e.createdTick !== undefined) return `생성 시각 ${e.createdTick} · ${seen}`;
   if (e.kind === 'form' || e.kind === 'material') return `처음부터 있던 것 · ${seen}`;
   return seen;
 }

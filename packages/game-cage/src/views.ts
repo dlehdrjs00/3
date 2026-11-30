@@ -29,6 +29,7 @@ import {
   type LayerRecordView,
   type NodeDef,
   type NodeId,
+  type Paper,
   type PaperView,
   type PastArtifactView,
   type PastLayerSummary,
@@ -39,7 +40,15 @@ import {
   type ViewMeta,
 } from './contract.ts';
 import { ARTIFACTS } from './content/artifacts.ts';
-import { BURN_DIARY, CHAPTERS, FINAL_SIGNAL_TEXT, RELEASE_DIARY } from './content/chapters.ts';
+import {
+  BURN_DIARY,
+  CHAPTERS,
+  FINAL_SIGNAL_TEXT,
+  PERSON_LABELS,
+  PERSON_RULE_NOTE,
+  RELEASE_DIARY,
+  isPersonTag,
+} from './content/chapters.ts';
 import { FUNCTIONS } from './content/functions.ts';
 import { DIRECTION_LABELS, HINTS, HINT_LIST, MARK_LABELS, PHASE_LABELS } from './content/labels.ts';
 import { collectEvidence } from './evidence.ts';
@@ -169,6 +178,12 @@ function featureViews(state: GameState, node: NodeDef): PastNodeView['features']
   const ns = w.nodes[node.id] ?? { darkness: 0, flags: {} };
   const out: PastNodeView['features'] = [];
   for (const tag of node.features) {
+    if (isPersonTag(tag)) {
+      // 인물: 지도에 보이기만 한다(과거 전용 — 미래 뷰에는 지도가 없다)
+      const who = PERSON_LABELS[ch.id]?.[tag] ?? '사람';
+      out.push({ tag, label: `${who} (${PERSON_RULE_NOTE})`, symbol: '☺' });
+      continue;
+    }
     if (tag.startsWith('platform:')) {
       const shape = tag.slice('platform:'.length) as keyof typeof MARK_LABELS;
       const l = MARK_LABELS[shape];
@@ -401,6 +416,11 @@ function pastView(state: GameState, meta: ViewMeta): PastView {
 // 미래 뷰
 // ─────────────────────────────────────────────────────────────
 
+/** 고착 전 유물 표시 이름으로 쓸 수 있는 논문: 심사 승인(reviewed)·제출(approved)된 것만. 기각·미심사·수정 중은 제외 */
+function titleCountsAsName(p: Paper): boolean {
+  return (p.status === 'reviewed' || p.status === 'approved') && p.review?.verdict === 'approved' && p.title.trim().length > 0;
+}
+
 function museumView(state: GameState): FutureArtifactView[] {
   const ch = state.chapter;
   const def = CHAPTERS[ch.id];
@@ -415,7 +435,7 @@ function museumView(state: GameState): FutureArtifactView[] {
     let displayName = name;
     if (layer && layer.paper.title.trim()) displayName = layer.paper.title.trim();
     else if (!layer) {
-      const titled = ch.papers.filter((p) => p.artifactId === id && p.title.trim()).sort((a, b) => b.updatedTick - a.updatedTick)[0];
+      const titled = ch.papers.filter((p) => p.artifactId === id && titleCountsAsName(p)).sort((a, b) => b.updatedTick - a.updatedTick)[0];
       if (titled) displayName = titled.title.trim();
     }
     return {
@@ -641,11 +661,12 @@ export function buildCatalog(state: GameState): CatalogView {
   const rituals = state.exhibits
     .filter((x) => x.status === 'ritual')
     .map((x) => ({ title: x.title, text: x.text, chapterId: x.chapterId }));
-  const belfry = state.layers.find((l) => l.chapterId === 'belfry');
+  // 맺음말: 3장 관문에서 실제로 청동판을 쓴 기능(마지막 신호 사건 기록)대로
   const garden = state.layers.find((l) => l.chapterId === 'garden');
-  const finalFn = belfry && (belfry.functionId === 'resonate' || belfry.functionId === 'reflect') ? belfry.functionId : null;
-  const closing =
-    garden && finalFn ? `${FINAL_SIGNAL_TEXT[finalFn].diary} 학계에서는 이것을 새장으로 본다.` : '학계에서는 이것을 새장으로 본다.';
+  const signal = garden?.events.find((e) => e.kind === 'finalSignal');
+  const used = signal?.data?.finalFunction;
+  const finalFn = used === 'resonate' || used === 'reflect' ? used : null;
+  const closing = finalFn ? `${FINAL_SIGNAL_TEXT[finalFn].diary} 학계에서는 이것을 새장으로 본다.` : '학계에서는 이것을 새장으로 본다.';
   return {
     title: state.practice ? '도록 — 연습 지층' : '도록 — 세 지층의 기록',
     practice: state.practice,

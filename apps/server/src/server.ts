@@ -9,6 +9,8 @@
  *  - 정적 파일(클라이언트 빌드) + GET /healthz. 모든 HTTP 응답에 최소 보안 헤더(nosniff·Referrer-Policy·X-Frame-Options).
  *  - 방 코드 추측 막기: 한 주소에서 없는 방 코드로 입장 실패가 창(windowMs) 안에 max 번에 이르면 그 창이 끝날 때까지
  *    입장(join)을 rate_limited 로 거절한다. 재접속 키(256비트)는 추측 대상이 아니라 복귀(resume)는 막지 않는다.
+ *    (seat_taken·bad_request 는 세지 않는다 — claimNonce 가 틀린 재시도도 마찬가지)
+ *  - 입장·생성 멱등(RR-13): join/create 의 선택 필드 claimNonce 를 RoomService 로 넘긴다. 같은 nonce 재시도면 같은 좌석·방.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,6 +21,7 @@ import {
   RoomService,
   SqliteStore,
   type ClientMessage,
+  type RoomServiceOptions,
   type GameAdapter,
   type JoinResult,
   type RoomStore,
@@ -50,6 +53,11 @@ export interface StartServerOptions {
    * 그 창이 끝날 때까지 입장을 막는다. 기본 {max: 30, windowMs: 60000}. false 면 끈다.
    */
   guessLimit?: { max: number; windowMs: number } | false;
+  /**
+   * (추가) RoomService 에 넘길 옵션 — 시계(now)·난수원(randomBytes, 시드·방 코드 재현용)·claimNonceTtlMs.
+   * onInternalError 를 주면 서버 로그와 함께 그것도 부른다. 생략하면 기본값(지금과 같음).
+   */
+  serviceOptions?: RoomServiceOptions;
 }
 
 /** 모든 HTTP 응답에 붙이는 최소 보안 헤더 */
@@ -125,8 +133,13 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
 
   const store: RoomStore = opts.store ?? new SqliteStore(opts.dbPath ?? ':memory:');
+  const userOnInternal = opts.serviceOptions?.onInternalError;
   const service = new RoomService(store, adapters, {
-    onInternalError: (e, ctx) => logError(`내부 오류(${ctx.where}, ${ctx.gameId}${ctx.roomId ? '/' + ctx.roomId : ''}):`, e),
+    ...opts.serviceOptions,
+    onInternalError: (e, ctx) => {
+      logError(`내부 오류(${ctx.where}, ${ctx.gameId}${ctx.roomId ? '/' + ctx.roomId : ''}):`, e);
+      userOnInternal?.(e, ctx);
+    },
   });
   const serveStatic = createStaticHandler(opts.staticDir ?? null);
 
@@ -270,7 +283,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         return;
       }
       case 'create': {
-        const r = service.createRoom(msg.gameId, msg.options ?? {});
+        const r = service.createRoom(msg.gameId, msg.options ?? {}, msg.claimNonce);
         const out: ServerMessage = { t: 'created', reqId: msg.reqId, gameId: msg.gameId, roomId: r.roomId, roomCode: r.roomCode };
         if (r.claimed) out.claimed = r.claimed;
         send(conn, out);
@@ -285,7 +298,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
             return;
           }
           try {
-            result = service.join(msg.gameId, msg.roomCode, msg.seatId);
+            result = service.join(msg.gameId, msg.roomCode, msg.seatId, msg.claimNonce);
           } catch (e) {
             if (e instanceof RoomError && e.code === 'room_not_found') noteGuessFailure(conn.addr);
             throw e;

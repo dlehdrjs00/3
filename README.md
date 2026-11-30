@@ -8,10 +8,12 @@
 - 두 역할 사이 전송 채널은 **유물의 흔적**과 **확정된 기능(아이콘·동작 힌트)** 뿐이다. 자유 문장·제목은 전시용으로만 보관된다.
 - 1장 갱도 → 2장 종루 → 3장 정원. 각 장 2경로, 2×2×2 = 8개 경로. 결말은 도록(로컬 저장·인쇄).
 
+문서: 규칙·상태 명세 [`docs/DESIGN.md`](docs/DESIGN.md) · 검수 기록 [`docs/QA.md`](docs/QA.md) · 8경로 리플레이 결과 [`docs/REPLAY.md`](docs/REPLAY.md) · 브라우저 E2E·모바일 점검 [`docs/E2E.md`](docs/E2E.md) · 사람 대상 플레이테스트(C6)·실기기 점검 인계 [`docs/PLAYTEST.md`](docs/PLAYTEST.md)
+
 ## 요구 사항
 
-- Node.js **22.13 이상** (내장 `node:sqlite` 사용 — 네이티브 빌드 불필요)
-- npm 10+
+- Node.js **22.13 이상** (내장 `node:sqlite` 사용 — 네이티브 빌드 불필요). 확인한 판: Node v22.23.5, npm 10.9.9 (Linux x64).
+- 브라우저 E2E(`npm run e2e`)만 Playwright 가 따로 필요하다(아래 [테스트](#테스트) 참고).
 
 ## 설치
 
@@ -19,63 +21,146 @@
 npm install
 ```
 
+npm workspaces(`packages/*`, `apps/*`) 한 번으로 서버·클라이언트·규칙 패키지가 모두 설치된다.
+
 ## 실행
 
 ### 한 번에 (빌드 후 서버가 클라이언트까지 제공)
 
 ```bash
-npm run build      # apps/client/dist 생성
-npm start          # http://localhost:8787  (WebSocket: /ws, 상태: /healthz)
+npm run build      # apps/client/dist 생성 (Vite)
+npm start          # http://localhost:8787  (WebSocket: /ws, 상태 확인: /healthz → "ok")
 ```
 
-환경 변수: `CAGE_PORT`(기본 8787), `CAGE_HOST`(기본 0.0.0.0), `CAGE_DB`(기본 `data/cage.sqlite`), `CAGE_STATIC`(기본 `apps/client/dist`).
-같은 와이파이의 휴대폰·태블릿은 `http://<이 컴퓨터 IP>:8787` 로 접속한다.
+환경 변수:
+
+| 변수 | 기본값 | 뜻 |
+|---|---|---|
+| `CAGE_PORT` | `8787` | 포트 |
+| `CAGE_HOST` | `0.0.0.0` | 듣는 주소 |
+| `CAGE_DB` | `data/cage.sqlite` | SQLite 파일(폴더는 만들어 준다). `:memory:` 면 끄면 사라진다 |
+| `CAGE_STATIC` | `apps/client/dist` | 클라이언트 빌드 폴더 |
+
+예: `CAGE_PORT=8851 CAGE_DB=/tmp/cage.sqlite npm start`. 시작하면 이 컴퓨터 주소와 **같은 와이파이 주소**(`http://<이 컴퓨터 IP>:<포트>`)를 출력한다 — 휴대폰·태블릿은 그 주소로 접속한다. `Ctrl+C` 로 끈다.
+모든 HTTP 응답에는 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN` 이 붙는다. `/ws` 를 일반 HTTP 로 요청하면 426.
 
 ### 개발 모드 (서버 + Vite 핫 리로드)
 
 ```bash
-npm run dev        # 서버 :8787 + 클라이언트 :5173 (/ws 는 서버로 프록시)
+npm run dev        # 서버 :8787(tsx watch) + 클라이언트 :5173 (/ws 는 서버로 프록시)
 ```
+
+포트는 `CAGE_PORT`(서버)·`CAGE_CLIENT_PORT`(Vite)로 바꾼다. `Ctrl+C` 한 번으로 둘 다 꺼진다.
+개발 모드에서는 모든 접속이 프록시를 거쳐 같은 주소로 보이므로, 방 코드 추측 제한(아래)이 한 사람의 실수로 모두에게 걸릴 수 있다.
 
 ## 한 판 재현하기
 
-1. 기기 A 에서 접속 → **방 만들기 · 과거(광부)** → 상단의 5자리 방 코드를 확인한다.
-2. 기기 B 에서 접속 → 방 코드 입력 → **미래(고고학자)** 로 입장한다. (방 코드만으로는 이미 앉은 좌석을 가져올 수 없다. 끊기면 같은 기기의 "이어하기"가 서버가 발급한 좌석 재접속 키로 복귀한다.)
-3. **1장 · 갱도** (예: 어둠 경로)
-   - 과거: `등잔 심지를 새장 안쪽에 문지르기` → 좁은 통로 → 어두운 갈림길 → `받침대에 올려 두기`.
-   - 미래: 유물을 돌려 `빗장`, `안쪽 바닥`, `출토 맥락` 을 조사 → 문장 입력 `광부들은 이 새장에 어둠을 잡아두었다` → 증거(빗장 형태·안쪽 그을음·출토 맥락) 인용 → 저장 → 심사 받기 → 제출.
-   - 과거: 기능 카드 `◐ 어둠 담기` → 갈림길에서 `새장을 열어 어둠 담기(갈림길)` → 드러난 바닥 표식과 같은 무늬 발판으로 이동 → `관문 통과`.
-   - (빛새 경로: 문장 `광부들은 불이 죽으면 그 혼을 새에 담아 데리고 다녔다` → 과거가 화로에서 불씨 담기 → 갈림길에서 빛새 놓아주기.)
-4. **다음 장으로** → 2장 진입 시 1장의 빚을 회수한다(어둠 경로: 원하는 칸에서 어둠 풀기 / 빛새 경로: 미래가 탄 자국 벽돌의 가리키는 면 조사).
-5. 2장(공명/반사), 3장(물 옮기기/물 거르기) 을 마치면 **도록**이 열린다 → `인쇄` 또는 `HTML로 저장`/`JSON으로 저장`.
+버튼·문구는 화면에 보이는 글자 그대로다. 비밀 값(표식·걸쇠·문양)은 방마다 다르게 뽑힌다.
 
-혼자 규칙을 익히려면 로비의 **1인 연습**(갱도 한 장, 위쪽 막대로 과거/미래 좌석을 교대 조작)을 쓴다.
+1. 기기 A: 로비 `내 역할` 에서 `과거 · 광부` → `⌂ 방 만들기 · 과거(광부)` → 위쪽 막대의 5자리 방 코드를 상대에게 알려 준다.
+2. 기기 B: `미래 · 고고학자` 를 고르고 `코드로 들어가기` 에 방 코드 입력 → `들어가기 · 미래(고고학자)`.
+   방 코드만으로는 이미 앉은 좌석을 가져올 수 없다. 끊기면 같은 기기 로비 맨 위의 `이어하기` 가 서버가 발급한 좌석 재접속 키로 같은 자리에 돌려보낸다.
+3. **1장 · 갱도** — 어둠 경로(A)
+   - 과거: 행동 `등잔 심지를 새장 안쪽에 문지르기` → 이동 `→ 좁은 통로로 이동` → `→ 어두운 갈림길로 이동` → `갈림길 옆 받침대에 물건 올려 두기`.
+   - 미래: 유물(`이름 모를 쇠살 물건`)을 돌려 면 `앞면` → 부위 `빗장`, `안쪽 들여다보기` → `안쪽 바닥`, `출토 맥락` → `출토 맥락` 을 조사 → `과거형 문장` 에 `광부들은 이 새장에 어둠을 잡아두었다` 입력(해석 후보 1개 → 뜻 자동 채택) → `≡ 증거 보드` 에서 세 증거(빗장 형태·안쪽 그을음·출토 맥락) 체크 → `저장하고 심사 받기` → 판정 `✓ 승인`(세 증거면 `★ 정설`) → 논문 목록의 `제출 — 과거에게 기능 부여`.
+   - 과거: 기능 카드 `◐ 어둠 담기` 가 생긴다. 갈림길에 선 채 `새장을 열어 어둠 담기` 의 `→ 지금 칸` → 지도에 바닥 표식(`▲ 세모`·`● 동그라미`·`■ 네모` 중 하나)이 드러남 → 같은 무늬 발판으로 이동 → `관문 통과 — 발판을 밟아 관문 열기`.
+   - 빛새 경로(B): 미래 문장 `광부들은 불이 죽으면 그 혼을 새에 담아 데리고 다녔다`(`✦ 불의 혼 나르기`) → 과거가 화로 방에서 `화로에서 불씨 담기` → 갈림길에서 `빛새 놓아주기` → 드러난 표식의 발판 → 관문.
+   - 엉뚱한 곳에 기능을 써서 막히면(예: 좁은 통로의 어둠을 담아 새장이 가득 참) 과거 `시험 되감기 — 시험 시작 상태로 처음부터`(확인 대화) 로 시험 시작 상태로 돌아간다. 미래의 `↺ 가설 수정 요청(시험 시작으로 되감기)` 은 기능을 거두고 학설을 다시 쓰게 한다.
+4. 관문이 열리면 어느 쪽이든 `다음 장으로 ▶`. 2장 진입 때 1장의 빚을 회수한다 — 어둠 경로: 과거가 원하는 칸에서 `{칸 이름}에서 새장의 어둠 풀어 주기`(햇빛 칸 `종루 마당`·`남쪽 창턱` 에서 풀면 도록에 "정오에 잠깐 밤이 왔다") / 빛새 경로: 미래가 전시실 `그을린 벽돌` 의 `윗면` 을 조사해 화살이 가리키는 면을 읽고 그 면을 조사. 빚은 관문 전까지만 회수하면 되고 다음 진행을 막지 않는다.
+5. **2장 · 종루**
+   - 공명(C): 과거가 `종실` 에서 `청동판을 종틀에 매달고 테두리 치기` → `종틀 옆 받침대에 물건 올려 두기`. 미래는 `고리`·`테두리`·`출토 맥락` 을 조사하고 예: `광부들은 청동판을 쳐서 울렸다`. 승인·제출 뒤 과거가 종실에서 `추를 놓아 청동판 울리기` → 드러난 걸쇠(Ⅰ·Ⅱ·Ⅲ) → `레버 벽` 에서 `n번 레버 당기기`.
+   - 반사(D): 과거가 `청동판을 눕혀 안쪽 면 닦기` → `남쪽 창턱` 의 `창턱 받침대에 물건 올려 두기`. 미래는 `판면`·`안쪽 면`·`출토 맥락` 을 조사하고 예: `광부들은 해가 비치면 청동판으로 빛을 비추었다`. 과거가 창턱에서 `햇빛을 인접 칸으로 반사` 의 `→ 관측 틈` → 걸쇠 → 레버.
+6. **3장 · 정원**
+   - 물 옮기기(E): 과거가 `우물` 에서 `그릇 손잡이를 잡고 우물물을 떠 들고 있기` → `마른 연못` 의 `연못가 받침대에 물건 올려 두기`. 미래는 `손잡이`·`안쪽`·`출토 맥락` 을 조사하고 예: `광부들은 그릇으로 물을 날랐다`. 과거가 우물 `우물에서 물 뜨기` ↔ 마른 연못 `지금 칸에 물 붓기` 를 두 번 → 부표가 떠 문양이 드러남.
+   - 물 거르기(F): 과거가 `막힌 수로` 에서 `수로의 흙탕물을 구멍 난 면으로 붓기` → `수로 옆 받침대에 물건 올려 두기`. 미래는 `구멍 난 면`·`안쪽`·`출토 맥락` 을 조사하고 예: `광부들은 그릇으로 흙탕물을 걸렀다`. 과거가 `그릇으로 물 거르기` 로 막힌 수로를 거름 → 문양.
+   - 마지막 신호: `신호대` 에서 2장에서 고착한 청동판으로 — `◎ 청동판을 울려 {동쪽|서쪽|북쪽} 기둥으로 마지막 신호 내기`(공명) 또는 `◇ 청동판으로 빛을 던져 … 기둥으로 마지막 신호 내기`(반사). 드러난 문양과 같은 기둥을 고른다.
+7. **도록**이 열린다 → `⎙ 인쇄` · `⇩ HTML로 저장` · `⇩ JSON으로 저장`. 전시품마다 고정된 증거·승인 문장·사용 시설·아이의 일기 한 줄이 있고, 마지막 면에 실제로 쓴 경로(예: `어둠 담기 → 공명 → 물 옮기기`)가 실린다.
+
+8개 경로 전체의 대본(문장·칸·실수·되감기)은 `scripts/lib/routes.ts` 에 있고 `npm run replay` 가 실제 서버로 재생한다(결과: [`docs/REPLAY.md`](docs/REPLAY.md)).
+
+### 1인 연습 (공개 튜토리얼)
+
+로비의 `⇄ 1인 연습 시작` 은 **갱도 한 장**만 혼자 해 보는 연습 방이다.
+
+- 위쪽 **연습 안내**(`✎ 연습 안내`)가 지금 할 일, 지금 조작할 좌석(예: `과거 · 광부 차례`), 왜 그렇게 하는지(규칙 한 줄), 상황별 요령(바깥 흔적만 있음·먼지 ⟳ 재조사·기각·낡은 심사서·새장 가득 참 등)과 10단계 체크리스트(`✓` 끝남 / `▶` 지금 / `○` 남음)를 보여 준다. 좁은 화면에서는 할 일과 주의만 펼치고 나머지는 접는다.
+- 좌석 교대는 안내 안의 `과거 좌석으로 바꾸기`/`미래 좌석으로 바꾸기` 버튼이나 위쪽 막대의 `⌂ 과거`·`⌕ 미래` 로 한다.
+- 연습에서만 한 기기가 두 좌석 화면을 함께 본다. 본편 2인 방은 정보 분리를 그대로 유지한다 — 서버가 좌석별로 투영한 뷰만 보내고, 두 좌석 키를 한꺼번에 받는 옵션(`claimAll`)은 연습 방에서만 허용된다.
+- 1장 관문을 넘으면 바로 `연습 도록` 으로 끝난다.
 
 ## 테스트
 
 ```bash
-npm test              # 단위·통합·인수(C1~C5) 테스트 (vitest)
-npm run typecheck     # TypeScript 타입 검사
-npm run replay        # 8개 경로 전수 무모델 리플레이 (실제 서버 + WebSocket)
-npm run e2e           # 브라우저 E2E·모바일 에뮬레이션 점검 (Playwright Chromium, 빌드 필요)
+npm test                          # 전체 vitest: 단위·통합·인수(C1~C5)·회귀·리플레이
+npm run typecheck                 # TypeScript 타입 검사(tsc --noEmit)
+npx vitest run test/acceptance    # 인수 테스트 C1~C5만 (실제 서버 port 0 + :memory: SQLite + WebSocket)
+npx vitest run test/regression    # 3차 회귀(실제 서버 + WebSocket 두 좌석)
+npm run replay                    # 8개 경로 전수 무모델 리플레이 (실제 서버 + WebSocket, 같은 시드로 2회 → 도록 해시 비교)
+npm run -s replay -- --json       # 같은 결과를 JSON 으로(-s: npm 머리말을 빼서 stdout 이 순수 JSON)
+npm run replay -- --write-doc     # docs/REPLAY.md 다시 생성
+npm run replay -- --routes ADE --seed 3   # 한 경로만(경로 i 의 시드 = --seed + i)
+npm run e2e                       # 브라우저 E2E·모바일 에뮬레이션 (Playwright Chromium — 아래)
 ```
 
-검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6) 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
+2026-11-30 이 저장소에서 위 명령을 실행한 결과(Linux x64, Node v22.23.5):
+
+| 명령 | 결과 |
+|---|---|
+| `npm run typecheck` | 오류 0 |
+| `npm test` | 36파일 818개 통과, 실패 0 (약 23초) |
+| `npx vitest run test/acceptance` | 5파일 29개 통과 (C1 3 · C2 3 · C3 4 · C4 7 · C5 12) |
+| `npx vitest run test/regression test/replay` | 2파일 16개 통과 |
+| `npm run replay` | 8/8 경로 통과, 단언 2154개, 도록 해시 2회 8/8 일치, 정보 분리 위반 0, 종료 코드 0 |
+| `npm run -s replay -- --json` | stdout 첫 글자 `{`, `JSON.parse` 성공, `ok: true` |
+| `npm run replay -- --write-doc` | 8/8, `docs/REPLAY.md` 를 썼다(바뀌는 것은 생성 시각·소요 ms 뿐) |
+| `npm run build` | 성공 (85모듈, JS 194.37 kB / gzip 72.91 kB, CSS 58.32 kB) |
+| `npm start`(`CAGE_PORT=8851`) | `/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종 확인 후 종료 |
+| `npm run dev`(`CAGE_PORT=8852 CAGE_CLIENT_PORT=5188`) | 서버 `/healthz` 200, Vite 200, Vite 프록시 `/ws` 로 방 만들기·입장 확인 후 종료 |
+
+### 브라우저 E2E (`npm run e2e`)
+
+`node e2e/run.mjs` 가 **스스로** 전용 빌드(`e2e/out/dist`, `apps/client/dist` 는 건드리지 않음) → 방 서버(빈 포트 8811~8819, `:memory:`) → 시나리오 S1~S6 → 서버 종료 → 보고서(`e2e/out/report.json`, 스크린숏 `e2e/out/screens/`) 순으로 돈다. 따로 빌드할 필요가 없다.
+
+**Playwright 준비**: 이 저장소는 `playwright` 를 `package.json` 에 넣지 않는다(브라우저 내려받기·설치 크기 때문). 없으면 한국어 안내를 내고 **종료 코드 2** 로 끝난다. 다음 중 하나를 고른다.
+
+```bash
+npm i -D playwright@1.63.0 && npx playwright install chromium   # 저장소에 설치 (1.63.0 = 결과를 낸 판)
+NODE_PATH="$(npm root -g)" npm run e2e                          # 전역에 이미 설치된 playwright 를 쓸 때
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e           # 브라우저가 이미 다른 폴더에 있을 때(내려받지 않음)
+E2E_CHROMIUM_PATH=/경로/chrome npm run e2e                      # chrome 실행 파일을 직접 지정
+```
+
+종료 코드: 0 모두 통과 · 1 시나리오 실패(또는 빌드·서버 실패·빈 포트 없음) · 2 환경 준비 안 됨. 그 밖의 옵션(`--skip-build`, `--only S1,S4`, `--dist <폴더>`, `--quiet`, `--help`)과 결과 표는 [`docs/E2E.md`](docs/E2E.md).
+
+마지막 결과(E2E 작업자 실행, 2026-11-30 11:07 UTC, Playwright 1.63.0 · Chromium 158.0.8127.36 헤드리스): **6/6 시나리오 통과**, 단계 123/123, error 점검 190/190, warn 2건(가로 화면 첫 행동 버튼 위치 관찰 LAND-1), 종료 코드 0. 모든 결과는 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, 데스크톱)이며 WebKit(Safari) 엔진과 실기기는 미검증이다 — 사람 점검 목록은 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
+
+검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6)과 실기기 점검 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
 ## 구조
 
 ```
-packages/room-core   게임 무관 방 계약: 프로토콜, 어댑터 인터페이스, RoomService(생성·입장·복귀·명령 중복 방지), Memory/SQLite 저장소
-packages/game-cage   이 게임의 규칙 어댑터(순수·결정론): 계약 타입, 공유 규칙표(content), 한국어 표현 사전·파서, 심사, 엔진, 역할별 뷰
-apps/server          Node HTTP + WebSocket 방 서버 (node:sqlite), 클라이언트 정적 제공
-apps/client          Preact + TypeScript (Vite) 클라이언트
-docs/DESIGN.md       규칙·상태 명세(명령별 조건·효과·관문·고착·정보 분리)
+packages/room-core   게임 무관 방 계약: 프로토콜, 어댑터 인터페이스, RoomService(생성·입장·복귀·명령 중복 방지·입장 멱등), Memory/SQLite 저장소
+packages/game-cage   이 게임의 규칙 어댑터(순수·결정론): 계약 타입(contract.ts), 공유 규칙표(content), 한국어 표현 사전·파서, 심사, 엔진, 역할별 뷰
+apps/server          Node HTTP + WebSocket 방 서버 (node:sqlite), 클라이언트 정적 제공, /healthz
+apps/client          Preact + TypeScript (Vite) 클라이언트 — 로비·과거·미래·도록 화면, 연습 안내(tutorial/), RoomClient(net/)
+scripts              개발 모드(dev.mjs), 8경로 리플레이(replay.ts, lib/)
+test                 인수 테스트(acceptance: C1~C5), 회귀(regression), 리플레이 테스트(replay)
+e2e                  브라우저 E2E (Playwright, S1~S6)
+docs                 DESIGN(규칙·상태 명세) · QA(검수 기록) · REPLAY · E2E · PLAYTEST
 ```
 
 ### 방 서버 계약 요약
 
-- 입장 결과 `{gameId, roomId, seatId, reconnectKey, version, view}`, 복귀 시 같은 좌석의 최신 역할별 뷰.
-- 명령 봉투 `{gameId, roomId, commandId, expectedVersion, type, payload}`. 발신 좌석은 접속 세션으로 확인.
-- 같은 좌석의 같은 `commandId` 재전송 → 처음 영수증(버전 검사보다 먼저). 낡은 `expectedVersion` → 그 좌석의 최신 뷰와 함께 거절.
-- 승인 변경은 상태·버전·영수증을 한 트랜잭션으로 한 번만 커밋하고, 좌석별로 투영한 뷰만 발행한다(숨은 정보를 내려보낸 뒤 가리지 않음).
+자세한 내용은 [`docs/DESIGN.md`](docs/DESIGN.md) §15·§16 과 `packages/room-core/src/protocol.ts`.
+
+- 클라이언트 → 서버: `create`, `join`, `resume`, `cmd`, `ping`. 서버 → 클라이언트: `created`, `joined`, `receipt`, `view`, `presence`, `error`, `pong`.
+- 입장 결과 `{gameId, roomId, roomCode, seatId, reconnectKey, version, view}`. 복귀(`resume`)는 서버가 발급한 좌석 재접속 키(32바이트 hex, 서버에는 sha256 만 저장)로 하고, 같은 좌석의 최신 역할별 뷰를 돌려준다. 방 코드는 좌석 소유권이 아니다(이미 앉은 좌석은 `seat_taken`).
+- 명령 봉투 `{gameId, roomId, commandId, expectedVersion, type, payload}`. 발신 좌석은 접속 세션으로 확인한다.
+- 같은 좌석의 같은 `commandId` 재전송 → 처음 영수증(`duplicate: true`, 버전 검사보다 먼저). 낡은 `expectedVersion` → `stale` + 그 좌석의 최신 뷰.
+- 승인 변경은 상태·버전·영수증을 한 트랜잭션으로 한 번만 커밋하고, 좌석별로 투영한 뷰만 발행한다(숨은 정보를 내려보낸 뒤 가리지 않는다). 영수증(사건 문장 포함)은 보낸 좌석에만 간다.
 - 게임별 네임스페이스(`gameId`) 분리. 다른 게임은 같은 `GameAdapter` 인터페이스로 등록한다.
+- **입장·생성 멱등(`claimNonce`)**: `join`/`create` 에 선택 필드 `claimNonce`(소문자 hex 32~128자, 클라이언트는 32바이트 난수)를 싣는다. 응답이 유실되어도 같은 nonce 로 다시 보내면 처음 점유(생성) 후 10분 안에는 같은 좌석의 새 재접속 키(이전 키 무효)나 같은 방을 돌려받는다. nonce 가 없거나 다르면 예전처럼 `seat_taken`. 서버는 해시만 저장하고 어떤 응답에도 되돌려 주지 않는다. 클라이언트(`RoomClient`)는 응답 전에 끊기면 같은 nonce 로 한 번 자동 재시도한다. SQLite 스키마는 v2(이전 v1 DB 는 열 때 자동 이전, 되돌리기 불가).
+- **방 코드 추측 제한**: 한 주소에서 없는 방 코드로 입장 실패가 60초 안에 30회에 이르면 그 창 동안 `join` 을 `rate_limited` 로 거절한다(`resume` 은 막지 않음).
+- **보관 기한**: 방은 생성 후 14일에 만료(`room_expired`), 만료 뒤 7일 유예 후 정리된다.
+- 서버 오류 코드: `bad_request`, `unknown_game`, `room_not_found`, `seat_unknown`, `seat_taken`, `bad_reconnect_key`, `not_joined`, `wrong_room`, `room_expired`, `rate_limited`, `internal`. 클라이언트(`RoomClient`) 쪽 코드: `disconnected`(응답 전에 연결이 끊김), `closed`(닫은 뒤·복구 불가), `connect_failed`, `bad_response`. 게임 규칙 거부 코드는 `packages/game-cage/src/contract.ts` 의 `RuleErrorCode`(`wrong_role`, `gate_locked`, `already_fixed` 등).
+- 방이 사라진 오류(`room_not_found`·`room_expired`·`bad_reconnect_key`)로 복귀가 실패하면 클라이언트는 그 좌석의 저장된 표를 지우고 "방이 사라졌습니다 — 로비로 나가 새 방을 만드세요" 로 안내한다.
+- 코드에서 서버 띄우기(테스트·리플레이가 쓰는 방식): `apps/server/src/server.ts` 의 `startServer(opts)` — `port`(0 이면 임의 포트), `host`, `dbPath`(기본 `:memory:`), `staticDir`, `adapters`(기본 `cageAdapter`), `quiet`, `store`, `heartbeatMs`(기본 30000), `guessLimit`(기본 `{max: 30, windowMs: 60000}`, `false` 면 끔), `serviceOptions`(`RoomServiceOptions`: `now`·`randomBytes`(시드·방 코드 재현)·`claimNonceTtlMs`(기본 600000)·`onInternalError`(서버 로그를 남긴 뒤 함께 호출)).

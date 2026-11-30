@@ -8,6 +8,8 @@
  *  4. 근거 판정(형태·흔적·맥락·중립).
  *  5. 형태 ≥1 AND 흔적 ≥1 (중복 없음) → 승인. 아니면 부족 근거·사유.
  *  6. 정설 = 승인 && 관련 맥락 ≥1. supportedActions = 기능 ops. nextActions = 정당한 조합·근거로 복구하는 구체 행동.
+ *     승인됐지만 정설에 못 미치면 missing 에 {kind:'context', label: MISSING_CONTEXT_OPTIONAL} 한 줄(선택 항목 —
+ *     승인·제출 가능 여부에는 영향 없음). 기각 심사서에는 필수 부족 근거만 싣는다.
  *
  * 순수 함수. Date/Math.random 없음. 같은 입력 → 같은 심사서.
  * 미래가 조사하지 않은 증거의 내용(라벨·종류)은 심사서에 싣지 않는다(정보 분리).
@@ -28,7 +30,7 @@ import type {
 import { ARTIFACTS } from './content/artifacts.ts';
 import { FUNCTION_LIST } from './content/functions.ts';
 import { ACTION_LABELS, ARTIFACT_TILE_LABELS, HINTS, TARGET_LABELS, TRIGGER_LABELS } from './content/labels.ts';
-import { NEGATION_NOTE, josa } from './parser.ts';
+import { NEGATION_NOTE, SPARSE_NOTE_TAIL, josa } from './parser.ts';
 
 // ─────────────────────────────────────────────────────────────
 // 문구
@@ -45,6 +47,8 @@ const REASON_NOT_IN_DICT = '근거 사전에 없는 조합';
 const REASON_PLACE_ONLY = '장소만으로 동적 흔적을 대신할 수 없다';
 const REASON_DUP = '증거 ID 중복';
 const ACTION_TILES = '타일로 유물·작용·대상·발동 조건을 확정하세요';
+/** 승인 + 정설 미달일 때 '부족한 근거'에 싣는 선택 항목 */
+export const MISSING_CONTEXT_OPTIONAL = '관련 출토 맥락(정설 요건 — 선택)';
 
 /** 흔적 위치 이름 */
 const LOC_LABELS: Record<string, string> = {
@@ -258,6 +262,8 @@ export function judgePaper(input: JudgeInput): ReviewReport {
       nextActions.push('후보 가운데 하나를 고르세요');
     } else if (input.parse?.unknown && input.parse.notes.includes(NEGATION_NOTE)) {
       reasons.push('부정문은 유물이 한 일을 주장하지 않는다 — 뜻이 확정되지 않았다');
+    } else if (input.parse?.unknown && input.parse.notes.some((n) => n.endsWith(SPARSE_NOTE_TAIL))) {
+      reasons.push('문장에서 읽은 칸이 모자라 나머지를 추정으로 채우지 않았다 — 뜻이 확정되지 않았다');
     } else if (input.parse?.unknown) {
       reasons.push('문장에서 뜻을 읽어 내지 못했다');
     } else {
@@ -395,7 +401,10 @@ export function judgePaper(input: JudgeInput): ReviewReport {
     report.orthodox = approved && contexts > 0;
     if (approved) {
       nextActions.unshift(`승인된 학설을 제출하면 과거에게 ${q(f.name)} 기능이 부여된다`);
-      if (!report.orthodox) nextActions.push('관련 출토 맥락까지 조사해 인용하면 정설 표식과 전시 일화가 붙는다');
+      if (!report.orthodox) {
+        nextActions.push('관련 출토 맥락까지 조사해 인용하면 정설 표식과 전시 일화가 붙는다');
+        missing.push({ kind: 'context', label: MISSING_CONTEXT_OPTIONAL });
+      }
     }
   } else {
     // 기능이 정해지지 않았다 — 유효한 줄은 중립으로 둔다

@@ -54,7 +54,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 | 명령 | 조건 | 효과 |
 |---|---|---|
 | `move {to}` | `to` 가 현재 칸의 neighbors | position 이동. 피드 문장. |
-| `makeTrace {actionId}` | 현재 장 `traceActions` 의 ID, `requiresFeature` 시설이 현재 칸에 있어야(`not_here`). 대상 유물이 현재 장의 새 유물이어야. | 흔적 생성(`partId`, `key`, `location`=key 의 @ 뒤, `label`=traceLabel, `createdTick`, `layerVersion`=증가 후 version, `source` 'past' 또는 trial 중이면 'trial'). 유물 version+1, stamp+1. 2장 `hangAndStrike` 은 `state.hung=true` 도 설정. |
+| `makeTrace {actionId}` | 현재 장 `traceActions` 의 ID, `requiresFeature` 시설이 현재 칸에 있어야(`not_here`). 대상 유물이 현재 장의 새 유물이어야. **같은 흔적 키마다 8개(`TRACE_PER_KEY`)까지** — 넘으면 `invalid_payload` "같은 흔적이 이미 짙게 남았다…"(listActions 도 비활성 + 이유). | 흔적 생성(`partId`, `key`, `location`=key 의 @ 뒤, `label`=traceLabel, `createdTick`, `layerVersion`=증가 후 version, `source` 'past' 또는 trial 중이면 'trial'). 유물 version+1, stamp+1. 2장 `hangAndStrike` 은 `state.hung=true` 도 설정. 상한은 키마다 따로 세므로 한 동작을 아무리 눌러도 다른 흔적(필수 근거인 안쪽 흔적 등)을 남길 자리는 남는다. 기능 사용이 남기는 효과 흔적(`dark_residue`·`ember_scorch`·`vibration`·`light_mark`)은 이 상한과 무관하다. 유물 전체 총량 30(과거 동작)·46(효과 포함, `TRACE_HARD_LIMIT`)은 도달할 수 없는 안전장치다(2차 BUG-trace-softlock: 예전 총량 30 상한이 기능 사용을 영구히 막았다). |
 | `placeOnStand {}` | `explore` 에서만, 현재 칸에 `stand`. | 새 유물 `excavated=true, placedAt=칸`, 맥락 항목 생성(`ctx.{n}`, key=stand.contextKey, label=contextLabel, partId 'site'). stamp+1. phase→`excavate`. |
 | `useFunction {op, target?}` | `trial` 이고 grant 있음(`no_function`). op 는 grant 기능의 ops(`invalid_payload`). | §5 기능별 표. 사용 시 `trial.events` 기록. |
 | `resolveDebt {op:'releaseDarkness'}` | 2장, 열린 `release_darkness` 빚, cage.state.darkness ≥ 1 | §6. |
@@ -65,6 +65,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 
 공통: `grant.chargesLeft` 는 시험 시작 시 `charges`. 그릇형(용량) 기능은 chargesLeft 를 "용량" 으로 쓰지 않고 `world.vessel` 로 관리하며 chargesLeft 는 표시용 용량 그대로 둔다. 소모형(공명·반사·거르기)은 사용할 때마다 chargesLeft−1, 0 이면 `no_charge`.
 효과를 엉뚱한 곳에 써도 오류가 아니라 **낭비**(상태 변화 + 경고 피드) — 그래서 막힐 수 있고, `resetTrial` 로 회복한다.
+칸의 인물 태그(`person:*`, §12·§15)는 시설 판정에 쓰지 않는다 — `hasFeature` 는 인물 태그면 항상 거짓이고, 인물은 기능의 대상·작용·관문 조건 어디에도 들어가지 않는다.
 
 ### 1장 갱도
 - **dark_contain** (`op:'capture', target`): target ∈ {현재 칸, 인접 칸}(`out_of_range`), target.darkness ≥ 1 (아니면 `invalid_payload` "어둠이 없다"), `vessel.darkness < 1`(`vessel_full`).
@@ -110,7 +111,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 |---|---|---|
 | mine | 현재 칸이 `platform:*` | `revealed.mark` 있음("표식을 아직 읽지 못했다") & 발판 무늬 == mark ("발판이 꿈쩍하지 않는다") |
 | belfry | 현재 칸 `levers`, `choice ∈ {'1','2','3'}` | `revealed.latch` 있음 & choice == latch & 빚 모두 resolved |
-| garden | 현재 칸 `signal_posts`, `choice ∈ {'east','west','north'}` | `revealed.pattern` 있음 & `posts[choice] == pattern` & 빚 없음. 2장 고착 기능(공명/반사)으로 마지막 신호를 낸다(텍스트 FINAL_SIGNAL_TEXT). |
+| garden | 현재 칸 `signal_posts`, `choice ∈ {'east','west','north'}` | `revealed.pattern` 있음 & `posts[choice] == pattern` & 빚 없음. **종루 유물(이월 청동판)로 마지막 신호**: `finalSignalFunction(state)` 가 이월 청동판(`chapter.artifacts.plate`)과 2장 지층(`artifactId 'plate'`, `functionId ∈ {resonate, reflect}`)을 확인한다. 정상이면 선택지 라벨이 `◎ 청동판을 울려 {방향} 기둥으로 마지막 신호 내기` / `◇ 청동판으로 빛을 던져 {방향} 기둥으로 마지막 신호 내기`(payload `{choice}` 는 그대로), 사건 문장이 `{FINAL_SIGNAL_TEXT[fn].action}(종루에서 고착된 {아이콘} {기능 이름}) — 같은 문양의 기둥으로 마지막 신호가 닿았다`, `facilitiesUsed` 에 `FINAL_SIGNAL_TEXT[fn].facility`(`청동판(공명)`·`청동판(반사)`)와 `신호 기둥`, 사건 `data.finalFunction = fn`. 청동판이 없거나 2장 기록이 비정상이면 라벨은 `{방향} 기둥으로 마지막 신호 내기`, 사건은 기본 문구(`FINAL_SIGNAL_FALLBACK`)로 떨어지고 `finalFunction` 을 남기지 않는다 — **관문은 막지 않는다**(이월·빚은 다음 장을 막지 않는다는 원칙). |
 
 ## 8. 관문 고착 (LayerRecord)
 
@@ -130,7 +131,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 | 명령 | 조건 | 효과 |
 |---|---|---|
 | `investigate {artifactId, partId}` | 유물이 현재 장에 있고 `excavated`, partId 가 그 유물 파트 | 그 파트의 현재 증거 전부를 `knowledge.investigated[id]=tick`, `partSeenStamp[art:part]=stamp`. burn_mark 빚 회수 판정. 피드. |
-| `draftPaper {...}` | phase ∈ {excavate, review, trial}. artifactId 는 현재 장의 **새** 유물(이월·벽돌 불가 `paper_locked`). meaning 슬롯은 열거형만(`forbidden_slot`/`invalid_payload`). rawText ≤ 200자, title ≤ 60자. | paperId 없으면 새 논문(status draft), 있으면 갱신(approved/fixed 는 `paper_locked`). `parse = parseSentence(rawText, {chapterId, defaultArtifact: artifactId})`. meaning 이 null 이고 후보가 **정확히 1개**면 자동 채택(meaningSource 'auto'); 2개 이상이면 null 로 두고 사용자가 고르게 함. title 이 비면 해석 불가 문장은 title=rawText 로 보존. review 는 null 로, status draft. phase excavate→review. |
+| `draftPaper {...}` | phase ∈ {excavate, review, trial}. artifactId 는 현재 장의 **새** 유물(이월·벽돌 불가 `paper_locked`). meaning 슬롯은 열거형만(`forbidden_slot`/`invalid_payload`). rawText ≤ 200자, title ≤ 60자. | paperId 없으면 새 논문(status draft), 있으면 갱신(approved/fixed 는 `paper_locked`). `parse = parseSentence(rawText, {chapterId, defaultArtifact: artifactId})`. meaning 이 null 이고 후보가 **정확히 1개**(금지 표현 없음)면 자동 채택(meaningSource 'auto'); 2개 이상이면 null 로 두고 사용자가 고르게 함(의문문도 단정형과 같게 후보를 내고 같은 규칙으로 자동 채택 — §15). title 이 비면 다음 경우 title=rawText(60자 자름)로 보존: ① 해석 불가 문장(사전에 없음·부정문·최소 근거 미달, `parse.unknown`), ② 금지 표현이 있는 문장(`parse.forbidden`), ③ `approvedSentence(rawText, meaning) ≠ rawText` — 타일로 원문과 다른 뜻을 확정한 경우(§13). review 는 null 로, status draft. phase excavate→review. 논문이 이미 12편이면 새 논문은 `invalid_payload`(listActions 템플릿도 비활성 + 이유), 기존 논문 고쳐 쓰기(paperId)는 가능. |
 | `reviewPaper {paperId}` | 논문 존재, status ∉ {approved, fixed} | `judgePaper(...)` 로 심사서 저장. verdict approved → status 'reviewed', rejected → 'ritual' + 전시(Exhibit status 'ritual', label '제의용 도구, 재검토 대기'; 같은 논문은 전시 1개만 유지·갱신). **수정 기회를 소모하지 않는다**(횟수 제한·영구 기각 없음). |
 | `submitPaper {paperId}` | status 'reviewed' & review.verdict approved & review.artifactStamp == 현재 stamp(`stale_review` — 이때 status 'stale' 로 표시만) & grant 없음 & phase ≠ trial | grant 생성(chargesLeft=charges), trial 시작: snapshot = {tick, world, artifacts, debts} 깊은 복사. 논문 status 'approved'. phase 'trial'. 과거 reviewSignal 'approved'. |
 | `requestRevision {}` | phase 'trial' | 스냅숏 복원(흔적·맥락 포함 당시 버전) + grant 제거 + trial=null + 승인 논문 status 'revising' + phase 'review'. stamp 상승. |
@@ -141,7 +142,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 ## 10. 심사 (`judgePaper`) — 결정론
 
 입력: meaning, citedEvidenceIds, 현재 증거(`collectEvidence`), investigated.
-1. **뜻 미확정**: meaning null → rejected, missing `{kind:'meaning'}`, 사유: 파서 forbidden 이 있으면 그 사유(예: "‘순간이동’은 작용 목록에 없다", "사람·출구는 대상이 될 수 없다", "‘만능’은 유한한 기능이 아니다 — 전시 제목으로만 보존"), 다음 행동: "타일로 유물·작용·대상·발동 조건을 확정하세요".
+1. **뜻 미확정**: meaning null → rejected, missing `{kind:'meaning'}`, 사유: 파서 forbidden 이 있으면 그 사유(예: "‘순간이동’은 작용 목록에 없다", "사람·출구는 대상이 될 수 없다", "‘만능’은 유한한 기능이 아니다 — 전시 제목으로만 보존"), 부정문이면 "부정문은 유물이 한 일을 주장하지 않는다 — 뜻이 확정되지 않았다", 최소 근거 미달(§11)이면 "문장에서 읽은 칸이 모자라 나머지를 추정으로 채우지 않았다 — 뜻이 확정되지 않았다", 다음 행동: "타일로 유물·작용·대상·발동 조건을 확정하세요".
 2. **인용 검사** (순서대로, 각 줄을 usedEvidence 에 기록):
    - 같은 ID 두 번 → 두 번째부터 role 'invalid' note "같은 증거를 두 번 셀 수 없다". 그리고 **verdict rejected** (사유 "증거 ID 중복").
    - 존재하지 않음(되감기로 사라짐 포함) → 'invalid' "현재 지층에 없는 증거".
@@ -158,6 +159,11 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
    ("장소만으로 동적 흔적을 대신할 수 없다" — 맥락은 있는데 흔적이 없을 때).
 6. orthodox = approved && context ≥1. supportedActions = 기능 ops. nextActions: 부족 근거를 채우는 구체 행동(예: "안쪽 부위를 조사하라",
    "과거에게 '문지르기' 힌트를 보내라", "인용 목록에서 중복을 지워라").
+   **승인이면서 정설이 아니면** missing 에 `{kind:'context', label:'관련 출토 맥락(정설 요건 — 선택)'}`(judge.ts `MISSING_CONTEXT_OPTIONAL`) 한 줄을 넣는다 —
+   세 번째 증거가 무엇인지 '부족한 근거' 칸에서 보이게 하기 위한 **선택 항목**이며 승인·제출 가능 여부와 무관하다(제출은 verdict 만 본다).
+   기각 심사서에는 필수 부족 근거(형태/동적 흔적/뜻)만 싣고 이 선택 줄은 넣지 않는다. 정설 승인 심사서의 missing 은 `[]`.
+   클라이언트는 승인 심사서의 missing 을 실패 목록과 따로 `☆ 정설까지 더 필요한 근거(선택)`(점선 상자, `＋ 선택`, "승인·제출에는 지장이 없습니다")로 보이고,
+   기각 심사서는 `부족한 근거` 로 보인다.
 
 ## 11. 파서 (`parseSentence`) — 내장 한국어 표현 사전
 
@@ -166,9 +172,38 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
   - "광부들은 불이 죽으면 그 혼을 새에 담아 데리고 다녔다" → {cage, carry, fire_spirit, on_fire_dies} → fire_spirit
 - 띄어쓰기 변형("잡아 두었다"), 어미 변형(-었다/-았다/-였다/-던), 조사 변형을 흡수.
 - 두 해석이 가능하면 후보 ≥2 (예: "새장에 어둠과 불씨를 담아 다녔다") → 작성자가 고른다.
-- 금지 범주 감지: person(사람/아이/가족/동료 + 을·를·에게; 주어 "광부들은" 은 제외), exit(출구·집으로·밖으로), victory(승리·이기·탈출·끝내),
-  infinite(만능·무한·영원히·뭐든지·무엇이든·모든 문), teleport(순간이동·텔레포트·공간이동·워프), key(열쇠). 감지되면 후보는 내지 않고 forbidden 에 사유.
+- 의문문("…잡아두었을까?")은 단정형과 같은 후보를 낸다(§9 자동 채택 규칙 그대로 — §15 결정).
+
+**처리 순서**: 정규화 → 금지 표현 → (작용·대상·조건이 하나도 없으면 unknown) → 부정문 → 최소 근거 (가) → 후보 생성 → 최소 근거 (나).
+
+- **정규화**: NFKC(전각 영문, 호환·반각 자모) → 한글 채움 문자(U+115F·U+1160·U+3164·U+FFA0) 제거 → 낱자 풀어쓰기를 음절로 다시 모음
+  (붙일 데 없는 낱자는 공백) → NFC → 문장부호를 공백으로. 기준 문장의 마침표·따옴표·NFD·전각 공백·U+200B·U+00AD·띄어쓰기 제거 변형은 같은 후보 1개.
+- **금지 범주**(감지되면 후보를 내지 않고 `forbidden` 에 범주·사유, 문장은 전시 제목으로만 보존):
+  - person — 사람/아이/가족/동료 + 을·를·에게…(주어 "광부들은" 은 제외). 3차 보강: 우리·저희·나·너·그들·그녀·인간·목숨·소년·소녀·노인·어른·아저씨·아주머니·생존자(뒤에 을/를/에게… 가 올 때만).
+  - exit — 출구·집으로·밖으로. 2차 보강: 집에 데려다/데리/가져/갔/가게/가도록/옮/날라/실어/돌려와, 관문. 3차 보강: 귀환·귀향·고향으로·고향에 돌아·出口.
+  - victory — 승리·이기·탈출·끝내. 3차 보강: 이겨·이길·이깁·이기는·이기었·구출·엔딩·escape·victory·勝利·脫出.
+  - infinite — 만능·무한·영원히·뭐든지·무엇이든·모든 문. 2차 보강: 끝도 없이·끝이 없이·한도 없이·무제한·온갖. 3차 보강: 영원(…)·영영·영구히/영구적·언제까지나/언제까지고·언제든·끝없/한없(활용형 전부)·끝도/끝이/한도(가) 없·제한(이) 없·한계(가) 없·무궁무진·무진장·모든 걸/게/곳/자물쇠·아무거나/아무것이나·어떤 것이든/거든·어디든/어디로든/어디에든/어디서든·無限·萬能·万能·永遠·forever·infinite·infinity·unlimited·eternal.
+  - teleport — 순간이동·텔레포트·공간이동·워프. 2차 보강: 한순간에/순식간에/순간적으로 옮·이동, 눈 깜짝할 사이에 옮·이동, teleport·warp. 3차 보강: 차원 이동·차원을 넘·눈 깜빡할 사이에/눈 깜짝할 새에 + 옮/이동·瞬間移動.
+  - key — 열쇠·마스터키·만능키. 3차 보강: 곁쇠·master key·skeleton key.
+  - 로마자 표면형은 **낱말 첫머리에서만** 인정한다(띄어쓰기를 빼고 비교하므로 'before version' 이 'forever' 로 읽히던 오검출을 막는다).
+  - 띄어쓰기를 뺀 한글 표면형은 낱말 경계를 넘어 맞을 수 있다(알려진 오검출 — docs/QA.md R3-PARSER-FORBIDDEN-CROSSWORD·NEW-FP). 금지 사전을 늘릴 때는 정당 문장 표본을 오검출 회귀 테스트로 붙인다.
+- **부정문**: 본동사(문장 끝 쪽 작용 표현)의 낱말과 그 바로 뒤 낱말만 본다. 부정이면 후보 없이 `unknown:true` + `NEGATION_NOTE`(parser.ts export),
+  원문은 전시 제목으로 보존(§9), 심사 사유 "부정문은 유물이 한 일을 주장하지 않는다".
+  - 부정문으로 보는 것: 긴 부정 `-지(는·도·만…) + 않/못하/아니하`(붙여 쓴 경우 포함), 보조 용언 부정 `-아/-어/-게/-고/-려 + 두·놓·주·하·버리… + -지 + 부정`,
+    명사구 부정 `관형형 -ㄴ/-ㄹ/-던 + 수·적·리 + 없` 또는 `+ 것·게 + 아니`, 본동사 바로 앞의 `안·못`. 작용 표현이 없으면 문장 끝 서술어의 부정을 본다("어둠을 모으지 않았다").
+    예: "잡아두지 않았다", "못 담았다", "담을 수 없었다", "잡아둔 것이 아니다", "데리고 다니지 않았다", "새장에 어둠을 담지 않았다".
+  - 부정문이 아닌 것: 본동사 뒤 다른 동사의 부정 절("담았지만 새지 않았다", "잡아두어 길을 잃지 않았다", "담아 새지 않게 했다"), 종속절 `않게/않도록`, 장소 `안`("새장 안 바닥에").
+  - 알려진 빈틈: `-진/-질` 축약("담진 않았다")은 아직 잡지 못한다(docs/QA.md R3-PARSER-NEG-CONTRACTION, 미해결).
+- **최소 근거**(사용자가 쓰지 않은 뜻을 지어내지 않는다): 미달이면 후보 없이 `unknown:true`, notes 는
+  `['전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.', "문장에서 읽은 것은 ‘…’(작용)뿐입니다 — 나머지 칸을 추정으로 채워 뜻을 지어내지 않습니다."]`
+  (끝말은 parser.ts `SPARSE_NOTE_TAIL`). `cmdDraftPaper` 는 자동 채택하지 않고 원문을 전시 제목으로 보존한다.
+  - (가) 문장에서 실제로 맞은 칸(유물·작용·대상·발동 조건 가운데 서로 다른 칸)이 **2개 이상**이어야 후보를 낸다. 유물은 문장에 쓴 경우만 센다(논문 대상 유물로 미루어 본 것은 세지 않음).
+  - (나) 근거 사전에 맞는 기능이 하나도 없어(functionId null) 가까운 기능에서 빈 칸을 빌려 와야 하는 조합은 작용·대상·조건 가운데 **2칸 이상**이 문장에서 맞아야 한다(빌려 오는 추정은 한 칸까지). "근거 사전에 맞는 기능이 없습니다" 가 notes 에 붙는다.
+  - 예: "…틈에 넣었다"·"울렸다"·"어둠이 깊었다"·"새장을 부수었다" → unknown. "종판을 울리게 했다"(유물+작용)·"어둠을 잡아두었다"(작용+대상)·"판을 쳐서 울렸다"·"새장에 어둠을 담았다" → 후보. "새장에 바람을 담았다" → 기능 없는 후보(심사에서 기각).
+  - 알려진 빈틈: 작용 표현이 대상 낱말을 품은 경우("빛을 튕겨 냈다", "소리를 냈다")에 대상 칸을 세지 않아 unknown 이 된다(docs/QA.md R3-PARSER-SPARSE-UNDERCOUNT). 문턱 2칸 자체가 너무 엄격한지는 C6 에서 본다.
+- 작용 사전 보강(3차): "담지·담으·담다" — 예전에는 "새장에 어둠을 담지 않았다" 에서 작용을 못 찾아 대상만으로 어둠 담기를 자동 채택했다(뜻 반전).
 - 모르는 문구 → candidates [], unknown true, notes "전시 제목으로 보존합니다. 타일로 뜻을 확정하세요."
+- `rawTextExpresses(text, meaning)`(§13 승인 문장 판정): 금지 표현이 아니고, unknown(사전에 없음·부정문·최소 근거 미달)이 아니며, 문장에서 읽힌 칸마다 확정 뜻의 값이 들어 있을 때만 참. 문장에 없던 칸은 무엇이어도 된다.
 - `renderMeaning`: 타일 의미 → "광부들은 {유물}을(를) {조건} {대상}을(를) {작용}." 형태의 과거형 문장(조사 받침 처리).
 
 ## 12. 역할별 뷰 (정보 분리)
@@ -181,6 +216,14 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
   미래가 아는 것은 조사한 증거뿐. 조사 후 바뀐 파트는 `changed:true`(먼지가 흐트러짐)만 — 내용은 다시 조사해야 보인다.
   pastStatus 는 단계 라벨과 시험 중 여부, 되감기 횟수만.
 - 미조사 증거는 FutureView.evidence 에 넣지 않는다. 유물 이름은 기능 확정 전 `unknownName`.
+- **고착 전 유물 표시 이름**(`FutureArtifactView.displayName`, views.ts `titleCountsAsName`): 그 유물의 논문 가운데 심사 승인(`reviewed`)이거나 제출(`approved`)되었고
+  `review.verdict == 'approved'` 인 논문의 제목(가장 최근 갱신)만 쓴다. 기각(`ritual`)·미심사(`draft`)·가설 수정 중(`revising`) 논문의 제목은 쓰지 않는다(2차 Q-1:
+  기각 제목 '만능 열쇠'가 유물 이름처럼 보였다). 고착 뒤에는 지층 기록의 전시 제목. 알려진 빈틈: 금지 원문을 타일로 확정해 승인하면 자동 보존된 원문 제목이
+  표시 이름이 된다(docs/QA.md R3-Q1-APPROVED-FORBIDDEN-NAME, 미해결).
+- **인물**: 칸의 `person:<id>` 태그(라벨 `PERSON_LABELS`, 1장 갱도 입구 동료 광부, 2장 종루 마당 아이, 3장 신호대 아이)는 **과거 지도에만** `☺` 기호 +
+  "{누구} — {무엇} (사람은 기능의 대상이 아니다)" 글자로 보인다. 시설 태그 뒤에 두어 칸 대표 기호를 바꾸지 않는다. 미래 뷰에는 지도가 없으므로 내려가지 않고,
+  도록에도 없다. 인물 태그를 지워도 상태·두 역할의 listActions·미래 뷰가 한 글자도 바뀌지 않는다(wave3.rules 테스트).
+- **기능 잔량**: `GrantView.chargesLeft`(소모형의 남은 횟수)는 미래 뷰에도 있다 — 두 좌석 공유 정보다(§15). 기능을 **어디서·무엇에** 썼는지는 과거 전용이다.
 - `actions`: 엔진 `listActions(state, role)` — 지금 보낼 수 있는 명령(버튼/봇용). 과거 move 는 인접 칸마다, makeTrace 는 가능한 동작마다,
   useFunction 은 op×가능 target 마다, pressGate 는 장별 choice 마다(enabled=false + reason 가능). 미래 investigate 는 유물×파트마다,
   reviewPaper/submitPaper 는 논문마다, sendHint 는 힌트마다. draftPaper 는 payload 를 UI 가 만들므로 템플릿 1개만.
@@ -188,10 +231,17 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 
 ## 13. 도록 (`buildCatalog`)
 
-- entries: LayerRecord 마다 1개 — 유물 이름, 제목(빈 칸이면 "무명 유물 n"), 승인 문장(rawText 가 있으면 원문, 없으면 renderMeaning),
+- entries: LayerRecord 마다 1개 — 유물 이름, 제목(빈 칸이면 "무명 유물 n"), 승인 문장(아래 규칙),
   기능 이름·아이콘, 정설·일화, 고정된 실제 증거, 사용 시설, 유물별 최종 일기(§8-3), 사건 문장.
-- route(마지막 면): 장별 실제 사용한 기능·유물·시설. rituals: 기각되어 남은 '제의용 도구' 전시들.
-- closing: 3장 마지막 신호 일기(`FINAL_SIGNAL_TEXT[2장 기능].diary`) + "학계에서는 이것을 새장으로 본다." 로 끝맺음.
+- **승인 문장** `approvedSentence(rawText, meaning)`(engine/gate.ts, 2인자 — 지층 고착·도록·확정 전시·제의용 전시가 모두 같은 규칙):
+  - 뜻이 확정되었고 원문이 그 뜻을 **그대로 말하면**(`rawTextExpresses`, §11) → 원문.
+  - 그 밖에 뜻이 있으면(원문이 비었거나 해석 불가·금지 표현·부정문·최소 근거 미달이거나 다른 뜻을 말함) → 타일 조립 문장(`safeRenderMeaning`). 이때 원문은 전시 제목으로 남는다(§9 ③).
+  - 뜻이 없으면(제의용 전시) → 원문, 원문도 없으면 `(뜻 미확정)`.
+  - 예(8경로 리플레이): 1장 기준 문장·3장 E 문장 → 원문. 2장 C·D, 3장 F(타일) → 타일 문장. 2장 D 의 해석 불가 원문 '수로의 노래를 부르던 판' 은 승인 문장이 아니라 전시 제목.
+    예전(2차까지)에는 원문이 있으면 무조건 원문이라 '이 새장은 만능 열쇠였다' 같은 금지 원문이 도록 승인 문장에 실렸다.
+- route(마지막 면): 장별 실제 사용한 기능·유물·시설(3장은 `청동판(공명)`/`청동판(반사)` + `신호 기둥`). rituals: 기각되어 남은 '제의용 도구' 전시들.
+- closing: 3장 마지막 신호 사건의 `data.finalFunction`(실제로 쓴 청동판 기능)이 있으면 `FINAL_SIGNAL_TEXT[fn].diary` + " 학계에서는 이것을 새장으로 본다.",
+  없으면(청동판 비정상 — §7 기본 문구) "학계에서는 이것을 새장으로 본다." 만.
 - 클라이언트는 로컬 저장(HTML/JSON 다운로드)·인쇄(print CSS) 제공.
 
 ## 14. 8개 경로 (C5 전수 리플레이)
@@ -202,6 +252,8 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
 | B 불의 혼(안쪽 그을음 → 화로 불씨 → 갈림길 빛새 → 발판) · 빚: 2장 탄 자국 면 조사 | D 반사(안쪽 닦기 → 창턱에서 관측 틈으로 반사 → 레버) | F 물 거르기(흙탕물 붓기 → 수로 거르기 → 신호대) |
 
 A/B × C/D × E/F = 8. 각 경로는 엉뚱한 곳 사용 → resetTrial → 회복 도 함께 검증한다.
+
+회귀 위치: 엔진 대본 `packages/game-cage/test/helpers/routes.ts`(engine.routes), 실제 서버 + WebSocket 인수 `test/acceptance/c5.test.ts`, 시드 고정 리플레이 `npm run replay`(대본 `scripts/lib/routes.ts`, 단언 `scripts/lib/runner.ts` — 3차에 인물·3장 청동판 라벨·사용 시설·§13 승인 문장·정설 missing 단언 추가, 정보 분리 감사 `scripts/lib/audit.ts` 에 인물 문자열 추가), 3차 회귀 `test/regression/wave3.ws.test.ts`. 결과와 검수 ID 는 docs/REPLAY.md·docs/QA.md.
 
 
 ## 15. 통합 시 확정한 결정 (팀장)
@@ -221,3 +273,49 @@ A/B × C/D × E/F = 8. 각 경로는 엉뚱한 곳 사용 → resetTrial → 회
 | 뷰 계약 보강 | `GrantView.chargeKind`('vessel'=용량형, 'uses'=소모형)·`GrantView.hintIds`, `PastArtifactView.contents[].kind`·`placedLabel` 추가 — 클라이언트가 문구 문자열이나 정적 표를 해석하지 않게 한다. |
 | 과거 손 유물 이름 | 과거는 실물을 보므로 실제 이름. 미래만 기능 고착 전 `unknownName`. |
 | 칸 이름 노출 | 받침대 출토 맥락·검은 띠 맥락처럼 **설계상 증거 문장**에 든 칸 이름은 미래에게 보인다. 과거의 **현재 위치**·비밀 값(표식·걸쇠·문양)은 미래 뷰에 없다. |
+
+### 2·3차 검증 뒤 추가한 결정
+
+| 항목 | 결정 |
+|---|---|
+| 기능 잔량 공유 | `grant.chargesLeft`(소모형 공명·반사·거르기의 남은 횟수)는 **두 좌석 공유 정보**다 — 미래 뷰 `GrantView` 에도 실린다. 기능을 쓴 **위치·대상**과 그릇 내용물(`world.vessel`)은 과거 전용이며 미래 뷰에 없다. |
+| 의문문 | "…잡아두었을까?" 처럼 물음표로 끝나는 문장도 단정형과 **같은 후보**를 내고 §9 규칙대로 후보 1개면 자동 채택한다(가설을 묻는 형태도 학설 초안으로 본다). 클라이언트 안내("자동으로 채택됩니다")도 그대로. |
+| 고착 전 유물 표시 이름 | 심사 승인(`reviewed`)·제출(`approved`)이고 `review.verdict == approved` 인 논문 제목만 쓴다. **기각·미심사·가설 수정 중 논문의 제목은 쓰지 않는다**(§12). 고착 뒤에는 지층 전시 제목. |
+| Trial 대응표 | 계약 `Trial` 은 그대로 두고 명세의 "Trial: 위치·효과 잔량·자원량·미확정 사건" 은 다음에 대응한다 — 위치·자원량 = `chapter.world`(시험 중 값: `position`·`resources`·칸 상태), 효과 잔량 = `grant.chargesLeft`(소모형) · `world.vessel`(그릇형 용량), 미확정 사건 = `trial.events`(관문 통과 때 LayerRecord 로 확정, `trial.pending` 은 예약 필드로 항상 `[]`), 시작 스냅숏 = `trial.snapshot`(`{tick, world, artifacts, debts}`), 되감기 횟수 = `trial.resets`. |
+| 버전 번호 부수 채널 | 방 버전(`common.version`)·`tick`·피드 시각·흔적 `createdTick` 은 두 좌석이 함께 보므로, 미래는 과거가 명령을 **몇 번·언제** 커밋했는지 알 수 있다. 낡은 명령을 막는 `expectedVersion` CAS 계약상 피할 수 없는 작은 부수 채널로 **감수한다**. 위치·비밀 값·명령 내용은 새지 않는다(정보 분리 비간섭 검사로 확인 — docs/QA.md INFO-*). |
+| 인물 | 칸 시설 태그 `person:<id>`(`PERSON_LABELS`). 과거 지도에만 ☺+글자로 보인다. `hasFeature` 는 항상 거짓 — 판정·기능 대상·작용에 쓰지 않는다. 미래 뷰에는 지도가 없으므로 내려가지 않는다(§12). |
+| 3장 마지막 신호 | 이월 청동판의 2장 고착 기능으로 낸다 — 라벨·사건·사용 시설·도록 맺음말에 반영, 청동판이 비정상이면 기본 문구로 떨어지고 관문은 막지 않는다(§7·§13). |
+| 1장 과거 소개문 | 과거는 실물을 보므로 소개문도 실명('빗장 있는 속 빈 새장')을 쓴다. 다만 "무엇에 쓰던 물건인지는 아무도 모른다 — 쓰임은 미래의 설명이 정한다" 로 쓰임을 모른다는 뜻은 살린다. 미래는 기능 고착 전까지 `unknownName`. |
+| 승인 문장 | 원문이 확정 뜻을 그대로 말할 때만 원문, 아니면 타일 조립 문장, 뜻이 없으면 원문, 둘 다 없으면 `(뜻 미확정)`(§13). |
+| 승인·정설 미달 심사서 | missing 에 선택 항목 `{kind:'context', label:'관련 출토 맥락(정설 요건 — 선택)'}`. 승인·제출과 무관, 기각 심사서에는 넣지 않는다(§10-6). |
+| 최소 근거 | 문장에서 읽은 칸이 2개 미만이면(또는 기능 없는 조합에서 작용·대상·조건이 2칸 미만이면) 후보를 내지 않는다(§11). 문턱이 너무 엄격한지는 C6 플레이테스트에서 본다. |
+| 흔적 상한 | 같은 흔적 키마다 8개. 기능 효과 흔적은 무관(§4). |
+| `claimAll` | 한 소켓이 두 좌석 키를 모두 받는 생성 옵션은 **1인 연습(`practice:true`)에서만**. 아니면 `normalizeOptions` 가 거절해 방 생성이 `bad_request`("…1인 연습(practice)에서만 쓸 수 있다"). 본편 2인 정보 분리를 스스로 우회하지 못하게 한다. |
+| 입장·생성 멱등(RR-13) | `join`/`create` 에 선택 필드 `claimNonce`(소문자 hex 32~128자, 클라이언트는 32바이트). 서버는 sha256 해시만 저장. 같은 nonce 재입장 → 처음 점유 후 10분 안이면 새 재접속 키(이전 키 무효), 아니면 `seat_taken`(같은 문장). 같은 nonce·같은 옵션 `create` → 10분 안이면 같은 방(claimAll 이면 새 키), 옵션이 다르거나 지났으면 `bad_request`. RoomClient 는 응답 전 끊김 시 같은 nonce 로 1회 자동 재시도, 결과를 모르는 nonce 는 탭 메모리 5분. SQLite 스키마 v2(`claim_nonce_hash`), v1 DB 는 열 때 자동 이전, 되돌리기 불가. 자세한 계약은 §16. |
+| CSP 미적용 | HTTP 응답에 `Content-Security-Policy` 를 넣지 않는다. 화면이 인라인 `style` 속성(예: 과거 지도 등잔 위치 `transform`)을 써서 엄격한 CSP(`style-src 'self'`)는 화면을 깨뜨릴 수 있고, 그 회귀를 실기기(특히 iPad Safari)에서 확인할 수 없었다. 대신 모든 응답에 `X-Content-Type-Options: nosniff`·`Referrer-Policy: no-referrer`·`X-Frame-Options: SAMEORIGIN` 을 붙이고, 정적 파일은 실제 경로(realpath) 검사로 빌드 폴더 밖을 내보내지 않는다. |
+| WebSocket Origin 미검사 | `/ws` 업그레이드에서 `Origin` 을 검사하지 않는다. 같은 와이파이의 기기가 `http://<컴퓨터 IP>:8787` 처럼 여러 주소로 접속하고 개발 모드는 Vite 프록시를 거쳐 Origin 이 바뀌므로 허용 목록을 고정할 수 없다. 좌석은 서버가 발급한 재접속 키(256비트, `localStorage`)와 claimNonce 로만 가져올 수 있어 다른 사이트가 남의 좌석을 가져갈 수는 없다. 다른 사이트가 할 수 있는 것은 방 만들기·방 코드 추측 정도이고, 추측은 주소별 시도 제한(§16)으로 막는다. |
+| 과거 화면 배치 | 좁은 배치(<768px, 휴대폰 세로)는 행동(이동 목록 포함) → 역할 소개 → 지도·지금 칸 → 신호와 단서 → 기능·빚·손 유물·자원·시험 → 기록. 넓은 배치(≥768px)는 지도 → 행동 순서를 유지한다(역할 소개(두 열 걸침) → 왼쪽 지도 열, 오른쪽 신호 → 행동 열 → 나머지). 칸들은 한 부모 아래 key 고정 형제라 회전해도 다시 만들어지지 않는다(`apps/client/src/screens/past/layout.ts`). 가로 휴대폰은 폭이 768px 이상이면 넓은 배치라 첫 행동 버튼이 첫 화면 밖일 수 있다(docs/QA.md LAND-1, 관찰). |
+
+## 16. 방 서버 운영 규칙 (room-core · apps/server · RoomClient)
+
+`packages/room-core/src/protocol.ts` 머리말과 같은 내용이다. 충돌하면 protocol.ts 를 따른다.
+
+- **보관 기한**: 방은 생성 시각 + 어댑터 `retentionMs`(이 게임 14일, `CAGE_RETENTION_MS`)에 만료된다. 만료된 방은 `room_expired`. 서버는 만료 뒤 7일 유예가 지난 방을 `purgeExpired` 로 정리한다.
+- **방 코드**: 5자리, 헷갈리는 글자를 뺀 26자 알파벳(`ACDEFGHJKLMNPQRTUVWXY34679`). 입력은 공백·하이픈을 지우고 대문자로 정규화한다. 방 코드는 좌석 소유권이 아니다 — 이미 앉은 좌석은 `seat_taken`.
+- **방 코드 추측 제한**: 한 주소(IP)에서 **없는 방 코드로 입장 실패**(`room_not_found`)가 60초 창 안에 30회에 이르면 그 창이 끝날 때까지 그 주소의 `join` 을 `rate_limited` 로 거절한다(새 소켓·맞는 코드도). `seat_taken`·`bad_request` 는 세지 않는다. `resume` 은 256비트 키라 막지 않는다. `StartServerOptions.guessLimit`(`{max, windowMs}`, `false` 면 끔)로 조정한다. 개발 모드(Vite 프록시 뒤)에서는 모든 접속이 같은 주소로 보여 함께 막힐 수 있다.
+- **보안 헤더**: 모든 HTTP 응답(정적·`/healthz`·405·426 포함)에 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN`. CSP 는 없다(§15).
+- **재접속 키**: 32바이트 hex(64자). 저장소에는 sha256 만 남기고 상수 시간으로 비교한다. 키와 해시는 다른 소켓에 실리지 않는다.
+- **입장·생성 멱등(claimNonce, RR-13)**:
+  - `{t:'join', reqId, gameId, roomCode, seatId, claimNonce?}`, `{t:'create', reqId, gameId, options?, claimNonce?}`. 형식은 소문자 16진수 32~128자(`/^[0-9a-f]{32,128}$/`). `null` 은 없는 것으로 친다. 형식이 틀리면 방을 찾기 전에 `bad_request`(추측 실패로 세지 않음). 새 오류 코드는 없다.
+  - join: 빈 좌석이면 점유하고 nonce 해시를 저장한다. 이미 점유된 좌석은 저장된 해시가 `hash(nonce)` 와 같고(상수 시간 비교) **처음 점유 시각 + 10분**(`CLAIM_NONCE_TTL_MS`) 이전일 때만 되찾는다 — 새 재접속 키를 발급하고(`keyHash` 교체, 유실된 이전 키 무효) 같은 `{t:'joined'}` 로 최신 좌석 뷰를 준다. 키를 다시 받아도 유효 시간은 늘지 않는다. nonce 가 없거나 다르거나 시간이 지났으면 `seat_taken`(같은 문장 — 좌석에 nonce 가 있는지 알 수 없다). 만료된 방은 nonce 가 맞아도 `room_expired`.
+  - create: 같은 게임에서 같은 nonce 로 만든 방이 생성 후 10분 안에 있고 정규화한 옵션이 같으면 새 방 없이 같은 `roomId`·`roomCode` 로 `{t:'created'}` — `claimAll` 이면 모든 좌석의 새 키(이전 키 무효), 일부만 점유된 채 실패했던 방도 마저 점유한다. 같은 nonce 로 옵션이 다르거나 시간이 지났으면 `bad_request`. 게임별로 나뉜다.
+  - 서버는 `sha256('cage-room-claim-nonce\0' + nonce)` 만 저장한다(재접속 키 해시와 도메인 분리). nonce 와 해시는 어떤 서버 메시지에도 실리지 않는다.
+  - 저장소: `RoomRecord.claimNonceHash?`, `SeatRecord.claimNonceHash?`, `RoomStore.getRoomByClaimNonce(gameId, hash)`, `rekeySeat(...)`(저장된 nonce 해시가 같을 때만 바꾸는 CAS). 두 프로세스가 같은 파일 DB 에서 경합하면 nonce 를 다시 보고 이어받는다.
+  - SQLite 스키마 v2: `rooms`·`seats` 에 `claim_nonce_hash TEXT`(NULL 허용), 부분 고유 색인 `rooms_by_claim_nonce(game_id, claim_nonce_hash) WHERE NOT NULL`. v1 DB 를 열면 `BEGIN IMMEDIATE` 안에서 빠진 열만 붙이고 `user_version` 을 2 로 올린다(멱등). 기존 좌석은 해시가 NULL 이라 어떤 nonce 로도 가져갈 수 없다. v1 서버는 v2 DB 를 열지 않는다 — 되돌리려면 백업이 필요하다.
+- **RoomClient**(apps/client/src/net/roomClient.ts):
+  - join/create 가 `crypto.getRandomValues` 로 32바이트 nonce 를 만들어 보낸다(보안 난수원이 없으면 nonce 없이 보내고 재시도도 하지 않는다. `Math.random` 은 쓰지 않는다).
+  - 응답 전에 `disconnected` 로 끊기면 재연결 뒤 같은 nonce 로 **한 번만** 자동 재시도(새 reqId). 재시도도 실패하면 그 오류를 돌려준다. `close()`·복구 불가 실패 뒤에는 재시도하지 않고 `closed`.
+  - 결과를 모르는 nonce(`disconnected`·`closed`·`connect_failed`·`bad_response`·`internal`·`rate_limited` 로 끝난 것)는 이 탭 메모리에 5분 남겨 같은 대상(join: 서버 url·gameId·정규화한 방 코드·좌석 / create: url·gameId·옵션)으로 다시 부르면 이어 쓴다. 성공하거나 서버가 확정 오류로 답하면 버린다. `localStorage` 에는 남기지 않는다(좌석을 되찾을 수 있는 비밀이므로). 남은 위험: 두 번 연속 유실된 뒤 탭을 새로 고치면 nonce 가 사라져 좌석이 보관 기한까지 잠긴다(docs/QA.md RR-13-residual).
+  - 명령은 좌석에 앉은(bound) 소켓으로만 나가고 순서는 늘 `resume → cmd`. 끊기면 명령은 재전송 대상으로 남고, 그 밖의 요청은 `disconnected` 로 바로 끝난다. 복구 불가 오류(`bad_reconnect_key`·`room_not_found`·`room_expired`·`seat_unknown`·`unknown_game`·`bad_request`)면 재연결을 멈추고(`closed`) 대기 중 명령을 그 코드로 끝낸다. 일시적 오류(`internal`)면 백오프로 다시 붙는다.
+- **클라이언트 오류 처리**(apps/client/src/state/session.ts·ui/announce.ts): 방이 사라진 오류(`room_not_found`·`room_expired`·`bad_reconnect_key`)로 자동 복귀나 로비 '이어하기'가 실패하면 그 좌석의 저장된 표를 지우고, 닫힘 배너·알림·상단 배지를 "…방이 사라졌습니다 — 로비로 나가 새 방을 만드세요." / `✕ 방 사라짐` 으로 바꾼다. `rate_limited`·`disconnected` 는 한국어 문구로 보인다. '나가기' 뒤 끝나는 명령의 `closed` 거절은 토스트를 띄우지 않는다.
+- **서버 옵션**: `StartServerOptions.serviceOptions?: RoomServiceOptions`(`now`·`randomBytes`·`claimNonceTtlMs`(기본 600000)·`onInternalError` — onInternalError 는 서버 로그를 남긴 뒤 함께 부른다), `guessLimit`, `heartbeatMs`(기본 30000), `store`.

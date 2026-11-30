@@ -9,6 +9,8 @@ import { tileSet } from './labels.ts';
  *  mine   : furnace(불씨 자원), dark_pocket(표식 없는 어둠), mark(갈림길 표식), platform:<tri|cir|sq>
  *  belfry : frame(종틀·추, 걸쇠와 연결), sunbeam(햇빛), slit(관측 틈, 걸쇠 번호 새김), levers(레버 벽 = 관문)
  *  garden : well(우물물 자원), dry_bed, buoy(부표, 물 2 필요), filter_gate(막힌 거름판), signal_posts(신호대 = 관문)
+ *  공통   : person:<id> — 인물. 지도에 보이기만 한다. 사람은 기능의 대상이 될 수 없으므로 엔진 판정(hasFeature)·
+ *           기능 대상·작용 어디에도 쓰지 않는다. 시설 태그 뒤에 둔다(칸 대표 기호를 바꾸지 않게). 라벨은 PERSON_LABELS.
  */
 export const CHAPTERS: Record<ChapterId, ChapterDef> = {
   mine: {
@@ -20,7 +22,7 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
     timeOfDay: '땅속의 밤',
     intro: {
       past:
-        '등잔 하나와 이름 모를 쇠살 물건을 들고 갱도에 들어왔다. 첫 1분 — 심지를 물건 안쪽이든 바깥이든 문질러 흔적을 남기고, 발굴 받침대에 올려 두자. 미래의 누군가가 그것을 파낼 것이다.',
+        '등잔 하나와 빗장 있는 속 빈 새장 하나를 들고 갱도에 들어왔다. 새장이라고 부르지만, 무엇에 쓰던 물건인지는 아무도 모른다 — 쓰임은 미래의 설명이 정한다. 첫 1분 — 심지를 새장 안쪽이든 바깥이든 문질러 흔적을 남기고, 발굴 받침대에 올려 두자. 미래의 누군가가 그것을 파낼 것이다.',
       future:
         '차가운 발굴대 위로 이름 모를 쇠살 물건이 올라오기를 기다린다. 올라오면 돌려 보며 부위·재질·출토 맥락을 조사하고, 이것이 무엇이었는지 과거형 문장으로 설명하라. 설명이 기능을 부여한다.',
     },
@@ -53,7 +55,7 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
         y: 50,
         neighbors: ['furnace', 'tunnel'],
         lighting: 'lamp',
-        features: [],
+        features: ['person:partner'],
         description: '등잔 불빛이 닿는 마지막 자리. 안쪽으로 갈수록 어둡다.',
       },
       {
@@ -176,7 +178,7 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
         y: 72,
         neighbors: ['stair'],
         lighting: 'sun',
-        features: [],
+        features: ['person:child'],
         description: '정오의 햇살이 마당을 하얗게 덮었다.',
       },
       {
@@ -350,7 +352,7 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
         y: 50,
         neighbors: ['pond', 'channel'],
         lighting: 'sun',
-        features: ['signal_posts'],
+        features: ['signal_posts', 'person:child'],
         description: '세 방향으로 기둥이 서 있다. 기둥마다 문양이 그려져 있다. 여기서 마지막 신호를 낸다.',
       },
     ],
@@ -380,8 +382,48 @@ export const FUNCTION_DIARY: Record<string, string> = {
 /** 빛새 경로 빚 회수 일기 */
 export const BURN_DIARY = '종루 벽돌에 불새가 스친 탄 자국이 아직 따뜻했다.';
 
-/** 마지막 신호(2장 고착 기능별) */
-export const FINAL_SIGNAL_TEXT: Record<'resonate' | 'reflect', { action: string; diary: string }> = {
-  resonate: { action: '청동판을 신호대에 매달아 울린다', diary: '저녁 무렵 청동판 소리가 정원 끝까지 갔다.' },
-  reflect: { action: '청동판으로 노을빛을 던진다', diary: '저녁 무렵 청동판 빛이 먼 망루에 닿았다.' },
+/**
+ * 마지막 신호(2장 고착 기능별) — 3장 관문에서 이월된 청동판을 쓴다.
+ *  action  : 사건 문장 앞부분, choice: 관문 행동 라벨 앞부분('◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기'),
+ *  facility: 사용 시설 기록, diary: 도록 맺음말.
+ */
+export const FINAL_SIGNAL_TEXT: Record<'resonate' | 'reflect', { action: string; choice: string; facility: string; diary: string }> = {
+  resonate: {
+    action: '청동판을 신호대에 매달아 울린다',
+    choice: '청동판을 울려',
+    facility: '청동판(공명)',
+    diary: '저녁 무렵 청동판 소리가 정원 끝까지 갔다.',
+  },
+  reflect: {
+    action: '청동판으로 노을빛을 던진다',
+    choice: '청동판으로 빛을 던져',
+    facility: '청동판(반사)',
+    diary: '저녁 무렵 청동판 빛이 먼 망루에 닿았다.',
+  },
 };
+
+/** 청동판이 없거나 2장 기록이 비정상일 때의 마지막 신호 문장(관문은 막지 않는다) */
+export const FINAL_SIGNAL_FALLBACK = '같은 문양의 기둥을 골라 마지막 신호를 냈다 — 신호가 닿았다';
+
+/**
+ * 칸 그래프의 인물(과거 지도 전용). 과거 광부는 아이의 아빠이고, 도록에는 아이의 일기가 실린다.
+ * 사람은 기능의 대상이 될 수 없다 — 라벨에도 그 규칙을 함께 적는다.
+ */
+export const PERSON_LABELS: Record<ChapterId, Record<string, string>> = {
+  mine: {
+    'person:partner': '동료 광부 — 먼저 올라가 입구 밧줄을 붙들어 준다',
+  },
+  belfry: {
+    'person:child': '아이 — 종루 마당에서 아빠가 올라간 탑을 올려다본다',
+  },
+  garden: {
+    'person:child': '아이 — 신호대 곁에서 저녁의 마지막 신호를 기다린다',
+  },
+};
+
+export const PERSON_RULE_NOTE = '사람은 기능의 대상이 아니다';
+
+/** 인물 태그인가 */
+export function isPersonTag(tag: string): boolean {
+  return tag.startsWith('person:');
+}

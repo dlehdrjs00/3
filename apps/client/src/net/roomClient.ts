@@ -14,6 +14,13 @@
  *    재연결을 멈추고(closed) 대기 중 명령을 그 오류로 끝낸다. 일시적 오류(internal 등)면 백오프로 다시 붙는다.
  *  - close() 뒤에는 재연결하지 않고, 대기 중인 모든 요청·명령을 'closed' 로 끝낸다.
  *  - 이미 받은 것보다 낮은 버전의 뷰는 무시한다(입장·복귀 결과는 서버 기준으로 다시 맞춘다).
+ *
+ * 입장·생성 멱등 (RR-13)
+ *  - join/create 는 claimNonce(32바이트 난수 hex)를 만들어 함께 보낸다. 응답 전에 'disconnected' 로 끊기면
+ *    재연결 뒤 **같은 nonce** 로 한 번만 자동 재시도한다 — 서버가 처리했으면 같은 좌석의 새 키(같은 방)를 돌려준다.
+ *  - 결과를 모르는 채 끝난 nonce(끊김·닫힘·internal·rate_limited)는 이 탭 메모리에 5분 동안 남겨,
+ *    같은 대상(서버·게임·방 코드·좌석 / 서버·게임·옵션)으로 다시 부르면(새 RoomClient 라도) 이어 쓴다.
+ *    성공하거나 서버가 확정 오류(seat_taken·room_not_found 등)로 답하면 버린다. 저장소(localStorage)에는 남기지 않는다.
  */
 import type { ClientMessage, JoinResult, Presence, Receipt, ServerMessage } from '@cage/room-core';
 
@@ -48,6 +55,71 @@ const TERMINAL_RESUME_CODES = new Set(['bad_reconnect_key', 'room_not_found', 'r
 const OPEN = 1;
 const BACKOFF_START = 500;
 const BACKOFF_MAX = 8000;
+
+// ── claimNonce (RR-13) ─────────────────────────────────────────
+
+/** 이 탭에서 결과를 모르는 nonce 를 다시 쓸 수 있는 시간 — 서버 유효 시간(10분)보다 짧게 */
+const CLAIM_NONCE_REUSE_MS = 5 * 60 * 1000;
+/** 이 오류로 끝나면 서버가 그 nonce 로 처리했는지 알 수 없다 → nonce 를 남겨 다음 시도에 이어 쓴다 */
+const OUTCOME_UNKNOWN_CODES = new Set(['disconnected', 'closed', 'connect_failed', 'bad_response', 'internal', 'rate_limited']);
+
+/** 32바이트 난수 hex(64자). 보안 난수원이 없으면 undefined(그때는 nonce 없이 보낸다 — Math.random 은 쓰지 않는다) */
+export function newClaimNonce(): string | undefined {
+  const c = (globalThis as { crypto?: { getRandomValues?: <T extends Uint8Array>(a: T) => T } }).crypto;
+  if (!c || typeof c.getRandomValues !== 'function') return undefined;
+  const bytes = c.getRandomValues(new Uint8Array(32));
+  let out = '';
+  for (const b of bytes) out += b.toString(16).padStart(2, '0');
+  return out;
+}
+
+interface HeldNonce {
+  nonce: string;
+  /** 처음 만든 시각 — 다시 써도 늘리지 않는다(서버 유효 시간은 처음 처리 시각부터) */
+  at: number;
+  /** 지금 이 nonce 로 요청 중인가 (동시에 같은 대상을 부르면 새 nonce 를 쓴다) */
+  busy: boolean;
+}
+const heldNonces = new Map<string, HeldNonce>();
+
+interface NonceLease {
+  nonce: string | undefined;
+  /** ok: 성공 / final: 서버가 확정 오류로 답함 / unknown: 처리됐는지 모름 */
+  done(outcome: 'ok' | 'final' | 'unknown'): void;
+}
+
+function leaseNonce(key: string): NonceLease {
+  const now = Date.now();
+  for (const [k, h] of heldNonces) if (!h.busy && now - h.at >= CLAIM_NONCE_REUSE_MS) heldNonces.delete(k);
+  const held = heldNonces.get(key);
+  if (held?.busy) return { nonce: newClaimNonce(), done: () => {} };
+  let h = held;
+  if (!h) {
+    const nonce = newClaimNonce();
+    if (nonce === undefined) return { nonce: undefined, done: () => {} };
+    h = { nonce, at: now, busy: false };
+    heldNonces.set(key, h);
+  }
+  const lease = h;
+  lease.busy = true;
+  return {
+    nonce: lease.nonce,
+    done(outcome) {
+      lease.busy = false;
+      if (outcome !== 'unknown' && heldNonces.get(key) === lease) heldNonces.delete(key);
+    },
+  };
+}
+
+function outcomeOf(e: unknown): 'final' | 'unknown' {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && !OUTCOME_UNKNOWN_CODES.has(code) ? 'final' : 'unknown';
+}
+
+/** 방 코드 정규화 (서버 normalizeRoomCode 와 같은 규칙: 공백·하이픈 제거, 대문자) */
+function roomCodeKey(code: string): string {
+  return String(code).replace(/[\s-]+/g, '').toUpperCase();
+}
 
 let idCounter = 0;
 export function newId(prefix: string): string {
@@ -421,20 +493,64 @@ export class RoomClient<V = unknown> {
     this.acceptView(r.version, r.view);
   }
 
+  /**
+   * 입장·생성 요청을 claimNonce 와 함께 보낸다. 응답 전에 'disconnected' 로 끊기면 재연결 뒤 같은 nonce 로 한 번만 다시 보낸다.
+   * expect: 기대하는 응답 종류(다르면 bad_response). 돌려준 ws 는 응답을 받은 소켓.
+   */
+  private async claimRequest(
+    cacheKey: string,
+    expect: 'created' | 'joined',
+    build: (reqId: string, claimNonce: string | undefined) => ClientMessage & { reqId: string },
+  ): Promise<{ msg: ServerMessage; ws: WebSocket | null }> {
+    const lease = leaseNonce(cacheKey);
+    try {
+      for (let attempt = 0; ; attempt++) {
+        await this.connect();
+        const ws = this.ws;
+        try {
+          const msg = await this.request(build(newId('req'), lease.nonce));
+          if (msg.t !== expect) throw codedError('bad_response', '예상치 못한 응답');
+          lease.done('ok');
+          return { msg, ws };
+        } catch (e) {
+          const retry =
+            attempt === 0 && lease.nonce !== undefined && !this.closedByUser && (e as RoomClientError).code === 'disconnected';
+          if (!retry) throw e;
+          // 서버가 처리했는지 모른다 — 다시 붙은 뒤 같은 nonce 로 한 번 더 (처리됐으면 같은 좌석·방의 새 키)
+        }
+      }
+    } catch (e) {
+      lease.done(outcomeOf(e));
+      throw e;
+    }
+  }
+
   async create(
     gameId: string,
     options?: Record<string, unknown>,
   ): Promise<{ roomId: string; roomCode: string; claimed?: JoinResult<V>[] }> {
-    await this.connect();
-    const m = await this.request({ t: 'create', reqId: newId('req'), gameId, options });
+    let optionsKey: string;
+    try {
+      optionsKey = JSON.stringify(options ?? {});
+    } catch {
+      optionsKey = newId('opts'); // 옮길 수 없는 옵션 — 보낼 수도 없으니 nonce 를 이어 쓸 일이 없다
+    }
+    const { msg: m } = await this.claimRequest(`create\u0000${this.url}\u0000${gameId}\u0000${optionsKey}`, 'created', (reqId, claimNonce) => {
+      const msg: Extract<ClientMessage, { t: 'create' }> = { t: 'create', reqId, gameId, options };
+      if (claimNonce !== undefined) msg.claimNonce = claimNonce;
+      return msg;
+    });
     if (m.t !== 'created') throw codedError('bad_response', '예상치 못한 응답');
     return { roomId: m.roomId, roomCode: m.roomCode, claimed: m.claimed as JoinResult<V>[] | undefined };
   }
 
   async join(gameId: string, roomCode: string, seatId: string): Promise<JoinResult<V>> {
-    await this.connect();
-    const ws = this.ws;
-    const m = await this.request({ t: 'join', reqId: newId('req'), gameId, roomCode, seatId });
+    const key = `join\u0000${this.url}\u0000${gameId}\u0000${roomCodeKey(roomCode)}\u0000${seatId}`;
+    const { msg: m, ws } = await this.claimRequest(key, 'joined', (reqId, claimNonce) => {
+      const msg: Extract<ClientMessage, { t: 'join' }> = { t: 'join', reqId, gameId, roomCode, seatId };
+      if (claimNonce !== undefined) msg.claimNonce = claimNonce;
+      return msg;
+    });
     if (m.t !== 'joined') throw codedError('bad_response', '예상치 못한 응답');
     this.acceptJoin(m.result as JoinResult<V>);
     if (this.ws === ws) {

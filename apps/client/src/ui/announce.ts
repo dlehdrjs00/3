@@ -75,11 +75,42 @@ export function viewAnnouncement(prev: GameView | undefined, next: GameView | un
 
 const DOWN: ConnState[] = ['reconnecting', 'closed'];
 
-/** 연결 상태 변화 문장 */
-export function connAnnouncement(prev: ConnState | undefined, next: ConnState | undefined): Announcement | null {
+/**
+ * 방·좌석이 서버에서 사라졌음을 뜻하는 오류 코드 — 이 오류로 닫히면 '이어하기'로도 돌아갈 수 없다.
+ * (세션은 이 코드로 끝난 좌석의 저장된 표를 지우고, 닫힘 안내를 새 방 만들기로 바꾼다)
+ */
+export const ROOM_GONE_CODES: ReadonlySet<string> = new Set(['bad_reconnect_key', 'room_not_found', 'room_expired']);
+
+export function isRoomGone(code: string | null | undefined): boolean {
+  return typeof code === 'string' && ROOM_GONE_CODES.has(code);
+}
+
+const ROOM_GONE_WHY: Record<string, string> = {
+  room_not_found: '서버에 이 방이 없습니다(서버가 새로 켜졌거나 방이 정리됨).',
+  room_expired: '방의 보관 기한이 지났습니다.',
+  bad_reconnect_key: '이 좌석의 재접속 키가 더는 맞지 않습니다(방이 정리되었거나 좌석 키가 바뀜).',
+};
+
+/** 방이 사라졌을 때의 안내(토스트·배너 공통) */
+export function roomGoneText(code: string | null | undefined): string {
+  const why = (code && ROOM_GONE_WHY[code]) || '';
+  return `${why ? `${why} ` : ''}방이 사라졌습니다 — 로비로 나가 새 방을 만드세요.`;
+}
+
+/** 연결이 닫혔을 때 화면 위쪽 배너 문장 — 마지막 오류가 방이 사라진 경우면 '이어하기' 대신 새 방을 권한다 */
+export function closedNote(lastErrorCode?: string | null): string {
+  if (isRoomGone(lastErrorCode)) return roomGoneText(lastErrorCode);
+  return '연결이 끊겼다. 위쪽 ‘나가기’ 뒤 로비의 ‘이어하기’로 같은 좌석에 돌아올 수 있다.';
+}
+
+/** 연결 상태 변화 문장. lastErrorCode: 그 좌석의 마지막 오류 코드(방이 사라졌는지 가르는 데 쓴다) */
+export function connAnnouncement(prev: ConnState | undefined, next: ConnState | undefined, lastErrorCode?: string | null): Announcement | null {
   if (!next || prev === next) return null;
   if (next === 'reconnecting') return { text: '연결이 끊겼다 — 다시 연결하는 중. 보낸 행동은 연결되면 같은 번호로 다시 전송된다.', urgent: true };
-  if (next === 'closed') return { text: '연결이 끊겼다. ‘나가기’ 뒤 로비의 ‘이어하기’로 같은 좌석에 돌아올 수 있다.', urgent: true };
+  if (next === 'closed') {
+    if (isRoomGone(lastErrorCode)) return { text: `연결이 닫혔다 — ${roomGoneText(lastErrorCode)}`, urgent: true };
+    return { text: '연결이 끊겼다. ‘나가기’ 뒤 로비의 ‘이어하기’로 같은 좌석에 돌아올 수 있다.', urgent: true };
+  }
   if (next === 'open' && prev && DOWN.includes(prev)) return { text: '다시 연결되었다 — 최신 화면으로 갱신했다.', urgent: false };
   return null;
 }

@@ -1222,6 +1222,30 @@
 .fx-missing li {
   color: #6b3a35;
 }
+/* 승인 심사서의 선택 항목(정설 요건) — 실패 목록과 다른 모양: 점선 상자 + ☆/＋ 선택 글자 */
+.fx-optional {
+  margin-top: 10px;
+  padding: 6px 10px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.fx-optional .fx-sub {
+  margin-top: 2px;
+}
+.fx-optional-note {
+  margin: 0 0 4px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.fx-optional-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 
 /* ── 시험 ── */
 .fx-trial {

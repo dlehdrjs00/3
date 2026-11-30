@@ -112,11 +112,18 @@ export class Scenario {
 // ─────────────────────────────────────────────────────────────
 
 export function monitor(page, label) {
-  const m = { label, consoleErrors: [], pageErrors: [], sent: [], received: [], sockets: 0 };
+  const m = { label, consoleErrors: [], pageErrors: [], badResponses: [], sent: [], received: [], sockets: 0 };
   page.on('console', (msg) => {
-    if (msg.type() === 'error') m.consoleErrors.push(msg.text().slice(0, 500));
+    if (msg.type() !== 'error') return;
+    // 자원 404 등은 글자에 주소가 없다 — 위치(url)를 붙인다
+    const loc = msg.location?.()?.url;
+    const text = msg.text().slice(0, 500);
+    m.consoleErrors.push(loc && /Failed to load resource/.test(text) ? `${text} [${loc}]` : text);
   });
   page.on('pageerror', (err) => m.pageErrors.push(String(err?.message ?? err).slice(0, 500)));
+  page.on('response', (r) => {
+    if (r.status() >= 400) m.badResponses.push({ url: r.url(), status: r.status() });
+  });
   page.on('websocket', (ws) => {
     m.sockets++;
     ws.on('framesent', (f) => {
@@ -272,7 +279,7 @@ export async function waitTextIn(loc, re, timeout = 10000) {
   const t0 = Date.now();
   let last = '';
   while (Date.now() - t0 < timeout) {
-    last = (await loc.innerText().catch(() => '')) || '';
+    last = (await loc.innerText({ timeout: Math.max(200, timeout - (Date.now() - t0)) }).catch(() => '')) || '';
     if (re.test(last)) return last;
     await sleep(100);
   }
@@ -465,4 +472,150 @@ export async function newMonitoredPage(context, label, baseUrl, store) {
   store.push(mon);
   if (baseUrl) await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   return { page, mon };
+}
+
+// ─────────────────────────────────────────────────────────────
+// 3차 재측정 점검 (2차 경고 E2E-1~7 · 새 배치) — 모두 순수 측정, 화면을 바꾸지 않는다(스크롤만 잠깐)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * 콘솔·페이지 오류 점검. 파비콘(/favicon.ico) 404 는 따로 떼어 경고(FAV-1)로 남긴다 —
+ * index.html 에 아이콘 링크가 없어 전체 Chrome(헤드리스 셸이 아닌 판)·실기기 브라우저가 /favicon.ico 를 요청한다.
+ */
+export function consoleErrorsCheck(sc, mons, label = '콘솔·페이지 오류 0') {
+  const all = mons.flatMap((m) => [...m.consoleErrors.map((e) => `${m.label} console: ${e}`), ...m.pageErrors.map((e) => `${m.label} page: ${e}`)]);
+  const isFavicon = (e) => /favicon\.ico/.test(e);
+  const errs = all.filter((e) => !isFavicon(e));
+  const fav = all.filter(isFavicon);
+  const bad = mons.flatMap((m) => m.badResponses.filter((r) => !/favicon\.ico$/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
+  sc.check(label, errs.length === 0 && bad.length === 0, [...errs, ...bad].slice(0, 10));
+  if (fav.length) sc.check('[FAV-1] /favicon.ico 404 없음(아이콘 링크)', false, fav.slice(0, 3), 'warn');
+  return { errs, fav, bad };
+}
+
+/**
+ * (E2E-5) 버튼 글자가 낱말 중간(띄어쓰기 없는 두 글자 사이)에서 줄이 바뀌는 곳.
+ * 글자 하나씩 Range 사각형의 top 을 비교한다. 화면 밖·1px(sr-only)·SVG 안 글자는 뺀다.
+ */
+export async function auditMidWordBreaks(page, selector = 'button, .btn, [role="button"]') {
+  return page.evaluate((selector) => {
+    const out = [];
+    let checked = 0;
+    const word = (c) => /[\p{L}\p{N}]/u.test(c);
+    for (const el of document.querySelectorAll(selector)) {
+      if (el.closest('svg')) continue;
+      const er = el.getBoundingClientRect();
+      if (er.width <= 2 || er.height <= 2) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      checked++;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        const pr = n.parentElement?.getBoundingClientRect();
+        if (!pr || pr.width <= 2 || pr.height <= 2) continue;
+        const t = n.textContent ?? '';
+        let prev = null;
+        for (let i = 0; i < t.length; i++) {
+          const ch = t[i];
+          if (!ch.trim()) {
+            prev = null;
+            continue;
+          }
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          const rects = r.getClientRects();
+          if (!rects.length) continue;
+          const top = rects[0].top;
+          if (prev && top > prev.top + 4 && word(prev.ch) && word(ch)) {
+            out.push({ text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 48), at: `${prev.ch}|${ch}`, w: Math.round(er.width) });
+          }
+          prev = { ch, top };
+        }
+      }
+    }
+    return { checked, breaks: out.slice(0, 20), count: out.length };
+  }, selector);
+}
+
+/** (E2E-7·E2E-3) 상단 막대: position, 높이 비율, 400px 내린 뒤 보이는지, html scroll-padding-top */
+export async function topbarInfo(page) {
+  return page.evaluate(async () => {
+    const t = document.querySelector('.topbar');
+    if (!t) return null;
+    const html = document.documentElement;
+    const pos = getComputedStyle(t).position;
+    const h = t.getBoundingClientRect().height;
+    const y0 = window.scrollY;
+    const maxScroll = Math.max(0, html.scrollHeight - window.innerHeight);
+    window.scrollTo({ top: Math.min(400, maxScroll), behavior: 'instant' });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const r = t.getBoundingClientRect();
+    const scrolledBy = Math.round(window.scrollY);
+    const visibleAfterScroll = r.bottom > 0;
+    window.scrollTo({ top: y0, behavior: 'instant' });
+    return {
+      position: pos,
+      height: Math.round(h),
+      viewportH: window.innerHeight,
+      ratio: +(h / window.innerHeight).toFixed(2),
+      scrolledBy,
+      visibleAfterScroll,
+      scrollPaddingTop: getComputedStyle(html).scrollPaddingTop,
+    };
+  });
+}
+
+/**
+ * 과거 화면 첫 행동 버튼(#past-actions 안의 첫 '누를 수 있는' 버튼)의 문서 위치.
+ * screens = top / innerHeight. 칸 순서(.past-grid > .past-slot)도 함께 돌려준다.
+ */
+export async function firstActionInfo(page) {
+  return page.evaluate(() => {
+    const vis = (el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return r.width > 2 && r.height > 2 && cs.display !== 'none' && cs.visibility !== 'hidden';
+    };
+    const btns = [...document.querySelectorAll('#past-actions .pa-btn, #past-actions [data-testid^="past-action-"]')].filter(vis);
+    const enabled = btns.filter((b) => b.getAttribute('aria-disabled') !== 'true' && !b.disabled);
+    const first = enabled[0] ?? btns[0] ?? null;
+    const slots = [...document.querySelectorAll('.past-grid > .past-slot')].map((s) => [...s.classList].find((c) => c.startsWith('past-slot-'))?.slice(10) ?? '?');
+    const map = document.querySelector('[data-testid="past-map"]');
+    const mapTop = map ? Math.round(map.getBoundingClientRect().top + window.scrollY) : null;
+    if (!first) return { found: false, slots, mapTop, vh: window.innerHeight, vw: window.innerWidth };
+    const r = first.getBoundingClientRect();
+    const top = Math.round(r.top + window.scrollY);
+    const bottom = Math.round(r.bottom + window.scrollY);
+    return {
+      found: true,
+      label: (first.getAttribute('aria-label') || first.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+      enabled: enabled.length > 0,
+      top,
+      bottom,
+      vh: window.innerHeight,
+      vw: window.innerWidth,
+      screens: +(top / window.innerHeight).toFixed(2),
+      slots,
+      mapTop,
+      actionsBeforeMap: mapTop === null ? null : top < mapTop,
+    };
+  });
+}
+
+/** (E2E-4) 화면 글자에 영문 'tick' 이 남았는가, '시각 N' 표기는 몇 개인가 */
+export async function tickAudit(page, rootSelector = 'main') {
+  return page.evaluate((sel) => {
+    const root = document.querySelector(sel) ?? document.body;
+    const text = root.innerText || '';
+    const hits = [...text.matchAll(/[^\n]{0,20}\btick\b[^\n]{0,20}/gi)].map((m) => m[0].trim()).slice(0, 8);
+    const sigak = [...text.matchAll(/시각 \d+/g)].length;
+    return { hits, tickCount: hits.length, sigak };
+  }, rootSelector);
+}
+
+/** 문서 맨 위로(측정 전 기준 맞추기) */
+export async function scrollTop(page) {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }

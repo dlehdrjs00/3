@@ -3,11 +3,13 @@
  *  - enabled=false 는 aria-disabled(초점은 받되 눌러도 안 보냄) + 이유 문장.
  *  - useFunction 은 동작(op)별로 모으고 grant.ops 의 힌트를 옆에 붙인다.
  *  - pressGate 는 '관문 통과', resetTrial 은 확인 대화 뒤 전송.
+ *    확인 대화(<dialog>)는 PastScreen 이 패널 바깥에 그린다(onAskReset) — 회전으로 넓은↔좁은 배치가 바뀌어
+ *    이 패널의 DOM 이 옮겨져도 열린 모달이 닫히거나 상태가 사라지지 않게.
+ *  - moves: 좁은 배치에서는 이동 목록을 이 패널 안(행동 바로 아래)에 둔다 — '지금 할 일'이 첫 화면에 보이게.
  */
-import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import type { ActionView, PastView } from '@cage/game';
 import { Panel } from '../../ui/common.tsx';
-import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { commonReason, groupActions, splitByOp } from './actionGroups.ts';
 import { LIGHTING_TEXT } from './labels.ts';
 import { actionKey } from './useSender.ts';
@@ -16,6 +18,10 @@ interface Props {
   view: PastView;
   run: (a: ActionView) => void;
   pending: string | null;
+  /** 되감기(resetTrial)를 누르면 — 확인 대화를 여는 쪽(PastScreen) */
+  onAskReset: (a: ActionView) => void;
+  /** 패널 끝에 붙일 이동 목록(좁은 배치) */
+  moves?: ComponentChildren;
 }
 
 function ActionButton(props: {
@@ -64,14 +70,13 @@ function ActionButton(props: {
   );
 }
 
-export function ActionPanel({ view, run, pending }: Props) {
+export function ActionPanel({ view, run, pending, onAskReset, moves }: Props) {
   const groups = groupActions(view.actions, view.common.chapter.phase);
-  const [confirmReset, setConfirmReset] = useState<ActionView | null>(null);
   const here = view.map.nodes.find((n) => n.here);
 
   const onRun = (a: ActionView) => {
     if (a.type === 'resetTrial') {
-      setConfirmReset(a);
+      onAskReset(a);
       return;
     }
     run(a);
@@ -176,23 +181,11 @@ export function ActionPanel({ view, run, pending }: Props) {
           </div>
         );
       })}
-      <ConfirmDialog
-        open={!!confirmReset}
-        title="시험을 되감을까?"
-        confirmLabel="↺ 되감기"
-        onCancel={() => setConfirmReset(null)}
-        onConfirm={() => {
-          const a = confirmReset;
-          setConfirmReset(null);
-          if (a) run(a);
-        }}
-      >
-        <p>
-          <b>시험 시작 스냅숏으로 되돌립니다.</b>
-        </p>
-        <p>위치·자원·담긴 것·드러난 정보·흔적이 모두 시험을 시작할 때로 돌아가고, 기능 충전은 다시 가득 찬다.</p>
-        <p>빚과 보상은 관문을 통과할 때만 확정되므로 되감아도 쌓이지 않는다.</p>
-      </ConfirmDialog>
+      {moves ? (
+        <div class="pa-moves" key="moves">
+          {moves}
+        </div>
+      ) : null}
     </Panel>
   );
 }

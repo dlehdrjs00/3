@@ -94,6 +94,35 @@ export async function joinRoom(page, code, role, how = 'click') {
   else await futureScreen(page);
 }
 
+/**
+ * 로비에서 방 코드로 들어가기를 시도하고(실패를 기대) 보이는 오류 글자를 돌려준다.
+ * 반환: { field: 입력 칸 오류(형식) | null, lobby: 서버 오류 안내 | null, sentJoin: join 을 보냈는가 }
+ */
+export async function lobbyJoinAttempt(page, mon, code, role = 'past') {
+  await chooseRole(page, role);
+  const input = await lobbyButton(page, 'code');
+  await input.fill(code);
+  const before = mon.sent.filter((f) => f.msg.t === 'join').length;
+  const b = await lobbyButton(page, 'join');
+  await b.click();
+  const t0 = Date.now();
+  let field = null;
+  let lobby = null;
+  while (Date.now() - t0 < 8000) {
+    // 없는 요소에 innerText() 를 부르면 기본 30초를 기다리므로 한 번에 DOM 을 읽는다
+    const got = await page.evaluate(() => ({
+      field: document.querySelector('.lobby-field-error')?.innerText?.trim() || null,
+      lobby: document.querySelector('[data-testid="lobby-error"]')?.innerText?.trim() || null,
+    }));
+    field = got.field;
+    lobby = got.lobby;
+    if (field || lobby) break;
+    await sleep(100);
+  }
+  const sentJoin = mon.sent.filter((f) => f.msg.t === 'join').length > before;
+  return { field, lobby, sentJoin };
+}
+
 export async function startPractice(page, how = 'click') {
   const b = await lobbyButton(page, 'practice');
   if (how === 'tap') await b.tap();
@@ -249,6 +278,14 @@ export async function futureCite(page, labelRes = null, how = 'click') {
   return cited;
 }
 
+/** 작성 칸을 새 논문으로 비우고 인용을 모두 해제한다(있을 때만) */
+export async function futureNewPaper(page) {
+  const fresh = page.getByRole('button', { name: '새 논문으로 시작' });
+  if (await fresh.count()) await fresh.first().click();
+  const clear = page.getByRole('button', { name: /인용 모두 해제/ });
+  if (await clear.count()) await clear.first().click().catch(() => {});
+}
+
 /** 저장하고 심사 받기 → draftPaper + reviewPaper 영수증 */
 export async function futureSaveAndReview(page, mon, how = 'click') {
   const b = await pick('save+review', [{ how: 'role', loc: page.getByRole('button', { name: /저장하고 심사 받기/ }) }]);
@@ -291,7 +328,7 @@ export async function futureAdvance(page, mon, how = 'click') {
 //  pp/pm: 과거 페이지·감시, fp/fm: 미래 페이지·감시, sw(role): 연습이면 좌석 교대
 // ─────────────────────────────────────────────────────────────
 
-export async function mineChapter(sc, { pp, pm, fp, fm, sw = async () => {}, route = 'A', how = 'click', shots = true, onReview, afterPlace, afterReveal, beforeGate }) {
+export async function mineChapter(sc, { pp, pm, fp, fm, sw = async () => {}, route = 'A', how = 'click', shots = true, onReview, afterPlace, afterWrite, afterReveal, beforeGate }) {
   const pages = [['past', pp], ['future', fp]];
   await sc.step(`1장(${route}) 과거: 심지를 새장 안쪽에 문지르기`, async () => {
     await sw('past');
@@ -318,10 +355,11 @@ export async function mineChapter(sc, { pp, pm, fp, fm, sw = async () => {}, rou
     parseText = await futureParseText(fp);
     const want = route === 'A' ? /어둠 담기/ : /불의 혼 나르기/;
     const box = fp.locator('.fx-meaning, fieldset:has(legend:text("뜻 확정"))').first();
-    const meaningText = await box.innerText().catch(() => '');
+    const meaningText = await box.innerText({ timeout: 3000 }).catch(() => '');
     if (!want.test(meaningText)) throw new Error(`후보에 ${want} 없음: ${meaningText.slice(0, 200)}`);
     return `해석: ${parseText.replace(/\s+/g, ' ').slice(0, 80)}`;
   }, { pages });
+  if (afterWrite) await afterWrite();
 
   await sc.step(`1장(${route}) 미래: 증거 3개 인용 → 저장·심사 → 승인`, async () => {
     const n = await futureCite(fp, null, how);
@@ -360,7 +398,7 @@ export async function mineChapter(sc, { pp, pm, fp, fm, sw = async () => {}, rou
     await pastGate(pp, pm, undefined, undefined, how);
     // 본편은 관문 배너, 연습(1장에서 끝)은 바로 도록 화면
     await pick('past-gate|catalog', [
-      { how: 'testid', loc: pp.locator('[data-testid="past-gate"]') },
+      { how: 'testid', loc: pp.locator('[data-testid="past-gate"], [data-testid="catalog"]') },
       { how: 'role', loc: pp.getByRole('heading', { name: /관문이 열렸다|모든 지층이 고착/ }) },
       { how: 'css', loc: pp.locator('main.catalog') },
     ]);

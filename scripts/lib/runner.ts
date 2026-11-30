@@ -14,8 +14,13 @@ import {
   ARTIFACTS,
   BURN_DIARY,
   FINAL_SIGNAL_TEXT,
+  FUNCTIONS,
+  PERSON_LABELS,
+  PERSON_RULE_NOTE,
   RELEASE_DIARY,
+  renderMeaning,
   type CatalogView,
+  type FunctionId,
   type FutureView,
   type PastNodeView,
   type PastView,
@@ -143,6 +148,24 @@ interface RouteCtx {
 const phaseOf = (v: PastView | FutureView) => v.common.chapter.phase;
 const chapterOf = (v: PastView | FutureView) => v.common.chapter.id;
 
+/** SA-R51: 칸 그래프의 인물 — 과거 지도에 ☺ + 글자로만 보이고, 행동(payload)의 대상이 되지 않는다 */
+function checkPersons(ctx: RouteCtx, label: string, chapterId: 'mine' | 'belfry' | 'garden', expectNode: string): void {
+  const { past, ck } = ctx;
+  const want = PERSON_LABELS[chapterId];
+  const persons = past.v.map.nodes.flatMap((n) => n.features.filter((f) => f.tag.startsWith('person:')).map((f) => ({ node: n.id, f })));
+  ck.check(
+    `${label}: 과거 지도에 인물 ${Object.keys(want).length}명(${expectNode})`,
+    persons.length === Object.keys(want).length && persons.every((p) => p.node === expectNode && p.f.tag in want),
+    persons.map((p) => `${p.node}:${p.f.tag}`).join(',') || '없음',
+  );
+  ck.check(
+    `${label}: 인물은 ☺ 기호 + 글자(누구 — 무엇, ${PERSON_RULE_NOTE})`,
+    persons.every((p) => p.f.symbol === '☺' && p.f.label.includes(want[p.f.tag] ?? '\u0000') && p.f.label.includes(PERSON_RULE_NOTE)),
+    persons.map((p) => `${p.f.symbol ?? '-'} ${p.f.label}`).join(' / '),
+  );
+  ck.check(`${label}: 행동 payload 에 인물 태그 없음`, !JSON.stringify(past.v.actions.map((a) => a.payload)).includes('person:'));
+}
+
 /** 일부러 막힌 관문을 눌러 본다 — 화면에서 비활성 + 서버 거절(gate_locked) */
 async function expectGateLocked(ctx: RouteCtx, label: string, choice?: string): Promise<string> {
   const { past, ck } = ctx;
@@ -188,6 +211,8 @@ async function futureWritesPaper(
   const roles = new Set((r?.usedEvidence ?? []).map((e) => e.role));
   ck.check(`${label}: 심사서에 형태·흔적·맥락 근거 표시`, roles.has('form') && roles.has('trace') && roles.has('context'), [...roles].join(','));
   ck.check(`${label}: 정설(3종 충족)`, r?.orthodox === true);
+  // SA-R31: '관련 출토 맥락(선택)' 줄은 정설 미달 승인에만 — 정설 승인 심사서의 부족한 근거는 비어 있다
+  ck.equal(`${label}: 정설 승인 심사서의 부족한 근거 없음`, r?.missing ?? null, []);
   ck.check(`${label}: 지지한 작용 표시`, (r?.supportedActions.length ?? 0) > 0);
   ck.check(`${label}: 제출 가능`, reviewed.canSubmit === true, reviewed.statusLabel);
   const submitted = await future.submit(paperId);
@@ -200,6 +225,7 @@ async function futureWritesPaper(
 async function playMine(ctx: RouteCtx): Promise<void> {
   const { spec, past, future, ck } = ctx;
   await past.seat.waitFor((v) => chapterOf(v) === 'mine' && phaseOf(v) === 'explore', '1장 탐색');
+  checkPersons(ctx, '1장 과거', 'mine', 'entrance');
 
   // 과거: 첫 1분 — 심지를 새장 안쪽에 문질러 받침대에 둔다
   await past.act('makeTrace', { actionId: 'rubWickInner' });
@@ -234,6 +260,11 @@ async function playMine(ctx: RouteCtx): Promise<void> {
       JSON.stringify(rejected.review?.reasons ?? []),
     );
     ck.check('1장 첫 초안: 다음 행동 안내', (rejected.review?.nextActions.length ?? 0) > 0);
+    ck.check(
+      '1장 첫 초안: 기각 심사서에는 선택 항목(정설 요건 — 선택) 줄이 없다',
+      !(rejected.review?.missing ?? []).some((m) => m.label.includes('선택')),
+      JSON.stringify(rejected.review?.missing ?? []),
+    );
     ck.equal('1장 첫 초안: 상태 제의용', rejected.status, 'ritual');
     ck.check('1장 첫 초안: 제의용 전시로 남음', future.v.exhibits.some((x) => x.status === 'ritual' && x.label === '제의용 도구, 재검토 대기'));
     await past.seat.sync();
@@ -348,6 +379,7 @@ const lightingKo = (l: string | null) => (l ? (LIGHTING_KO[l] ?? l) : '-');
 async function playBelfry(ctx: RouteCtx): Promise<void> {
   const { spec, past, future, ck } = ctx;
   await past.seat.waitFor((v) => chapterOf(v) === 'belfry' && phaseOf(v) === 'explore', '2장 탐색');
+  checkPersons(ctx, '2장 과거', 'belfry', 'yard');
   const debtNotes: string[] = [];
 
   // 이전 결과 참조 (과거 화면)
@@ -532,6 +564,7 @@ async function playBelfry(ctx: RouteCtx): Promise<void> {
 async function playGarden(ctx: RouteCtx): Promise<void> {
   const { spec, past, future, ck } = ctx;
   await past.seat.waitFor((v) => chapterOf(v) === 'garden' && phaseOf(v) === 'explore', '3장 탐색');
+  checkPersons(ctx, '3장 과거', 'garden', 'tower');
   ck.equal('3장 과거: 고착 기능 2개', past.v.fixedFunctions.map((f) => f.functionId), [MINE_FUNCTION[spec.mine], BELFRY_FUNCTION[spec.belfry]]);
 
   let stand: PastNodeView;
@@ -602,6 +635,16 @@ async function playGarden(ctx: RouteCtx): Promise<void> {
   const pattern = past.revealed('pattern');
   await past.walkTo(tower.id);
   const choice = past.postChoice();
+  // SA-R73: 관문 선택지 라벨에 2장에서 고착된 청동판 기능(기호 + 글자). payload 는 {choice} 그대로
+  const belfryFn = BELFRY_FUNCTION[spec.belfry] as 'resonate' | 'reflect';
+  const fin = FINAL_SIGNAL_TEXT[belfryFn];
+  const icon = FUNCTIONS[belfryFn as FunctionId].icon;
+  const gateActs = past.v.actions.filter((a) => a.type === 'pressGate');
+  ck.check(
+    '3장 관문 선택지: 모두 2장 청동판 기능(기호+글자) 라벨',
+    gateActs.length === 3 && gateActs.every((a) => a.label.startsWith(`${icon} ${fin.choice} `) && Object.keys(a.payload).join() === 'choice'),
+    gateActs.map((a) => `${a.label} ${JSON.stringify(a.payload)}`).join(' / '),
+  );
   const resetsBefore = past.v.trial.resets;
   await past.act('pressGate', { choice });
   ck.equal('3장 관문 통과 → 도록', phaseOf(past.v), 'ended');
@@ -673,9 +716,42 @@ function checkEnding(ctx: RouteCtx): CatalogView | null {
     );
   }
   // 3장: 2장 고착 기능으로 마지막 신호
-  const fin = FINAL_SIGNAL_TEXT[BELFRY_FUNCTION[spec.belfry] as 'resonate' | 'reflect'];
-  ck.check('결말: 3장 마지막 신호 = 2장 기능', (cp.entries[2]?.events ?? []).some((e) => e.includes(fin.action)));
+  const belfryFn = BELFRY_FUNCTION[spec.belfry] as 'resonate' | 'reflect';
+  const fin = FINAL_SIGNAL_TEXT[belfryFn];
+  ck.check(
+    '결말: 3장 마지막 신호 = 2장 기능(청동판 동작 + 고착 기능 이름)',
+    (cp.entries[2]?.events ?? []).some((e) => e.includes(fin.action) && e.includes(FUNCTIONS[belfryFn as FunctionId].name)),
+    (cp.entries[2]?.events ?? []).join(' / '),
+  );
+  // SA-R73: 마지막 면의 사용 시설에 청동판(공명|반사)
+  ck.check(
+    `결말: 3장 사용 시설에 ${fin.facility}(엔트리·마지막 면)`,
+    (cp.entries[2]?.facilities ?? []).includes(fin.facility) && (cp.route[2]?.facilities ?? []).includes(fin.facility),
+    `${(cp.entries[2]?.facilities ?? []).join(',')} | ${(cp.route[2]?.facilities ?? []).join(',')}`,
+  );
   ck.check('결말: 맺음말 = 2장 기능 일기 + 표제', cp.closing.startsWith(fin.diary) && cp.closing.endsWith('학계에서는 이것을 새장으로 본다.'));
+  // §13 승인 문장: 원문이 확정 뜻을 그대로 말할 때만 원문, 아니면 타일 조립 문장(원문은 전시 제목으로 남는다)
+  const bpS = BELFRY_PAPER[spec.belfry];
+  ck.equal('결말: 2장 승인 문장 = 타일 조립 문장', cp.entries[1]?.sentence, renderMeaning(bpS.tiles!));
+  if (spec.belfry === 'D') {
+    ck.check(
+      '결말: 2장 해석 불가 원문은 승인 문장이 아니라 전시 제목으로',
+      cp.entries[1]?.sentence !== bpS.rawText && cp.entries[1]?.title === bpS.rawText,
+      `${cp.entries[1]?.title} / ${cp.entries[1]?.sentence}`,
+    );
+  }
+  const gpS = GARDEN_PAPER[spec.garden];
+  ck.equal(
+    `결말: 3장 승인 문장 = ${spec.garden === 'E' ? '원문(확정 뜻을 그대로 말함)' : '타일 조립 문장'}`,
+    cp.entries[2]?.sentence,
+    spec.garden === 'E' ? gpS.rawText : renderMeaning(gpS.tiles!),
+  );
+  // SA-R51: 인물은 도록에도 없다
+  const cpJson = canonicalJson(cp);
+  ck.check(
+    '결말: 도록에 인물(태그·☺·라벨) 없음',
+    !cpJson.includes('person:') && !cpJson.includes('☺') && !cpJson.includes(PERSON_RULE_NOTE),
+  );
   // 같은 논문을 고쳐 고착하면 그 논문의 제의용 전시는 확정 전시로 대체된다
   ck.equal('결말: 남은 제의용 전시 없음', cp.rituals.length, 0);
 

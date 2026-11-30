@@ -11,11 +11,11 @@ import type {
   LayerRecord,
 } from '../contract.ts';
 import { BURN_ARROW_FACE } from '../content/artifacts.ts';
-import { CHAPTERS, FINAL_SIGNAL_TEXT, FUNCTION_DIARY } from '../content/chapters.ts';
+import { CHAPTERS, FINAL_SIGNAL_FALLBACK, FINAL_SIGNAL_TEXT, FUNCTION_DIARY } from '../content/chapters.ts';
 import { FUNCTIONS } from '../content/functions.ts';
 import { ACTION_LABELS, ARTIFACT_TILE_LABELS, DIRECTION_LABELS, TARGET_LABELS, TRIGGER_LABELS } from '../content/labels.ts';
 import { collectEvidence } from '../evidence.ts';
-import { renderMeaning } from '../parser.ts';
+import { rawTextExpresses, renderMeaning } from '../parser.ts';
 import { LIMITS, optString } from './payload.ts';
 import { DEBT_LABEL_BURN, FACILITY, debtLabelRelease, secretData, secretLabel } from './text.ts';
 import {
@@ -40,17 +40,53 @@ export function gateChoices(chapterId: GameState['chapter']['id']): (string | un
   return [undefined];
 }
 
-export function gateChoiceLabel(chapterId: GameState['chapter']['id'], choice: string | undefined): string {
+export type FinalSignalFunction = keyof typeof FINAL_SIGNAL_TEXT;
+
+/**
+ * 3장 마지막 신호에 쓰는 이월 청동판의 고착 기능(2장 지층 기록).
+ * 청동판이 이 장에 없거나 2장 기록이 비정상이면 null — 관문은 막지 않고 기본 문구로 떨어진다
+ * (빚·이월은 다음 장을 막지 않는다는 원칙).
+ */
+export function finalSignalFunction(state: GameState): FinalSignalFunction | null {
+  if (state.chapter.id !== 'garden') return null;
+  if (!state.chapter.artifacts.plate) return null;
+  const layers = Array.isArray(state.layers) ? state.layers : [];
+  const belfry = layers.find((l) => l?.chapterId === 'belfry');
+  if (!belfry || belfry.artifactId !== 'plate') return null;
+  const fid = belfry.functionId;
+  return fid === 'resonate' || fid === 'reflect' ? fid : null;
+}
+
+/** 관문 선택지 라벨. 3장은 2장에 고착된 청동판 기능(◎ 공명 / ◇ 반사)을 함께 보인다. payload({choice})는 바꾸지 않는다. */
+export function gateChoiceLabel(state: GameState, choice: string | undefined): string {
+  const chapterId = state.chapter.id;
   if (chapterId === 'belfry') return `${choice}번 레버 당기기`;
-  if (chapterId === 'garden') return `${DIRECTION_LABELS[choice as keyof typeof DIRECTION_LABELS] ?? choice} 기둥으로 마지막 신호 내기`;
+  if (chapterId === 'garden') {
+    const dir = DIRECTION_LABELS[choice as keyof typeof DIRECTION_LABELS] ?? choice;
+    const fn = finalSignalFunction(state);
+    if (!fn) return `${dir} 기둥으로 마지막 신호 내기`;
+    return `${FUNCTIONS[fn].icon} ${FINAL_SIGNAL_TEXT[fn].choice} ${dir} 기둥으로 마지막 신호 내기`;
+  }
   return '발판을 밟아 관문 열기';
 }
 
-/** 승인 문장: 원문이 있으면 원문, 없으면 타일 조립 문장 */
+/**
+ * 승인 문장(도록·확정 전시·제의용 전시 문장). 결정론 — 파서 결과(parser.ts rawTextExpresses)만 쓴다.
+ *  - 뜻이 확정되었고 원문이 그 뜻을 그대로 말하면 → 원문.
+ *  - 뜻이 확정되었는데 원문이 비었거나 해석 불가·금지 표현·부정문·최소 근거 미달이거나 다른 뜻을 말하면
+ *    → 타일 조립 문장(safeRenderMeaning). 원문은 전시 제목으로 남는다(cmdDraftPaper 가 빈 제목에 보존).
+ *  - 뜻이 없으면(제의용 전시) → 원문, 원문도 없으면 '(뜻 미확정)'.
+ */
 export function approvedSentence(rawText: string, meaning: Meaning | null): string {
-  if (rawText.trim().length > 0) return rawText;
-  if (meaning) return safeRenderMeaning(meaning);
-  return '(뜻 미확정)';
+  const raw = typeof rawText === 'string' ? rawText : '';
+  if (!meaning) return raw.trim().length > 0 ? raw : '(뜻 미확정)';
+  let says = false;
+  try {
+    says = rawTextExpresses(raw, meaning);
+  } catch {
+    says = false;
+  }
+  return says ? raw : safeRenderMeaning(meaning);
 }
 
 /** renderMeaning(parser.ts) 이 실패해도 문장이 비지 않도록 */
@@ -102,14 +138,21 @@ export function cmdPressGate(state: GameState, ctx: Ctx, p: Record<string, unkno
     const post = state.secrets.posts[choice as (typeof POST_CHOICES)[number]];
     if (post !== w.revealed.pattern || post !== state.secrets.pattern) fail('gate_locked', '기둥 문양이 맞지 않아 신호가 닿지 않는다.');
     if (ch.debts.some((d) => d.status !== 'resolved')) fail('debt_open', '지난 지층의 빚이 아직 회수되지 않았다.');
-    const belfryLayer = state.layers.find((l) => l.chapterId === 'belfry');
-    const finalFn = belfryLayer?.functionId === 'reflect' ? 'reflect' : 'resonate';
-    addFacility(state, FACILITY.signalPosts);
-    gateEvent = {
-      kind: 'finalSignal',
-      text: `${FINAL_SIGNAL_TEXT[finalFn].action} — 같은 문양의 기둥으로 신호가 닿았다`,
-      data: { ...secretData('pattern', post), finalFunction: finalFn },
-    };
+    // 이월된 청동판으로 마지막 신호(2장 고착 기능대로). 청동판·2장 기록이 비정상이면 기본 문구.
+    const finalFn = finalSignalFunction(state);
+    if (finalFn) {
+      const f = FUNCTIONS[finalFn];
+      addFacility(state, FINAL_SIGNAL_TEXT[finalFn].facility);
+      addFacility(state, FACILITY.signalPosts);
+      gateEvent = {
+        kind: 'finalSignal',
+        text: `${FINAL_SIGNAL_TEXT[finalFn].action}(종루에서 고착된 ${f.icon} ${f.name}) — 같은 문양의 기둥으로 마지막 신호가 닿았다`,
+        data: { ...secretData('pattern', post), finalFunction: finalFn },
+      };
+    } else {
+      addFacility(state, FACILITY.signalPosts);
+      gateEvent = { kind: 'finalSignal', text: FINAL_SIGNAL_FALLBACK, data: secretData('pattern', post) };
+    }
   }
 
   fixLayer(state, ctx, gateEvent);

@@ -34,6 +34,7 @@ import {
   type SafeParse,
 } from './draft.ts';
 import { KIND_META, SLOT_LABELS, SLOT_ORDER, slotValueLabel } from './labels.ts';
+import { parseKind, parseStatusLine, parseSummary, type ParseKind } from './statusText.ts';
 
 export interface PaperComposerProps {
   chapterId: ChapterId;
@@ -91,7 +92,7 @@ function CandidateBody(props: { c: ParseCandidate }) {
 }
 
 /** 모르는 문구·금지 표현이 전시 제목으로 보존되는 흐름: 보존될 제목을 보여 주고 타일 확정으로 이끈다 */
-function PreserveNote(props: { rawText: string; title: string; tilesOn: boolean; onUseTiles: () => void; forbidden: boolean }) {
+function PreserveNote(props: { rawText: string; title: string; tilesOn: boolean; onUseTiles: () => void; kind: ParseKind }) {
   const kept = props.title.trim() || props.rawText.trim();
   return (
     <div class="fx-preserve" data-testid="future-preserve">
@@ -100,7 +101,11 @@ function PreserveNote(props: { rawText: string; title: string; tilesOn: boolean;
         {props.title.trim() ? null : <span class="fx-muted"> — 제목 칸이 비어 있어 이 문장이 그대로 제목이 됩니다.</span>}
       </p>
       <p class="fx-help">
-        {props.forbidden ? '이 표현은 어떤 기능도 만들지 않습니다(게임 상태를 바꾸지 않음). ' : '사전이 이 문장의 뜻을 모릅니다. '}
+        {props.kind === 'forbidden'
+          ? '이 표현은 어떤 기능도 만들지 않습니다(게임 상태를 바꾸지 않음). '
+          : props.kind === 'negation'
+            ? '부정문은 유물이 한 일을 주장하지 않으므로 뜻을 뒤집어 읽지 않습니다. '
+            : '사전이 이 문장의 뜻을 모릅니다. '}
         뜻은 타일(유물·작용·대상·발동 조건)로 확정해야 심사를 받을 수 있습니다.
       </p>
       {props.tilesOn ? (
@@ -127,6 +132,8 @@ function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: st
     );
   }
   const r = p.result;
+  const kind = parseKind(r);
+  const status = parseStatusLine(r);
   const preserved = r.forbidden.length > 0 || (r.unknown && r.candidates.length === 0);
   // 위 안내와 같은 말을 되풀이하는 사전 메모는 숨긴다
   const notes = r.notes.filter((n) => !(preserved && /전시 제목으로(만)? 보존|해석 후보를 내지/.test(n)) && !(r.candidates.length >= 2 && /둘 이상|하나를 고르/.test(n)));
@@ -146,13 +153,13 @@ function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: st
           </ul>
         </div>
       ) : null}
-      {r.unknown && r.forbidden.length === 0 ? (
-        <p class="fx-parse-note">
-          <b aria-hidden="true">?</b> 사전에 없는 표현 — 전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.
+      {status ? (
+        <p class={`fx-parse-note${kind === 'negation' ? ' is-negation' : ''}`} data-parse-kind={kind}>
+          <b aria-hidden="true">{status.sym}</b> {status.text}
         </p>
       ) : null}
       {preserved ? (
-        <PreserveNote rawText={props.rawText} title={props.title} tilesOn={props.tilesOn} onUseTiles={props.onUseTiles} forbidden={r.forbidden.length > 0} />
+        <PreserveNote rawText={props.rawText} title={props.title} tilesOn={props.tilesOn} onUseTiles={props.onUseTiles} kind={kind} />
       ) : null}
       {r.candidates.length > 0 ? (
         <p class="fx-parse-count">
@@ -169,17 +176,6 @@ function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: st
       ) : null}
     </div>
   );
-}
-
-/** 화면 낭독기용 한 줄 요약(입력마다 전체를 읽지 않도록) */
-function parseSummary(p: SafeParse | null): string {
-  if (!p) return '';
-  if (!p.ok) return '사전 준비 중';
-  const r = p.result;
-  if (r.forbidden.length > 0) return `금지된 표현 ${r.forbidden.length}개 — 해석 후보 없음`;
-  if (r.candidates.length > 0) return `해석 후보 ${r.candidates.length}개`;
-  if (r.unknown) return '사전에 없는 표현';
-  return '';
 }
 
 export function PaperComposer(props: PaperComposerProps) {

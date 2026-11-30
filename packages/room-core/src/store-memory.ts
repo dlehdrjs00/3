@@ -20,6 +20,8 @@ function copyReceipt(r: Receipt): Receipt {
 export class MemoryStore implements RoomStore {
   private rooms = new Map<string, RoomRecord>();
   private codes = new Map<string, string>();
+  /** (gameId, 생성 claimNonce 해시) → roomId */
+  private nonces = new Map<string, string>();
   private seats = new Map<string, SeatRecord>();
   private receipts = new Map<string, Receipt>();
 
@@ -28,8 +30,12 @@ export class MemoryStore implements RoomStore {
     const ck = k(room.gameId, room.roomCode);
     if (this.rooms.has(rk)) throw new Error(`이미 있는 방: ${room.gameId}/${room.roomId}`);
     if (this.codes.has(ck)) throw new Error(`이미 쓰는 방 코드: ${room.gameId}/${room.roomCode}`);
-    this.rooms.set(rk, copyRoom(room));
+    const nonce = room.claimNonceHash ?? null;
+    const nk = nonce === null ? null : k(room.gameId, nonce);
+    if (nk !== null && this.nonces.has(nk)) throw new Error(`이미 쓴 claimNonce: ${room.gameId}`);
+    this.rooms.set(rk, copyRoom({ ...room, claimNonceHash: nonce }));
     this.codes.set(ck, room.roomId);
+    if (nk !== null) this.nonces.set(nk, room.roomId);
   }
 
   getRoom(gameId: string, roomId: string): RoomRecord | null {
@@ -42,11 +48,24 @@ export class MemoryStore implements RoomStore {
     return id === undefined ? null : this.getRoom(gameId, id);
   }
 
+  getRoomByClaimNonce(gameId: string, claimNonceHash: string): RoomRecord | null {
+    const id = this.nonces.get(k(gameId, claimNonceHash));
+    return id === undefined ? null : this.getRoom(gameId, id);
+  }
+
   claimSeat(seat: SeatRecord): boolean {
     if (!this.rooms.has(k(seat.gameId, seat.roomId))) return false;
     const sk = k(seat.gameId, seat.roomId, seat.seatId);
     if (this.seats.has(sk)) return false;
-    this.seats.set(sk, { ...seat });
+    this.seats.set(sk, { ...seat, claimNonceHash: seat.claimNonceHash ?? null });
+    return true;
+  }
+
+  rekeySeat(args: { gameId: string; roomId: string; seatId: string; claimNonceHash: string; keyHash: string }): boolean {
+    const sk = k(args.gameId, args.roomId, args.seatId);
+    const seat = this.seats.get(sk);
+    if (!seat || seat.claimNonceHash == null || seat.claimNonceHash !== args.claimNonceHash) return false;
+    this.seats.set(sk, { ...seat, keyHash: args.keyHash });
     return true;
   }
 
@@ -102,6 +121,7 @@ export class MemoryStore implements RoomStore {
       if (room.expiresAt === null || room.expiresAt >= before) continue;
       this.rooms.delete(rk);
       this.codes.delete(k(room.gameId, room.roomCode));
+      if (room.claimNonceHash != null) this.nonces.delete(k(room.gameId, room.claimNonceHash));
       const prefix = rk + SEP;
       for (const key of [...this.seats.keys()]) if (key.startsWith(prefix)) this.seats.delete(key);
       for (const key of [...this.receipts.keys()]) if (key.startsWith(prefix)) this.receipts.delete(key);

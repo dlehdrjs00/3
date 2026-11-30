@@ -5,6 +5,7 @@
 import { FUNCTIONS, type PaperView } from '@cage/game';
 import { Badge, Panel } from '../../ui/common.tsx';
 import { MISSING_META, ROLE_META } from './labels.ts';
+import { missingGroups } from './statusText.ts';
 
 export function ReviewPanel(props: { paper: PaperView | undefined }) {
   const p = props.paper;
@@ -18,6 +19,8 @@ export function ReviewPanel(props: { paper: PaperView | undefined }) {
   }
   const f = r.functionId ? FUNCTIONS[r.functionId] : null;
   const approved = r.verdict === 'approved';
+  // 승인 심사서의 missing(예: 관련 출토 맥락)은 실패가 아니라 정설로 가는 선택 항목이다
+  const { required, optional } = missingGroups(r);
   return (
     <Panel title="⚖ 심사서" class={`fx-review ${approved ? 'is-approved' : 'is-rejected'}`} id="fx-review">
       <p class="fx-review-for">
@@ -95,17 +98,36 @@ export function ReviewPanel(props: { paper: PaperView | undefined }) {
         </>
       ) : null}
 
-      {r.missing.length > 0 ? (
+      {required.length > 0 ? (
         <>
           <h3 class="fx-sub">부족한 근거</h3>
           <ul class="fx-bullets fx-missing">
-            {r.missing.map((m, i) => (
+            {required.map((m, i) => (
               <li key={i}>
                 <b aria-hidden="true">{MISSING_META[m.kind]?.sym ?? '?'}</b> {MISSING_META[m.kind]?.text ?? m.kind} — {m.label}
               </li>
             ))}
           </ul>
         </>
+      ) : null}
+
+      {optional.length > 0 ? (
+        <div class="fx-optional" data-testid="future-review-optional">
+          <h3 class="fx-sub">
+            <span aria-hidden="true">☆ </span>정설까지 더 필요한 근거(선택)
+          </h3>
+          <p class="fx-optional-note">승인·제출에는 지장이 없습니다. 채우면 정설 표식과 전시 일화가 붙습니다.</p>
+          <ul class="fx-bullets fx-optional-list">
+            {optional.map((m, i) => (
+              <li key={i}>
+                <span class="fx-optional-tag">
+                  <b aria-hidden="true">＋</b> 선택
+                </span>{' '}
+                <b aria-hidden="true">{MISSING_META[m.kind]?.sym ?? '?'}</b> {MISSING_META[m.kind]?.text ?? m.kind} — {m.label}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       {r.reasons.length > 0 ? (

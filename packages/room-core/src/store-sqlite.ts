@@ -3,6 +3,8 @@
  *  - WAL 저널, 테이블 rooms / seats / receipts. 기본키에 game_id 를 넣어 게임별 네임스페이스를 나눈다.
  *  - commit 은 BEGIN IMMEDIATE … COMMIT 안에서 version CAS 로 상태·버전·영수증을 한 번에 저장한다.
  *  - ':memory:' 지원. 재접속 키는 해시만 저장한다.
+ *  - 스키마 v2 (RR-13): rooms·seats 에 claim_nonce_hash 열(입장·생성 멱등 토큰의 해시, 없으면 NULL)과
+ *    rooms_by_claim_nonce 부분 고유 색인. v1 DB 를 열면 같은 트랜잭션 안에서 열을 붙이고 user_version 을 2 로 올린다.
  *
  * node:sqlite 는 정적 import 하지 않고 생성자에서 `process.getBuiltinModule` 로 꺼낸다
  * (클라이언트 번들에 끌려 들어가지 않게, 실험 기능 경고도 실제로 열 때만 나게).
@@ -11,7 +13,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { Receipt } from './protocol.ts';
 import type { RoomRecord, RoomStore, SeatRecord } from './store.ts';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS rooms (
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
   expires_at   INTEGER,
+  claim_nonce_hash TEXT,
   PRIMARY KEY (game_id, room_id)
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS rooms_by_code ON rooms (game_id, room_code);
@@ -36,6 +39,7 @@ CREATE TABLE IF NOT EXISTS seats (
   seat_id    TEXT    NOT NULL,
   key_hash   TEXT    NOT NULL,
   claimed_at INTEGER NOT NULL,
+  claim_nonce_hash TEXT,
   PRIMARY KEY (game_id, room_id, seat_id),
   FOREIGN KEY (game_id, room_id) REFERENCES rooms (game_id, room_id) ON DELETE CASCADE
 ) WITHOUT ROWID;
@@ -53,6 +57,16 @@ CREATE TABLE IF NOT EXISTS receipts (
 ) WITHOUT ROWID;
 `;
 
+/** v1 → v2: 이미 있는 표에 붙일 열 (CREATE TABLE IF NOT EXISTS 는 있는 표를 바꾸지 않는다) */
+const V2_COLUMNS: readonly { table: 'rooms' | 'seats'; column: string; ddl: string }[] = [
+  { table: 'rooms', column: 'claim_nonce_hash', ddl: 'ALTER TABLE rooms ADD COLUMN claim_nonce_hash TEXT' },
+  { table: 'seats', column: 'claim_nonce_hash', ddl: 'ALTER TABLE seats ADD COLUMN claim_nonce_hash TEXT' },
+];
+/** 열이 생긴 뒤에 만든다 */
+const V2_INDEXES = `
+CREATE UNIQUE INDEX IF NOT EXISTS rooms_by_claim_nonce ON rooms (game_id, claim_nonce_hash) WHERE claim_nonce_hash IS NOT NULL;
+`;
+
 interface RoomRow {
   game_id: string;
   room_id: string;
@@ -64,6 +78,7 @@ interface RoomRow {
   created_at: number;
   updated_at: number;
   expires_at: number | null;
+  claim_nonce_hash?: string | null;
 }
 interface SeatRow {
   game_id: string;
@@ -71,6 +86,7 @@ interface SeatRow {
   seat_id: string;
   key_hash: string;
   claimed_at: number;
+  claim_nonce_hash?: string | null;
 }
 
 function toRoom(row: RoomRow): RoomRecord {
@@ -85,6 +101,7 @@ function toRoom(row: RoomRow): RoomRecord {
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     expiresAt: row.expires_at === null ? null : Number(row.expires_at),
+    claimNonceHash: row.claim_nonce_hash ?? null,
   };
 }
 function toSeat(row: SeatRow): SeatRecord {
@@ -94,6 +111,7 @@ function toSeat(row: SeatRow): SeatRecord {
     seatId: row.seat_id,
     keyHash: row.key_hash,
     claimedAt: Number(row.claimed_at),
+    claimNonceHash: row.claim_nonce_hash ?? null,
   };
 }
 function receiptJson(r: Receipt): string {
@@ -121,7 +139,9 @@ export class SqliteStore implements RoomStore {
     | 'insertRoom'
     | 'getRoom'
     | 'getRoomByCode'
+    | 'getRoomByClaimNonce'
     | 'claimSeat'
+    | 'rekeySeat'
     | 'getSeat'
     | 'listSeats'
     | 'getReceipt'
@@ -152,15 +172,20 @@ export class SqliteStore implements RoomStore {
     const p = (sql: string) => this.db.prepare(sql);
     this.st = {
       insertRoom: p(
-        `INSERT INTO rooms (game_id, room_id, room_code, seed, options_json, state_json, version, created_at, updated_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO rooms (game_id, room_id, room_code, seed, options_json, state_json, version, created_at, updated_at, expires_at, claim_nonce_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
       getRoom: p('SELECT * FROM rooms WHERE game_id = ? AND room_id = ?'),
       getRoomByCode: p('SELECT * FROM rooms WHERE game_id = ? AND room_code = ?'),
+      getRoomByClaimNonce: p('SELECT * FROM rooms WHERE game_id = ? AND claim_nonce_hash = ?'),
       claimSeat: p(
-        `INSERT INTO seats (game_id, room_id, seat_id, key_hash, claimed_at)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM rooms WHERE game_id = ?1 AND room_id = ?2)
+        `INSERT INTO seats (game_id, room_id, seat_id, key_hash, claimed_at, claim_nonce_hash)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM rooms WHERE game_id = ?1 AND room_id = ?2)
          ON CONFLICT (game_id, room_id, seat_id) DO NOTHING`,
+      ),
+      rekeySeat: p(
+        `UPDATE seats SET key_hash = ?
+         WHERE game_id = ? AND room_id = ? AND seat_id = ? AND claim_nonce_hash IS NOT NULL AND claim_nonce_hash = ?`,
       ),
       getSeat: p('SELECT * FROM seats WHERE game_id = ? AND room_id = ? AND seat_id = ?'),
       listSeats: p('SELECT * FROM seats WHERE game_id = ? AND room_id = ? ORDER BY claimed_at, seat_id'),
@@ -195,11 +220,21 @@ export class SqliteStore implements RoomStore {
     }
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      // 새 DB 면 v2 표를 그대로 만들고, v1 DB 면 표는 두고 빠진 열·색인만 붙인다 (여러 번 열어도 같다)
       this.db.exec(SCHEMA);
+      for (const c of V2_COLUMNS) {
+        const cols = this.db.prepare(`PRAGMA table_info(${c.table})`).all() as { name: string }[];
+        if (!cols.some((x) => x.name === c.column)) this.db.exec(c.ddl);
+      }
+      this.db.exec(V2_INDEXES);
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       this.db.exec('COMMIT');
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        /* 이미 롤백됨 */
+      }
       throw e;
     }
   }
@@ -216,6 +251,7 @@ export class SqliteStore implements RoomStore {
       room.createdAt,
       room.updatedAt,
       room.expiresAt,
+      room.claimNonceHash ?? null,
     );
   }
 
@@ -229,8 +265,25 @@ export class SqliteStore implements RoomStore {
     return row ? toRoom(row) : null;
   }
 
+  getRoomByClaimNonce(gameId: string, claimNonceHash: string): RoomRecord | null {
+    const row = this.st.getRoomByClaimNonce.get(gameId, claimNonceHash) as RoomRow | undefined;
+    return row ? toRoom(row) : null;
+  }
+
   claimSeat(seat: SeatRecord): boolean {
-    const r = this.st.claimSeat.run(seat.gameId, seat.roomId, seat.seatId, seat.keyHash, seat.claimedAt);
+    const r = this.st.claimSeat.run(
+      seat.gameId,
+      seat.roomId,
+      seat.seatId,
+      seat.keyHash,
+      seat.claimedAt,
+      seat.claimNonceHash ?? null,
+    );
+    return Number(r.changes) === 1;
+  }
+
+  rekeySeat(args: { gameId: string; roomId: string; seatId: string; claimNonceHash: string; keyHash: string }): boolean {
+    const r = this.st.rekeySeat.run(args.keyHash, args.gameId, args.roomId, args.seatId, args.claimNonceHash);
     return Number(r.changes) === 1;
   }
 

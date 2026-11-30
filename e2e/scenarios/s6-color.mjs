@@ -4,9 +4,20 @@
  *  - 연결 상태(상단 배지)·심사 결과(기각/승인)·빚 상태(열림/회수)·상대 접속 상태가 글자로도 표시되는가
  *  - tone-* 색 클래스를 가진 요소가 글자 없이 색만 갖지 않는가
  * 두 사람 방(데스크톱 Chromium 컨텍스트 2개)에서 1장(기각 → 수정 → 승인) → 2장 빚 열림 → 회수까지 진행한다.
+ * 3차 추가: 부정문 해석 상태 줄(≠ 부정문, data-parse-kind), 승인·정설 미달 심사서의 '정설까지 더 필요한 근거(선택)',
+ * Q-1(기각된 논문 제목이 유물 이름으로 쓰이지 않음), 상대 접속 끊김 배지(BUG-presence-stale 해결 확인).
  */
-import { Scenario, auditBadges, monitor, pastAction, pick, press, waitTextIn } from '../lib/helpers.mjs';
-import { createRoom, futureCite, futureInvestigate, futureSaveAndReview, futureVerdict, futureWrite, joinRoom, mineChapter, pastAdvance } from '../lib/flows.mjs';
+import { Scenario, auditBadges, consoleErrorsCheck, monitor, pastAction, pick, press, waitTextIn } from '../lib/helpers.mjs';
+import { createRoom, futureCite, futureInvestigate, futureNewPaper, futureSaveAndReview, futureVerdict, futureWrite, joinRoom, mineChapter, pastAdvance } from '../lib/flows.mjs';
+
+/** 미래 전시실 탭·증거 보드 묶음 제목(유물 이름이 보이는 곳) */
+async function artifactNames(page) {
+  return page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.trim().replace(/\s+/g, ' '));
+    const groups = [...document.querySelectorAll('.fx-ev-group-title')].map((t) => t.textContent.trim().replace(/\s+/g, ' '));
+    return { tabs, groups };
+  });
+}
 
 async function toneTextAudit(page) {
   return page.evaluate(() => {
@@ -83,23 +94,63 @@ export async function run(env) {
           const v = await futureVerdict(fp);
           const panel = await pick('review-panel', [{ how: 'role', loc: fp.getByRole('region', { name: /심사서/ }) }, { how: 'css', loc: fp.locator('.fx-review') }]);
           const t = await panel.innerText();
-          const sym = await fp.locator('.fx-verdict-sym').first().innerText().catch(() => '');
+          const sym = await fp.locator('.fx-verdict-sym').first().innerText({ timeout: 3000 }).catch(() => '');
           rejected = { verdict: v, sym, hasNext: /다음 행동/.test(t), hasMissing: /부족한 근거|사유/.test(t) };
           if (!/기각/.test(v)) throw new Error(`판정 ${v}`);
           await sc.shot(fp, 'future-rejected');
           await badgeAudit(fp, '미래(기각 심사서)');
           // 수정: 문장을 비우고 아래 정상 흐름이 새 논문으로 다시 쓴다
-          const fresh = fp.getByRole('button', { name: '새 논문으로 시작' });
-          if (await fresh.count()) await fresh.first().click();
-          await fp.getByRole('button', { name: /인용 모두 해제/ }).click().catch(() => {});
+          await futureNewPaper(fp);
           return `${sym} ${v}`;
+        }, { pages });
+        {
+          // Q-1(3차 해결): 기각된 논문 제목('만능 열쇠')이 미래 전시실 탭·증거 보드 묶음의 유물 이름으로 쓰이지 않는다
+          const names = await artifactNames(fp);
+          sc.extra.states.q1 = names;
+          const leak = [...names.tabs, ...names.groups].filter((t) => /만능 열쇠/.test(t));
+          sc.check('[Q-1] 기각 제목 "만능 열쇠"가 유물 이름(전시실 탭·증거 묶음)으로 쓰이지 않음', leak.length === 0 && names.tabs.length > 0, names);
+        }
+        await sc.step('부정문: "…잡아두지 않았다" → 해석 상태 ≠ 부정문(data-parse-kind=negation), 후보 없음', async () => {
+          await futureWrite(fp, '광부들은 이 새장에 어둠을 잡아두지 않았다');
+          const line = fp.locator('[data-parse-kind="negation"]').first();
+          await line.waitFor({ state: 'visible', timeout: 5000 });
+          const t = (await line.innerText()).replace(/\s+/g, ' ');
+          const cands = await fp.locator('.fx-parse-count').count();
+          sc.extra.states.negation = { line: t, candidateLines: cands };
+          sc.check('부정문 상태 줄: 기호 ≠ + 글자 "부정문" (색 아님), 후보 줄 없음', /≠/.test(t) && /부정문/.test(t) && cands === 0, sc.extra.states.negation);
+          await sc.shot(fp, 'future-negation');
+          return t.slice(0, 80);
+        }, { pages });
+        await sc.step('승인·정설 미달: 빗장+안쪽 바닥만 인용 → 승인 + "☆ 정설까지 더 필요한 근거(선택)"', async () => {
+          await futureInvestigate(fp, fm, '안쪽 들여다보기', '안쪽 바닥');
+          await futureWrite(fp, '광부들은 이 새장에 어둠을 잡아두었다', '어둠 새장 (예비)');
+          const n = await futureCite(fp);
+          await futureSaveAndReview(fp, fm);
+          const v = await futureVerdict(fp);
+          if (!/^승인/.test(v)) throw new Error(`판정 ${v} (인용 ${n})`);
+          const box = fp.locator('[data-testid="future-review-optional"]');
+          await box.waitFor({ state: 'visible', timeout: 5000 });
+          const t = (await box.innerText()).replace(/\s+/g, ' ');
+          const reviewText = (await fp.locator('.fx-review').first().innerText({ timeout: 3000 }).catch(() => '')).replace(/\s+/g, ' ');
+          sc.extra.states.optionalMissing = { verdict: v, cited: n, box: t.slice(0, 200), hasRequiredHeading: /부족한 근거/.test(reviewText) };
+          sc.check(
+            '승인·정설 미달 심사서: 선택 항목 상자(☆ 정설까지 더 필요한 근거(선택) · ＋ 선택 · 출토 맥락 · 승인·제출 지장 없음), 필수 "부족한 근거" 머리말 없음',
+            /정설까지 더 필요한 근거\(선택\)/.test(t) && /선택/.test(t) && /출토 맥락/.test(t) && /지장이 없습니다/.test(t) && !/부족한 근거/.test(reviewText),
+            sc.extra.states.optionalMissing,
+          );
+          await sc.shot(fp, 'future-approved-optional');
+          await badgeAudit(fp, '미래(승인·정설 미달 심사서)');
+          await futureNewPaper(fp);
+          return `${v} · 인용 ${n}`;
         }, { pages });
       },
       onReview: async () => {
         const v = await futureVerdict(fp);
-        const sym = await fp.locator('.fx-verdict-sym').first().innerText().catch(() => '');
+        const sym = await fp.locator('.fx-verdict-sym').first().innerText({ timeout: 3000 }).catch(() => '');
         sc.extra.states.approved = { verdict: v, sym };
         sc.check('심사 결과(승인): 기호+글자', /승인/.test(v) && !!sym.trim(), { v, sym });
+        const optional = await fp.locator('[data-testid="future-review-optional"]').count();
+        sc.check('승인·정설(맥락 인용) 심사서: 선택 항목 상자 없음', optional === 0, { optional });
         await badgeAudit(fp, '미래(승인 심사서·논문 목록)');
       },
       afterReveal: async () => {
@@ -130,19 +181,19 @@ export async function run(env) {
     await badgeAudit(fp, '미래(2장 빚 회수)');
     await sc.shot(pp, 'past-debt-resolved');
 
-    // 상대 접속 상태: 미래 페이지를 닫으면 과거 화면이 글자로 "미래 연결 끊김" 을 보여야 한다
+    // 상대 접속 상태: 미래 페이지를 닫으면 과거 화면이 글자로 "미래 연결 끊김" 을 보여야 한다(BUG-presence-stale 해결 확인)
     await fp.close();
     const disc = await waitTextIn(pp.locator('main'), /미래 연결 끊김/, 5000).then(() => true, () => false);
     const msg = pm.received.some((f) => f.msg.t === 'presence' && f.msg.presence?.future?.connected === false);
-    const shown = await pp.locator('.past-head-badges').innerText().catch(() => '');
+    const shown = await pp.locator('.past-head-badges').innerText({ timeout: 3000 }).catch(() => '');
     sc.extra.states.partnerAfterLeave = shown.replace(/\s+/g, ' ');
-    sc.check('상대 접속 상태: 미래가 나가면 과거 화면에 "미래 연결 끊김" 글자', disc, { presenceMsgReceived: msg, shown: sc.extra.states.partnerAfterLeave }, 'known', 'BUG-presence-stale');
+    const sym = await pp.locator('.past-head-badges .badge', { hasText: '미래 연결 끊김' }).locator('.badge-sym').first().innerText({ timeout: 3000 }).catch(() => '');
+    sc.check('[BUG-presence-stale 해결] 미래가 나가면(명령 없이) 과거 화면에 기호+글자 "◌ 미래 연결 끊김"', disc && !!sym.trim(), { presenceMsgReceived: msg, shown: sc.extra.states.partnerAfterLeave, sym });
     for (const a of env.shared.badgeAudits ?? []) audits.push({ where: a.where, total: a.total, bad: a.bad.length, samples: a.samples });
   } catch (e) {
     err = e;
   } finally {
-    const errs = mons.flatMap((m) => [...m.consoleErrors, ...m.pageErrors]);
-    sc.check('콘솔·페이지 오류 0', errs.length === 0, errs.slice(0, 10));
+    consoleErrorsCheck(sc, mons);
     await pastCtx.close().catch(() => {});
     await futCtx.close().catch(() => {});
   }

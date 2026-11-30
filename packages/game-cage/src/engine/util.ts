@@ -16,7 +16,7 @@ import type {
   Role,
   RuleErrorCode,
 } from '../contract.ts';
-import { CHAPTERS } from '../content/chapters.ts';
+import { CHAPTERS, isPersonTag } from '../content/chapters.ts';
 import { ARTIFACTS } from '../content/artifacts.ts';
 import { FUNCTIONS } from '../content/functions.ts';
 
@@ -84,7 +84,9 @@ export function mustNode(chapterId: ChapterId, nodeId: NodeId): NodeDef {
   return n;
 }
 
+/** 시설 판정. 인물 태그(person:)는 시설이 아니다 — 사람은 기능의 대상·작용·관문 판정에 쓰이지 않는다. */
 export function hasFeature(node: NodeDef | undefined, tag: string): boolean {
+  if (isPersonTag(tag)) return false;
   return !!node && node.features.includes(tag);
 }
 

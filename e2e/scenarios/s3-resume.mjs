@@ -2,9 +2,13 @@
  * S3 재접속 — 과거 페이지를 닫고 같은 기기(브라우저 컨텍스트, localStorage 유지)의 새 페이지에서 '이어하기'로
  * 같은 좌석에 복귀해 최신 뷰(위치·흔적·단계)를 받는지. 닫혀 있는 동안 미래가 바꾼 상태도 보이는지.
  * 방 코드만으로는 이미 앉은 좌석을 가져올 수 없음(seat_taken)도 함께 확인한다.
+ * 로비 오류: 짧은 코드(형식 오류) · 없는 방 코드 → 한국어 문구, 화면 안에 보임(3차 추가).
  */
-import { Scenario, deviceProfile, monitor, pick, waitTextIn } from '../lib/helpers.mjs';
-import { createRoom, futureInvestigate, joinRoom, lobbyButton, pastPlace, pastScreen, pastTrace, pastWalk } from '../lib/flows.mjs';
+import { Scenario, consoleErrorsCheck, deviceProfile, monitor, pick, waitTextIn } from '../lib/helpers.mjs';
+import { createRoom, futureInvestigate, joinRoom, lobbyButton, lobbyJoinAttempt, pastPlace, pastScreen, pastTrace, pastWalk } from '../lib/flows.mjs';
+
+/** 영문 오류 코드(room_not_found 등)가 그대로 새지 않고 한글 문장인가 */
+const koreanSentence = (t) => !!t && /[가-힣]{2,}/.test(t) && !/[a-z]+_[a-z_]+/.test(t);
 
 export async function run(env) {
   const sc = new Scenario('S3', '재접속 — 이어하기로 같은 좌석 복귀, 최신 뷰', env);
@@ -13,6 +17,7 @@ export async function run(env) {
   const pastCtx = await env.browser.newContext({ ...pastDev, locale: 'ko-KR' });
   const futCtx = await env.browser.newContext({ ...futDev, locale: 'ko-KR' });
   const thiefCtx = await env.browser.newContext({ ...pastDev, locale: 'ko-KR' });
+  const lobbyCtx = await env.browser.newContext({ ...pastDev, locale: 'ko-KR' });
   let pp = await pastCtx.newPage();
   const fp = await futCtx.newPage();
   let pm = monitor(pp, 'past');
@@ -23,6 +28,58 @@ export async function run(env) {
     await pp.goto(env.baseUrl, { waitUntil: 'domcontentloaded' });
     await fp.goto(env.baseUrl, { waitUntil: 'domcontentloaded' });
     let pages = [['past', pp], ['future', fp]];
+
+    // ── 로비 오류 문구(Pixel 7 세로) ─────────────────────────
+    const lp = await lobbyCtx.newPage();
+    const lm = monitor(lp, 'lobby-errors');
+    mons.push(lm);
+    await lp.goto(env.baseUrl, { waitUntil: 'domcontentloaded' });
+    sc.extra = { ...(sc.extra ?? {}), lobbyErrors: {} };
+    await sc.step('로비: 짧은 방 코드(AB) → 입력 칸 아래 한국어 형식 오류, 서버에 보내지 않음', async () => {
+      const r = await lobbyJoinAttempt(lp, lm, 'AB', 'past');
+      sc.extra.lobbyErrors.short = r;
+      if (!r.field) throw new Error(`형식 오류 글자가 없다: ${JSON.stringify(r)}`);
+      return r.field;
+    }, { pages: [['lobby', lp]] });
+    {
+      const r = sc.extra.lobbyErrors.short;
+      sc.check(`로비 형식 오류: 한국어 문장 "${r?.field ?? ''}" · join 안 보냄`, koreanSentence(r?.field) && /5자리/.test(r?.field ?? '') && r?.sentJoin === false, r);
+      const inv = await lp.locator('#lobby-code').getAttribute('aria-invalid');
+      sc.check('로비 형식 오류: 입력 칸 aria-invalid="true" + 오류 문단(role=alert) 연결', inv === 'true' && (await lp.locator('#lobby-code-err[role="alert"]').count()) === 1, { inv });
+    }
+    await sc.shot(lp, 'lobby-error-short');
+    await sc.step('로비: 없는 방 코드(ZZZZZ) → 한국어 오류 안내(lobby-error)', async () => {
+      const r = await lobbyJoinAttempt(lp, lm, 'ZZZZZ', 'future');
+      sc.extra.lobbyErrors.notFound = r;
+      if (!r.lobby) throw new Error(`오류 안내가 없다: ${JSON.stringify(r)}`);
+      return r.lobby;
+    }, { pages: [['lobby', lp]] });
+    {
+      const r = sc.extra.lobbyErrors.notFound;
+      const errFrame = lm.received.find((f) => f.msg.t === 'error');
+      // 오류 안내가 화면 밖이면 로비가 부드러운 스크롤(scrollIntoView smooth)로 끌어온다 — 위치가 멈출 때까지 기다린다
+      const readBox = () =>
+        lp.locator('[data-testid="lobby-error"]').evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return { top: Math.round(b.top), bottom: Math.round(b.bottom), vh: window.innerHeight, role: el.getAttribute('role'), scrollY: Math.round(window.scrollY) };
+        }, undefined, { timeout: 3000 }).catch(() => null);
+      let box = await readBox();
+      for (let i = 0, still = 0; i < 30 && still < 3; i++) {
+        await lp.waitForTimeout(100);
+        const nb = await readBox();
+        still = nb && box && nb.top === box.top ? still + 1 : 0;
+        box = nb;
+      }
+      sc.extra.lobbyErrors.notFoundBox = box;
+      sc.extra.lobbyErrors.serverCode = errFrame?.msg.code ?? null;
+      sc.check(`로비 없는 방: 한국어 문장 "${r?.lobby ?? ''}" (서버 코드 ${errFrame?.msg.code ?? '없음'})`, koreanSentence(r?.lobby) && /방 코드가 없/.test(r?.lobby ?? '') && errFrame?.msg.code === 'room_not_found', { r, code: errFrame?.msg.code });
+      sc.check('로비 없는 방: 오류 안내가 role=alert 이고 첫 화면 안에 보임', !!box && box.role === 'alert' && box.top >= 0 && box.bottom <= box.vh, box);
+      const still = await lp.locator('[data-testid="lobby"]').count();
+      sc.check('로비 없는 방: 로비에 머무르고 좌석 표(이어하기)를 만들지 않음', still === 1 && (await lp.locator('[data-testid="lobby-tickets"]').count()) === 0, { still });
+    }
+    await sc.shot(lp, 'lobby-error-notfound');
+    await lp.close();
+
     let code;
     await sc.step('방 만들기(과거) · 코드 입장(미래)', async () => {
       code = await createRoom(pp, 'past');
@@ -73,7 +130,7 @@ export async function run(env) {
       // 휴대폰 세로에서 '이어하기' 버튼이 첫 화면에서 얼마나 아래에 있는가(관찰)
       const pos = await btn.evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top + window.scrollY), vh: window.innerHeight }));
       sc.extra = { ...(sc.extra ?? {}), resumeButton: { ...pos, screens: +(pos.top / pos.vh).toFixed(2) } };
-      sc.check(`로비 '이어하기' 버튼이 첫 화면 안에 보임 (문서 위치 ${pos.top}px, 화면 높이 ${pos.vh}px)`, pos.top < pos.vh, pos, 'warn');
+      sc.check(`[E2E-6] 로비 '이어하기' 버튼이 첫 화면 안에 보임 (문서 위치 ${pos.top}px, 화면 높이 ${pos.vh}px)`, pos.top + 44 <= pos.vh, pos);
       await btn.click();
       await pastScreen(pp);
     }, { pages });
@@ -97,9 +154,8 @@ export async function run(env) {
   } catch (e) {
     err = e;
   } finally {
-    const errs = mons.flatMap((m) => [...m.consoleErrors.map((x) => `${m.label}: ${x}`), ...m.pageErrors.map((x) => `${m.label}: ${x}`)]);
-    sc.check('콘솔·페이지 오류 0', errs.length === 0, errs.slice(0, 10));
-    for (const c of [pastCtx, futCtx, thiefCtx]) await c.close().catch(() => {});
+    consoleErrorsCheck(sc, mons);
+    for (const c of [pastCtx, futCtx, thiefCtx, lobbyCtx]) await c.close().catch(() => {});
   }
   return sc.finish(err);
 }

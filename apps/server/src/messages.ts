@@ -2,7 +2,7 @@
  * 클라이언트 메시지 해석·검증 (protocol.ts 의 ClientMessage 그대로).
  * 잘못된 JSON·모르는 t·필드 형식 오류는 모두 bad_request.
  */
-import type { ClientMessage } from '@cage/room-core';
+import { isClaimNonce, type ClientMessage } from '@cage/room-core';
 
 /** 처리하는 메시지 최대 크기(바이트) */
 export const MESSAGE_LIMIT = 64 * 1024;
@@ -18,6 +18,7 @@ const LIMITS = {
   reconnectKey: 256,
   commandId: 200,
   type: 100,
+  claimNonce: 128,
 } as const;
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -58,6 +59,14 @@ export function parseClientMessage(raw: string): ParseResult {
     return out;
   };
 
+  /** 선택 필드 claimNonce (RR-13): 없거나 null 이면 undefined, 형식이 틀리면 오류 */
+  const nonce = (): string | undefined | Error => {
+    const v = (data as Record<string, unknown>).claimNonce;
+    if (v === undefined || v === null) return undefined;
+    if (!isClaimNonce(v)) return new Error("'claimNonce' 는 소문자 16진수 32~128자여야 한다.");
+    return v;
+  };
+
   switch (t) {
     case 'ping':
       return { ok: true, msg: reqId === undefined ? { t: 'ping' } : { t: 'ping', reqId } };
@@ -66,15 +75,20 @@ export function parseClientMessage(raw: string): ParseResult {
       if (f instanceof Error) return fail(f.message);
       const options = data.options;
       if (options !== undefined && options !== null && !isObject(options)) return fail("'options' 는 객체여야 한다.");
-      return {
-        ok: true,
-        msg: { t: 'create', reqId: f.reqId!, gameId: f.gameId!, options: (options ?? {}) as Record<string, unknown> },
-      };
+      const claimNonce = nonce();
+      if (claimNonce instanceof Error) return fail(claimNonce.message);
+      const msg: Extract<ClientMessage, { t: 'create' }> = { t: 'create', reqId: f.reqId!, gameId: f.gameId!, options: (options ?? {}) as Record<string, unknown> };
+      if (claimNonce !== undefined) msg.claimNonce = claimNonce;
+      return { ok: true, msg };
     }
     case 'join': {
       const f = need('reqId', 'gameId', 'roomCode', 'seatId');
       if (f instanceof Error) return fail(f.message);
-      return { ok: true, msg: { t: 'join', reqId: f.reqId!, gameId: f.gameId!, roomCode: f.roomCode!, seatId: f.seatId! } };
+      const claimNonce = nonce();
+      if (claimNonce instanceof Error) return fail(claimNonce.message);
+      const msg: Extract<ClientMessage, { t: 'join' }> = { t: 'join', reqId: f.reqId!, gameId: f.gameId!, roomCode: f.roomCode!, seatId: f.seatId! };
+      if (claimNonce !== undefined) msg.claimNonce = claimNonce;
+      return { ok: true, msg };
     }
     case 'resume': {
       const f = need('reqId', 'gameId', 'roomId', 'seatId', 'reconnectKey');
