@@ -406,15 +406,10 @@ h1[tabindex='-1']:focus:not(:focus-visible) {
 }
 
 /*
- * 휴대폰 가로처럼 낮은 화면(높이 ≤ 480px): 상단 막대를 따라 내려오지 않게 하고(고정 해제),
- * 안내·화면 머리를 줄여 지도·행동(과거)과 발굴대·문장 입력(미래)을 첫 화면 가까이 올린다.
+ * 휴대폰 가로처럼 낮은 화면(높이 ≤ 480px): 안내·미래 화면 머리를 줄여 발굴대·문장 입력을 첫 화면 가까이 올린다.
+ * 상단 막대 고정 해제·여백은 base.css, 과거 화면 머리·두 열 배치는 past.css 가 맡는다(개발 하네스도 같은 모양 — 5차).
  */
 @media (max-height: 480px) {
-  .topbar {
-    position: static;
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
   .tut-wrap {
     padding-top: 6px;
   }
@@ -427,33 +422,6 @@ h1[tabindex='-1']:focus:not(:focus-visible) {
   }
   .tut-public {
     display: none;
-  }
-  .past {
-    padding-top: 8px;
-    gap: 8px;
-  }
-  .past-head {
-    padding: 8px 12px;
-    align-items: center;
-  }
-  /* 장 머리를 한 줄로: '⌂ 과거 · 광부 — 1/1장  1장 · 갱도  갱도 · 땅속의 밤' (LAND-1) */
-  .past-head-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 10px;
-    min-width: 0;
-  }
-  .past-title {
-    font-size: 1.3rem;
-    margin: 0;
-  }
-  .past-kicker,
-  .past-place {
-    font-size: 0.8rem;
-  }
-  .past-banner {
-    padding: 6px 12px;
   }
   .fx-screen {
     padding-top: 8px;

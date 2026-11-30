@@ -92,9 +92,9 @@ npm run dev        # 서버 :8787(tsx watch) + 클라이언트 :5173 (/ws 는 �
 
 ```bash
 npm test                          # 전체 vitest: 단위·통합·인수(C1~C5)·회귀·리플레이
-npm run typecheck                 # TypeScript 타입 검사(tsc --noEmit)
+npm run typecheck                 # TypeScript 타입 검사(tsc --noEmit) — packages·apps·test·scripts·e2e/**/*.ts 전체
 npx vitest run test/acceptance    # 인수 테스트 C1~C5만 (실제 서버 port 0 + :memory: SQLite + WebSocket)
-npx vitest run test/regression    # 3·4차 회귀(적대 검토 결함 재현 — 실제 서버 + WebSocket 두 좌석 포함)
+npx vitest run test/regression    # 3~5차 회귀(적대 검토 결함 재현 — 실제 서버 + WebSocket 두 좌석·엔진 체인 포함)
 npm run replay                    # 8개 경로 전수 무모델 리플레이 (실제 서버 + WebSocket, 같은 시드로 2회 → 도록 해시 비교)
 npm run -s replay -- --json       # 같은 결과를 JSON 으로(-s: npm 머리말을 빼서 stdout 이 순수 JSON)
 npm run replay -- --write-doc     # docs/REPLAY.md 다시 생성
@@ -103,19 +103,19 @@ npm run -s replay -- --routes ACE --once  # 한 경로를 1회만 — 마지막 
 npm run e2e                       # 브라우저 E2E·모바일 에뮬레이션 S1~S7 (Playwright Chromium — 아래)
 ```
 
-2026-11-30 13:23~13:27 UTC 이 저장소(4차 작업 트리)에서 위 명령을 실행한 결과(Linux x64, Node v22.23.5):
+2026-11-30 15:42~15:45 UTC 이 저장소(5차 작업 트리, 커밋 전)에서 위 명령을 실행한 결과(Linux x64, Node v22.23.5):
 
 | 명령 | 결과 |
 |---|---|
-| `npm run typecheck`(`npx tsc -p tsconfig.json --noEmit`) | 오류 0 |
-| `npm test` | 44파일 1215개 통과, 실패 0 (약 24초) |
-| `npx vitest run test/acceptance test/regression` | 8파일 157개 통과 — 인수 29(C1 3 · C2 3 · C3 4 · C4 7 · C5 12) + 회귀 128(`wave3.ws` 2 · `wave4.review` 39 · `wave4.followup` 87) |
+| `npm run typecheck`(`npx tsc -p tsconfig.json --noEmit`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`(5차에 추가 — `e2e/lib/ch3-prep.ts`), node_modules 밖 164개 파일 |
+| `npm test` | 47파일 1729개 통과, 실패 0 (약 25초) |
+| `npx vitest run test/acceptance` | 5파일 29개 통과 — C1 3 · C2 3 · C3 4 · C4 7 · C5 12 |
+| `npx vitest run test/regression` | 5파일 374개 — `wave3.ws` 2 · `wave4.review` 39 · `wave4.followup` 87 · `wave5.followup` 174 · `wave5.final` 72(위 `npm test` 전체 실행에서 모두 통과 — 이 명령만 따로 돌리지는 않았다) |
 | `npm run replay` | 8/8 경로 통과, 단언 2202개(1회 1101), 도록 해시 2회 8/8 일치(`docs/REPLAY.md` 와 같음), 정보 분리 위반 0, 종료 코드 0 |
-| `npm run -s replay -- --json` | stdout 첫 글자 `{`, `JSON.parse` 성공, `ok: true` |
-| `npm run -s replay -- --routes ACE --once` | `결과: 통과 (1/1 경로) — 전체 8개 중 ACE만 재생(--routes)` |
-| `npm run build`(출력 폴더만 바꿔 `-- --outDir <임시 폴더> --emptyOutDir`) | 성공 (87모듈, JS 202.41 kB / gzip 77.02 kB, CSS 58.85 kB) |
+| `npm run -s replay -- --json` | stdout 이 그대로 `JSON.parse` 됨(175,956바이트), `ok: true` |
+| `npm run build`(출력 폴더만 바꿔 `-- --outDir <임시 폴더> --emptyOutDir`) | 성공 (87모듈, JS 206.70 kB / gzip 79.12 kB, CSS 60.08 kB) |
 
-`npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. `npm run replay -- --write-doc` 은 하네스 작업자가 4차에 실행해 `docs/REPLAY.md` 를 다시 썼다. 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
+`npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차·5차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. `npm run replay -- --write-doc` 은 4차 하네스 작업자가 실행해 `docs/REPLAY.md` 를 다시 썼고, 5차에는 해시·단언·감사가 같아 다시 쓰지 않았다. 5차 하네스 작업자는 시드 9~393(간격 8) `--once` 49회를 두 번 돌려 시드 1~400 전부 통과를 확인했다. 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
 
 ### 브라우저 E2E (`npm run e2e`)
 
@@ -130,9 +130,9 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e           # 브라우저�
 E2E_CHROMIUM_PATH=/경로/chrome npm run e2e                      # chrome 실행 파일을 직접 지정
 ```
 
-종료 코드: 0 모두 통과 · 1 시나리오 실패(또는 빌드·서버 실패·빈 포트 없음) · 2 환경 준비 안 됨. 그 밖의 옵션(`--skip-build`, `--only S1,S7`, `--dist <폴더>`, `--ports 8821-8823`(또는 `E2E_PORTS`, 기본 8811-8819), `--quiet`, `--help`)과 결과 표는 [`docs/E2E.md`](docs/E2E.md).
+종료 코드: 0 모두 통과 · 1 시나리오 실패(또는 빌드·서버 실패·빈 포트 없음) · 2 환경 준비 안 됨. 그 밖의 옵션(`--skip-build`, `--only S1,S7`, `--dist <폴더>`, `--ports 8831-8839`(또는 `E2E_PORTS`, 기본 8811-8819), `--quiet`, `--help`)과 결과 표는 [`docs/E2E.md`](docs/E2E.md).
 
-마지막 결과(4차 E2E 작업자 실행, 2026-11-30 12:29·12:30·12:37 UTC 헤드리스 셸 + 12:31 전체 Chrome, Playwright 1.63.0 · Chromium 158.0.8127.36): **7/7 시나리오 통과**(S7 = 3장 정원 관문 긴 버튼·관문 통과·도록 마지막 면, 4차 신설), 단계 138/138, error 점검 267/267, warn 1건(휴대폰 가로에서 첫 행동 버튼 아래 끝이 첫 화면 밖이라는 관찰 — LAND-1 목표 1.2화면 안은 달성), 셀렉터 대체 0번, 종료 코드 0. 그 뒤 후속 수정이 들어간 트리로도 1회 같은 숫자. 모든 결과는 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이며 WebKit(Safari) 엔진과 실기기는 미검증이다 — 사람 점검 목록은 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
+마지막 결과(5차 E2E 작업자 실행, 2026-11-30 14:32·14:39 UTC 헤드리스 셸 + 14:34 전체 Chrome, Playwright 1.63.0 · Chromium 158.0.8127.36): **7/7 시나리오 통과**, 단계 142/142, error 점검 273/273, warn 0건(관찰 5), 셀렉터 대체 0번, 종료 코드 0. 하네스 재실행(15:12)과 파서 최종 수정 뒤 문서 재실행(15:44)도 같은 숫자다. 5차에 휴대폰 가로(863×360·844×390) 첫 행동 버튼이 첫 화면 안에 완전히 들어오는지(`[LAND-FIT]`)와 빠른 이동 링크 회전 초점(`[JUMP-ROTATE]`)이 error 점검으로 들어갔다. 모든 결과는 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이며 WebKit(Safari) 엔진과 실기기는 미검증이다 — 사람 점검 목록은 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
 검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6)과 실기기 점검 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
@@ -144,7 +144,7 @@ packages/game-cage   이 게임의 규칙 어댑터(순수·결정론): 계약 �
 apps/server          Node HTTP + WebSocket 방 서버 (node:sqlite), 클라이언트 정적 제공, /healthz
 apps/client          Preact + TypeScript (Vite) 클라이언트 — 로비·과거·미래·도록 화면, 연습 안내(tutorial/), RoomClient(net/)
 scripts              개발 모드(dev.mjs), 8경로 리플레이(replay.ts, lib/)
-test                 인수 테스트(acceptance: C1~C5), 회귀(regression: 3·4차 적대 검토 결함), 리플레이 테스트(replay)
+test                 인수 테스트(acceptance: C1~C5), 회귀(regression: 3~5차 적대 검토 결함), 리플레이 테스트(replay)
 e2e                  브라우저 E2E (Playwright, S1~S7)
 docs                 DESIGN(규칙·상태 명세) · QA(검수 기록) · REPLAY · E2E · PLAYTEST
 ```

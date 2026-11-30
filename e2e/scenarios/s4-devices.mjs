@@ -7,8 +7,13 @@
  * 화면 전환: [E2E-1] 과거 탐색·도록은 맨 위(scrollY 0)에서 시작. [E2E-7] 높이 ≤480 이면 상단 막대 고정 해제, 넓고 높으면 sticky+scroll-padding.
  * 새 배치: 과거 탐색 화면의 첫 행동 버튼 위치(연습 — 위쪽 연습 안내 포함, 관찰).
  * [LAND-1](4차): 가로 화면 연습 첫 행동 버튼 top/화면 높이 — 휴대폰 가로 ≤1.2화면, iPad 가로 ≤1.0화면.
+ * [LAND-FIT](5차, 결정 7): 휴대폰 가로(863×360, 같은 컨텍스트에서 뷰포트만 바꾼 844×390)에서 그 버튼이 첫 화면 안에 완전히
+ *   (bottom ≤ 화면 높이) — 4차까지 '[새 배치]' 관찰(warn)이던 것을 회귀 점검(error)으로 올렸다. 다른 프로필의 '[새 배치]'는 관찰 그대로.
  * 회전(세로 프로필만): 미래 논문 작성(원문·제목·인용·같은 DOM·초점)과 과거 되감기 확인 대화가 세로→가로→세로 회전 뒤에도 남는가.
  *   [R3-CLIENT-ROTATE-MOVE-FOCUS](4차): 과거 이동 버튼에 초점 → 가로 → 세로 뒤 초점 요소가 같은 data-testid.
+ *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
+ *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
+ *   뷰포트만 바꾼 390×844 ↔ 844×390).
  * [FAV-1](4차): 로비 <head> 의 아이콘 링크(data: SVG)가 있고 그려진다.
  * 덧붙여(경고): 입력 글꼴 16px 미만(iOS Safari 는 초점 때 확대).
  * 조작은 1인 연습 방에서 전부 tap() 으로 한다(좌석 교대 막대 포함).
@@ -37,14 +42,118 @@ import { mineChapter, seat, startPractice } from '../lib/flows.mjs';
  */
 export const LAND1_TARGET = { 'M-android-landscape': 1.2, 'M-ipad-landscape': 1.0 };
 
+/**
+ * [LAND-FIT](5차, 결정 7): 연습 과거 탐색의 첫 행동 버튼이 첫 화면 안에 완전히 들어와야(bottom ≤ 화면 높이) 하는 휴대폰 가로 뷰포트.
+ * 첫 값은 프로필 자신의 뷰포트(Pixel 7 가로), 나머지는 같은 컨텍스트에서 setViewportSize 로 크기만 바꿔 잰다(844×390 = iPhone 13 가로 크기).
+ * 4차 관측: 둘 다 top 399·bottom 443px(밖). 5차 client5 수정 뒤 목표를 맞췄으므로 error 로 둔다 —
+ * 다시 밖으로 밀리면 이 값을 느슨하게 바꾸지 말고 보고한다.
+ */
+export const LAND_FIT_VIEWPORTS = {
+  'M-android-landscape': [
+    { width: 863, height: 360 },
+    { width: 844, height: 390 },
+  ],
+};
+
 /** 세로 프로필의 회전 대상(같은 기기의 가로 프로필 뷰포트) */
 const ROTATE_TO = {
   'M-android-portrait': { width: 863, height: 360 },
   'M-ipad-portrait': { width: 1080, height: 810 },
 };
 
+/**
+ * [JUMP-ROTATE](5차, 결정 9): 빠른 이동 회전 초점을 잴 (세로, 가로) 뷰포트 쌍. 좁은 배치(<768px)에서 시작하는 세로 프로필만
+ * (iPad 세로 810px 는 넓은 배치라 빠른 이동을 그리지 않는다). 첫 쌍은 Pixel 7 자신의 회전, 둘째 쌍은 뷰포트만 바꾼 390×844 ↔ 844×390.
+ */
+export const JUMP_ROTATE = {
+  'M-android-portrait': [
+    [
+      { width: 412, height: 839 },
+      { width: 863, height: 360 },
+    ],
+    [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ],
+  ],
+};
+
+/**
+ * 화면별 빠른 이동 testid 와 기대 복귀 대상(화면 제목 h1 의 id — JumpNav 의 data-focus-fallback).
+ * 소스: apps/client/src/screens/PastScreen.tsx `fallback="past-chapter-title"`, FutureScreen.tsx `fallback="fx-chapter-title"`.
+ * 일부러 글자로 적어 둔다 — 제목 id 나 대체 초점 규칙이 바뀌면 E2E 가 알린다.
+ */
+export const JUMP_NAV = {
+  past: { label: '과거', nav: 'past-jump', title: 'past-chapter-title' },
+  future: { label: '미래', nav: 'future-jump', title: 'fx-chapter-title' },
+};
+
 async function settle(page, ms = 400) {
   await page.waitForTimeout(ms);
+}
+
+/** 초점 요소와 빠른 이동의 상태(회전 초점 점검용) */
+async function jumpFocusState(page, nav) {
+  return page.evaluate((nav) => {
+    const el = document.activeElement;
+    const navEl = document.querySelector(`[data-testid="${nav}"]`);
+    const real = el && el !== document.body && el !== document.documentElement ? el : null;
+    return {
+      tag: real ? real.tagName.toLowerCase() : 'body',
+      id: real?.id || null,
+      inNav: !!real && !!navEl && navEl.contains(real),
+      text: real ? (real.getAttribute('aria-label') || real.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30) : '',
+      navPresent: !!navEl,
+      fallback: navEl?.getAttribute('data-focus-fallback') ?? null,
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+    };
+  }, nav);
+}
+
+/**
+ * [JUMP-ROTATE] 빠른 이동 첫 링크에 초점 → 가로 → 세로. 쌍마다 단계 하나·점검 하나. 끝나면 프로필 뷰포트로 되돌린다.
+ * 기대: 가로에서 빠른 이동이 사라지고 초점이 화면 제목(id)으로, 세로로 되돌리면 빠른 이동은 다시 그려지되 초점은 그 제목에 남는다
+ * (빠른 이동 링크로 되돌아가지 않는다 — keepFocus 의 정의된 복귀 대상). body 로 빠지면 실패.
+ */
+async function jumpRotate(sc, page, rec, prof, which, baseViewport, pages) {
+  const pairs = JUMP_ROTATE[prof.qa];
+  if (!pairs) return;
+  const { label, nav, title } = JUMP_NAV[which];
+  const out = [];
+  try {
+    for (const [portrait, landscape] of pairs) {
+      const ps = `${portrait.width}×${portrait.height}`;
+      const ls = `${landscape.width}×${landscape.height}`;
+      await sc.step(`${prof.qa} 회전: ${label} 빠른 이동 첫 링크에 초점 → ${ls} → ${ps} [JUMP-ROTATE]`, async () => {
+        await page.setViewportSize(portrait);
+        await settle(page);
+        const link = page.locator(`[data-testid="${nav}"] a`).first();
+        if (!(await link.count())) throw new Error(`${ps} 에 빠른 이동(${nav}) 링크가 없다`);
+        await link.focus();
+        const before = await jumpFocusState(page, nav);
+        await page.setViewportSize(landscape);
+        await settle(page);
+        const mid = await jumpFocusState(page, nav);
+        await page.setViewportSize(portrait);
+        await settle(page);
+        const after = await jumpFocusState(page, nav);
+        const r = { screen: which, portrait: ps, landscape: ls, expect: title, before, mid, after };
+        out.push(r);
+        const desc = (s) => (s.id ? `#${s.id}` : s.inNav ? `빠른 이동 ${s.tag}` : s.tag);
+        sc.check(
+          `${prof.qa} [JUMP-ROTATE] ${label} 빠른 이동 '${before.text}' 초점 → ${ls}: ${desc(mid)}(빠른 이동 ${mid.navPresent ? '있음' : '없음'}) → ${ps}: ${desc(after)}(빠른 이동 ${after.navPresent ? '다시 그려짐' : '없음'}), 기대 #${title}`,
+          before.inNav && before.tag === 'a' && !mid.navPresent && mid.id === title && after.navPresent && after.id === title,
+          r,
+        );
+        return `${desc(before)} → ${desc(mid)} → ${desc(after)}`;
+      }, { pages });
+    }
+  } finally {
+    rec.rotation = { ...(rec.rotation ?? {}), [`jump-${which}`]: out };
+    await page.setViewportSize(baseViewport);
+    await settle(page);
+  }
 }
 
 /** 미래 논문 작성 칸 상태(값·같은 DOM 표식·초점·인용 체크) */
@@ -191,16 +300,37 @@ export async function run(env) {
           rec.jumpNav = j;
           sc.check(`${prof.qa} 바로 가기 '지도' tap → 지도 패널이 화면 안(top ${j.top}px)·초점 이동`, j.exists && j.top !== null && j.top >= -2 && j.top < j.vh / 2 && j.focused, j);
         }
-        // 새 배치: 연습(위쪽 연습 안내 포함)에서 첫 행동 버튼 위치 — 관찰
+        // 새 배치: 연습(위쪽 연습 안내 포함)에서 첫 행동 버튼 위치 — 관찰(warn).
+        // 휴대폰 가로(LAND_FIT_VIEWPORTS)는 5차 결정 7 로 회귀 점검(error) [LAND-FIT] — 프로필 뷰포트 + 크기만 바꾼 뷰포트.
         await scrollTop(page);
         const fa = await firstActionInfo(page);
         rec.firstAction = fa;
+        const fit = LAND_FIT_VIEWPORTS[prof.qa];
         sc.check(
-          `${prof.qa} [새 배치] 연습 과거 탐색: 첫 행동 버튼 top ${fa.top}px·bottom ${fa.bottom}px ≤ 화면 ${fa.vh}px (${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
+          `${prof.qa} ${fit ? '[LAND-FIT]' : '[새 배치]'} 연습 과거 탐색: 첫 행동 버튼 top ${fa.top}px·bottom ${fa.bottom}px ≤ 화면 ${fa.vh}px (${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
           fa.found && fa.bottom <= fa.vh,
           fa,
-          'warn',
+          fit ? 'error' : 'warn',
         );
+        if (fit) {
+          rec.landFit = [{ viewport: `${fa.vw}×${fa.vh}`, top: fa.top, bottom: fa.bottom, vh: fa.vh, screens: fa.screens, label: fa.label }];
+          for (const vp of fit.slice(1)) {
+            await page.setViewportSize(vp);
+            await settle(page);
+            await scrollTop(page);
+            const fb = await firstActionInfo(page);
+            rec.landFit.push({ viewport: `${fb.vw}×${fb.vh}`, top: fb.top, bottom: fb.bottom, vh: fb.vh, screens: fb.screens, label: fb.label });
+            const ov = await auditOverflow(page);
+            sc.check(
+              `${prof.qa} [LAND-FIT] 뷰포트만 ${vp.width}×${vp.height}: 첫 행동 버튼 top ${fb.top}px·bottom ${fb.bottom}px ≤ 화면 ${fb.vh}px (${fb.screens}화면, 가로 넘침 ${ov.docOverflow || ov.offenderCount ? '있음' : '없음'})`,
+              fb.found && fb.bottom <= fb.vh && !ov.docOverflow && ov.offenderCount === 0,
+              { ...fb, overflow: { scrollWidth: ov.scrollWidth, offenders: ov.offenders } },
+            );
+          }
+          await page.setViewportSize(baseViewport);
+          await settle(page);
+          await scrollTop(page);
+        }
         const land = LAND1_TARGET[prof.qa];
         if (land !== undefined) {
           sc.check(
@@ -244,6 +374,9 @@ export async function run(env) {
           );
           return `${tid}: ${before.testid} → ${mid.testid ?? mid.tag} → ${after.testid ?? after.tag}`;
         }, { pages });
+        // [JUMP-ROTATE] 과거 화면 빠른 이동(좁은 배치에서 시작하는 세로 프로필만)
+        await jumpRotate(sc, page, rec, prof, 'past', baseViewport, pages);
+        await scrollTop(page);
       }
 
       let traceCmds = 0;
@@ -292,6 +425,8 @@ export async function run(env) {
                 });
                 return `가로 ${portraitRotate.width}×${portraitRotate.height} 왕복`;
               }, { pages });
+              // [JUMP-ROTATE] 미래 화면 빠른 이동(작성 칸 회전 뒤, 같은 미래 화면에서)
+              await jumpRotate(sc, page, rec, prof, 'future', baseViewport, pages);
             }
           : undefined,
         onReview: async () => {

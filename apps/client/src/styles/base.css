@@ -246,6 +246,8 @@ body {
 @media (max-height: 480px) {
   .topbar {
     position: static;
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
 }
 

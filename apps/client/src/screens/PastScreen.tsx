@@ -5,8 +5,10 @@
  *  - 좁은 화면(<768px, 휴대폰 세로): 장·단계 요약 → 행동(이동 포함) → 역할 소개 → 지도·지금 칸 → 신호와 단서
  *    → 기능·빚·손 유물·자원·시험 → 현장 기록·지난 지층. 할 일이 첫 화면에 보이게 행동을 앞에 둔다(팀장 결정).
  *  - 넓은 화면(≥768px, 가로·태블릿): 역할 소개(두 열 걸침) → 지도 열(지도·이동·지금 칸) | 패널 열(신호 → 행동 → 나머지).
- *  - 낮고 넓은 화면(≥768px·높이 ≤480px, 휴대폰 가로 — LAND-1): 지도 열 먼저는 같고 패널 열만 행동 → 신호 → 나머지.
- *    역할 소개는 접은 채 시작한다.
+ *  - 낮고 넓은 화면(≥768px·높이 ≤480px, 휴대폰 가로 — LAND-1·5차 결정 7): 왼쪽 열 = 장 머리 → (관문 배너) → 역할 소개
+ *    → 지도·지금 칸, 오른쪽 열 = 행동 → 신호 → 나머지. 행동 패널이 장 머리와 같은 높이에서 시작해 첫 행동 버튼이 첫 화면
+ *    안에 든다. <main data-layout="wideShort"> 가 격자가 되고 .past-grid 는 display: contents(past.css) — DOM 은 그대로라
+ *    회전해도 칸을 다시 만들지 않는다. 역할 소개는 접은 채 시작한다.
  *
  * 회전(좁은↔넓은)에도 상태가 사라지지 않게: 격자 칸들을 **한 부모 아래 key 고정 형제**로 두고 순서만 바꾼다
  * (Preact 는 같은 부모 안의 key 형제를 옮길 뿐 다시 만들지 않는다). 넓은 배치의 두 열은 CSS 격자 영역으로 그린다.
@@ -77,7 +79,7 @@ export function PastScreen({ view, send, practice }: PastScreenProps) {
   const latestFeed = view.feed[view.feed.length - 1];
 
   return (
-    <main class="theme-past past" data-phase={ch.phase} data-testid="past-screen">
+    <main class="theme-past past" data-phase={ch.phase} data-layout={layout} data-testid="past-screen">
       <header class="past-head">
         <div class="past-head-main">
           <p class="past-kicker">

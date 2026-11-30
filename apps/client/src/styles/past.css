@@ -162,6 +162,40 @@
   padding-bottom: 12px;
 }
 
+/*
+ * 휴대폰 가로처럼 낮은 화면(높이 ≤ 480px): 화면 머리를 줄여 지도·행동을 첫 화면 가까이 올린다(LAND-1).
+ * (4차까지 tutorial.css 에 있던 규칙 — 개발 하네스(dev-past.html)는 tutorial.css 를 읽지 않아 5차에 여기로 옮겼다)
+ */
+@media (max-height: 480px) {
+  .past {
+    padding-top: 8px;
+    gap: 8px;
+  }
+  .past-head {
+    padding: 8px 12px;
+    align-items: center;
+  }
+  /* 장 머리를 한 줄로: '⌂ 과거 · 광부 — 1/1장  1장 · 갱도  갱도 · 땅속의 밤' (LAND-1) */
+  .past-head-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    min-width: 0;
+  }
+  .past-title {
+    font-size: 1.3rem;
+    margin: 0;
+  }
+  .past-kicker,
+  .past-place {
+    font-size: 0.8rem;
+  }
+  .past-banner {
+    padding: 6px 12px;
+  }
+}
+
 /* ── 격자 ─────────────────────────────── */
 .past-grid {
   display: grid;
@@ -209,18 +243,81 @@
   grid-area: rest;
 }
 /*
- * 낮고 넓은 배치(높이 ≤480px — 휴대폰 가로, LAND-1): 지도 열은 그대로 왼쪽, 오른쪽 열만 행동 → 신호 → 나머지.
- * PastScreen 이 DOM 순서도 같게 바꾼다(PAST_SLOT_ORDER.wideShort) — CSS order 를 쓰지 않아 탭 순서 = 보이는 순서.
+ * 낮고 넓은 배치(폭 ≥768px·높이 ≤480px — 휴대폰 가로, LAND-1·5차 결정 7): 장 머리까지 두 열에 넣어
+ * 행동 패널이 장 머리와 같은 높이에서 시작한다 — 첫 행동 버튼이 첫 화면 안(Pixel 7 가로 863×360·844×390).
+ *   왼쪽 열: 장 머리 → (관문 배너) → 역할 소개 → 지도·지금 칸
+ *   오른쪽 열: 행동 → 신호 → 나머지
+ * PastScreen 이 <main data-layout="wideShort"> 를 붙이면 main 이 격자가 되고 .past-grid 는 상자를 만들지 않는다
+ * (display: contents — 칸들이 main 격자의 항목이 된다). DOM 은 그대로라 회전해도 칸을 다시 만들지 않고,
+ * DOM 순서(머리 → 관문 → 소개 → 지도 → 행동 → 신호 → 나머지)가 열 순서대로 읽는 시각 순서와 같다(CSS order 없음).
+ * 왼쪽 위 세 줄(머리·관문·소개)은 제 내용 높이만 갖고(minmax(min-content, 0px) — 최대값이 고정이라 늘지 않는다),
+ * 행동 칸이 그보다 길면 남는 높이는 넷째 줄(auto)이 받는다 — 머리·소개 사이에 빈틈이 생기지 않는다.
+ * 관문 배너가 없을 때 빈 줄에 간격이 두 번 들어가지 않게 줄 간격 대신 항목의 위 여백으로 띄운다.
  */
-.past-grid.is-wide.is-short {
+.past[data-layout='wideShort'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 0px) minmax(min-content, 0px) minmax(min-content, 0px) auto auto 1fr;
   grid-template-areas:
+    'head actions'
+    'gate actions'
+    'intro actions'
+    'field actions'
+    'field signals'
+    'field rest';
+  column-gap: 12px;
+  row-gap: 0;
+  align-items: start;
+}
+.past[data-layout='wideShort'] > .past-grid {
+  display: contents;
+}
+.past[data-layout='wideShort'] > .past-head {
+  grid-area: head;
+}
+.past[data-layout='wideShort'] > .past-gate {
+  grid-area: gate;
+  margin-top: 8px;
+}
+.past[data-layout='wideShort'] > .past-grid > .past-slot-intro {
+  grid-area: intro;
+  margin-top: 8px;
+}
+.past[data-layout='wideShort'] > .past-grid > .past-slot-field {
+  grid-area: field;
+  margin-top: 8px;
+}
+.past[data-layout='wideShort'] > .past-grid > .past-slot-actions {
+  grid-area: actions;
+}
+.past[data-layout='wideShort'] > .past-grid > .past-slot-signals {
+  grid-area: signals;
+  margin-top: 12px;
+}
+.past[data-layout='wideShort'] > .past-grid > .past-slot-rest {
+  grid-area: rest;
+  margin-top: 12px;
+}
+/*
+ * 관문·끝 단계(관문 배너가 있을 때)는 '다음 장으로' 단추가 배너 안에 있고 행동 패널은 '위의 다음 장으로' 안내뿐이다 —
+ * 배너를 좁은 왼쪽 열에 넣으면 길어져 단추가 내려가므로, 머리·배너·소개를 두 열에 걸쳐 4차 배치 그대로 둔다.
+ */
+.past[data-layout='wideShort']:is([data-phase='gate'], [data-phase='ended']) {
+  grid-template-rows: auto auto auto auto auto 1fr;
+  grid-template-areas:
+    'head head'
+    'gate gate'
     'intro intro'
     'field actions'
     'field signals'
     'field rest';
 }
+.past[data-layout='wideShort']:is([data-phase='gate'], [data-phase='ended']) > .past-grid > .past-slot-actions {
+  margin-top: 8px;
+}
 @media (min-width: 1180px) {
-  .past-grid.is-wide {
+  .past-grid.is-wide,
+  .past[data-layout='wideShort'] {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   }
 }

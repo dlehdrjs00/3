@@ -7,8 +7,9 @@
  *  1. 정규화: NFKC(전각·호환 자모), 한글 채움 문자 제거, 낱자 풀어쓰기 다시 모으기, NFC, 문장부호 → 공백, 공백 정리.
  *     띄어쓰기를 뺀 글자열과 낱말 첫머리 표시를 따로 만든다.
  *  2. 한글을 자모로 풀어(겹모음도 풀어서) 사전 표면형과 비교 — 띄어쓰기·어미·조사 변형 흡수.
- *  3. 금지 범주가 하나라도 있으면 후보 없이 forbidden 사유만 낸다. 금지어는 띄어쓰기를 넘을 때 낱자 띄어 쓰기만 인정하고
- *     (crossingAllowed), 혼동 문자 접기·한글만 투영 보기에서도 한 번 더 비교한다(forbiddenViews).
+ *  3. 금지 범주가 하나라도 있으면 후보 없이 forbidden 사유만 낸다. 금지어가 띄어쓰기를 넘을 때는 표면형 자신의 띄어쓰기·
+ *     낱자 띄어 쓰기·앞 어절 전체가 매치 안((G') — '텔레 포트')만 인정하고 (c)는 표면형별 acrossWord 로 자연 문장을 거른다
+ *     (crossingAllowed). 혼동 문자 접기·한글만 투영 보기에서도 한 번 더 비교한다(forbiddenViews).
  *  4. 슬롯 표현을 모두 찾고(원시 hits), 겹치면 긴 표현이 이긴다.
  *  5. 본동사(문장 끝 쪽 작용 표현)가 부정되었으면 후보 없이 unknown(부정문). -진/-질 축약 포함.
  *  6. 최소 근거(아래 MIN_EXPLICIT_SLOTS): 문장에서 맞은 칸이 모자라면 후보 없이 unknown.
@@ -220,13 +221,13 @@ function composeLooseJamo(s: string, strict = false): string {
         const t = prevSyl % 28;
         const l = Math.floor(prevSyl / 588);
         const v = Math.floor((prevSyl % 588) / 28);
-        if (t === 0) {
+        if (t === 0 && !strict) {
           const nv = V_PLUS_V[`${v}:${vi}`];
           if (nv !== undefined) {
             out[out.length - 1] = syllable(l, nv, 0);
             continue;
           }
-        } else if (!strict) {
+        } else if (t !== 0 && !strict) {
           const [keep, move] = T_SPLIT[t] as [number, number];
           out[out.length - 1] = syllable(l, v, keep);
           out.push(syllable(move, vi, 0));
@@ -234,6 +235,8 @@ function composeLooseJamo(s: string, strict = false): string {
         }
         // strict: 받침을 떼어 옮기지 않는다 — '영ㅡ원히'(ㅡ를 줄표처럼)를 '여으원히'로 모으면 '영원'이 사라진다.
         // 공백으로 두면 '영 원히'(낱자 띄어 쓰기)로 금지어 비교에 걸린다(R4-PARSER-BYPASS-JAMO-VOWEL).
+        // [5차 후속] 받침 없는 음절 + 모음 낱자도 겹모음으로 모으지 않는다 — '무ㅣ한히'를 '뮈한히'로, '구ㅣ출'을 '귀출'로 모으면
+        // 금지어가 사라진다. 공백으로 두면 '무 한히'·'구 출'(낱자 띄어 쓰기)로 걸린다(R5-JAMO-VOWEL-COMPOUND-BYPASS).
       }
       out.push(' ');
       continue;
@@ -336,13 +339,17 @@ const WORD_SEPARATOR = /[·・‧∙•,，、。/／\\()（）[\]［］{}｛｝
  * 한글만 투영(금지어 판정에만 쓴다 — 슬롯 감지·후보에는 쓰지 않는다).
  * 한글 음절 바로 뒤에 띄어쓰기 없이 붙은 비한글 연속(길이 무관)이 다음 한글 앞에서 끝나면:
  *  - 낱말 안 잡음뿐이면 지운다: '영1원히'·'영123원히'·'영a원히'·'무_한히'·'순간*이동' → 영원히·무한히·순간이동.
- *    잡음 뒤에 띄어 쓴 경우도 지운다: '영1 원히' → '영원히'(R4-PARSER-BYPASS-JAMO-VOWEL).
  *  - 낱말을 가르는 문장부호가 하나라도 있으면 공백 하나로 둔다: '입구·출입문' → '입구 출입문'(여러 글자 어절 경계 — 허용),
  *    '만.능'·'영(永)원히' → '만 능'·'영 원히'(낱자 띄어 쓰기 — 금지), '언제.까지나' → '언제 까지나'(띄어 쓴 표면형 — 금지)
  *    (R4-PARSER-PROJECT-CROSSWORD).
+ *  - [5차 후속] 잡음 뒤에 띄어 썼으면 그 띄어쓰기를 공백 하나로 남긴다: '영1 원히' → '영 원히'(낱자 띄어 쓰기 — 그대로 금지),
+ *    '입구1 출입문'·'나무1 한 그루' → '입구 출입문'·'나무 한 그루'(여러 글자 어절 경계 — 허용). 전에는 공백까지 지워
+ *    '입구출입문'(구출)·'나무한'(무한)으로 붙였다(R5-PROJECT-JOIN-FP). '텔레1 포트'는 '텔레 포트'가 되어 (G')를 따른다.
  */
 function projectHangul(s: string): string {
-  return s.replace(/([가-힣])([^\s가-힣]+)\s*(?=[가-힣])/g, (_m, h: string, run: string) => (WORD_SEPARATOR.test(run) ? `${h} ` : h));
+  return s.replace(/([가-힣])([^\s가-힣]+)(\s*)(?=[가-힣])/g, (_m, h: string, run: string, sp: string) =>
+    WORD_SEPARATOR.test(run) || sp ? `${h} ` : h,
+  );
 }
 
 /**
@@ -404,19 +411,58 @@ function textBefore(p: Prepared, s: number): string {
 }
 
 /**
- * 금지어 매치가 띄어쓰기를 넘어도 되는가(팀장 결정 — 낱자 띄어 쓰기만).
- * 넘는 자리마다: 표면형 자신의 띄어쓰기 자리이거나, 그 자리 바로 앞 어절이 한 글자('만 능', '영 원 히')여야 한다.
- * '입구 출입문'(구출)·'나무 한 그루'(무한)처럼 여러 글자 어절의 경계를 넘는 매치는 금지어가 아니다.
- * joined 표면형은 한 글자 어절도 넘지 않는다('이 길로'·'이 긴 갱도'는 이길·이긴이 아니다).
+ * 금지어 매치가 띄어쓰기를 넘어도 되는가(팀장 결정 5차 — (G')).
+ * 넘는 자리마다 다음 가운데 하나여야 한다.
+ *  (a) 표면형 자신의 띄어쓰기 자리('순간 이동', '빠져 나가')
+ *  (b) 그 자리 바로 앞 어절이 한 글자('만 능', '영 원 히' — 낱자 띄어 쓰기)
+ *  (c) 그 자리 바로 앞 어절 전체가 매치 안에 있다 — 매치가 그 어절 첫머리에서 시작했거나 앞 넘는 자리부터 이어져
+ *      어절 전체를 덮는다('텔레 포트', '순간이 동', '마스 터키', '언제까 지나' — 여러 글자 어절로 나눈 의도적 분할).
+ *  (b)는 (c)에 들지만(한 글자 어절은 매치 안에 있다) 결정 문구대로 따로 적어 둔다.
+ * 여러 글자 어절의 중간에서 시작한 매치가 경계를 넘으면 금지어가 아니다 — '입구 출입문'(구출)·'나무 한 그루'(무한)·
+ * '그릇만 능숙하게'(만능)·'운영 원칙'(영원)·'사마귀 가득'(귀가). 낱말을 가르는 문장부호는 한글만 투영에서 공백이 되므로
+ * ('텔레·포트' → '텔레 포트', '입구·출입문' → '입구 출입문') 같은 규칙이 그대로 적용된다.
+ * joined 표면형은 자신의 띄어쓰기 자리 말고는 넘지 않는다('이 길로'·'이 긴 갱도'는 이길·이긴이 아니다).
+ * (c)로 넘은 매치는 표면형에 acrossWord 가 있으면, 마지막으로 (c)로 넘어간 자리(acrossRegion)가 그것에 맞아야 한다
+ * ('그 순간이 동트기 전'·'무엇이 나왔다'·'끝내 고개를' 같은 자연 문장 — LexForm.acrossWord 설명).
  */
 function crossingAllowed(p: Prepared, span: Span, f: Compiled): boolean {
+  // 매치 첫 글자를 품은 어절의 첫머리
+  let wordFrom = span.s;
+  while (wordFrom > 0 && !p.wordStart[wordFrom]) wordFrom--;
+  let lastC = -1;
   for (let b = span.s + 1; b < span.e; b++) {
     if (!p.wordStart[b]) continue;
-    if (f.gaps.has(b - span.s)) continue;
-    if (p.wordStart[b - 1] && !f.spec.joined) continue;
+    const prevFrom = wordFrom;
+    wordFrom = b;
+    if (f.gaps.has(b - span.s)) continue; // (a)
+    if (f.spec.joined) return false;
+    if (b - prevFrom === 1) continue; // (b)
+    if (prevFrom >= span.s) {
+      lastC = b; // (c)
+      continue;
+    }
     return false;
   }
+  if (lastC >= 0 && f.spec.acrossWord && !f.spec.acrossWord.test(acrossRegion(p, span, f, lastC))) return false;
   return true;
+}
+
+/**
+ * (c)로 넘어간 자리(acrossWord 로 비교할 글자열, 띄어쓰기 뺌, 로마자는 소문자): 마지막 (c) 경계 lastC 의 어절부터,
+ * [5차 최종] 그 뒤 매치 안에서 (b) 경계(한 글자 어절 — 낱자 띄어 쓰기)로 이어지는 어절까지 이어 붙이고, 마지막 어절은 끝까지 넣는다.
+ * '언제까 지 나' → '지나', '무슨 일이 라 도' → '라도', 'tele p ort' → 'port', '언제까 지나' → '지나', '순간이 동했다' → '동했다'.
+ * 표면형 자신의 띄어쓰기 자리((a))에서는 멈춘다 — 'mast er key' → 'er', '목숨까 지 지켰다'(표면형 '목숨까지 지키') → '지'.
+ * 전에는 lastC 의 어절 하나만 보아 '언제까 지 나'가 '지'만 비교되어 통과했다(R5F-GPRIME-SINGLE-CHAR-TAIL-BYPASS).
+ * 로마자는 소문자로 비교한다 — 'TELE PORT'가 'tele port'와 같게(사전 비교는 자모 풀기에서 이미 소문자).
+ */
+function acrossRegion(p: Prepared, span: Span, f: Compiled, lastC: number): string {
+  let from = lastC;
+  let end = wordEndAt(p, lastC);
+  while (end - from === 1 && end < span.e && !f.gaps.has(end - span.s)) {
+    from = end;
+    end = wordEndAt(p, end);
+  }
+  return p.chars.slice(lastC, end).join('').toLowerCase();
 }
 
 function matchForm(p: Prepared, f: Compiled): Span[] {
@@ -432,11 +478,14 @@ function matchForm(p: Prepared, f: Compiled): Span[] {
     if (p.charJ[s] !== k) continue; // 음절 첫머리에서 시작해야 한다
     const endK = k + f.j.length;
     const e = (p.owner[endK - 1] as number) + 1;
-    if (spec.pos === 'n' && p.charJ[e] !== endK) continue; // 명사는 음절 경계에서 끝나야 한다
+    if ((spec.pos === 'n' || spec.syllableEnd) && p.charJ[e] !== endK) continue; // 명사(와 syllableEnd 용언)는 음절 경계에서 끝나야 한다
     if (spec.start && !p.wordStart[s]) continue;
     const after = p.chars.slice(e).join('');
-    if (spec.next && !spec.next.test(after)) continue;
-    if (spec.notNext && spec.notNext.test(after)) continue;
+    // nextInWord: 같은 어절 안의 뒤 글자(어절 끝이면 '') + 다음 어절이 있으면 공백 하나 + 다음 어절 — '열쇠 살짝'은 ' 살짝'이라
+    // /^살/ 에 맞지 않는다. [5차 최종] 다음 어절을 공백으로 갈라 붙여 '귀가 전 같지'(' 같지')·'귀가 전에 없이'('에 없이')를 가른다.
+    const nextText = spec.nextInWord ? textAfterInWord(p, e) : after;
+    if (spec.next && !spec.next.test(nextText)) continue;
+    if (spec.notNext && spec.notNext.test(nextText)) continue;
     if (spec.prev && !spec.prev.test(p.chars.slice(0, s).join(''))) continue;
     if (spec.before && !spec.before.test(textBefore(p, s))) continue;
     if (spec.notBefore && spec.notBefore.test(textBefore(p, s))) continue;
@@ -448,6 +497,14 @@ function matchForm(p: Prepared, f: Compiled): Span[] {
     out.push({ s, e, cut: p.charJ[e] !== endK });
   }
   return out;
+}
+
+/** LexForm.nextInWord 용: e 부터 그 어절 끝까지 + (다음 어절이 있으면) 공백 하나 + 다음 어절 */
+function textAfterInWord(p: Prepared, e: number): string {
+  const n = p.chars.length;
+  const inWordEnd = e < n && !p.wordStart[e] ? wordEndAt(p, e) : e;
+  const inWord = p.chars.slice(e, inWordEnd).join('');
+  return inWordEnd < n ? `${inWord} ${p.chars.slice(inWordEnd, wordEndAt(p, inWordEnd)).join('')}` : inWord;
 }
 
 /** 표시용 원문 조각. 용언은 낱말 끝까지 늘려 보여 준다('잡아두' → '잡아두었다'). */
@@ -666,9 +723,11 @@ export const NEGATION_NOTE =
  *  - 보조 용언: 본동사가 '-아/-어/-게/-고'로 끝나고 다음 낱말이 '두지·놓지·주지·하지…'(축약 '두진'…) + 부정 (담아 놓지 않았다, 울리게 하지 않았다)
  *  - 명사구 부정: 본동사 관형형(-ㄴ/-ㄹ/-던) 바로 뒤 '수·적·리·일·법·바 + 없', '것·게 + 아니'
  *                 (담을 수 없었다, 담은 적은 없었다, 담는 일이 없었다, 잡아둔 것이 아니다)
+ *                 [5차 후속] 보조 용언 '보다' 관형형(담아 본 적이 없었다), 부사 두 개까지(적이 한 번도 없었다),
+ *                 필요·기억·까닭·이유·경우·예, 조사 마저·까지·이란·이라곤, '-ㄹ 줄 몰랐다'(R5-NEG-NOMINAL-GAPS)
  *  - 짧은 부정: 본동사 바로 앞 '안·못' (안 잡아두었다, 못 담았다)
  * 본동사 뒤에 붙은 다른 동사의 부정 절('담았지만 새지 않았다', '잡아두어 길을 잃지 않았다')과
- * 종속절 '않게·않도록', 장소 '안', '담을 수밖에 없었다'는 부정문이 아니다.
+ * 종속절 '않게·않도록', 장소 '안'(+ 존재·위치 서술어 — '새장 안 가득했다'), '담을 수밖에 없었다'는 부정문이 아니다.
  * 작용 표현이 없을 때(finalPredicateNegated)도 같은 규칙(jiNegReach·auxNegReach·nominalNegReach)을 문장 끝 서술어에 쓴다.
  */
 const NEG_V = '(?:않|아니하|아니했|아니한|아니하였|아니해|못하|못했|못한|못하였|못해)';
@@ -691,9 +750,26 @@ const RE_AUX_LINK = /^(?:아|어|여|게|고|서|아서|어서|여서|려|으려
 /**
  * 관형형 뒤 명사구 부정. [4차 후속] 의존 명사 '일·법·바'와 조사 '은·만'(만은)을 더했다
  * (담은 적은 없었다, 담는 일이 없었다, 담는 법이 없었다, 담은 바가 없다 — R4-PARSER-NEG-NOMINAL).
- * '담을 수밖에 없었다'(수 + 밖에)·'담은 적이 있었다'·'담는 일이 많았다'는 해당하지 않는다.
+ * [5차 후속] 명사 '필요·기억·까닭·이유·경우·예', 조사 '마저·까지·이란·이라곤 …', 명사(+조사)와 '없' 사이 부사 두 개까지
+ * ('적이 한 번도 없었다', '일은 결코 없었다'), '-ㄹ 줄 몰랐다/모른다'를 더했다(R5-NEG-NOMINAL-GAPS).
+ * 낱말 사이 띄어쓰기는 빼고 비교한다('한 번도' → '한번도').
+ * '담을 수밖에 없었다'(수 + 밖에)·'담은 적이 있었다'·'담는 일이 많았다'·'담을 줄 알았다'는 해당하지 않는다.
  */
-const RE_NOMINAL_NEG = /^(?:(?:수|적|리|일|법|바)(?:가|이|은|는|도|조차|만|만은)?없|(?:것|게|거|건)(?:이|은|는|도|만)?아니)/;
+const NOMINAL_ADVERB = '(?:단한번도|한번도|한차례도|단한차례도|전혀|결코|절대로|절대|거의|좀처럼|도무지|아예|여태껏|여태|지금껏|이제껏)';
+const RE_NOMINAL_NEG = new RegExp(
+  '^(?:' +
+    `(?:수|적|리|일|법|바|필요|기억|까닭|이유|경우|예)(?:이란|이라곤|이라고는|은커녕|조차|마저도|마저|까지는|까지도|까지|만은|만|도|은|는|이|가)?${NOMINAL_ADVERB}{0,2}없` +
+    `|(?:것|게|거|건)(?:이|은|는|도|만)?${NOMINAL_ADVERB}{0,2}아니` +
+    `|줄(?:은|도|을)?${NOMINAL_ADVERB}{0,2}(?:몰|모르|모른)` +
+    ')',
+);
+/**
+ * [5차 후속] 보조 용언 '보다'의 관형형 — '담아 본 적이 없었다', '걸러 본 일이 없었다', '담아봤던 적이'.
+ * 연결 어미(-아/-어/-여)는 본동사 낱말에 붙어 있거나(담아 | 본) 표면형 뒤 나머지에 있다(담 | 아본).
+ */
+const RE_EXPERIENCE_AUX = /^(?:아|어|여)?(?:본|봤던|보았던|보던|봤을|볼)/;
+/** 명사구 부정을 볼 때 본동사 뒤로 읽는 낱말 수('본 | 적이 | 단 | 한 | 번도 | 없었다') */
+const NOMINAL_MAX_WORDS = 7;
 /** 관형형이 아닌데 받침 ㄴ 으로 끝나는 연결 어미(…지만·…으면) — 명사구 부정 앞 글자로 인정하지 않는다 */
 const NOT_ADNOMINAL = new Set(['만', '면']);
 /** 본동사 앞 짧은 부정 부사 */
@@ -763,16 +839,39 @@ function auxNegReach(tail: string, w1: string, w2: string): number {
   return -1;
 }
 
-/** 명사구 부정: 관형형 어미(before 또는 tail 앞 두 글자 안) 바로 뒤 '수 없'·'것이 아니' */
-function nominalNegReach(before: string | undefined, tail: string, w1: string, w2: string): number {
-  const seq = tail + w1 + w2;
+/** 받침 없는 한글 음절(연결 어미 -아/-어/-여·-려·-러 … 자리) */
+function openSyllable(ch: string | undefined): boolean {
+  const code = ch?.codePointAt(0) ?? 0;
+  return code >= HANGUL_BASE && code <= HANGUL_LAST && (code - HANGUL_BASE) % 28 === 0;
+}
+
+/**
+ * 명사구 부정: 관형형 어미(before 또는 tail 앞 두 글자 안) 바로 뒤 '수 없'·'것이 아니'·'줄 몰랐'.
+ * [5차 후속] 보조 용언 '보다' 관형형('담아 본 적이 없었다')도 관형형 자리로 본다. words = 본동사 낱말 뒤 낱말들
+ * (부사를 건너뛰므로 셋보다 길 수 있다). 돌려주는 값은 부정 표현이 끝나는 낱말(0 = 본동사 낱말, k = words[k-1]).
+ */
+function nominalNegReach(before: string | undefined, tail: string, words: string[]): number {
+  const seq = tail + words.join('');
+  const reachOf = (end: number): number => {
+    let acc = tail.length;
+    if (end <= acc) return 0;
+    for (let k = 0; k < words.length; k++) {
+      acc += (words[k] as string).length;
+      if (end <= acc) return k + 1;
+    }
+    return words.length;
+  };
   for (let i = 0; i <= Math.min(tail.length, 2); i++) {
     const b = i === 0 ? before : tail[i - 1];
-    if (!adnominalEnding(b)) continue;
-    const m = RE_NOMINAL_NEG.exec(seq.slice(i));
-    if (!m) continue;
-    const end = i + m[0].length;
-    return end <= tail.length ? 0 : end <= tail.length + w1.length ? 1 : 2;
+    const rest = seq.slice(i);
+    const starts: number[] = [];
+    if (adnominalEnding(b)) starts.push(0);
+    const x = RE_EXPERIENCE_AUX.exec(rest);
+    if (x && (/^(?:아|어|여)./.test(x[0]) || openSyllable(b))) starts.push(x[0].length);
+    for (const from of starts) {
+      const m = RE_NOMINAL_NEG.exec(rest.slice(from));
+      if (m) return reachOf(i + from + m[0].length);
+    }
   }
   return -1;
 }
@@ -782,19 +881,20 @@ function predicateNegated(p: Prepared, s: number, e: number, cut: boolean): bool
   const we = wordEndAt(p, e - 1);
   const tail = p.chars.slice(e, we).join('');
   const following: string[] = [];
-  for (let i = we; i < p.chars.length && following.length < 3; ) {
+  for (let i = we; i < p.chars.length && following.length < NOMINAL_MAX_WORDS; ) {
     const end = wordEndAt(p, i);
     following.push(p.chars.slice(i, end).join(''));
     i = end;
   }
-  const [w1 = '', w2 = ''] = joinSplitNegation(following, p.chars.slice(wordStartAt(p, s), we).join(''));
+  const joined = joinSplitNegation(following, p.chars.slice(wordStartAt(p, s), we).join(''));
+  const [w1 = '', w2 = ''] = joined;
 
   // 사전 표면형이 '-지'까지 품은 경우('담지')는 그 '지'(또는 축약 '진'·'질')부터 본다
   const last = p.chars[e - 1] as string;
   const tails = JI_SYLLABLES.has(last) && (last === '지' || cut) ? [tail, `${last}${tail}`] : [tail];
   for (const t of tails) if (jiNegReach(t, w1) >= 0) return true;
   if (auxNegReach(tail, w1, w2) >= 0) return true;
-  if (nominalNegReach(last, tail, w1, w2) >= 0) return true;
+  if (nominalNegReach(last, tail, joined) >= 0) return true;
   // '안잡아두었다'(붙여 씀) 또는 '안 잡아두었다'(띄어 씀)
   const ws = wordStartAt(p, s);
   const fused = p.chars.slice(ws, s).join('');
@@ -824,21 +924,23 @@ function finalPredicateNegated(p: Prepared, hits: Hit[]): boolean {
   const words = joinSplitNegation(raw);
   const k = words.length - 1;
   const at = (i: number): string => (i >= 0 ? (words[i] ?? '') : '');
-  for (let back = 0; back <= 2; back++) {
+  // '-지 않'·보조 용언 부정은 본동사 낱말이 마지막·그 앞·그 앞앞, 명사구 부정은 부사를 건너뛰므로 더 앞까지 본다
+  for (let back = 0; back < NOMINAL_MAX_WORDS; back++) {
     const word = at(k - back);
     if (!word) continue;
     const w1 = back >= 1 ? at(k - back + 1) : '';
     const w2 = back >= 2 ? at(k) : '';
+    const rest = words.slice(k - back + 1, k + 1);
     const chars = Array.from(word);
     for (let i = 0; i <= chars.length; i++) {
       const before = i > 0 ? chars[i - 1] : undefined;
       const tail = chars.slice(i).join('');
-      if (jiNegReach(tail, w1) === back) return true;
-      if (auxNegReach(tail, w1, w2) === back) return true;
-      if (nominalNegReach(before, tail, w1, w2) === back) return true;
+      if (back <= 2 && jiNegReach(tail, w1) === back) return true;
+      if (back <= 2 && auxNegReach(tail, w1, w2) === back) return true;
+      if (nominalNegReach(before, tail, rest) === back) return true;
     }
   }
-  // 안 모았다 · 못 모았다 — 단 조사 없는 유물·장소 명사 뒤 '안'은 장소('어둠이 새장 안 가득했다')
+  // 안 모았다 · 못 모았다 — 단 조사 없는 유물·장소 명사 뒤 '안' + 존재·위치 서술어는 장소('어둠이 새장 안 가득했다')
   if (NEG_ADVERB.has(at(k - 1))) return !(at(k - 1) === '안' && placeAnBeforeLastWord(p, hits));
   return false;
 }
@@ -847,13 +949,25 @@ function finalPredicateNegated(p: Prepared, hits: Hit[]): boolean {
 const PLACE_NOUNS = new Set(['갱도', '굴', '동굴', '방', '상자', '집', '창고', '광산', '구덩이', '통로', '종루', '정원', '수로', '우물', '연못']);
 
 /**
+ * [5차 후속] 장소 '안' 뒤에 올 수 있는 존재·위치 서술어(문장 마지막 낱말의 첫머리) — 가득하다·차다·고이다·머물다·맴돌다·
+ * 감돌다·서리다·깃들다·퍼지다·번지다·쌓이다·남다·숨다·갇히다·잠기다·빛나다·흐르다·떠돌다·스미다 ….
+ * 이 밖의 동사('썼다·열었다·샀다·버렸다·챙겼다·쳤다·비웠다·씻었다')는 목적어 조사를 뺀 짧은 부정으로 본다
+ * ('새장 안 썼다' = 새장을 안 썼다 — R5-AN-PLACE-NEG-FLIP).
+ * [5차 최종] 가장 기본인 존재 서술어 '있다'(있었다·있는·있어 …)를 더했다 — 목적어를 받지 않아 '새장(을) 안 있었다'로 읽을 수 없다
+ * ('어둠이 새장 안 있었다' — R5F-LOCATIVE-PRED-MISSING-ISSDA). 자동사(웅크리다·타오르다·출렁이다·일렁이다)는 팀장 판단 대기.
+ */
+const LOCATIVE_PRED =
+  /^(?:있(?:다|었|어|는|고|던|을|으|음|$)|가득|찼|찬|찰|차(?:다|고|서|며|면|도|올|있|오르|$)|고이|고였|고인|고여|머물|머무|머문|맴돌|맴도|맴돈|감돌|감도|감돈|서리|서렸|서린|어리|어렸|깃들|깃든|퍼지|퍼졌|퍼져|번지|번졌|번져|쌓이|쌓였|쌓인|쌓여|남았|남아|남은|남는|살았|살아|숨어|숨었|숨은|갇혀|갇혔|갇힌|잠들|잠든|잠겨|잠겼|잠긴|빛났|빛나|빛난|흘렀|흐르|흐른|흘러|떠돌|떠도|들어차|들어찼|스며|스몄|스민|스미)/;
+
+/**
  * 문장 끝 서술어 바로 앞 '안'이 장소 명사인가(R4-PARSER-NEG-AN-PLACE). 그 앞 낱말 전체가 유물 명사(사전 hit)이거나
- * 장소 낱말(PLACE_NOUNS)이고 조사가 붙지 않았을 때만 장소로 본다. '새장에 안'·'어둠을 안'·'어둠 안'(목적어 조사 생략)·
- * 모르는 낱말 뒤 '안'은 지금처럼 짧은 부정으로 본다(뜻 반전 방지 — 보수적).
+ * 장소 낱말(PLACE_NOUNS)이고 조사가 붙지 않았으며, [5차 후속] 마지막 낱말이 존재·위치 서술어(LOCATIVE_PRED)일 때만 장소로 본다.
+ * '새장에 안'·'어둠을 안'·'어둠 안'(목적어 조사 생략)·모르는 낱말 뒤 '안'·'새장 안 썼다'는 짧은 부정으로 본다(뜻 반전 방지 — 보수적).
  */
 function placeAnBeforeLastWord(p: Prepared, hits: Hit[]): boolean {
   const lastStart = wordStartAt(p, p.chars.length - 1);
   if (lastStart === 0) return false;
+  if (!LOCATIVE_PRED.test(p.chars.slice(lastStart).join(''))) return false;
   const anStart = wordStartAt(p, lastStart - 1);
   if (p.chars.slice(anStart, lastStart).join('') !== '안' || anStart === 0) return false;
   const prevStart = wordStartAt(p, anStart - 1);

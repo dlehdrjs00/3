@@ -22,5 +22,5 @@
       "@cage/game": ["packages/game-cage/src/index.ts"]
     }
   },
-  "include": ["packages/*/src/**/*", "packages/*/test/**/*", "apps/*/src/**/*", "apps/*/test/**/*", "test/**/*", "scripts/**/*.ts", "apps/client/vite.config.ts", "vitest.config.ts"]
+  "include": ["packages/*/src/**/*", "packages/*/test/**/*", "apps/*/src/**/*", "apps/*/test/**/*", "test/**/*", "scripts/**/*.ts", "apps/client/vite.config.ts", "vitest.config.ts", "e2e/**/*.ts"]
 }
