@@ -8,3 +8,4 @@ apps/client/dist/
 data/
 e2e/out/
 .DS_Store
+apps/client/.smoke-out/

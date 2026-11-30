@@ -4,7 +4,9 @@
   "private": true,
   "description": "말의 질량 보존 메신저 — 두 사람이 20분 동안 낱말을 주고받는 한국어 대화 놀이",
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch apps/server/src/main.ts",
@@ -14,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "smoke:client": "node apps/client/smoke.mjs"
   },
   "dependencies": {
     "ws": "8.18.3"

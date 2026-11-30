@@ -1,0 +1,698 @@
+/**
+ * 작성기: 입력칸 + 형태 칩 + 뜻 고르기 + 고칠 곳 + 이동 미리보기 + 보내기.
+ * 본편 대화와 60초 연습이 같이 쓴다(보내기 동작만 host 가 정한다).
+ *
+ * - 분석은 서버와 같은 analyze(방의 사전 버전). 칩은 ledger/pure.ts 의 annotate.
+ * - IME 조합 중(compositionstart~end, isComposing, keyCode 229)에는 "입력 중 · 참고용"으로 보이고 Enter 로 보내지 않는다.
+ *   조합을 확정하는 Enter 는 확정만 한다. 줄바꿈은 넣지 않는다.
+ * - 뜻 선택은 canonical 오프셋의 SenseChoice 로 보내고, 글이 바뀌면 같은 표면형·같은 순서의 구간에 다시 맞춘다.
+ */
+import { analyze, choicesFor } from '../../../packages/word-mass/src/analyzer/index.ts';
+import { MAX_TEXT_LEN, type Analysis, type CompiledDict, type MoveLine, type SendPayload, type SenseChoice } from '../../../packages/word-mass/src/contracts.ts';
+import { annotate, STATUS_GLYPH, type MorphAnnotation, type Pocket } from '../../../packages/word-mass/src/ledger/pure.ts';
+import { announce, h, replaceChildren } from './dom.ts';
+import { formatMoves, formsOf, shortName, totalCount } from './lex.ts';
+import type { Reason } from './reasons.ts';
+import { cleanDraft, insertAt } from './text.ts';
+
+export type SendResult = { ok: true } | { ok: false; reason: Reason };
+
+export interface ComposerHost {
+  dict: CompiledDict;
+  partnerName(): string;
+  mine(): Pocket;
+  send(payload: SendPayload): Promise<SendResult>;
+  /** 지금 보낼 수 없는 바깥 사정(연결 끊김·다른 탭에서 보내는 중·대화 종료). 없으면 null */
+  blocked?(): string | null;
+  /** 초안에 든 이동 표제어(주머니의 "주목 낱말"용) */
+  onDraftLexemes?(ids: string[]): void;
+}
+
+interface Selection {
+  surface: string;
+  /** 같은 표면형의 뜻 미선택 구간 중 몇 번째인가(0부터) */
+  nth: number;
+  lexemeId: string;
+}
+
+export interface ComposerOptions {
+  idPrefix: string;
+  /** 보내기 버튼 앞에 둘 버튼(낱말로 만들기, 손 내밀기 등) */
+  actions?: HTMLElement[];
+  placeholder?: string;
+}
+
+const COMPOSE_END_GUARD_MS = 120;
+
+export class Composer {
+  readonly el: HTMLElement;
+  private readonly ta: HTMLTextAreaElement;
+  private readonly recvRow: HTMLElement;
+  private readonly recvList: HTMLElement;
+  private readonly imeFlag: HTMLElement;
+  private readonly noticeEl: HTMLElement;
+  private readonly morphRow: HTMLElement;
+  private readonly senseArea: HTMLElement;
+  private readonly errorPanel: HTMLElement;
+  private readonly previewEl: HTMLElement;
+  private readonly issueEl: HTMLElement;
+  private readonly counterEl: HTMLElement;
+  private readonly sendBtn: HTMLButtonElement;
+
+  private composing = false;
+  private lastCompositionEnd = 0;
+  private caret = 0;
+  private selections: Selection[] = [];
+  private base!: Analysis;
+  private final!: Analysis;
+  private applied: SenseChoice[] = [];
+  private annots: MorphAnnotation[] = [];
+  private openError: number | null = null;
+  private sending = false;
+  private issue: Reason | null = null;
+  private disabledReason: string | null = null;
+  private noticeTimer = 0;
+  private lastDraftKey = '';
+  private receivedKey = '';
+
+  constructor(
+    private readonly host: ComposerHost,
+    opts: ComposerOptions,
+  ) {
+    const id = opts.idPrefix;
+    this.ta = h('textarea', {
+      id: `${id}-input`,
+      class: 'compose-input',
+      rows: '1',
+      lang: 'ko',
+      placeholder: opts.placeholder ?? '답장을 쓰세요 · Enter로 보내기',
+      enterkeyhint: 'send',
+      autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'off',
+      spellcheck: 'false',
+      'aria-describedby': `${id}-preview ${id}-ime`,
+    });
+    this.recvList = h('div', { class: 'chip-scroll recv-list' });
+    this.recvRow = h('div', { class: 'recv-row', hidden: true }, h('span', { class: 'row-label' }, '받은 낱말'), this.recvList);
+    this.imeFlag = h('span', { id: `${id}-ime`, class: 'ime-flag', hidden: true }, '입력 중 · 참고용');
+    this.noticeEl = h('p', { class: 'notice', hidden: true });
+    this.counterEl = h('span', { class: 'counter', hidden: true });
+    this.morphRow = h('div', { class: 'morph-row chip-scroll', role: 'list', 'aria-label': '형태별 상태' });
+    this.senseArea = h('div', { class: 'sense-area' });
+    this.errorPanel = h('div', { class: 'error-panel', hidden: true });
+    this.previewEl = h('p', { id: `${id}-preview`, class: 'preview' });
+    this.issueEl = h('div', { class: 'issue', hidden: true });
+    this.sendBtn = h('button', { type: 'button', class: 'btn primary send-btn', 'aria-describedby': `${id}-preview` }, '보내기');
+    this.sendBtn.addEventListener('click', () => void this.trySend());
+
+    this.el = h(
+      'section',
+      { class: 'composer', 'aria-label': '답장 쓰기' },
+      this.recvRow,
+      h(
+        'div',
+        { class: 'compose-box' },
+        h('label', { class: 'sr-only', for: `${id}-input` }, '답장 쓰기'),
+        this.ta,
+        h('div', { class: 'compose-flags' }, this.imeFlag, this.counterEl),
+      ),
+      this.noticeEl,
+      this.morphRow,
+      this.senseArea,
+      this.errorPanel,
+      this.issueEl,
+      this.previewEl,
+      h('div', { class: 'actions' }, ...(opts.actions ?? []), this.sendBtn),
+    );
+
+    this.bindInput();
+    this.analyzeDraft();
+    this.render();
+  }
+
+  // ---------------------------------------------------------------- 공개
+
+  get text(): string {
+    return this.ta.value;
+  }
+
+  get input(): HTMLTextAreaElement {
+    return this.ta;
+  }
+
+  /** 주머니·연결 상태가 바뀌었을 때 다시 계산 */
+  refresh(): void {
+    this.analyzeDraft();
+    this.render();
+  }
+
+  setText(text: string): void {
+    const c = cleanDraft(text, text.length);
+    this.ta.value = c.value;
+    this.caret = c.caret;
+    this.selections = [];
+    this.issue = null;
+    this.openError = null;
+    this.refresh();
+    this.autoGrow();
+  }
+
+  /** 보낼 수 없게 막기(대화 종료 등). null 이면 풀기 */
+  setDisabled(reason: string | null): void {
+    this.disabledReason = reason;
+    this.ta.readOnly = reason !== null || this.sending;
+    this.render();
+  }
+
+  focus(): void {
+    this.ta.focus();
+  }
+
+  /** 지금 미리보기 글(서랍 등에서 같이 보여 준다) */
+  summary(): string {
+    return this.state().text;
+  }
+
+  /** 받은 낱말 칩(최근 받은 메시지들의 이동 표제어) */
+  setReceived(ids: string[]): void {
+    const { dict } = this.host;
+    const key = ids.join('|');
+    if (key === this.receivedKey && this.recvList.childNodes.length === ids.length) return;
+    this.receivedKey = key;
+    replaceChildren(
+      this.recvList,
+      ids.map((lid) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'chip recv-chip',
+            'aria-label': `받은 낱말 ${shortName(dict, lid)} 초안에 넣기(잔액은 그대로)`,
+            onClick: () => this.insertLexeme(lid),
+          },
+          h('span', { 'aria-hidden': 'true' }, '＋ '),
+          shortName(dict, lid),
+        ),
+      ),
+    );
+    this.recvRow.hidden = ids.length === 0;
+  }
+
+  /** 표제어의 기본 선택지(formOptions 첫째)를 커서 자리에 넣는다. 동형어면 그 뜻으로 고른다 */
+  insertLexeme(lexemeId: string): void {
+    const forms = formsOf(this.host.dict, lexemeId);
+    const surface = forms[0]?.surface;
+    if (!surface) {
+      announce('넣을 수 있는 형태가 없어요.');
+      return;
+    }
+    this.insert(surface, lexemeId);
+  }
+
+  /** 문자열을 커서 자리에 넣는다(잔액 불변, 서버 호출 없음) */
+  insert(piece: string, lexemeId?: string): void {
+    if (this.ta.readOnly) return;
+    const focused = document.activeElement === this.ta;
+    const caret = focused ? (this.ta.selectionStart ?? this.ta.value.length) : Math.min(this.caret, this.ta.value.length);
+    const r = insertAt(this.ta.value, caret, piece);
+    this.ta.value = r.value;
+    this.caret = r.caret;
+    this.issue = null;
+    this.analyzeDraft();
+    if (lexemeId) this.pickSenseInRange(lexemeId, r.start, r.end);
+    this.analyzeDraft();
+    this.render();
+    this.autoGrow();
+    try {
+      this.ta.setSelectionRange(this.caret, this.caret);
+    } catch {
+      // 무시
+    }
+    announce(`초안에 넣었어요: ${piece}`);
+  }
+
+  /** 마지막 낱말(어절 또는 부호) 지우기 — 키보드 없이 고칠 수 있게 */
+  deleteLastWord(): void {
+    if (this.ta.readOnly) return;
+    const v = this.ta.value.replace(/\s+$/u, '');
+    const m = /(\S+)$/u.exec(v);
+    const next = m ? v.slice(0, v.length - m[1].length) : '';
+    this.ta.value = next;
+    this.caret = next.length;
+    this.issue = null;
+    this.refresh();
+    this.autoGrow();
+  }
+
+  clearDraft(): void {
+    this.setText('');
+  }
+
+  // ---------------------------------------------------------------- 입력 처리
+
+  private bindInput(): void {
+    const ta = this.ta;
+    const rememberCaret = (): void => {
+      this.caret = ta.selectionStart ?? ta.value.length;
+    };
+    ta.addEventListener('compositionstart', () => {
+      this.composing = true;
+      this.render();
+    });
+    ta.addEventListener('compositionend', () => {
+      this.composing = false;
+      this.lastCompositionEnd = Date.now();
+      this.cleanNow();
+      this.onTextChanged();
+    });
+    ta.addEventListener('beforeinput', (e: InputEvent) => {
+      if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') e.preventDefault();
+    });
+    ta.addEventListener('input', (e: Event) => {
+      const ie = e as InputEvent;
+      if (!this.composing && !ie.isComposing) this.cleanNow();
+      this.onTextChanged();
+    });
+    ta.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      // 줄바꿈은 넣지 않는다
+      e.preventDefault();
+      const imeActive = this.composing || e.isComposing || e.keyCode === 229;
+      const justComposed = Date.now() - this.lastCompositionEnd < COMPOSE_END_GUARD_MS;
+      if (imeActive || justComposed) return; // 조합 확정만
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      void this.trySend();
+    });
+    for (const ev of ['select', 'keyup', 'click', 'focus', 'blur']) ta.addEventListener(ev, rememberCaret);
+  }
+
+  private onTextChanged(): void {
+    this.caret = this.ta.selectionStart ?? this.ta.value.length;
+    this.issue = null;
+    this.openError = null;
+    this.analyzeDraft();
+    this.render();
+    this.autoGrow();
+  }
+
+  /** 보이지 않는 문자·공백·분해형 정리(조합 중이 아닐 때만) */
+  private cleanNow(): void {
+    if (this.composing) return;
+    const ta = this.ta;
+    const caret = ta.selectionStart ?? ta.value.length;
+    const c = cleanDraft(ta.value, caret);
+    if (!c.changed) return;
+    ta.value = c.value;
+    try {
+      if (document.activeElement === ta) ta.setSelectionRange(c.caret, c.caret);
+    } catch {
+      // 무시
+    }
+    this.caret = c.caret;
+    if (c.removedInvisible) this.showNotice('보이지 않는 문자를 지웠어요.');
+    else if (c.composedNfc) this.showNotice('풀어 쓴 한글을 완성형 글자로 합쳤어요.');
+  }
+
+  private showNotice(text: string): void {
+    this.noticeEl.textContent = text;
+    this.noticeEl.hidden = false;
+    announce(text);
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => {
+      this.noticeEl.hidden = true;
+    }, 5000);
+  }
+
+  private autoGrow(): void {
+    const ta = this.ta;
+    ta.style.height = 'auto';
+    const max = 132;
+    ta.style.height = `${Math.min(ta.scrollHeight, max)}px`;
+    ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden';
+  }
+
+  // ---------------------------------------------------------------- 분석
+
+  private analyzeDraft(): void {
+    const { dict } = this.host;
+    const text = this.ta.value;
+    const base = analyze(text, dict);
+    // 저장된 뜻 선택을 지금 글의 같은 표면형·같은 순서 구간에 다시 맞춘다
+    const nthOf = new Map<string, number>();
+    const slots = base.pendingSenses.map((p) => {
+      const n = nthOf.get(p.surface) ?? 0;
+      nthOf.set(p.surface, n + 1);
+      return { p, nth: n };
+    });
+    const kept: Selection[] = [];
+    const applied: SenseChoice[] = [];
+    for (const sel of this.selections) {
+      const slot = slots.find((s) => s.p.surface === sel.surface && s.nth === sel.nth);
+      if (!slot || !slot.p.candidates.some((c) => c.lexemeId === sel.lexemeId)) continue;
+      if (applied.some((a) => a.start === slot.p.start)) continue;
+      kept.push(sel);
+      applied.push({ start: slot.p.start, end: slot.p.end, surface: slot.p.surface, lexemeId: sel.lexemeId });
+    }
+    this.selections = kept;
+    this.applied = applied;
+    this.base = base;
+    this.final = applied.length ? analyze(text, dict, { choices: applied }) : base;
+    this.annots = annotate(this.final, this.host.mine());
+
+    if (this.host.onDraftLexemes) {
+      const ids = new Set<string>();
+      for (const m of this.final.morphs) {
+        if (m.kind === 'move' && m.lexemeId) ids.add(m.lexemeId);
+        if (m.kind === 'ambiguous') for (const c of m.candidates ?? []) ids.add(c);
+      }
+      const list = [...ids];
+      const key = list.join('|');
+      if (key !== this.lastDraftKey) {
+        this.lastDraftKey = key;
+        this.host.onDraftLexemes(list);
+      }
+    }
+  }
+
+  /** 방금 넣은 구간 안의 뜻 미선택 구간을 그 표제어로 고른다(choicesFor) */
+  private pickSenseInRange(lexemeId: string, start: number, end: number): void {
+    const candidates = choicesFor(this.base, lexemeId).filter((c) => c.start < end && c.end > start);
+    for (const c of candidates) this.choose(c.surface, c.start, lexemeId);
+  }
+
+  private choose(surface: string, start: number, lexemeId: string | null): void {
+    let nth = 0;
+    for (const p of this.base.pendingSenses) {
+      if (p.start === start) break;
+      if (p.surface === surface) nth += 1;
+    }
+    this.selections = this.selections.filter((s) => !(s.surface === surface && s.nth === nth));
+    if (lexemeId) this.selections.push({ surface, nth, lexemeId });
+  }
+
+  /** 지금 이동 내역(문장 순서) */
+  private movesInOrder(): MoveLine[] {
+    const order: string[] = [];
+    for (const m of this.final.morphs) if (m.kind === 'move' && m.lexemeId && !order.includes(m.lexemeId)) order.push(m.lexemeId);
+    return order.map((lexemeId) => ({ lexemeId, count: this.final.moves.find((x) => x.lexemeId === lexemeId)?.count ?? 0 })).filter((m) => m.count > 0);
+  }
+
+  private shortages(): Array<{ lexemeId: string; need: number; have: number }> {
+    const mine = this.host.mine();
+    return this.movesInOrder()
+      .map((m) => ({ lexemeId: m.lexemeId, need: m.count, have: mine[m.lexemeId] ?? 0 }))
+      .filter((s) => s.have < s.need);
+  }
+
+  /** 보낼 수 있는가 + 미리보기 글 */
+  private state(): { sendable: boolean; text: string; tone: 'ok' | 'free' | 'block' | 'empty' } {
+    const { dict } = this.host;
+    const f = this.final;
+    const partner = this.host.partnerName();
+    const outside = this.disabledReason ?? this.host.blocked?.() ?? null;
+    if (f.canonical.length === 0) return { sendable: false, text: '글을 쓰거나 [낱말로 만들기]로 골라 보세요.', tone: 'empty' };
+    if (f.errors.length > 0) {
+      const tooLong = f.errors.find((e) => e.code === 'TOO_LONG');
+      if (tooLong) return { sendable: false, text: `보낼 수 없어요: ${tooLong.message}`, tone: 'block' };
+      const first = f.errors[0];
+      return {
+        sendable: false,
+        text: `보낼 수 없어요: 고칠 곳 ${f.errors.length}군데(! 칩). 먼저 "${first.surface}"을(를) 눌러 고쳐 주세요.`,
+        tone: 'block',
+      };
+    }
+    if (f.invalidChoices.length > 0) return { sendable: false, text: '보낼 수 없어요: 고른 뜻이 문장과 맞지 않아요. 다시 골라 주세요.', tone: 'block' };
+    if (f.pendingSenses.length > 0) {
+      const list = f.pendingSenses.map((p) => p.surface).join(', ');
+      return { sendable: false, text: `보낼 수 없어요: 뜻을 골라 주세요(? 칩) — ${list}`, tone: 'block' };
+    }
+    const short = this.shortages();
+    if (short.length > 0) {
+      const list = short.map((s) => `${shortName(dict, s.lexemeId)}(필요 ${s.need} · 있음 ${s.have})`).join(', ');
+      return { sendable: false, text: `보낼 수 없어요: 주머니에 모자라요 — ${list}. 문장 전체가 거절돼요.`, tone: 'block' };
+    }
+    const moves = this.movesInOrder();
+    const mine = this.host.mine();
+    let text: string;
+    let tone: 'ok' | 'free';
+    if (moves.length === 0) {
+      text = '이동 없음 — 무료어만';
+      tone = 'free';
+    } else {
+      const left = moves.map((m) => `${shortName(dict, m.lexemeId)} ${(mine[m.lexemeId] ?? 0) - m.count}`).join(' · ');
+      text = `보내면 ${partner}에게: ${formatMoves(dict, moves, '개')} (내게 남는 것: ${left})`;
+      tone = 'ok';
+    }
+    if (outside) return { sendable: false, text: `${text} · ${outside}`, tone: 'block' };
+    return { sendable: f.ok, text, tone };
+  }
+
+  // ---------------------------------------------------------------- 그리기
+
+  private render(): void {
+    const { dict } = this.host;
+    const f = this.final;
+    this.imeFlag.hidden = !this.composing;
+    const len = f.canonical.length;
+    this.counterEl.hidden = len < MAX_TEXT_LEN - 40;
+    this.counterEl.textContent = `${len}/${MAX_TEXT_LEN}자`;
+    this.counterEl.classList.toggle('over', len > MAX_TEXT_LEN);
+
+    // 형태 칩
+    const chips: HTMLElement[] = [];
+    for (const an of this.annots) {
+      if (an.status === 'space') continue;
+      const m = f.morphs[an.index];
+      let surface = m.surface;
+      const chosen = m.kind === 'move' && m.lexemeId && (m.candidates?.length ?? 0) > 1;
+      if (chosen) {
+        const lbl = dict.moving.get(m.lexemeId as string)?.senseLabel;
+        if (lbl) surface = `${surface}(${lbl})`;
+      }
+      const label = `${STATUS_GLYPH[an.status]} ${surface} ${an.label}`;
+      const cls = `chip morph st-${an.status}${this.composing ? ' tentative' : ''}`;
+      const title = m.note ?? (m.kind === 'move' && m.lexemeId ? shortName(dict, m.lexemeId) : '');
+      if (an.status === 'sense' || an.status === 'error' || chosen) {
+        chips.push(
+          h(
+            'button',
+            {
+              type: 'button',
+              class: cls,
+              role: 'listitem',
+              title,
+              'aria-label': an.status === 'error' ? `${label}: 눌러서 고치기` : `${label}: 눌러서 뜻 고르기`,
+              onClick: () => this.onChipClick(m.start, an.status),
+            },
+            label,
+          ),
+        );
+      } else {
+        chips.push(h('span', { class: cls, role: 'listitem', title }, label));
+      }
+    }
+    replaceChildren(this.morphRow, chips);
+    this.morphRow.hidden = chips.length === 0;
+
+    // 뜻 고르기(뜻이 둘 이상인 구간마다 한 줄)
+    const rows: HTMLElement[] = [];
+    const nthOf = new Map<string, number>();
+    for (const p of this.base.pendingSenses) {
+      const nth = nthOf.get(p.surface) ?? 0;
+      nthOf.set(p.surface, nth + 1);
+      const sel = this.selections.find((s) => s.surface === p.surface && s.nth === nth);
+      rows.push(
+        h(
+          'div',
+          { class: 'sense-row', role: 'group', 'aria-label': `"${p.surface}" 뜻 고르기`, dataset: { start: String(p.start) } },
+          h('span', { class: 'row-label' }, `? "${p.surface}" 뜻:`),
+          p.candidates.map((c) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: `btn small sense-btn${sel?.lexemeId === c.lexemeId ? ' selected' : ''}`,
+                'aria-pressed': sel?.lexemeId === c.lexemeId ? 'true' : 'false',
+                disabled: this.ta.readOnly,
+                dataset: { lex: c.lexemeId },
+                onClick: () => {
+                  this.choose(p.surface, p.start, sel?.lexemeId === c.lexemeId ? null : c.lexemeId);
+                  this.issue = null;
+                  this.refresh();
+                  this.senseArea
+                    .querySelector<HTMLButtonElement>(`.sense-row[data-start="${p.start}"] button[data-lex="${CSS.escape(c.lexemeId)}"]`)
+                    ?.focus({ preventScroll: true });
+                  announce(sel?.lexemeId === c.lexemeId ? `"${p.surface}" 뜻 선택을 지웠어요.` : `"${p.surface}" 뜻: ${c.label}`);
+                },
+              },
+              sel?.lexemeId === c.lexemeId ? `● ${c.label}` : c.label,
+            ),
+          ),
+        ),
+      );
+    }
+    replaceChildren(this.senseArea, rows);
+    this.senseArea.hidden = rows.length === 0;
+
+    // 고칠 곳(! 칩을 눌렀을 때)
+    this.renderErrorPanel();
+
+    // 서버 거절 사유
+    if (this.issue) {
+      replaceChildren(
+        this.issueEl,
+        h('strong', null, '! ', this.issue.headline),
+        this.issue.guidance ? h('span', { class: 'issue-guide' }, ' ', this.issue.guidance) : null,
+      );
+      this.issueEl.hidden = false;
+    } else {
+      this.issueEl.hidden = true;
+      this.issueEl.textContent = '';
+    }
+
+    // 미리보기·버튼
+    const st = this.state();
+    this.previewEl.textContent = this.composing ? `입력 중 · 참고용 — ${st.text}` : st.text;
+    this.previewEl.className = `preview tone-${st.tone}`;
+    const n = totalCount(this.movesInOrder());
+    this.sendBtn.textContent = this.sending ? '보내는 중…' : n > 0 ? `보내기 (${n}개 이동)` : '보내기 (이동 없음)';
+    this.sendBtn.disabled = this.sending || !st.sendable;
+    this.ta.readOnly = this.sending || this.disabledReason !== null;
+  }
+
+  private onChipClick(start: number, status: string): void {
+    if (status === 'error') {
+      const idx = this.final.errors.findIndex((e) => e.start === start);
+      this.openError = this.openError === idx ? null : idx;
+      this.render();
+      const first = this.errorPanel.querySelector<HTMLElement>('button');
+      first?.focus();
+      return;
+    }
+    const row = this.senseArea.querySelector<HTMLElement>(`.sense-row[data-start="${start}"]`);
+    const btn = row?.querySelector<HTMLButtonElement>('button');
+    if (btn) {
+      btn.focus();
+      row?.classList.add('flash');
+      window.setTimeout(() => row?.classList.remove('flash'), 700);
+    }
+  }
+
+  private renderErrorPanel(): void {
+    const err = this.openError !== null ? this.final.errors[this.openError] : undefined;
+    if (!err) {
+      this.errorPanel.hidden = true;
+      this.errorPanel.textContent = '';
+      this.openError = null;
+      return;
+    }
+    const close = (): void => {
+      this.openError = null;
+      this.render();
+      this.focusIfDesktop();
+    };
+    replaceChildren(
+      this.errorPanel,
+      h('p', { class: 'error-msg' }, `! ${err.message}`),
+      h(
+        'div',
+        { class: 'error-actions' },
+        err.suggestions.map((s) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn small',
+              disabled: this.ta.readOnly,
+              onClick: () => this.applySuggestion(err.start, err.end, s.replacement, s.lexemeId),
+            },
+            s.replacement === '' ? '이 부분 지우기' : `"${s.label}"(으)로 바꾸기`,
+          ),
+        ),
+        h('button', { type: 'button', class: 'btn small ghost', onClick: close }, '닫기'),
+      ),
+    );
+    this.errorPanel.hidden = false;
+    this.errorPanel.onkeydown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    };
+  }
+
+  /** canonical [start,end) 구간을 바꾼다. 입력칸 값은 cleanDraft 로 canonical(+끝 공백)과 같게 유지된다 */
+  private applySuggestion(start: number, end: number, replacement: string, lexemeId?: string): void {
+    this.cleanNow();
+    let v = this.ta.value;
+    if (!v.startsWith(this.final.canonical)) v = this.final.canonical;
+    let next = v.slice(0, start) + replacement + v.slice(end);
+    const c = cleanDraft(next, start + replacement.length);
+    next = c.value;
+    this.ta.value = next;
+    this.caret = c.caret;
+    this.openError = null;
+    this.issue = null;
+    this.analyzeDraft();
+    if (lexemeId && replacement) this.pickSenseInRange(lexemeId, start, start + replacement.length);
+    this.refresh();
+    this.autoGrow();
+    announce(replacement ? `"${replacement}"(으)로 바꿨어요.` : '그 부분을 지웠어요.');
+    this.focusIfDesktop();
+  }
+
+  /** 휴대폰 화면 키보드를 띄우지 않도록, 정밀 포인터 환경에서만 입력칸으로 돌아간다 */
+  private focusIfDesktop(): void {
+    try {
+      if (window.matchMedia('(pointer: fine)').matches) this.ta.focus({ preventScroll: true });
+    } catch {
+      // 무시
+    }
+  }
+
+  // ---------------------------------------------------------------- 보내기
+
+  private async trySend(): Promise<void> {
+    if (this.sending) return;
+    this.cleanNow();
+    this.analyzeDraft();
+    const st = this.state();
+    if (!st.sendable) {
+      this.render();
+      announce(st.text);
+      return;
+    }
+    const sentText = this.ta.value;
+    const payload: SendPayload = {
+      text: sentText,
+      choices: this.applied.map((c) => ({ ...c })),
+      preview: { canonical: this.final.canonical, moves: this.final.moves.map((m) => ({ ...m })) },
+    };
+    this.sending = true;
+    this.issue = null;
+    this.render();
+    let result: SendResult;
+    try {
+      result = await this.host.send(payload);
+    } catch {
+      result = { ok: false, reason: { code: 'INTERNAL', headline: '보내지 못했어요.', guidance: '잠시 뒤 다시 눌러 주세요.' } };
+    }
+    this.sending = false;
+    if (result.ok) {
+      if (this.ta.value === sentText) {
+        this.ta.value = '';
+        this.caret = 0;
+        this.selections = [];
+      }
+      this.issue = null;
+    } else {
+      this.issue = result.reason;
+      if (result.reason.clearChoices) this.selections = [];
+      announce(`${result.reason.headline} ${result.reason.guidance}`.trim());
+    }
+    this.analyzeDraft();
+    this.render();
+    this.autoGrow();
+  }
+}

@@ -493,8 +493,9 @@ describe('활용 생성', () => {
 
 describe('사전·컴파일', () => {
   it('등록부', () => {
-    expect(CURRENT_DICT_VERSION).toBe('wm-dict-1');
-    expect(listDictVersions()).toEqual(['wm-dict-1']);
+    // 2단계: v1.1(v1의 상위집합)이 새 방의 기본이고 v1은 기존 방 고정용으로 남는다
+    expect(CURRENT_DICT_VERSION).toBe('wm-dict-1.1');
+    expect(listDictVersions()).toEqual(['wm-dict-1', 'wm-dict-1.1']);
     expect(getDictDef('wm-dict-1')).toBe(DICT_V1);
     expect(() => getDictDef('nope')).toThrow();
     expect(getCompiledDict('wm-dict-1')).toBe(dict);
@@ -591,10 +592,10 @@ describe('사전·컴파일', () => {
   it('카드 openers·연습 대본이 분석을 통과한다', () => {
     expect(DICT_V1.cards.map((c) => c.id)).toEqual(['last-train', 'apology-night', 'free-talk']);
     for (const c of DICT_V1.cards) {
-      expect(c.openers.length).toBe(2);
+      expect(c.openers.length).toBe(3);
       for (const o of c.openers) expect(run(o).ok, o).toBe(true);
     }
-    expect(DICT_V1.practice.turns.length).toBe(2);
+    expect(DICT_V1.practice.turns.length).toBeGreaterThanOrEqual(3);
     for (const t of DICT_V1.practice.turns) {
       expect(run(t.you).ok, t.you).toBe(true);
       expect(run(t.partner).ok, t.partner).toBe(true);

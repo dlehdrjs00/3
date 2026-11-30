@@ -1,0 +1,284 @@
+/**
+ * 대화상자·서랍(<dialog>). Esc 로 닫힌다(브라우저 기본 cancel). 바깥(배경)을 눌러도 닫힌다.
+ * - confirmDialog: 확인 한 번(지금 끝내기)
+ * - pickLexeme: 낱말 하나 고르기(손 내밀기)
+ * - openBuilder: [낱말로 만들기] 서랍 — 키보드 없이 문장 완성
+ */
+import { freePalette } from '../../../packages/word-mass/src/analyzer/index.ts';
+import type { CompiledDict } from '../../../packages/word-mass/src/contracts.ts';
+import type { Pocket } from '../../../packages/word-mass/src/ledger/pure.ts';
+import type { Composer } from './composer.ts';
+import { announce, h, replaceChildren } from './dom.ts';
+import { formsOf, shortName } from './lex.ts';
+import { countGlyph } from './pockets.ts';
+
+interface Opened {
+  dialog: HTMLDialogElement;
+  close(): void;
+}
+
+let dialogSeq = 0;
+
+function openDialog(className: string, title: string, body: HTMLElement[], onClosed?: () => void): Opened {
+  dialogSeq += 1;
+  const titleId = `dlg-title-${dialogSeq}`;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const closeBtn = h('button', { type: 'button', class: 'btn small ghost dlg-close', 'aria-label': '닫기' }, '닫기 ✕');
+  const dialog = h(
+    'dialog',
+    { class: `dlg ${className}`, 'aria-labelledby': titleId },
+    h('div', { class: 'dlg-inner' }, h('header', { class: 'dlg-head' }, h('h2', { id: titleId }, title), closeBtn), ...body),
+  );
+  const close = (): void => {
+    if (dialog.open) dialog.close();
+  };
+  closeBtn.addEventListener('click', close);
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) close();
+  });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    onClosed?.();
+    if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+  });
+  document.body.appendChild(dialog);
+  try {
+    dialog.showModal();
+  } catch {
+    dialog.setAttribute('open', '');
+  }
+  return { dialog, close };
+}
+
+export function confirmDialog(opts: { title: string; body: string; confirm: string; cancel: string; danger?: boolean }): Promise<boolean> {
+  return new Promise((resolve) => {
+    let answer = false;
+    const yes = h('button', { type: 'button', class: `btn ${opts.danger ? 'danger' : 'primary'}` }, opts.confirm);
+    const no = h('button', { type: 'button', class: 'btn' }, opts.cancel);
+    const d = openDialog('confirm', opts.title, [h('p', { class: 'dlg-body' }, opts.body), h('div', { class: 'dlg-actions' }, no, yes)], () => resolve(answer));
+    yes.addEventListener('click', () => {
+      answer = true;
+      d.close();
+    });
+    no.addEventListener('click', () => d.close());
+    no.focus();
+  });
+}
+
+/** 이동 낱말 목록(검색) — 누르면 onPick */
+function lexemeList(dict: CompiledDict, mine: Pocket, theirs: Pocket | null, partnerName: string, onPick: (id: string, li: HTMLElement) => void, first: string[] = []): HTMLElement {
+  const search = h('input', { type: 'search', class: 'search', placeholder: '표제어 찾기(예: 저녁, 기다리다)', 'aria-label': '표제어 찾기', enterkeyhint: 'search' });
+  const list = h('ul', { class: 'lex-list' });
+  const ids = [...new Set([...first.filter((id) => dict.moving.has(id)), ...[...dict.movingIds].sort((a, b) => shortName(dict, a).localeCompare(shortName(dict, b), 'ko'))])];
+  const render = (): void => {
+    const q = search.value.trim();
+    const items: HTMLElement[] = [];
+    for (const id of ids) {
+      const name = shortName(dict, id);
+      const lx = dict.moving.get(id);
+      if (q && !name.includes(q) && !(lx?.gloss ?? '').includes(q)) continue;
+      const n = mine[id] ?? 0;
+      const li = h('li', { class: 'lex-item' });
+      const btn = h(
+        'button',
+        { type: 'button', class: 'lex-btn', 'aria-label': `${name}, 내 주머니 ${n}개${theirs ? `, ${partnerName} 주머니 ${theirs[id] ?? 0}개` : ''}. ${lx?.gloss ?? ''}` },
+        h('span', { class: 'lex-name' }, name),
+        h('span', { class: 'lex-gloss' }, lx?.gloss ?? ''),
+        h('span', { class: `lex-count${n === 0 ? ' empty' : ''}` }, `${countGlyph(n)} 나 ${n}`, theirs ? ` · ${partnerName} ${theirs[id] ?? 0}` : ''),
+      );
+      btn.addEventListener('click', () => onPick(id, li));
+      li.appendChild(btn);
+      items.push(li);
+    }
+    if (items.length === 0) items.push(h('li', { class: 'hint' }, '찾는 낱말이 없어요. 이 방 사전에 등록된 낱말만 쓸 수 있어요.'));
+    replaceChildren(list, items);
+  };
+  search.addEventListener('input', render);
+  render();
+  return h('div', { class: 'lex-picker' }, search, list);
+}
+
+/** 손 내밀기: 낱말 하나 고르기 */
+export function pickLexeme(opts: { dict: CompiledDict; mine: Pocket; theirs: Pocket; partnerName: string; first?: string[] }): Promise<string | null> {
+  return new Promise((resolve) => {
+    let picked: string | null = null;
+    const body = [
+      h(
+        'p',
+        { class: 'dlg-body' },
+        `낱말 하나를 골라 ${opts.partnerName}에게 조용히 보여 줘요. 소리·진동은 없고, 잔액은 움직이지 않아요. 상대가 그 낱말을 보낼지는 상대가 정해요.`,
+      ),
+      lexemeList(
+        opts.dict,
+        opts.mine,
+        opts.theirs,
+        opts.partnerName,
+        (id) => {
+          picked = id;
+          d.close();
+        },
+        opts.first,
+      ),
+    ];
+    const d = openDialog('drawer picker', '손 내밀기 — 낱말 고르기', body, () => resolve(picked));
+    d.dialog.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+  });
+}
+
+/** [낱말로 만들기] 서랍 */
+export function openBuilder(opts: { dict: CompiledDict; composer: Composer; mine: () => Pocket; first?: string[]; summary: () => string }): void {
+  const { dict, composer } = opts;
+  const draftEl = h('p', { class: 'draft-mini', 'aria-live': 'polite' });
+  const sumEl = h('p', { class: 'draft-sum' });
+  const refreshDraft = (): void => {
+    draftEl.textContent = composer.text.trim() ? `초안: ${composer.text}` : '초안이 비어 있어요. 아래에서 낱말을 눌러 넣어 보세요.';
+    sumEl.textContent = opts.summary();
+  };
+  const tabMoving = h('button', { type: 'button', role: 'tab', id: 'bt-moving', class: 'tab', 'aria-selected': 'true', 'aria-controls': 'bp-moving' }, '이동어(주머니 낱말)');
+  const tabFree = h('button', { type: 'button', role: 'tab', id: 'bt-free', class: 'tab', 'aria-selected': 'false', 'aria-controls': 'bp-free', tabindex: '-1' }, '무료 낱말');
+  const panelMoving = h('div', { role: 'tabpanel', id: 'bp-moving', class: 'tabpanel', 'aria-labelledby': 'bt-moving' });
+  const panelFree = h('div', { role: 'tabpanel', id: 'bp-free', class: 'tabpanel', 'aria-labelledby': 'bt-free', hidden: true });
+
+  const select = (which: 'moving' | 'free'): void => {
+    const m = which === 'moving';
+    tabMoving.setAttribute('aria-selected', String(m));
+    tabFree.setAttribute('aria-selected', String(!m));
+    tabMoving.tabIndex = m ? 0 : -1;
+    tabFree.tabIndex = m ? -1 : 0;
+    panelMoving.hidden = !m;
+    panelFree.hidden = m;
+  };
+  tabMoving.addEventListener('click', () => select('moving'));
+  tabFree.addEventListener('click', () => select('free'));
+  for (const t of [tabMoving, tabFree]) {
+    t.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const next = t === tabMoving ? tabFree : tabMoving;
+        select(next === tabMoving ? 'moving' : 'free');
+        next.focus();
+      }
+    });
+  }
+
+  // 이동어: 표제어 → 활용·조사 선택지
+  let openLi: HTMLElement | null = null;
+  panelMoving.appendChild(
+    h('p', { class: 'hint' }, '낱말을 누르면 쓸 수 있는 형태가 나와요. 형태를 누르면 초안 커서 자리에 들어가요(잔액은 보낼 때만 움직여요).'),
+  );
+  panelMoving.appendChild(
+    lexemeList(
+      dict,
+      opts.mine(),
+      null,
+      '',
+      (id, li) => {
+        if (openLi && openLi !== li) openLi.querySelector('.form-list')?.remove();
+        const existing = li.querySelector('.form-list');
+        if (existing) {
+          existing.remove();
+          openLi = null;
+          return;
+        }
+        openLi = li;
+        const forms = formsOf(dict, id);
+        const fl = h(
+          'div',
+          { class: 'form-list', role: 'group', 'aria-label': `${shortName(dict, id)} 형태 고르기` },
+          forms.length === 0
+            ? h('span', { class: 'hint' }, '넣을 수 있는 형태가 없어요.')
+            : forms.map((f) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn small form-btn',
+                    onClick: () => {
+                      composer.insert(f.surface, id);
+                      refreshDraft();
+                    },
+                  },
+                  h('span', null, f.surface),
+                  h('small', null, ` ${f.label}`),
+                ),
+              ),
+        );
+        li.appendChild(fl);
+        fl.querySelector<HTMLButtonElement>('button')?.focus();
+      },
+      opts.first,
+    ),
+  );
+
+  // 무료 팔레트
+  for (const g of freePalette(dict)) {
+    panelFree.appendChild(
+      h(
+        'section',
+        { class: 'palette-group' },
+        h('h3', null, `○ ${g.label}`),
+        h(
+          'div',
+          { class: 'palette-items' },
+          g.items.map((it) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn small free-btn',
+                'aria-label': `무료 낱말 ${it} 넣기`,
+                onClick: () => {
+                  composer.insert(it);
+                  refreshDraft();
+                },
+              },
+              it,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  const editRow = h(
+    'div',
+    { class: 'draft-edit' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn small',
+        onClick: () => {
+          composer.deleteLastWord();
+          refreshDraft();
+          announce('마지막 낱말을 지웠어요.');
+        },
+      },
+      '⌫ 마지막 낱말 지우기',
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn small ghost',
+        onClick: () => {
+          composer.clearDraft();
+          refreshDraft();
+          announce('초안을 모두 지웠어요.');
+        },
+      },
+      '모두 지우기',
+    ),
+  );
+  const done = h('button', { type: 'button', class: 'btn primary' }, '다 만들었어요 · 닫기');
+  const d = openDialog('drawer builder', '낱말로 만들기', [
+    draftEl,
+    editRow,
+    h('div', { class: 'tabs', role: 'tablist', 'aria-label': '낱말 종류' }, tabMoving, tabFree),
+    h('div', { class: 'builder-scroll' }, panelMoving, panelFree),
+    h('footer', { class: 'dlg-foot' }, sumEl, done),
+  ]);
+  done.addEventListener('click', () => d.close());
+  refreshDraft();
+  tabMoving.focus();
+}
