@@ -76,7 +76,7 @@ export function getCompiledDict(version: string): CompiledDict; // 캐시
 1. NFC 정규화(분해형 정상 한글 → 완성형). 바뀌면 notice `NFC_COMPOSED`.
 2. 보이지 않는 문자 제거 → `INVISIBLE_REMOVED`: U+200B–200F, U+202A–202E, U+2060–2064, U+2066–2069, U+FEFF, U+00AD,
    U+034F, U+180E, U+FE00–FE0F, U+E0000–E007F, 한글 채움 문자 U+115F, U+1160, U+3164, U+FFA0.
-   제거 뒤 이어 붙은 글자는 그대로 분석된다("사​랑해" → "사랑해" → [사랑] 1개). 우회 불가.
+   제거 뒤 이어 붙은 글자는 그대로 분석된다("사\u200B랑해" → "사랑해" → [사랑] 1개). 우회 불가.
 3. 공백류(탭·줄바꿈·NBSP 등) 연속 → 공백 하나, 앞뒤 공백 제거 → `WHITESPACE_COLLAPSED`.
 4. 그 밖의 제어문자 → 오류 `CONTROL`. 빈 결과 → `EMPTY`. `MAX_TEXT_LEN` 초과 → `TOO_LONG`.
 
@@ -147,7 +147,7 @@ NFKC는 쓰지 않는다(호환 자모가 반쯤 조합되는 우회 경로가 �
 | 고마워 / 싫어 | 고맙다×1 / 싫다×1 | |
 | 기다려 줘 | 기다리다×1 | 줘는 보조용언(무료) |
 | 그거 줘 | 주다×1 | 본동사 |
-| 사​랑해(제로폭 포함) | 사랑×1 | 제거 후 분석 |
+| 사\u200B랑해(제로폭 포함) | 사랑×1 | 제거 후 분석 |
 | ㅅㄹㅎ | 오류 JAMO | 우회 불가 |
 | saranghae / 사랑해♡ | 오류 FOREIGN / EMOJI | |
 | 사랑햏 | 오류 UNREGISTERED | |
@@ -259,3 +259,27 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
 4. B "내가 얼마나 더 기다려야 해?" → 기다리다 1:1, 조금 0:2 (이제 A는 "더 기다려" 가능)
 5. A "미안해" → 미안 0:2, 이어 B "아직도 뭐가 미안한지 몰라?" → 미안 1:1 (대안: B "다 알아. 이리 와" → 미안 0:2 유지)
 6. B "사랑해" → 사랑 2:0, 이어 A "사랑해, 진짜 사랑해" → 사랑 0:2. (A가 1개일 때 두 번 쓰면 문장 전체 거절)
+
+## 7. 1단계 통합 결정 (팀장)
+
+1단계 보고서의 계약 변경 요청을 다음과 같이 확정한다.
+
+- **R2 보강**: 단어 수 최소 → 동률이면 **이동어 단어가 더 많은 분해** → 그다음 앞 단어가 긴 분해. (`나만나`가 나만+나로 읽혀 [만나다]가 무료로 빠지는 우회를 막음)
+- **R4 구조 우선순위**: 용언·하다 활용 > 기본형 > 계사 결합 > 조사 결합 > 등록 표면형. 같은 우선순위 안에서 이동 표제어가 둘 이상일 때만 뜻 선택.
+  (`사과하고 싶어` → [사과하다] 확정, `사과를`·`사과`·`꺼져` → 뜻 선택)
+- **뜻 선택 구간**: 체언+조사는 체언 부분, 용언은 어절 전체. `choicesFor(analysis, lexemeId)`(analyzer/index.ts)가 표면형→구간 변환을 해 준다.
+  빌더에서 동형어 선택지를 고르면 클라이언트가 choicesFor로 뜻을 자동으로 채운다.
+- **wm_rooms**에 `joined_a`, `joined_b` 열 추가(어댑터가 입장 상태를 직접 안다).
+- **RoomCore**는 계약 `RoomCoreApi`에 `snapshot(gameId, roomId, seatId): {version, view} | null`, `seatsOf()`를 더한 타입을 반환한다(전송 계층용).
+- **rematchOf** = 끝난 옛 방의 roomId. 요청 연결이 지금 그 방 좌석에 묶여 있어야 한다. 새 판이 이미 있으면 `REMATCH_EXISTS`(메시지에 코드).
+- **방 생성·전송 계층 오류 코드**: initRoom `INVALID_OPTIONS`, `UNKNOWN_DICT`, `REMATCH_FORBIDDEN`, `REMATCH_NOT_ENDED`, `REMATCH_EXISTS` /
+  join `ROOM_NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED` / resume `BAD_KEY` / 전송 `BAD_JSON`, `BAD_REQUEST`, `UNKNOWN_TYPE`, `NOT_BOUND`, `WRONG_ROOM`, `CLOSED`, `INTERNAL`.
+- **거절 detail 형식**(원문·표면형 없음, 코드·구간·표제어 id만):
+  `ANALYSIS_ERROR {errors:[{code,start,end}]}`, `SENSE_REQUIRED {pending:[{start,end,candidates}]}`, `SENSE_INVALID {invalid:[{start,end,lexemeId}]}`,
+  `PREVIEW_MISMATCH {moves}`, `INSUFFICIENT {shortages}`, `UNKNOWN_LEXEME {lexemeId}`, `STALE_VERSION {expectedVersion,currentVersion}`.
+- **버전**: 생성 1, 상대 입장 +1, 준비·준비 → active(보통 4). ack·signal·withdrawSignal·hideSignal·접속 변화는 같은 버전으로 뷰 재발행.
+- **만료 직후 ≤1초**: tick 전이라도 send는 `ROOM_CLOSED`, 뷰의 messages는 이미 숨김.
+- **서버 시작**: `startServer({port:0, host:'127.0.0.1', dbPath:':memory:', clock, tickMs})` → `{port, close(), tickNow(), core, transport, db}`.
+  가짜 엔진으로 전체 서버: `apps/server/src/app.ts`의 `startAppServer({..., deps})`.
+  테스트 도우미: `packages/word-mass/src/adapter/testHarness.testutil.ts`(FakeClock, makeHarness, activeRoom …).
+- **소스의 보이지 않는 문자 금지**: 파일 쓰기 도구가 `\uXXXX` 이스케이프를 실제 문자로 바꿀 수 있다. 정규식·테스트의 제로폭 문자는 반드시 ASCII 이스케이프로 쓰고, 끝나면 점검한다.
