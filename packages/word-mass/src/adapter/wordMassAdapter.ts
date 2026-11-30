@@ -43,6 +43,7 @@ import {
   type WMView,
 } from '../contracts.ts';
 import { checkMoves, normalizeMoves, sameMoves, type Balances } from '../ledger/pure.ts';
+import { dictFingerprint } from '../dict/fingerprint.ts';
 import { computeAggregate } from './aggregate.ts';
 import { migrateWordMass } from './schema.ts';
 import { WmStore, type RoomRow } from './store.ts';
@@ -497,6 +498,7 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
         phase: room.phase,
         dictVersion: room.dictVersion,
         rulesVersion: room.rulesVersion,
+        dictHash: dictFingerprint(dict.def),
         roleNames: { A: dict.def.roleNames.A, B: dict.def.roleNames.B },
         cardId: room.cardId,
         seats: {

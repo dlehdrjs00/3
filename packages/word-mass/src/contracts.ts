@@ -459,6 +459,8 @@ export interface WMView {
   phase: Phase;
   dictVersion: string;
   rulesVersion: string;
+  /** 사전 내용 지문(dict/fingerprint.ts). 화면 번들의 지문과 다르면 클라이언트가 새로 고침을 안내한다 */
+  dictHash: string;
   roleNames: { A: string; B: string };
   cardId: CardId;
   seats: Record<Seat, { joined: boolean; connected: boolean; ready: boolean }>;
