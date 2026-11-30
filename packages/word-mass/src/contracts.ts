@@ -62,7 +62,10 @@ export interface MovingLexemeDef {
   copula?: boolean;
   /** 어근+하다 결합: '사랑'+하다(동사), '미안'+하다(형용사). 결합형은 이 표제어 1개로 센다(하다 자체는 무료). */
   hada?: 'verb' | 'adj';
-  /** 형용사 어근 + -어하다 결합 허용(미안해하다). hada:'adj'일 때만 의미 있음 */
+  /**
+   * -어하다 결합 허용. 형용사 어근(hada:'adj': 미안→미안해하다)과 형용사 어간(pos:'adj' + stem: 싫→싫어하다, 좋→좋아하다)에 쓴다.
+   * 결합형은 이 표제어 1개로 센다.
+   */
   eoHada?: boolean;
 
   // --- 용언 (동사·형용사) ---
@@ -155,6 +158,12 @@ export interface GoldenTurn {
   choices?: Array<{ surface: string; lexemeId: string }>;
   /** 이 턴이 일부러 거절되어야 하는 경우(단어 부족 등) 기대 코드 */
   expectReject?: string;
+  /**
+   * M6 기록용 순간 표시.
+   * rephrase: 플레이어가 실제 의미를 다른 낱말로 바꿔 쓴 순간(합법, 수락됨)
+   * giveup: 단어가 부족해서 그 문장을 포기한 순간(expectReject 'INSUFFICIENT'와 함께 쓰거나, 보내지 않은 초안)
+   */
+  moment?: 'rephrase' | 'giveup';
   note?: string;
 }
 
