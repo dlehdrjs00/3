@@ -78,6 +78,11 @@ const OWN_TEXT: Record<string, { headline: string; guidance: string }> = {
     headline: '서버에 연결하지 못했어요.',
     guidance: '연결을 확인한 뒤 다시 눌러 주세요.',
   },
+  /** 전송 계층(net.ts): 프레임이 MAX_FRAME_BYTES를 넘었거나 서버가 1009(메시지 너무 큼)로 닫음. 같은 봉투를 다시 보내지 않는다 */
+  TOO_LARGE: {
+    headline: '보낼 내용이 너무 커서 보내지 못했어요.',
+    guidance: '초안은 그대로 있어요. 글을 줄이거나 화면을 새로 고친 뒤 다시 보내 주세요.',
+  },
 };
 
 const PARTNER_FIRST = '상대가 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.';

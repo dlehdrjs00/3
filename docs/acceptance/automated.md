@@ -11,11 +11,11 @@ npx vitest run tests/acceptance      # M1~M6만(약 15초)
 npm test                             # 전체(인수 테스트 포함, 약 20초)
 ```
 
-- 마지막 실행: 2026-11-30(4단계 서버 재수정 뒤, 6.5절), 6개 파일 **122개 테스트 전부 통과**, 인수 테스트만 벽시계 약 10초(파일별: M4 9~11초, M3 1.7~2.5초, 나머지 각 0.5초 안팎).
-  전체 `npx vitest run`은 16개 파일 469개 테스트 전부 통과(4단계 회귀 테스트 파일 3개 추가: `review.test.ts`·`pure.test.ts`·`security.test.ts`, 재수정 회귀 6개 추가), 약 15~20초.
+- 마지막 실행: 2026-11-30(9.3 V1 재수정 뒤, 6.7절), 6개 파일 **122개 테스트 전부 통과**, 인수 테스트만 벽시계 약 13초(파일별: M4 9~11초, M3 1.7~2.5초, 나머지 각 0.6초 안팎).
+  전체 `npx vitest run`은 16개 파일 **490개 테스트** 전부 통과(4단계 회귀 테스트 파일 3개 추가: `review.test.ts`·`pure.test.ts`·`security.test.ts`, 재수정 회귀 6개, 9.3 마무리 회귀 12개, V1 재수정 회귀 9개 추가), 약 20~21초.
   CPU 4개를 다른 작업과 나눠 쓰는 환경이라 시간은 ±30% 흔들린다.
 - 실패하는 테스트 없음. `it.skip`·`it.fails`·완화한 기대값 없음.
-- 4단계(ARCHITECTURE 9.1)로 기대가 바뀐 곳과 새 회귀 테스트는 **6절**에 모았다(서버 독립 검토 S1~S14·C18).
+- 4단계(ARCHITECTURE 9.1)로 기대가 바뀐 곳과 새 회귀 테스트는 **6절**에 모았다(서버 독립 검토 S1~S14·C18, 재검증 뒤 결정 9.3의 V1·V2·N5는 6.6절, V1의 남은 경로(프로토콜 프레임·쓰기 버퍼·HTTP 요청 홍수)는 6.7절).
 
 ### 1.1 실행 환경(모든 항목 공통)
 
@@ -288,7 +288,7 @@ npm test                             # 전체(인수 테스트 포함, 약 20초
 | S12 detail의 임의 문자열 | 어댑터: signal `UNKNOWN_LEXEME`은 detail 없음, `SENSE_INVALID`는 사전에 있는 id만(없으면 구간만), `SENSE_REQUIRED` 후보도 사전 id만, 분석기가 낸 사전 밖 이동 id도 detail 없음 | `review.test.ts` › S12(signal·SENSE_INVALID, core_commands에 글 없음) | r8 (6): signal 거절 detail `undefined`, core_commands에 그 글 없음(전: 저장) |
 | S13 프로토타입 키 | `ledger/pure.ts`: 잔액은 자기 속성으로만 읽음(`Object.hasOwn`, 없는 환경에서는 같은 뜻의 `hasOwnProperty.call`), 잔액 객체는 null-prototype. 시그니처 그대로(연습 모드 공용) | `packages/word-mass/src/ledger/pure.test.ts`(5개: checkMoves·applyMoves·invariantViolations·annotate, `__proto__`가 실제 id여도 이동) | r10: constructor·toString·__proto__·hasOwnProperty 모두 `ok:false`(have 0), applyMoves 예외(전: ok:true, 잔액 오염) |
 | S14 입력 타입 | `ws.ts`: create(gameId)·join(gameId·code)·resume(gameId·roomId·reconnectKey)가 문자열이 아니면 `BAD_REQUEST` | `security.test.ts` › S14(10가지 입력 → BAD_REQUEST, 오류 로그 0줄) | r9: `{"gameId":{"toString":1}}` → BAD_REQUEST, 로그 `[]`(전: INTERNAL + `[ws] 예기치 못한 오류 t=create`). 경로 탈출·64KiB·이상 페이로드 결과는 전과 같음 |
-| C18 보안 헤더 | `apps/server/src/http.ts`: 모든 응답에 `Content-Security-Policy`(9.1의 정확한 값)·`X-Content-Type-Options: nosniff`·`Referrer-Policy: no-referrer`(+ 기존 `X-Frame-Options: DENY`). 빌드 전 안내 페이지의 인라인 `<style>` 제거 | `security.test.ts` › C18(index·SPA 폴백·자산·404·healthz·/ws 426 모두 / 안내 페이지) | 아래 6.2 |
+| C18 보안 헤더 | `apps/server/src/http.ts`: 모든 응답에 `Content-Security-Policy`(9.1의 값. 9.3 N5부터 connect-src는 요청 Host로 만든다, 6.6)·`X-Content-Type-Options: nosniff`·`Referrer-Policy: no-referrer`(+ 기존 `X-Frame-Options: DENY`). 빌드 전 안내 페이지의 인라인 `<style>` 제거 | `security.test.ts` › C18(index·SPA 폴백·자산·404·healthz·/ws 426 모두 / 안내 페이지) | 아래 6.2 |
 
 ### 6.2 빌드된 클라이언트가 CSP 아래에서 도는지(C18)
 
@@ -310,6 +310,9 @@ npm test                             # 전체(인수 테스트 포함, 약 20초
 | `tests/acceptance/helpers.ts` `startRealServer` · `server.test.ts` · `e2e/harness.ts` | 제한 없음 | `limits: RELAXED_LIMITS`(한 IP에서 방을 많이 만드는 시험용). 운영 기본값은 그대로 | S4·S5 |
 | `security.test.ts` › 운영 기본값 | 9.1의 8개 값 | 9.1 값 + IP 공용 버킷 `ipBucketCapacity: 60`·`ipRefillPerSecond: 20`(`RELAXED_LIMITS`에도 넉넉한 값) | N1(6.5) |
 | `security.test.ts` › S5·S11 좌석당 명령 상한 | 상한에 닿은 B의 `end` → `TOO_MANY_COMMANDS` | 방을 닫는 `end`는 처리·저장(상한 + 1), 그 밖의 명령(ack·두 번째 end)은 `TOO_MANY_COMMANDS` | N4(6.5) |
+| `security.test.ts` › 운영 기본값 | 9.1 값 + IP 공용 버킷 | + V1의 `pingBucketCapacity`·`pingRefillPerSecond`·`maxFramesPerSecond`·`maxBytesPerSecond`·`maxIpFramesPerSecond`·`maxIpBytesPerSecond`·`floodPenaltyMs`·`maxPayloadBytes`(값은 6.6) | V1(6.6) |
+| `security.test.ts` › C18 두 개 | 응답 CSP = 9.1의 정확한 값(`connect-src 'self'`) | 응답 CSP = 요청 Host로 만든 값(`connect-src 'self' ws://127.0.0.1:<포트> wss://127.0.0.1:<포트>`). 9.1의 값은 Host가 없거나 형식이 틀릴 때의 값(`CONTENT_SECURITY_POLICY`)으로 그대로 고정 | N5(6.6) |
+| `security.test.ts` › S5 토큰 버킷 | "ping은 제한하지 않는다" | ping은 토큰 버킷에서 쓰지 않는다(V1의 ping 버킷은 이 시험의 `RELAXED_LIMITS`에서 넉넉한 값). 테스트 내용은 그대로 | V1(6.6) |
 
 ### 6.4 E2E(참고, 클라이언트 트랙 소유)
 
@@ -328,8 +331,76 @@ E9: 휴대폰 대화 화면 메시지 영역 비율(19%·12%, 기준 40%). 둘 �
 | N2 체크포인트가 서버를 멈춤·재시도 없음 | `room-core` `checkpoint()`: 체크포인트 동안만 `busy_timeout`을 0으로 낮췄다가 되돌림. 결과 행(busy, log)을 보고 끝나지 못했으면(busy=1·WAL 남음·예외) 미완 표시 → `tick()`마다 다시 시도(닫거나 지운 방이 없어도) | `roomCore.test.ts` › N2(다른 연결이 읽는 중 닫기 < 1초·busy_timeout 5000 복원·-wal 남음 → 읽기 끝난 뒤 tick 한 번에 -wal 0바이트, 끝나면 표시 지움) / `security.test.ts` › N2(openDb 파일 DB, 무작위 한글 20문장: end < 1초 → 읽기 끝난 뒤 tick 한 번에 `.sqlite`·`-wal`·`-shm` 조각 0) | `s_atomic` 5번: end 처리 5,016ms → **3~4ms**. 사본에 tick 한 번을 더한 스크립트(`scratchpad/fix2/n2_ckpt_tick.ts`): 읽기 끝난 뒤 tick → -wal 조각 300/300 → **0**. 감도: 옛 체크포인트로 되돌린 사본에서 두 테스트 실패(5,014ms) |
 | N3 수정 전 서버가 남긴 빈 공간 | `app.ts` `openDb`(파일 DB): `srv_meta` 표시가 없으면 한 번 `VACUUM`(살아 있는 행만 옮겨 써서 옛 빈 페이지·페이지 안 빈 칸이 사라짐) 뒤 표시. 기동 때마다 `wal_checkpoint(TRUNCATE)`(비정상 종료가 남긴 WAL). 실패하면 표시 없이 그대로 열고 다음 기동 때 다시 | `security.test.ts` › N3(secure_delete 끈 옛 설정으로 무작위 한글 30문장 종료 → `.sqlite`에서 검출(감도) → openDb로 열자마자 0, 표시 `1`, 끝난 방·집계는 그대로, 닫은 뒤 0, 두 번째 열기는 VACUUM 안 함) | `s1_legacy`: 새 서버로 연 뒤 freelist 7 → **0**, 방 3개 종료·24시간 삭제 뒤 `.sqlite` 조각 680/1200 → **0/1200**, 닫은 뒤 0. 감도: 정리를 끈 사본에서 N3 실패(조각 280개) |
 | N4 상한에 닿은 좌석은 end도 못 함 | `room-core` command: 상한에 닿으면 어댑터가 **방을 닫는 커밋(closesRoom)** 을 낼 때만 처리·저장, 그 밖의 결과(닫힌 방·버전 불일치·어댑터 거절·닫지 않는 커밋)는 전체 롤백 뒤 `TOO_MANY_COMMANDS`(저장 안 함). 방은 한 번만 닫히므로 좌석당 저장은 최대 상한 + 1. 계약 핵심 규칙 2의 문구 변경을 팀장에게 요청함 | `roomCore.test.ts` › N4(markClose·inc·거절·버전 불일치 모두 되돌림, close는 수락·저장 2001, 닫힌 뒤 재전송 duplicate·새 명령 TOO_MANY_COMMANDS, 다른 좌석은 ROOM_CLOSED 결과) / `security.test.ts` › S5·S11(WebSocket: ack 거절, end 수락·phase ended, 두 번째 end 거절, 재전송 duplicate) | `s_misc` 'S5 좌석당 저장 명령 상한 경계': 상한 뒤 A의 end(새 commandId) TOO_MANY_COMMANDS → **accepted**(B의 send는 이제 닫힌 방이라 rejected). 2000번째 수락·2001번째 거절·중복 재전송은 그대로 |
-| N5 옛 Safari의 CSP `connect-src 'self'` | 고치지 않음(9.1의 정확한 값은 팀장 결정). 이 환경에는 Chromium만 있어 확인하지 못함 | — | 계약 변경 요청으로 넘김: WebKit 버그 201591은 235873(“CSP: Improve compatibility of source matching”, 2022년 1~4월 패치)의 중복으로 닫혔다. 어느 Safari에서 고쳐졌는지는 확인하지 못했다(bugs.webkit.org가 세션 네트워크 밖) |
+| N5 옛 Safari의 CSP `connect-src 'self'` | 이 라운드에서는 고치지 않음(9.1의 정확한 값은 팀장 결정). 팀장이 9.3에서 결정해 **6.6절에서 고쳤다** | — | 계약 변경 요청으로 넘김: WebKit 버그 201591은 235873(“CSP: Improve compatibility of source matching”, 2022년 1~4월 패치)의 중복으로 닫혔다. 어느 Safari에서 고쳐졌는지는 확인하지 못했다(bugs.webkit.org가 세션 네트워크 밖) |
 
 - 운영 기본 제한값으로 도는 `apps/client/smoke.mjs --no-build`(클라이언트 트랙 소유, 확인만, `SMOKE_PORT=8843`, 그때의 `apps/client/dist`): **통과 61, 실패 0**(재접속·같은 commandId 재전송·콘솔 오류 없음 포함).
   검증 담당의 `s_normal_play`(운영 기본값, 20분 정상 대화·다시 붙기 9번): 양쪽 send 150건씩 수락, 늦게 수락된 send 0, 남은 대기 0. `s45_limits`: 결과 그대로(방 20개, join 대입 20건 뒤 1008, 51번째 연결 1013, ping 2만 건 모두 pong).
 
+### 6.6 4단계 재검증 뒤 결정(ARCHITECTURE 9.3) — V1·V2·N5
+
+재검증 담당의 새 결함 V1(처리 비용 폭주, 보통)·V2(정리 표시의 틈, 사소)와 팀장 결정 N5(CSP connect-src)를 고쳤다.
+재현 스크립트는 원본을 고치지 않고 사본(`scratchpad/fix3-server/`)으로 돌렸다. 감도는 저장소 사본(`scratchpad/fix3-server/sens/`)에서 고친 부분만 되돌려 확인했다.
+
+| ID | 고친 곳 | 회귀 테스트(파일 › 테스트) | 재현 다시 돌린 결과(전 → 후)·감도 |
+|---|---|---|---|
+| V1 처리 비용 폭주 | `apps/server/src/ws.ts`: (1) **ping 버킷**(연결당 용량 10·초당 1, 넘으면 `RATE_LIMITED` reqId 포함·연결 유지). (2) `JSON.parse` **전에** 1초 고정 창으로 프레임 수·바이트를 연결(2000프레임·1MiB)과 IP 전체(4000프레임·2MiB)에서 센다. 넘으면 **오류 응답 없이** close 1008 `flood`, 읽기를 멈추고(`pause`) 250ms 뒤 `terminate`. 그 IP는 `floodPenaltyMs`(5초) 동안 새 연결을 받지 않는다(`app.ts`가 업그레이드 전에 HTTP 429로 끊음, 이미 열린 같은 IP 연결은 그대로. 6.7부터는 TCP 연결을 받자마자 끊는다). 로그는 코드만(`[ws] 처리 비용 폭주(프레임 홍수)로 연결을 닫음 code=1008`, IP 없음). (3) WebSocket `maxPayload` 64KiB → **32KiB**(`maxPayloadBytes`), 받기 오류(1009 등) 뒤에는 250ms 뒤 `terminate`(ws의 30초 닫기 대기 동안 상대 바이트를 읽고 버리지 않게) | `security.test.ts` › V1 7개: ping 버킷(3개 뒤 RATE_LIMITED, 1초 뒤 다시 / 운영값에서 20초마다 ping + 복귀 ping 두 번씩 30주기·연속 10개 모두 pong) / 연결 창(51번째 프레임에 1008, 응답 50개·오류 응답 0, 같은 IP 새 연결 429·다른 IP 열림·먼저 열린 같은 IP 연결 그대로, 5초 뒤 열림, 로그 한 줄) / 창 갱신·바이트 상한 / IP 창(연결 셋 합 30 뒤 넘게 만든 연결만 1008, 다른 IP 따로) / 운영값 작은 ping 2만 개(응답 ≤ 2000, pong 10, 429) / **정상 클라이언트 최대 버스트**(아래) / maxPayload(이론상 최대 정상 send 프레임 처리, 32KiB+1 → 1009·연결 정리) | `v_flood_proc` 사본(운영 기본값, 서버·공격자·피해자 별도 프로세스, 공격 4초): 다른 IP 피해자 ping p50 **444~940ms → 0.4~0.8ms**, send p50 **439~940ms → 1.2~1.9ms**, 공격 연결을 서버가 닫음 **0 → 모든 경우**(아래 표). 감도: 프레임 계량·ping 버킷을 끈 사본에서 V1 7개 중 5개 실패(최대 버스트·maxPayload는 정상 경로 확인이라 통과) |
+| V2 정리 표시의 틈 | `apps/server/src/app.ts` `openServerDb`(`openDb`는 DB만 돌려주는 얇은 포장): 표시 확인은 `sqlite_master` 조회로만(쓰기 없음) → 표시가 없으면 **`VACUUM`을 표시 테이블 생성보다 먼저** → 기동 체크포인트는 기다리지 않고(busy_timeout 0) 결과 행(busy·log)을 본다 → **VACUUM과 체크포인트가 둘 다 끝났을 때만** 표시를 남긴다. 체크포인트가 끝나지 못하면 `checkpointPending`을 돌려주고 `startAppServer`가 room-core에 넘긴다. room-core(`roomCore.ts`): 옵션 `checkpointPending`(첫 tick부터 재시도), `onCheckpointed`(체크포인트가 끝날 때마다 알림 → 서버가 그때 표시를 남김) | `security.test.ts` › V2 두 개(옛 설정 DB + **다른 프로세스**(자식 node)의 읽기 트랜잭션 → 기동 < 2초, 표시 없음, `-wal` 조각 0 → 읽기 끝난 뒤 첫 tick(종료·삭제 없음)에 `.sqlite`·`-wal` 조각 0·표시 `1`·집계 그대로 → 다음 기동은 할 일 없음 / 표시가 있는 DB의 비정상 종료 `-wal` + 읽기 → `checkpointPending: true` → 첫 tick에 `-wal` 0바이트) / `roomCore.test.ts` › V2(옵션 없으면 tick이 체크포인트 안 함, 있으면 읽는 중엔 기다리지 않고 미완 → 읽기 끝난 뒤 첫 tick에 0바이트·알림 1번, 끝난 뒤 다시 안 함, 방 닫기 때도 알림, 알림 쪽 예외는 명령에 번지지 않음) | `v_n3` (b) 사본 + 실제 서버 조립판(`v2_n3b.ts`, 읽기는 별도 프로세스): 기동 **5,047ms → 9ms**, 기동 직후 `-wal` 조각 **180 → 0**, 표시 **'1'(정리 안 됐는데) → 없음**, 읽기 끝난 뒤 첫 tick에 `.sqlite` 조각 **880 → 0**·표시 `1`(전: tick 3번 뒤에도 880/180). (a)·(c)는 전과 같음((c) 쓰기 잠금 중 기동은 VACUUM이 busy_timeout 5초를 기다린 뒤 실패, 표시 없이 열리고 다음 기동에 정리). 감도: 옛 순서·옛 표시로 되돌리면 V2 두 개 실패(표시 `'1'`, `checkpointPending` 없음), 순서만 되돌리면 첫 번째가 실패(`-wal` 조각 180), room-core 옵션을 무시하면 room-core V2 실패 |
+| N5 CSP connect-src | `apps/server/src/http.ts`: 요청마다 `securityHeaders(req)`. Host가 `^[A-Za-z0-9.-]+(:\d{1,5})?$` 또는 대괄호 IPv6 `^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$`이고 260자 이하면 `connect-src 'self' ws://<Host> wss://<Host>`, 아니면(없음 포함) `connect-src 'self'`만(`CONTENT_SECURITY_POLICY`, 9.1 값). 나머지 지시어 7개는 9.1 그대로 | `security.test.ts` › N5 두 개(맞는 Host 7종·틀린 Host 18종의 정확한 값, 지시어 8개 이름·순서 고정 / 원시 HTTP 요청으로 Host에 공백·세미콜론·따옴표·쉼표·추가 출처를 넣어도 `/`·`/healthz`·404 모두 9.1 값, Host 없는 HTTP/1.0도 9.1 값, LAN IP·IPv6·이름은 그 Host) / C18 두 개(기대를 새 형식으로) | Playwright(전역 Chromium, 그때의 `apps/client/dist` 사본, 운영 기본 제한값, 포트 8843): `http://127.0.0.1:8843`과 `http://wm-lan.test:8843`(E16과 같은 `--host-resolver-rules`) 둘 다 응답 CSP가 그 Host의 ws:·wss:, 한 판 + B 오프라인 중 A가 8개 → 복귀(ack 몰림) 모두 전달, **CSP 위반 0·콘솔 오류 0·홍수 로그 0**. 감도: 언제나 9.1 값을 쓰게 되돌리면 C18 두 개와 N5 실제 요청 테스트 실패. 옛 Safari 실기기 확인은 `docs/acceptance/devices.md`(클라이언트 트랙) |
+
+#### V1 제한값을 정한 근거(apps/client/src 기준)
+
+- **ping**: 클라이언트는 20초마다(`PING_EVERY_MS`) + 화면·온라인 복귀 때 ping한다. 클라이언트 트랙의 같은 라운드 수정으로 응답을 기다리는 중이나 직전 ping 뒤 2초 안에는 보내지 않는다. 초당 1개·용량 10이면 닿을 수 없다(설사 닿아도 클라이언트는 `RATE_LIMITED` 응답을 '서버 살아 있음'으로 본다).
+- **정상 클라이언트의 최대 순간 버스트**: ack는 메시지마다 명령 하나다(`chat.ts flushAcks`, 묶지 않음). 방 메시지 상한이 300이라 받은 쪽에 확인 안 한 메시지는 최대 300개. 재연결 직후 `resume` 1 + 응답을 못 받은 명령 전부(ack 최대 300 + send 1 + 손 내밀기 등 몇 개)를 한꺼번에 보낸다(`net.ts flush`). 버킷(연결 20·IP 60)을 넘은 것은 `RATE_LIMITED` → 0.5~2초 뒤 같은 봉투로 최대 6번 재시도하므로, 대기 명령 하나가 1초 창에 많아야 두 번 더 간다. 이론상 최대 ≈ 1 + 2 × 305 ≈ **620프레임/창**, 바이트는 ack 프레임 약 200B × 620 + send 몇 개 ≈ **170KB/창**. 연결 상한 2000은 그 3.2배, 바이트 1MiB는 6배다. IP 상한 4000·2MiB는 같은 NAT의 두 사람이 동시에 최대 버스트를 내도(≈1240) 닿지 않는다.
+  회귀 테스트(위 '정상 클라이언트 최대 버스트')는 제한 시계를 멈춰 모든 프레임이 한 창에 들어가는 가장 나쁜 경우로, 같은 IP 두 사람이 각각 resume + ack 300(또는 send 재전송 300) + send + ping에 RATE_LIMITED 재시도 두 번씩 → 연결당 **864~867프레임**, 둘 다 연결 유지·모든 프레임에 응답.
+- **maxPayload**: 실제 분석기·사전으로 잰 가장 큰 정상 send 프레임은 **5.8KB**(뜻 선택이 필요한 2글자 낱말 반복 67개, 200자)·이동어 72종 3.6KB이고, 원문을 서버 허용 최대 2000자까지 보이지 않는 문자로 채우면 11.2KB, 이론상 최악(1800자가 JSON에서 6바이트로 이스케이프되는 세로 탭)은 약 17KB다(측정 스크립트 `scratchpad/fix3-server/frame_size.ts`). 32KiB는 보통 최대의 5.6배, 원문 최대 채움의 2.9배이고 이론상 최악도 통과한다(회귀 테스트로 고정). 클라이언트는 같은 라운드에서 16KiB를 넘는 명령을 보내지 않게 했다(`net.ts MAX_FRAME_BYTES`).
+- **벌점 5초와 같은 IP 정상 사용자**: 벌점은 새 연결만 막고 이미 열린 같은 IP 연결은 끊지 않는다. 영향은 (1) 벌점 5초 안에 다시 연결하려던 같은 IP 사용자가 백오프 뒤(최대 약 7초) 붙는 것, (2) IP 창이 넘친 바로 그 1초 창의 남은 시간에 프레임을 보낸 같은 IP 연결도 1008로 닫히는 것(재연결 후 같은 봉투로 재전송)뿐이다. 같은 IP에서 공격이 이어지는 동안은 N1의 IP 공용 토큰 버킷 때문에 원래도 그 IP 사용자의 명령이 `RATE_LIMITED`를 받는다(한 호스트·LAN 배치 전제, README).
+
+#### 재현 다시 돌린 결과(공격 4초, 운영 기본 제한값, 공격자는 끊기면 바로 다시 붙음)
+
+`scratchpad/fix3-server/v_flood2.ts`(검증 담당 `v_flood_proc.ts` 사본에 '공격자가 4초 내내 다시 붙기'·'상한 바로 아래'·30KB 프레임 경우를 더함). 피해자 두 사람은 다른 IP에서 대화 중(ping 25ms마다, send 400ms마다). 합격 기준: ping·send p50 ≤ 50ms, p99 ≤ 300ms(첫 0.5초 제외).
+
+| 경우 | 공격자(서버가 닫은 연결·429 거절) | 피해자 ping p50 / p99 / 최대 | 피해자 send p50 / p99 | 판정 |
+|---|---|---|---|---|
+| 기준선(공격 없음) | — | 0.7 / 1.8 / 2.2ms | 1.7 / 3.2ms | — |
+| (1) 60KB ping × 49 | 196·0(1009, maxPayload) | 0.6 / 6.0 / 6.0ms | 1.3 / 2.0ms | 합격 |
+| (2a) 끝이 깨진 60KB × 49 | 196·0 | 0.5 / 6.9 / 8.0ms | 1.8 / 7.5ms | 합격 |
+| (2b) 토큰 넘긴 60KB cmd × 49 | 147·0 | 0.6 / 7.5 / 10.4ms | 1.8 / 4.0ms | 합격 |
+| (3) 40KB 프레임 × 49 | 294·0 | 0.4 / 8.0 / 9.6ms | 1.5 / 2.1ms | 합격 |
+| (5) 30KB ping × 49(바이트 상한) | 49·18,402 | 0.7 / 2.3 / 4.0ms | 1.6 / 2.6ms | 합격 |
+| (1s) 작은 ping × 49 | 49·23,582 | 0.5 / 2.7 / 3.3ms | 1.5 / 1.9ms | 합격 |
+| (1s-1) 작은 ping × 1 | 1·677 | 0.5 / 2.5 / 2.7ms | 1.8 / 2.4ms | 합격 |
+| (2s-1) 토큰 넘긴 작은 cmd × 1 | 1·669 | 0.5 / 2.4 / 2.7ms | 1.5 / 2.5ms | 합격 |
+| (2s-2) 1바이트 `x` × 1 | 1·674 | 0.5 / 3.5 / 17.5ms | 1.6 / 2.2ms | 합격 |
+| (4) 상한 바로 아래: 토큰 넘긴 cmd × 49연결 × 초당 80(IP 합 3920) | 0·0(닫히지 않음, 4초 15,680건 모두 응답) | 0.6 / 4.3 / 6.9ms | 2.0 / 4.2ms | 합격 |
+| (4-1) 상한 바로 아래: ping × 1연결 × 초당 1990 | 0·0 | 0.7 / 3.2 / 3.3ms | 1.9 / 2.5ms | 합격 |
+
+60KB·40KB 프레임은 이제 maxPayload(32KiB)에 걸려 1009로 닫히고 벌점은 없다(정상 클라이언트는 16KiB를 넘는 명령을 보내지 않지만, 큰 프레임의 처리 비용은 위처럼 작아 벌점까지 두지 않았다). 원래 `v_flood_proc.ts` 사본(공격자가 끊기면 끝남)도 모든 경우 공격 연결을 서버가 닫았고(closedByServer 1~49) 피해자 ping p50 0.4~0.7ms·p99 ≤ 69ms다.
+
+#### 정상 놀이 회귀(운영 기본 제한값, 검증 담당 스크립트 사본)
+
+- `s_normal_play`(같은 IP 두 사람 20분, A 9번 다시 붙기, B 30초 숨긴 뒤 ack 몰아 보내기): send **150/150씩 수락**, RATE_LIMITED 0, 연결 끊김은 의도한 다시 붙기 9번뿐, `MESSAGE_LIMIT`는 300개 뒤에만(전과 같음).
+- `v_flaky`(같은 IP, 4분, A 3초·B 4.5초마다 다시 붙기 132번): send **80/80 수락**, RATE_LIMITED 0(전과 같음).
+- `s5_bypass`: (1) 한 연결 파이프라인 2000건 → 처리 19·RATE_LIMITED 1980(전과 같음) 뒤 2001번째 프레임에서 1008. (2) 다시 붙기 반복 → 처리 13건/초(전과 같음), 그 IP 합이 4000프레임을 넘자 1008 + 3초 동안 429 392번. (3) 49연결 다시 붙기 → 19건/초(전과 같음), 닫힘 0. 피해자 ping p99 4~33ms.
+- `s45_limits`: (a) create 3000건 파이프라인 → 방 20개·RATE_LIMITED 1980(전과 같음) 뒤 1008, 같은 IP 새 연결은 4번 429 뒤 4초에 열림. (b) join 대입 → 20건 뒤 1008(전과 같음). (c) 51번째 연결 1013(전과 같음). (d) 2KB ping 2만 건 → 전: 모두 pong → 후: pong 10·RATE_LIMITED 505 뒤 바이트 상한(1MiB)으로 1008.
+
+### 6.7 V1 재수정: 프로토콜 프레임(V1-B1)·쓰기 버퍼(V1-B2)·HTTP 요청 홍수(V1-B3)
+
+6.6의 V1을 재검증 담당이 '부분'으로 판정했다. 앱 메시지 홍수는 막혔지만, 계량이 ws의 `'message'` 이벤트에서만 돌아 **WebSocket 프로토콜 프레임**(제어 ping·요청 없는 pong·FIN 없는 프레임 뒤 길이 0 이어짐 프레임)은 세지 않았고(V1-B1),
+ws의 자동 pong이 쓰기 버퍼를 보지 않아 응답을 읽지 않는 연결 하나로 서버 메모리가 8초에 1.8GiB가 됐고(V1-B2), HTTP 요청에는 빈도 제한이 없었다(V1-B3).
+재현은 원본을 고치지 않고 사본(`scratchpad/fix5-server/`)으로 먼저 다시 돌려 모두 사실임을 확인했다(아래 '전' 숫자). 감도는 고친 부분을 하나씩 되돌려(7가지) 새 테스트가 실패하는지 확인했다.
+
+| ID | 고친 곳 | 회귀 테스트(`apps/server/src/security.test.ts` › V1 재수정) | 재현 다시 돌린 결과(전 → 후)·감도 |
+|---|---|---|---|
+| V1-B1 프로토콜 프레임 | `ws.ts`: **소켓 단계 계량**. 연결마다 소켓에 `prependListener('data')`를 붙여 ws 수신기보다 먼저, 받은 바이트에서 프레임 머리만 읽어(`scanFrames`, 머리 최대 14바이트, 페이로드는 건너뜀) 앱 메시지·제어 ping·pong·이어짐(길이 0 포함)·close까지 **모든 프레임**을 1초 창(연결 2000·IP 4000프레임, 바이트는 소켓이 받은 그대로 연결 1MiB·IP 2MiB)에 센다. 넘으면 그 조각을 ws가 해석하기 전에 닫는 중으로 표시하고 1008 `flood` + 벌점(6.6과 같음). `app.ts`: `WebSocketServer({ autoPong: false })`, 제어 ping은 앱 ping과 **같은 ping 버킷** 안에서만 같은 값으로 pong(넘치면 답하지 않음). 제한으로 거절하는 연결(벌점 중·IP당 연결 수 상한)과 join 실패 상한 1008·서버 종료도 알린 뒤 읽기를 멈추고 250ms 뒤 끊는다(닫는 동안 30초씩 프레임을 처리하지 않게) | `scanFrames` 경계(길이 0·125·16비트·64비트·이어짐·제어 프레임을 1·2·3·5·7·13·14·64·1000·65536바이트 단위와 모든 자리 둘로 잘라 넣어도 같은 수, 상한에서 멈춤) / 제어 ping(버킷 3개까지 같은 값 pong, 앱 ping과 버킷 공유, 넘치면 답 없음·연결 유지, 1초 뒤 다시) / **운영값 `ws.ping()` 3만 개 → 1008**, pong ≤ 10, 같은 IP 새 연결 거절, 다른 IP 열림 / **운영값 원시 소켓**: 길이 0 제어 ping·요청 없는 pong·FIN 없는 텍스트 뒤 길이 0 이어짐 홍수 → 셋 다 서버가 닫고 그 IP 벌점, 다른 IP 정상 / 연결 수 상한으로 거절한 연결이 프레임을 계속 보내도 2초 안에 끊김 | `v5_flood` 사본(운영 기본값, 서버·공격자·피해자 별도 프로세스, 4초): 서버가 닫은 연결 **모든 경우 0 → 모든 경우 전부**. 제어 ping×49: 피해자 send **3,901ms → p99 2.1ms**, 서버 CPU 99% → 18%. 길이 0 ping×49: 공격 뒤 13초 멈춤 → ping p99 19.6ms(0.5초 뒤 4.6ms), CPU 106% → 20%. pong×49: send 3,101ms → p99 2.2ms. 이어짐×49: send 3,409ms → p99 8.8ms, 이어짐×1: ping p50 69ms → 0.6ms. `v5_penalty` (5) `ws.ping()` 3만 개: 열림·벌점 없음 → **1008 'flood'·같은 IP 새 연결 거절**. 감도: 소켓 계량을 떼면 2개, `autoPong: true`면 1개 실패 |
+| V1-B2 쓰기 버퍼 | `ws.ts`: 보낼 때(응답·뷰·pong)와 생존 확인 때 `bufferedAmount`를 본다. 연결당 **8MiB**(`maxBufferedBytes`)를 넘거나, 자기 버퍼가 쌓인 연결에서 그 IP 연결들의 합이 **16MiB**(`maxIpBufferedBytes`)를 넘으면 그 연결을 바로 `terminate`(로그 `[ws] 읽지 않는 연결의 쓰기 버퍼가 상한을 넘어 끊음`). 잘 읽는 연결은 버퍼가 0이라 IP 합은 계산하지 않는다. 보낼 메시지는 UTF-8 `Buffer`로 바꿔 텍스트 프레임으로 보낸다(문자열을 넘기면 대기열에 JS 문자열로 남고 `bufferedAmount`가 UTF-16 단위라 한국어는 실제 바이트의 1/3로 세어진다). **생존 확인 ping에 연결마다 무작위 8바이트**를 싣고 같은 값의 pong만 살아 있다고 본다(읽지 않으면서 요청 없는 pong만 보내 30초 생존 확인을 피하지 못하게). 시험용 `transport.heartbeat()` | 쓰기 버퍼(연결): 300개 메시지 방에서 읽지 않는 원시 연결이 resume 80번(응답 약 143KB씩) → 상한 1MiB로 그 연결만 끊김·로그 한 줄, 같은 IP의 읽는 연결은 그대로 / 쓰기 버퍼(IP 합): 연결 상한 64MiB·IP 상한 14MiB, 같은 IP 읽지 않는 연결 하나(resume 95번)·다른 IP 하나는 그대로 → 같은 IP 둘째가 같은 양을 받으면 **하나만** 끊김, 읽는 연결 그대로 / 생존 확인: 요청 없는 pong만 보내는 읽지 않는 연결은 다음 확인에서 끊기고, 자동 pong 하는 연결은 세 번 모두 산다 | `v5_flood ctlping1_noread`(8초): RSS **78→1,833MiB → 79→최대 82MiB**, 서버가 닫은 연결 0 → 2(프레임 창에서 닫히고 다시 붙은 연결도 닫힘). 49연결: 74→1,452MiB → 75→최대 91MiB. 읽지 않는 resume 증폭(`v6_backlog.ts`, 300개 방, 8 IP × 4연결 × 30초): 상한 없음(같은 코드에서 상한만 끔) RSS 88→**706MiB**(외부 버퍼 592MB, 계속 늘어남) → 상한 있음 96→**255MiB에서 멈춤**(외부 버퍼 ≤ 132MB = 8 IP × 16MiB). 피해자 ping p50 1.2ms·p99 20.8ms. 감도: 상한 판정을 끄면 2개, IP 합만 끄면 1개, pong 값 확인을 끄면 1개 실패 |
+| V1-B3 HTTP 요청 홍수 | `ws.ts` `admitHttpRequest(ip)`: IP당 1초 창 요청 수 **200**(`maxHttpRequestsPerSecond`, WebSocket 업그레이드 제외). 넘으면 그 IP에 같은 벌점(`floodPenaltyMs` 5초). `http.ts` `rejectTooManyRequests`: 429 + `Connection: close` + `Retry-After` + 보안 헤더, 앞선 응답이 남은 파이프라인 요청이나 이미 429를 보낸 소켓의 다음 요청은 바로 끊음. `app.ts`: 요청 처리 전에 묻고, 벌점 중인 IP의 **새 TCP 연결은 요청을 읽기 전에 끊는다**(`'connection'`, 파이프라인 파싱·핸드셰이크 비용도 쓰지 않게). 로그는 창마다 한 줄 `[http] 요청 홍수로 429 응답 후 연결을 닫음` | HTTP 요청 창(상한 5): 5개 200 → 6번째 429(Connection: close·Retry-After 5·CSP·nosniff) → 같은 IP 새 TCP 연결은 응답 없이 끊김·WebSocket도 거절, 다른 IP 200, 먼저 열린 같은 IP WebSocket은 pong, 로그 한 줄 → 벌점 뒤 50개 파이프라인은 200 ≤ 5·429 ≤ 1 뒤 서버가 닫음 → 다시 벌점 → 지나면 200 | `v5_flood http_healthz8`(한 IP 8연결 파이프라인, 4초): 요청 76만 개 모두 처리·피해자 ping p50 **1,949ms → 0.5ms**(p99 62ms, 0.5초 뒤 2.9ms), send p50 1,574ms → 2.5ms, 서버가 닫은 연결 0 → 67,261(벌점 중 TCP 연결마다 바로 끊음), CPU 117% → 42%. 감도: 요청 창을 끄면 1개 실패 |
+
+다른 결과(운영 기본 제한값, 사본):
+
+- `v5_flood` 나머지: 연결 반복(`churn49`, 4초 10,205번) 피해자 ping p99 8.8ms. 앱 ping 원시 49연결 p99 8.6ms. 8 IP × 49연결: 상한 바로 아래(IP당 3,920프레임/초) p50 0.6ms·p99 91.5ms(0.5초 뒤 50.1ms), 작은 ping 홍수 p99 31.3ms, 30KB ping p99 21.6ms. 상한 바로 아래 경우는 공격자의 1초 창과 서버의 1초 창이 어긋나는 곳에서 IP 창(4000)을 넘겨 연결 3개가 닫혔다(6.6에서는 0개). 정상 클라이언트의 최대 버스트(약 860프레임/연결)는 두 창에 걸쳐도 2000에 닿지 않는다.
+- `v_flood_proc` 원본 사본 9가지: 모두 closedByServer > 0, 피해자 ping p50 0.5~0.8ms·p99 ≤ 33.3ms. `v_flood2` 12가지 모두 합격(ping·send p99 ≤ 14.4ms, 최대 31ms, 상한 바로 아래 두 경우는 닫힘 0·모두 응답).
+- 정상 놀이: `s_normal_play` send 150/150씩 수락·RATE_LIMITED 0·남은 대기 0, `v_flaky` 80/80 수락·다시 붙기 132번, `v5_ackburst`(ack 300 몰림·같은 IP 두 사람 각 150·300개 방 1초마다 다시 붙기 20번) 서버 close 0·홍수 로그 0 — 모두 전과 같다.
+- 상한: `s45_limits` 방 20개·join 대입 20건 뒤 1008·51번째 1013·2KB ping 2만 → pong 10(전과 같음, 벌점 중 같은 IP 새 연결은 429 대신 TCP 단계에서 끊김). `s5_bypass` 19건 / 13건/초 / 20건/초(전과 같음). `v5_payload` 32,767·32,768B → pong, 32,769·40,000B → 1009, 정상 최대 send 11,203B 통과(전과 같음).
+- Playwright(전역 Chromium, 그때의 `apps/client/dist` 사본, 운영 기본 제한값, 포트 8843): `127.0.0.1`·`localhost`·`wm-lan.test` 세 Host에서 한 판 + B 오프라인 중 A 8개 → 복귀(ack 몰림) 모두 전달, 그 뒤 생존 확인(무작위 값 ping) 3번에도 연결 2개 유지·다음 메시지 전달, CSP 정확한 값·위반 0·콘솔 오류 0·서버 로그 0줄. 텍스트를 Buffer로 보내도 브라우저가 텍스트 프레임으로 받는 것을 함께 확인했다.
+
+6.6에서 기대가 바뀐 테스트(`security.test.ts` › V1): '연결당 프레임 창'은 응답 수가 정확히 50 → **50 이하**(상한을 넘긴 소켓 조각은 해석 전에 통째로 버린다), 벌점 중 같은 IP 새 연결은 HTTP 429 → **연결 거절**(TCP 단계). '운영값 작은 ping 2만 개'는 pong 정확히 10 → **10 이하**. 운영 기본값 테스트에 `maxBufferedBytes`·`maxIpBufferedBytes`·`maxHttpRequestsPerSecond`를 더했다.

@@ -3,7 +3,7 @@
  * 상대가 아직 안 들어왔으면 "상대를 기다리는 중" — 봇은 없다.
  */
 import type { CardId, Seat, WMView } from '../../../packages/word-mass/src/contracts.ts';
-import { announce, h, setBusy } from './dom.ts';
+import { announce, h, setBusy, setLiveText } from './dom.ts';
 import { josa } from './lex.ts';
 import { reasonFromError, reasonFromOutcome, reasonText } from './reasons.ts';
 import type { PhaseScreen, RoomCtx } from './room.ts';
@@ -47,11 +47,11 @@ export class LobbyScreen implements PhaseScreen {
     const link = joinLink(v.code);
     const linkInput = h('input', { type: 'text', class: 'link-input', readonly: true, value: link, 'aria-label': '초대 링크' });
     const copyBtn = h('button', { type: 'button', class: 'btn' }, '링크 복사');
+    // 스스로 읽히는 낭독 영역(aria-live): announce()로 다시 알리지 않는다(두 번 읽힘). 같은 결과를 다시 누르면 비웠다가 다시 써서 다시 읽힌다
     const copyStatus = h('span', { class: 'hint', 'aria-live': 'polite' });
     copyBtn.addEventListener('click', async () => {
       const ok = await copyText(link, linkInput);
-      copyStatus.textContent = ok ? '✓ 링크를 복사했어요. 상대에게 보내 주세요.' : '복사하지 못했어요. 위 링크를 길게 눌러 복사해 주세요.';
-      announce(copyStatus.textContent);
+      setLiveText(copyStatus, ok ? '✓ 링크를 복사했어요. 상대에게 보내 주세요.' : '복사하지 못했어요. 위 링크를 길게 눌러 복사해 주세요.', true);
     });
 
     const mkSeat = (s: Seat): { joined: HTMLElement; conn: HTMLElement; ready: HTMLElement; row: HTMLElement } => {
@@ -73,6 +73,7 @@ export class LobbyScreen implements PhaseScreen {
     this.startBtn = h('button', { type: 'button', class: 'btn primary big start-btn', 'aria-pressed': 'false' }, '시작');
     this.startBtn.addEventListener('click', () => void this.toggleReady());
     this.startNote = h('p', { class: 'start-note', 'aria-live': 'polite' });
+    // 명령 거절·오류 안내: 스스로 읽히는 낭독 영역이므로 announce()와 함께 쓰지 않는다(setLiveText만)
     this.cmdStatus = h('p', { class: 'form-status', 'aria-live': 'polite' });
 
     // 시작 카드 3종
@@ -219,11 +220,10 @@ export class LobbyScreen implements PhaseScreen {
         announce(okText);
       } else {
         const r = reasonFromOutcome(res.outcome, this.ctx.dict, false);
-        this.cmdStatus.textContent = `! ${reasonText(r)}`;
-        announce(this.cmdStatus.textContent);
+        setLiveText(this.cmdStatus, `! ${reasonText(r)}`, true);
       }
     } catch (e) {
-      this.cmdStatus.textContent = `! ${reasonText(reasonFromError(e))}`;
+      setLiveText(this.cmdStatus, `! ${reasonText(reasonFromError(e))}`, true);
     } finally {
       this.busy = false;
       // 단계가 바뀌었으면(시작) 이 화면은 이미 사라졌다

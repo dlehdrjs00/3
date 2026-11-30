@@ -43,7 +43,9 @@ import {
   normMoved,
   pollUntil,
   press,
+  readLog,
   readPockets,
+  readSpyInit,
   roomIdOf,
   sameJson,
   sendCmds,
@@ -90,9 +92,16 @@ async function endNow(P) {
   await press(P, dlg.getByRole('button', { name: '지금 끝내기' }));
 }
 
+/** 서버가 제한으로 닫을 때 쓰는 close 코드(1008 정책·프레임 홍수, 1009 메시지 너무 큼, 1013 연결 수 상한) */
+const LIMIT_CLOSES = [1008, 1009, 1013];
+
 async function consoleCheck(s, allow = null) {
   const errs = allow ? s.consoleErrors.filter((e) => !allow.test(e)) : s.consoleErrors;
   s.ok(errs.length === 0 && s.pageErrors.length === 0, '브라우저 콘솔 오류·페이지 예외 없음', [...s.pageErrors, ...errs].join(' | ') || undefined);
+  // 이 시나리오의 모든 화면에서 서버가 먼저 닫은 연결 가운데 제한 끊김이 없어야 한다(정상 놀이는 프레임 홍수·maxPayload·ping 버킷에 닿지 않음)
+  const all = s.pages.flatMap((p) => (p.__rec?.serverCloses ?? []).map((c) => `${p.__name}:${c.code}`));
+  const limited = s.pages.flatMap((p) => (p.__rec?.serverCloses ?? []).filter((c) => LIMIT_CLOSES.includes(c.code)).map((c) => `${p.__name}:${c.code}`));
+  s.ok(limited.length === 0, `서버가 제한(1008·1009·1013)으로 끊은 연결 0개(서버 쪽에서 닫힌 연결 ${all.length}개 — 시험이 일부러 끊은 것 포함, 코드 ${[...new Set(all.map((x) => x.split(':').pop()))].join('·') || '-'})`, limited.join(', ') || undefined);
 }
 
 // ===========================================================================
@@ -899,16 +908,71 @@ function soundSpy() {
   }
 }
 
+/** 서버가 보낸 것처럼 명령 거절 결과(cmdResult rejected)를 화면에 보낸다(서버로는 보내지 않음) */
+function fakeRejected(conn, j, code, message) {
+  const v = j.env.expectedVersion;
+  conn.ws.send(
+    JSON.stringify({
+      t: 'cmdResult',
+      reqId: j.reqId,
+      response: { outcome: { commandId: j.env.commandId, type: j.env.type, status: 'rejected', code, message, versionAfter: v, at: Date.now() }, duplicate: false, version: v, view: null },
+    }),
+  );
+}
+
 async function E7({ s, srv }) {
-  s.note('A = Pixel 7 세로, B = iPad Pro 11 세로. 소리·진동·알림 호출을 addInitScript로 감시');
+  s.note('A = Pixel 7 세로, B = iPad Pro 11 세로. 소리·진동·알림 호출을 addInitScript로 감시. 낭독 기록 = 낭독 영역(aria-live·role=status) 안의 글 변경(e2e/lib.mjs readSpyInit)');
   const ctxA = await s.context('pixel7');
   const ctxB = await s.context('ipad');
   await ctxA.addInitScript(soundSpy);
   await ctxB.addInitScript(soundSpy);
   const A = await s.page(ctxA, 'A');
   const B = await s.page(ctxB, 'B');
-  const { roomId } = await setupRoom(s, srv, A, B, {});
+  const { code, roomId } = await createRoom(srv, A);
+  await joinByLink(srv, B, code);
+  await A.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor();
+  s.ok(/^[A-HJ-NP-Z2-9]{6}$/.test(code), `A 방 만들기 → B 초대 링크로 입장(코드 ${code})`);
+
+  // 낭독 중복 점검(로비): [링크 복사] 결과·명령 거절 안내는 스스로 읽히는 문단 하나로만 읽힌다(#live에 다시 쓰지 않음)
+  await A.evaluate(readSpyInit);
+  const copyBtn = A.getByRole('button', { name: '링크 복사' });
+  await press(A, copyBtn);
+  await pollUntil(async () => (await A.locator('.invite .hint[aria-live]').innerText()) || null, 3000);
+  await sleep(200);
+  await press(A, copyBtn);
+  await sleep(400);
+  const copyReads = await readLog(A, /복사/);
+  s.ok(
+    copyReads.length === 2 && copyReads.every((r) => r.region === '.hint'),
+    `로비 [링크 복사] 두 번 → 낭독 ${copyReads.length}번(누를 때마다 한 번, 모두 안내 문단 — #live 중복 없음)`,
+    JSON.stringify(copyReads),
+  );
+  let fakedReady = false;
+  A.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === 'cmd' && j.env?.type === 'ready' && !fakedReady) {
+      fakedReady = true;
+      fakeRejected(conn, j, 'STALE_VERSION', '방 상태가 바뀌었어요.');
+      return 'handled';
+    }
+    return undefined;
+  };
+  await A.evaluate(readSpyInit);
+  await press(A, A.locator('.start-btn'));
+  await mustPoll(async () => (await A.locator('.seats .form-status').innerText()).startsWith('!'), 4000, '로비 거절 안내');
+  await sleep(400);
+  A.__rec.control.onClientMessage = null;
+  const rejReads = await readLog(A, /방 상태가 바뀌었어요/);
+  s.ok(
+    rejReads.length === 1 && rejReads[0].region === '.form-status',
+    `로비 [시작] 거절(STALE_VERSION 흉내) → 안내 "${await A.locator('.seats .form-status').innerText()}" 낭독 ${rejReads.length}번(안내 문단만)`,
+    JSON.stringify(rejReads),
+  );
+  await startBoth(A, B);
+  s.ok(true, '둘 다 [시작] → 양쪽 대화 화면');
+
   const v0 = (await srv.room(roomId)).version;
+  await A.evaluate(readSpyInit);
+  await B.evaluate(readSpyInit);
   await press(A, A.getByRole('button', { name: '손 내밀기' }));
   const dlg = A.locator('dialog[open]');
   await dlg.waitFor();
@@ -921,6 +985,14 @@ async function E7({ s, srv }) {
   await B.locator('.signal.theirs').waitFor();
   const theirText = await B.locator('.signal.theirs').innerText();
   s.ok(theirText.includes('서진이 [미안]에 손을 내밀었어요'), `B 화면 표시: "${theirText.replace(/\s+/g, ' ')}"`);
+  await sleep(400);
+  const aSig = await readLog(A, /손을 내밀었어요/);
+  const bSig = await readLog(B, /손을 내밀었어요/);
+  s.ok(
+    aSig.length === 1 && aSig[0].region === '#live' && bSig.length === 1 && bSig[0].region === '#live' && bSig[0].text.startsWith('서진이 [미안]에 손을 내밀었어요') && (await A.locator('.signals').getAttribute('aria-live')) === null,
+    `낭독 중복 점검(대화): 손 내밀기는 A·B 모두 #live 한 번(A ${aSig.length}번, B ${bSig.length}번 — 손 내밀기 줄은 낭독 영역이 아님)`,
+    JSON.stringify({ aSig, bSig }),
+  );
   const snd = await B.evaluate(() => ({ ...window.__sound, media: document.querySelectorAll('audio, video').length }));
   s.ok(snd.audio === 0 && snd.play === 0 && snd.vibrate === 0 && snd.notification === 0 && snd.media === 0, '소리 없음: AudioContext·play·vibrate·Notification 호출 0, audio/video 요소 0', JSON.stringify(snd));
   await s.shot(A, 'signal-mine-pixel7');
@@ -935,7 +1007,9 @@ async function E7({ s, srv }) {
   // B 숨기기
   await press(B, B.locator('.signal.theirs').getByRole('button', { name: '숨기기' }));
   const hidden = await pollUntil(async () => (await B.locator('.signal.theirs').count()) === 0, 3000);
-  s.ok(hidden, 'B 숨기기 → B 화면에서 사라짐');
+  await sleep(300);
+  const bHide = await readLog(B, /숨겼어요/);
+  s.ok(hidden && bHide.length === 1 && bHide[0].region === '#live', `B 숨기기 → B 화면에서 사라짐, 낭독 "${bHide[0]?.text}" ${bHide.length}번`);
   await sleep(500);
   s.ok(await A.locator('.signal.mine').isVisible(), 'A 화면에는 여전히 내 요청 표시(상대의 숨김은 드러나지 않음)');
   st = await srv.room(roomId);
@@ -943,10 +1017,37 @@ async function E7({ s, srv }) {
   // A 거두기
   await press(A, A.locator('.signal.mine').getByRole('button', { name: '거두기' }));
   const gone = await pollUntil(async () => (await A.locator('.signal.mine').count()) === 0, 3000);
-  s.ok(gone && (await B.locator('.signal.theirs').count()) === 0, 'A 거두기 → 양쪽 표시 없음');
+  await sleep(300);
+  const aWd = await readLog(A, /거뒀어요/);
+  s.ok(gone && (await B.locator('.signal.theirs').count()) === 0 && aWd.length === 1 && aWd[0].region === '#live', `A 거두기 → 양쪽 표시 없음, A 낭독 "${aWd[0]?.text}" ${aWd.length}번`);
   st = await srv.room(roomId);
   s.ok(st.signals.length === 0 && sameJson(normMoved(st.moved), { 고맙다: { A: 2, B: 0 } }) && st.version === v0 + 1, `서버: 손 내밀기 없음, 잔액은 [고맙다]만 변화, 방 버전 +1(보내기 한 번)뿐`);
   await expectPockets(s, A, B, { 미안: [1, 1] }, '모두 끝난 뒤 [미안]');
+  const sigTotal = [(await readLog(A, /손을 내밀었어요/)).length, (await readLog(B, /손을 내밀었어요/)).length];
+  s.ok(sigTotal[0] === 1 && sigTotal[1] === 1, `B가 보내기·숨기기, A가 거두기를 하는 동안 손 내밀기 줄을 다시 그려도 '손을 내밀었어요'를 다시 읽지 않음(A ${sigTotal[0]}번, B ${sigTotal[1]}번)`);
+  // 명령 안내 줄(.action-status)은 낭독 영역이 아니고 #live로 한 번만 읽힌다(거절 흉내: SIGNAL_ACTIVE)
+  A.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === 'cmd' && j.env?.type === 'signal') {
+      fakeRejected(conn, j, 'SIGNAL_ACTIVE', '이미 손을 내밀었어요.');
+      return 'handled';
+    }
+    return undefined;
+  };
+  await A.evaluate(readSpyInit);
+  await press(A, A.getByRole('button', { name: '손 내밀기' }));
+  await dlg.waitFor();
+  await dlg.locator('input[type="search"]').fill('미안');
+  await press(A, item.first());
+  await A.locator('.action-status:not([hidden])').waitFor();
+  await sleep(400);
+  A.__rec.control.onClientMessage = null;
+  const actText = await A.locator('.action-status').innerText();
+  const actReads = await readLog(A, /먼저 거둔 뒤/);
+  s.ok(
+    actText.includes('먼저 거둔 뒤') && actReads.length === 1 && actReads[0].region === '#live' && (await A.locator('.action-status').getAttribute('aria-live')) === null,
+    `명령 거절 안내 "${actText}" 낭독 ${actReads.length}번(#live만, 안내 줄은 낭독 영역 아님)`,
+    JSON.stringify(actReads),
+  );
   await consoleCheck(s);
 }
 
@@ -1439,14 +1540,24 @@ async function E11({ s, srv, dict, H }) {
     v.dictHash = FAKE;
     return JSON.stringify(j);
   };
+  await A3.addInitScript(readSpyInit);
   await A3.goto(`${srv.base}/#/room/${r2.roomId}`);
   await A3.locator('.chat-layout').waitFor();
   const banner = A3.locator('.dict-banner');
   const shown = await pollUntil(() => banner.isVisible(), 3000);
   const btext = shown ? await banner.innerText() : '';
+  await sleep(300);
+  // 낭독 중복 점검: 안내 띠는 낭독 영역이 아니고(숨김→보임 순간에 스스로 읽힌다는 보장이 없음), 문서에 늘 있는 #live로 한 번만 알린다
+  const dictReads = await readLog(A3, /사전이 서버와 달라요/);
   s.ok(
-    shown && btext.includes('화면의 사전이 서버와 달라요. 새로 고침해 주세요') && (await banner.getAttribute('aria-live')) === 'polite' && (await banner.getAttribute('role')) === 'status',
-    `routeWebSocket으로 dictHash를 바꾼 뷰 주입 → 안내 띠(aria-live polite): "${btext.replace(/\s+/g, ' ')}"`,
+    shown &&
+      btext.includes('화면의 사전이 서버와 달라요. 새로 고침해 주세요') &&
+      (await banner.getAttribute('aria-live')) === null &&
+      (await banner.getAttribute('role')) === null &&
+      dictReads.length === 1 &&
+      dictReads[0].region === '#live',
+    `routeWebSocket으로 dictHash를 바꾼 뷰 주입 → 안내 띠 "${btext.replace(/\s+/g, ' ')}", 낭독은 #live 한 번(띠는 낭독 영역 아님, 읽힘 ${dictReads.length}번)`,
+    JSON.stringify(dictReads),
   );
   const reload = banner.getByRole('button', { name: '새로 고침' });
   const rb = await reload.boundingBox();
@@ -1931,7 +2042,7 @@ async function E13({ s, srv }) {
 }
 
 // ===========================================================================
-// E14 연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16) · 새 오류 코드
+// E14 연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N5) · 제한 끊김 백오프 · 새 오류 코드
 // ===========================================================================
 
 const homeCreateBtn = (P) => P.locator('.home .big-actions button.primary');
@@ -1964,6 +2075,13 @@ function freeLine(n) {
   let out = '';
   for (let i = 0; out.length < n; i++) out += (out ? ' ' : '') + FREE_WORDS[i % FREE_WORDS.length];
   return out.slice(0, 200).trim();
+}
+
+/** 연결 배너의 [지금 다시 연결]을 누른다. 자동 재연결이 먼저 붙어 배너가 이미 사라졌으면 누르지 않는다(경합으로 click 시간 초과가 나지 않게) */
+async function reconnectNow(P) {
+  const btn = P.locator('.conn-banner:not([hidden]) button');
+  if ((await btn.count()) === 0) return;
+  await press(P, btn, { timeout: 2000 }).catch(() => {});
 }
 
 /** 화면의 작성기 거절 안내(.issue)가 보일 때까지 */
@@ -2156,7 +2274,8 @@ async function E14({ s, srv, H }) {
     `C9 열리자마자(50ms) 닫히는 연결: 7초 동안 연결 시도 ${times.length}번, 간격 ${gaps.join(', ')}ms(늘어남, 수정 전 0.5초 고정 약 14번)`,
   );
   A3.__rec.control.flapMs = 0;
-  await press(A3, A3.locator('.conn-banner button'));
+  // 막 예약된 자동 재연결이 먼저 붙어 배너가 사라질 수 있다(그때는 누를 단추가 없다): 보일 때만 누른다
+  await reconnectNow(A3);
   await A3.locator('.chat-layout').waitFor({ timeout: 8000 });
   await pollUntil(() => A3.locator('.conn-banner').isHidden(), 4000);
   const tDrop = Date.now();
@@ -2165,6 +2284,77 @@ async function E14({ s, srv, H }) {
   s.ok(!!nextAt && nextAt - tDrop < 1000, `C9 좌석 복귀(joined) 뒤 백오프 초기화: 다음 끊김의 첫 재연결 ${nextAt ? nextAt - tDrop : '-'}ms 뒤`);
   await pollUntil(() => A3.locator('.conn-banner').isHidden(), 4000);
   await A3.close();
+
+  // (5b) 서버가 제한으로 닫은 연결(1008 정책·프레임 홍수, 1009 메시지 너무 큼, 1013 연결 수 상한): 곧바로 다시 붙지 않는다.
+  //      첫 재연결은 3초 남짓 뒤, 거듭되면 두 배. 좌석 복귀가 성공해도 벌점은 연결이 5초 안정적으로 열려 있어야 풀린다(재연결 폭주 방지)
+  const A4 = await s.page(ctxA, 'A4-limit');
+  await A4.goto(roomUrl);
+  await A4.locator('.chat-layout').waitFor();
+  await pollUntil(() => A4.locator('.conn-banner').isHidden(), 4000);
+  const limitGap = async (closeCode) => {
+    const nConn = A4.__rec.conns.length;
+    const tDrop = Date.now();
+    dropConnection(A4, closeCode);
+    const next = await pollUntil(() => A4.__rec.attempts.find((t) => t > tDrop), 15_000);
+    await pollUntil(async () => A4.__rec.conns.length > nConn && (await A4.locator('.conn-banner').isHidden()), 8000);
+    return next ? next - tDrop : -1;
+  };
+  const g1 = await limitGap(1008);
+  const g2 = await limitGap(1008);
+  s.ok(
+    g1 >= 2000 && g2 >= 4000 && g2 > g1 && (await A4.locator('.chat-layout').isVisible()),
+    `서버가 1008로 닫으면 첫 재연결 ${g1}ms 뒤, 복귀 직후(5초 안) 또 1008이면 ${g2}ms 뒤(늘어남, 수정 전: 좌석 복귀 뒤 0.5초), 복귀 뒤 대화 화면 그대로`,
+  );
+  await sleep(5500);
+  let held1009 = null;
+  A4.__rec.control.onClientMessage = (j) => {
+    if (isSendCmd(j) && !held1009) {
+      held1009 = j.env.commandId;
+      setTimeout(() => dropConnection(A4, 1009), 0);
+      return 'handled';
+    }
+    return undefined;
+  };
+  const nMsg9 = (await srv.room(roomId)).messageCount;
+  const t9 = Date.now();
+  await A4.locator('#chat-input').fill('고마워');
+  await A4.locator('.send-btn').click();
+  const it9 = await issueText(A4, 6000);
+  A4.__rec.control.onClientMessage = null;
+  await pollUntil(() => A4.locator('.conn-banner').isHidden(), 10_000);
+  await sleep(1000);
+  const same9 = sendCmds(A4).filter((f) => f.env.commandId === held1009).length;
+  const first9 = A4.__rec.attempts.find((t) => t > t9);
+  s.ok(
+    !!it9 && it9.includes('너무 커서') && (await A4.locator('#chat-input').inputValue()) === '고마워' && same9 === 1 && (await srv.room(roomId)).messageCount === nMsg9 && !!first9 && first9 - t9 >= 2000,
+    `서버가 1009(메시지 너무 큼)로 닫으면 답을 못 받은 send를 같은 봉투로 다시 보내지 않고 "${it9}"(초안 유지, 같은 commandId ${same9}번), 재연결 ${first9 ? first9 - t9 : '-'}ms 뒤`,
+  );
+  await A4.locator('#chat-input').fill('');
+  await sleep(5500);
+  A4.__rec.control.refuse = true;
+  A4.__rec.control.refuseCode = 1013;
+  const t13 = Date.now();
+  dropConnection(A4, 1013);
+  // 벌점 중의 화면 복귀·온라인 사건은 예약된 재연결을 앞당기지 않는다
+  await sleep(800);
+  await A4.evaluate(() => {
+    for (let i = 0; i < 5; i++) {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('online'));
+    }
+  });
+  await sleep(11_200);
+  const att13 = A4.__rec.attempts.filter((t) => t > t13);
+  const gaps13 = att13.map((t, i) => t - (i === 0 ? t13 : att13[i - 1]));
+  s.ok(
+    att13.length === 2 && gaps13[0] >= 2000 && gaps13[1] >= 4000,
+    `서버가 연결마다 1013(연결 수 상한)으로 닫아도 12초 동안 연결 시도 ${att13.length}번, 간격 ${gaps13.join(', ')}ms — 0.8초 뒤 화면 복귀·온라인 사건 10번도 앞당기지 않음(수정 전: 0.5초부터 두 배 간격으로 4번)`,
+  );
+  A4.__rec.control.refuse = false;
+  A4.__rec.control.refuseCode = 0;
+  await reconnectNow(A4);
+  await pollUntil(() => A4.locator('.conn-banner').isHidden(), 6000);
+  await A4.close();
 
   // (6) 새 오류 코드: RATE_LIMITED 자동 재시도 · TOO_MANY_COMMANDS · COMMAND_ID_REUSED · MESSAGE_LIMIT
   let limited = null;
@@ -2416,6 +2606,204 @@ async function E14({ s, srv, H }) {
   await C.keyboard.press('Enter');
   await C.locator('.big-code').waitFor({ timeout: 8000 });
   s.ok(true, 'N2 다시 [새 판 열기](Enter) → 새 판 로비');
+
+  // (10c) 클라이언트 N5(a·b) — create가 서버에 닿지 않아 '열리지 않음'으로 판정한 뒤 상대가 새 판을 열면:
+  //       상태 줄을 상자와 같은 사실로 바꾸고, 결과를 잃은 create가 있었던 화면이므로 '상대가 열었어요'로 단정하지 않는다(v15c 재현)
+  const ctxG = await s.context('desktop');
+  const ctxK = await s.context('desktop');
+  const G = await s.page(ctxG, 'G');
+  const K = await s.page(ctxK, 'K');
+  await setupRoom(s, srv, G, K, { label: 'N5 방' });
+  await endNow(K);
+  await G.locator('.receipt-table').waitFor();
+  await K.locator('.receipt-table').waitFor();
+  G.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === 'create') {
+      G.__rec.control.refuse = true;
+      setTimeout(() => dropConnection(G), 0);
+      return 'handled';
+    }
+    return undefined;
+  };
+  await G.evaluate(readSpyInit);
+  await G.getByRole('button', { name: '새 판 열기' }).focus();
+  await G.keyboard.press('Enter');
+  await pollUntil(async () => (await G.locator('.rematch').innerText()).includes('새 판이 열렸는지 확인 중'), 5000);
+  await sleep(800);
+  G.__rec.control.onClientMessage = null;
+  G.__rec.control.refuse = false;
+  await mustPoll(async () => (await G.locator('.page.ended .form-status').innerText()).includes('새 판이 열리지 않았어요'), 10_000, 'N5 열리지 않음 판정');
+  await press(K, K.getByRole('button', { name: '새 판 열기' }));
+  await K.locator('.big-code').waitFor();
+  const kCode = (await K.locator('.big-code').innerText()).trim();
+  await mustPoll(async () => (await G.locator('.rematch').innerText()).includes(kCode), 5000, 'G 상자에 새 판 코드');
+  await sleep(300);
+  const gBox = (await G.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const gSt = await G.locator('.page.ended .form-status').innerText();
+  const gReads = await readLog(G);
+  const gFocus = await G.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement?.textContent || '').trim()}`);
+  s.ok(
+    gBox.includes(`새 판이 열렸어요: 코드 ${kCode}`) &&
+      gBox.includes('누가 열었는지 확인하지 못했어요') &&
+      !gBox.includes('상대가 새 판을 열었어요') &&
+      gSt === `새 판이 열렸어요(코드 ${kCode}). 누가 열었는지는 확인하지 못했어요.` &&
+      !gReads.some((r) => r.text.includes('상대가 새 판을 열었어요')) &&
+      gReads.filter((r) => r.text.includes(kCode)).length === 1 &&
+      gFocus === 'BUTTON 들어가기',
+    `N5(a·b) '열리지 않음' 판정 뒤 상대가 새 판(코드 ${kCode})을 열면 상자는 '누가 열었는지 확인하지 못했어요'(단정 안 함), 상태 줄 "${gSt}"(상자와 같은 사실), 새 판 코드 낭독 1번, 포커스 "${gFocus}"`,
+    JSON.stringify({ gReads, gBox }),
+  );
+  await G.keyboard.press('Enter');
+  await G.locator('.big-code').waitFor({ timeout: 8000 });
+  s.ok((await G.locator('.big-code').innerText()).trim() === kCode, `N5 [들어가기](Enter) → 상대가 연 새 판 로비(코드 ${kCode})`);
+
+  // (10d) 클라이언트 N5 경합 — create가 옛 연결에 붙잡혀 있다가 '열리지 않음' 판정 뒤에 서버에서 처리되면(v15b c 재현):
+  //       내가 연 판일 수 있으므로 '상대가 열었어요'로 단정하지 않는다. 상대 화면은 그대로 '상대가 새 판을 열었어요'
+  const ctxM = await s.context('desktop');
+  const ctxN = await s.context('desktop');
+  const M = await s.page(ctxM, 'M');
+  const N = await s.page(ctxN, 'N');
+  const R5 = await setupRoom(s, srv, M, N, { label: 'N5 경합 방' });
+  await endNow(N);
+  await M.locator('.receipt-table').waitFor();
+  await N.locator('.receipt-table').waitFor();
+  const heldCreate = { raw: null, srv: null };
+  M.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === 'create' && !heldCreate.raw) {
+      heldCreate.raw = raw;
+      heldCreate.srv = conn.srv;
+      // 화면 쪽만 닫는다(서버 쪽 옛 연결은 살아 있고, create 는 아직 서버에 닿지 않았다)
+      conn.keepServer = true;
+      setTimeout(() => {
+        try {
+          conn.ws.close({ code: 4000, reason: 'e2e hold' });
+        } catch {
+          // 무시
+        }
+      }, 0);
+      return 'handled';
+    }
+    return undefined;
+  };
+  await M.evaluate(readSpyInit);
+  await press(M, M.getByRole('button', { name: '새 판 열기' }));
+  await mustPoll(async () => (await M.locator('.page.ended .form-status').innerText()).includes('새 판이 열리지 않았어요'), 10_000, 'N5 경합: 열리지 않음 판정');
+  M.__rec.control.onClientMessage = null;
+  heldCreate.srv.send(heldCreate.raw);
+  const lateCode = await mustPoll(async () => (await srv.room(R5.roomId)).room?.rematch_code ?? null, 5000, '늦은 create 처리');
+  await mustPoll(async () => (await M.locator('.rematch').innerText()).includes(lateCode), 5000, 'M 상자에 늦은 새 판 코드');
+  await sleep(300);
+  const mBox = (await M.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const mSt = await M.locator('.page.ended .form-status').innerText();
+  const mReads = await readLog(M);
+  const nBox = (await N.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  s.ok(
+    mBox.includes(`새 판이 열렸어요: 코드 ${lateCode}`) &&
+      mBox.includes('누가 열었는지 확인하지 못했어요') &&
+      !mBox.includes('상대가 새 판을 열었어요') &&
+      mSt === `새 판이 열렸어요(코드 ${lateCode}). 누가 열었는지는 확인하지 못했어요.` &&
+      !mReads.some((r) => r.text.includes('상대가 새 판을 열었어요')) &&
+      nBox.includes(`상대가 새 판을 열었어요: 코드 ${lateCode}`),
+    `N5 '열리지 않음' 판정 뒤 옛 연결의 create가 늦게 처리돼 새 판(코드 ${lateCode})이 생기면 요청한 쪽은 "${mSt}"(상대가 열었다고 단정 안 함, 상자와 같음), 상대 쪽은 '상대가 새 판을 열었어요'`,
+    JSON.stringify({ mReads, mBox, nBox }),
+  );
+  try {
+    heldCreate.srv.close();
+  } catch {
+    // 무시
+  }
+
+  // (10e) CN5-R — 결과를 잃은 create 표시는 화면 메모리가 아니라 이 기기 저장소(wm:rematchAsk:<방 ID>)에 있다:
+  //       새로 고친 화면과 같은 방 종료 화면을 연 다른 탭도 늦게 처리된 새 판을 '상대가 열었어요'로 단정하지 않는다(n5x r1·t1 재현).
+  //       표시에는 원문·코드가 없다
+  const askM = await M.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R5.roomId);
+  await M.reload();
+  await M.locator('.receipt-table').waitFor();
+  await mustPoll(async () => (await M.locator('.rematch').innerText()).includes(lateCode), 5000, 'M 새로 고침 뒤 새 판 코드');
+  const mBoxR = (await M.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const M2 = await s.page(ctxM, 'M2-tab');
+  await M2.goto(`${srv.base}/#/room/${R5.roomId}`);
+  await M2.locator('.receipt-table').waitFor();
+  await mustPoll(async () => (await M2.locator('.rematch').innerText()).includes(lateCode), 5000, 'M2 탭 새 판 코드');
+  const m2Box = (await M2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const unknownBox = (t) => t.includes(`새 판이 열렸어요: 코드 ${lateCode}`) && t.includes('누가 열었는지 확인하지 못했어요') && !t.includes('상대가 새 판을 열었어요');
+  s.ok(
+    /^\{"s":"lost","at":\d+\}$/.test(askM ?? '') && unknownBox(mBoxR) && unknownBox(m2Box),
+    `CN5-R 결과를 잃은 create 표시 wm:rematchAsk=${askM}(원문·코드 없음)가 기기에 남아, 새로 고친 화면과 같은 방 다른 탭 모두 "새 판이 열렸어요: 코드 ${lateCode}" + 누가 열었는지 모름('상대가 열었어요'로 단정 안 함)`,
+    JSON.stringify({ mBoxR, m2Box }),
+  );
+  await M2.close();
+
+  // (10f) CN5-R — 같은 기기 두 탭: 탭1이 정상으로 새 판을 열면 탭2 상자는 '상대가 새 판을 열었어요'로 보인 적 없이
+  //       (탭1 응답 전: 누가 열었는지 모름 → 탭1이 좌석을 저장하면 storage 사건으로) '새 판을 열었어요'(이 기기가 연 판)로 끝난다.
+  //       누른 탭1 상자는 응답 전까지 그대로(깜박임 없음). 탭2 [들어가기]는 저장된 좌석으로 가고 빈 좌석을 차지하지 않는다
+  const ctxX = await s.context('desktop');
+  const ctxY = await s.context('desktop');
+  const X = await s.page(ctxX, 'X');
+  const Y = await s.page(ctxY, 'Y');
+  const R6 = await setupRoom(s, srv, X, Y, { label: '두 탭 방' });
+  const X2 = await s.page(ctxX, 'X2-tab');
+  await X2.goto(`${srv.base}/#/room/${R6.roomId}`);
+  await X2.locator('.chat-layout').waitFor();
+  await endNow(Y);
+  await X.locator('.receipt-table').waitFor();
+  await X2.locator('.receipt-table').waitFor();
+  const boxSpy = () => {
+    window.__boxHist = [];
+    const box = document.querySelector('.ended .rematch');
+    let last = null;
+    const tick = () => {
+      const t = (box?.textContent || '').replace(/\s+/g, ' ').slice(0, 60);
+      if (t !== last) window.__boxHist.push((last = t));
+    };
+    tick();
+    new MutationObserver(tick).observe(box, { childList: true, subtree: true, characterData: true });
+  };
+  await X.evaluate(boxSpy);
+  await X2.evaluate(boxSpy);
+  const xCreate = { reqId: null, raw: null, conn: null };
+  X.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === 'create') xCreate.reqId = j.reqId;
+    return undefined;
+  };
+  X.__rec.control.onServerMessage = (j, raw, conn) => {
+    if (j && j.t === 'joined' && j.reqId === xCreate.reqId && !xCreate.raw) {
+      xCreate.raw = raw;
+      xCreate.conn = conn;
+      return 'handled';
+    }
+    return undefined;
+  };
+  await press(X, X.getByRole('button', { name: '새 판 열기' }));
+  const xCode = await mustPoll(async () => (await srv.room(R6.roomId)).room?.rematch_code ?? null, 5000, '탭1 새 판 생성');
+  await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(xCode), 5000, '탭2 상자에 새 판 코드');
+  await sleep(300);
+  const x2Mid = (await X2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const askX = await X2.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R6.roomId);
+  X.__rec.control.onClientMessage = null;
+  X.__rec.control.onServerMessage = null;
+  xCreate.conn.ws.send(xCreate.raw);
+  await X.locator('.big-code').waitFor({ timeout: 8000 });
+  await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(`새 판을 열었어요: 코드 ${xCode}`), 5000, '탭2 상자 이 기기가 연 새 판');
+  const x2Hist = await X2.evaluate(() => window.__boxHist);
+  const askAfter = await X2.evaluate((id) => localStorage.getItem(`wm:rematchAsk:${id}`), R6.roomId);
+  s.ok(
+    /^\{"s":"pending","at":\d+\}$/.test(askX ?? '') &&
+      x2Mid.includes('누가 열었는지 확인하지 못했어요') &&
+      !x2Hist.some((t) => t.includes('상대가 새 판을 열었어요')) &&
+      x2Hist[x2Hist.length - 1].startsWith(`새 판을 열었어요: 코드 ${xCode}`) &&
+      askAfter === null,
+    `CN5-R 같은 기기 탭1이 새 판(코드 ${xCode})을 여는 동안 탭2 상자는 누가 열었는지 모름(표시 pending), 탭1 응답 뒤 '새 판을 열었어요'로 바뀜(상자 ${x2Hist.length}단계, '상대가 열었어요' 0번), 성공 뒤 표시 지움`,
+    JSON.stringify({ x2Hist, askX, askAfter }),
+  );
+  const xHistOpen = await X.evaluate(() => window.__boxHist ?? null).catch(() => null);
+  await press(X2, X2.locator('.rematch').getByRole('button', { name: '들어가기' }));
+  await X2.locator('.big-code').waitFor({ timeout: 8000 });
+  const newX = await srv.room(roomIdOf(X));
+  s.ok(
+    roomIdOf(X2) === roomIdOf(X) && (await X2.locator('.big-code').innerText()).trim() === xCode && newX.seats === 1 && (xHistOpen === null || xHistOpen.every((t) => t.startsWith('새 판 열기'))),
+    `CN5-R 탭2 [들어가기] → 저장된 좌석으로 같은 새 로비(코드 ${xCode}), 새 판 좌석 ${newX.seats}개(빈 좌석 차지 없음). 누른 탭1 상자는 응답 전까지 [새 판 열기] 그대로`,
+  );
 
   // (11) C13 — 시작하지 않은 방이 6시간 뒤 지워지면 그에 맞는 문구
   const srvT = await H.newServer();
@@ -2704,11 +3092,28 @@ async function E15({ s, srv }) {
 }
 
 // ===========================================================================
-// E16 비보안 컨텍스트(LAN IP 접속과 같은 조건, H5) · 보안 헤더(C18)에서 콘솔 오류 없음
+// E16 비보안 컨텍스트(LAN IP 접속과 같은 조건, H5) · 보안 헤더(C18, N5 CSP connect-src 요청 Host)에서 콘솔 오류 없음
 // ===========================================================================
 
-const EXPECTED_CSP =
-  "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+/**
+ * 서버 CSP(ARCHITECTURE 9.3 N5): connect-src 는 요청 Host 로 만든 'self' ws://<Host> wss://<Host>
+ * (옛 Safari 15.4 미만이 같은 호스트 ws: 를 'self'로 막는 문제 대비). Host 검증에 실패하면 'self'만. 나머지 지시어는 9.1 그대로.
+ */
+const expectedCsp = (host) =>
+  `default-src 'self'; connect-src 'self'${host ? ` ws://${host} wss://${host}` : ''}; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
+
+/** Host 머리글을 마음대로 정해 GET / 한 응답의 CSP(브라우저는 Host 를 바꿀 수 없으므로 node http 로) */
+async function cspForHost(port, host) {
+  const http = await import('node:http');
+  return new Promise((resolveP) => {
+    const req = http.request({ host: '127.0.0.1', port, path: '/', method: 'GET', headers: { Host: host } }, (res) => {
+      res.resume();
+      resolveP({ status: res.statusCode, csp: res.headers['content-security-policy'] ?? null });
+    });
+    req.on('error', (e) => resolveP({ status: 0, csp: null, error: e.message }));
+    req.end();
+  });
+}
 
 async function E16({ s, srv }) {
   // 이 환경의 Chromium 은 ws:// 를 HTTPS_PROXY 로 보내므로, 시험용 이름 wm-lan.test 만 no_proxy 에 더해 바로 잇게 한다(127.0.0.1 은 원래 바로 잇는다)
@@ -2733,7 +3138,22 @@ async function E16({ s, srv }) {
     const resp = await A.goto(`${base}/#/`);
     const csp = resp ? resp.headers()['content-security-policy'] ?? null : null;
     const hdr = resp ? resp.headers() : {};
-    s.ok(csp === EXPECTED_CSP && hdr['x-content-type-options'] === 'nosniff' && hdr['referrer-policy'] === 'no-referrer', `C18 서버 응답 보안 헤더(CSP·nosniff·no-referrer) — 아래 한 판 전체가 이 CSP 아래에서 돈다`, JSON.stringify({ csp, xcto: hdr['x-content-type-options'], rp: hdr['referrer-policy'] }));
+    const lanHost = `wm-lan.test:${srv.port}`;
+    s.ok(
+      csp === expectedCsp(lanHost) && hdr['x-content-type-options'] === 'nosniff' && hdr['referrer-policy'] === 'no-referrer',
+      `C18·N5 서버 응답 보안 헤더: CSP connect-src 'self' ws://${lanHost} wss://${lanHost}(요청 Host로), nosniff, no-referrer — 아래 한 판 전체가 이 CSP 아래에서 돈다`,
+      JSON.stringify({ csp, xcto: hdr['x-content-type-options'], rp: hdr['referrer-policy'] }),
+    );
+    // 127.0.0.1:포트로 연 화면도 그 Host로 만든 connect-src, Host 검증에 실패하면 'self'만(브라우저 밖에서 Host 를 바꿔 요청)
+    const ipHost = `127.0.0.1:${srv.port}`;
+    const ipCsp = await cspForHost(srv.port, ipHost);
+    const badCsp = await cspForHost(srv.port, 'bad host!');
+    const v6Csp = await cspForHost(srv.port, `[::1]:${srv.port}`);
+    s.ok(
+      ipCsp.csp === expectedCsp(ipHost) && badCsp.csp === expectedCsp(null) && v6Csp.csp === expectedCsp(`[::1]:${srv.port}`),
+      `N5 CSP connect-src: Host ${ipHost} → ws://${ipHost} wss://${ipHost}, 대괄호 IPv6 → 그대로, 검증 실패 Host("bad host!") → 'self'만`,
+      JSON.stringify({ ip: ipCsp, bad: badCsp, v6: v6Csp }),
+    );
     const env = await A.evaluate(() => ({ secure: window.isSecureContext, uuid: typeof crypto.randomUUID, clip: typeof navigator.clipboard, getRandom: typeof crypto.getRandomValues }));
     s.ok(env.secure === false && env.uuid === 'undefined' && env.clip === 'undefined' && env.getRandom === 'function', `비보안 컨텍스트 확인: isSecureContext=${env.secure}, crypto.randomUUID ${env.uuid}, navigator.clipboard ${env.clip}, getRandomValues ${env.getRandom}`);
     await press(A, homeCreateBtn(A));
@@ -2783,8 +3203,15 @@ async function E16({ s, srv }) {
     await A.locator('.receipt-table').waitFor();
     await B.locator('.receipt-table').waitFor();
     s.ok(true, '비보안 컨텍스트에서 끝내기 → 양쪽 집계 영수증');
-    const viol = [...(await A.evaluate(() => window.__cspViolations)), ...(await B.evaluate(() => window.__cspViolations))];
-    s.ok(viol.length === 0, `CSP 위반 사건(securitypolicyviolation) 0개`, viol.join(' | '));
+    // 127.0.0.1:포트로 연 화면도 그 Host로 만든 CSP 아래에서 WebSocket 연결·방 만들기가 된다
+    const C = await s.page(ctxB, 'C-ip');
+    const respIp = await C.goto(`${srv.base}/#/`);
+    const cspIp = respIp ? respIp.headers()['content-security-policy'] ?? null : null;
+    await press(C, homeCreateBtn(C));
+    await C.locator('.big-code').waitFor();
+    s.ok(cspIp === expectedCsp(ipHost), `N5 ${srv.base} 화면: CSP connect-src 'self' ws://${ipHost} wss://${ipHost} 아래에서 방 만들기 → 코드 ${(await C.locator('.big-code').innerText()).trim()}`, cspIp ?? '');
+    const viol = [...(await A.evaluate(() => window.__cspViolations)), ...(await B.evaluate(() => window.__cspViolations)), ...(await C.evaluate(() => window.__cspViolations))];
+    s.ok(viol.length === 0, `CSP 위반 사건(securitypolicyviolation) 0개(LAN 이름 두 화면 + 127.0.0.1 화면)`, viol.join(' | '));
     await consoleCheck(s);
   } finally {
     await s.closeAll();
@@ -2803,16 +3230,16 @@ const SCENARIOS = [
   ['E4', '중복 탭(3번 탭) · 같은 좌석 두 탭 동시 발송', E4, 70_000],
   ['E5', '연결 복귀: send 직후 끊김 → 같은 commandId 재전송 · 컨텍스트 닫고 재방문', E5, 70_000],
   ['E6', '종료 직전 재접속 · 20분 만료 · 24시간 삭제', E6, 70_000],
-  ['E7', '손 내밀기: 표시·숨기기·거두기, 강제 양도 없음', E7, 50_000],
+  ['E7', '손 내밀기: 표시·숨기기·거두기, 강제 양도 없음 · 낭독 한 번(로비·대화 안내 줄)', E7, 60_000],
   ['E8', '골든 대화(카드 3종 × 16 수락 턴) + 새 판 2회차', E8, 180_000],
   ['E9', '레이아웃: 6개 뷰포트 × 홈·로비·대화·종료', E9, 150_000],
   ['E10', '60초 혼자 연습', E10, 50_000],
   ['E11', '사전 버전 고정(wm-dict-1 방 vs 현재 방) · 사전 내용 지문 안내', E11, 60_000],
   ['E12', '[낱말로 만들기] 빌더(검색·형태·무료 팔레트·동형어 자동 뜻) · 받은 낱말 칩', E12, 70_000],
   ['E13', '움직임 줄이기(토글·저장·기기 설정) · 낱말 카드 저장 · 대화상자·서랍 접근성', E13, 80_000],
-  ['E14', '연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N4) · 새 오류 코드(RATE_LIMITED 등) · 종료 뒤 늦은 send', E14, 150_000],
+  ['E14', '연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N5) · 제한 끊김(1008·1009·1013) 백오프 · 새 오류 코드(RATE_LIMITED 등) · 종료 뒤 늦은 send', E14, 220_000],
   ['E15', '접근성: 키보드만으로 한 판(C6) · 칩 이름(C7) · 알림 잇기(C8) · 긴 메시지 확인(C10) · aria-label(C17) · <dialog> 대체 경로(H1)', E15, 120_000],
-  ['E16', '비보안 컨텍스트(LAN 접속과 같은 조건, H5): 만들기·입장·보내기·같은 commandId 재전송·링크 복사 대체 경로 · 보안 헤더(C18)', E16, 90_000],
+  ['E16', '비보안 컨텍스트(LAN 접속과 같은 조건, H5): 만들기·입장·보내기·같은 commandId 재전송·링크 복사 대체 경로 · 보안 헤더(C18, N5 CSP connect-src 요청 Host)', E16, 90_000],
 ];
 
 function withTimeout(p, ms, label) {

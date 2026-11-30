@@ -4,13 +4,20 @@
  * 새 판 요청 중 연결이 끊겨 결과를 모르면 "새 판이 열렸는지 확인 중"으로 두고, 다시 연결된 뒤 내 좌석 키가 없는 새 판을
  * '상대가 연 것'으로 단정하지 않는다(C15). 판정은 좌석 복귀로 받은 뷰로 한 번만 하고(열리지 않음 → [새 판 열기]를 다시 보인다,
  * 열렸지만 누가 열었는지 모름 → 그 안내), 새 판 상자는 보일 내용이 바뀔 때만 다시 그린다(키보드 포커스 유지, N2).
+ * 클라이언트 N5: 결과를 잃은 새 판 요청(create)이 한 번이라도 있었던 방에서는, 그 뒤에 생긴 새 판도(옛 연결의 create가
+ * 늦게 처리됐을 수 있으므로) 이 기기에 좌석이 없으면 '누가 열었는지 확인하지 못했어요'로 그린다. 상태 줄(aria-live)이 새 판
+ * 흐름의 문장(여는 중·확인 중·열리지 않음·오류)을 들고 있을 때 상자 내용이 바뀌면 상태 줄도 상자와 같은 사실로 바꾼다.
+ * CN5-R: 그 표시는 화면 메모리가 아니라 이 기기 저장소(storage.ts 'wm:rematchAsk:<방 ID>')에 둔다. 보낼 때 pending, 끊겨 결과를
+ * 잃으면 lost, 성공·거절 응답을 받으면 pending만 지운다. 그래서 새로 고친 화면, 같은 방 종료 화면을 연 다른 탭, 응답 전에 닫힌
+ * 탭 뒤의 화면도 같은 판단을 한다. 다른 탭이 좌석·표시를 바꾸면(storage 사건) 상자를 다시 그린다(같은 기기 탭이 연 새 판은
+ * '새 판을 열었어요'로 바뀐다).
  */
 import type { AggregateReceipt, WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { h, replaceChildren, setBusy, setLiveText } from './dom.ts';
 import { josa, localDateTime } from './lex.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
 import type { PhaseScreen, RoomCtx } from './room.ts';
-import { findSeatByCode, saveCard, saveSeat, type SavedCard } from './storage.ts';
+import { affectsRematch, findSeatByCode, loadRematchAsk, noteRematchAsk, saveCard, saveSeat, settleRematchAsk, type SavedCard } from './storage.ts';
 import { appBar } from './ui.ts';
 
 function xml(s: string): string {
@@ -82,6 +89,12 @@ function download(name: string, text: string, type: string): void {
   }, 1000);
 }
 
+const NOT_OPENED_TEXT = '새 판이 열리지 않았어요. 다시 열어 주세요.';
+
+function unknownOpenedText(code: string): string {
+  return `새 판이 열렸어요(코드 ${code}). 누가 열었는지는 확인하지 못했어요.`;
+}
+
 export class EndedScreen implements PhaseScreen {
   readonly el: HTMLElement;
   private readonly rematchBox: HTMLElement;
@@ -94,6 +107,13 @@ export class EndedScreen implements PhaseScreen {
    * unknown(다시 연결된 뒤 새 판이 있음을 봤지만 내가 연 것인지 모름)
    */
   private rematchState: 'none' | 'checking' | 'unknown' = 'none';
+  /** 다른 탭이 이 기기 저장소의 좌석 키·새 판 요청 표시를 바꾸면 새 판 상자를 다시 그린다(CN5-R) */
+  private readonly onStorage = (e: StorageEvent): void => {
+    if (!affectsRematch(e.key, this.ctx.roomId)) return;
+    this.renderRematch(this.ctx.view());
+  };
+  /** 새 판 흐름이 상태 줄에 마지막으로 쓴 문장(없으면 null). 상태 줄이 아직 이 문장이면 상자가 바뀔 때 함께 맞춘다 */
+  private rematchSaid: string | null = null;
 
   constructor(private readonly ctx: RoomCtx) {
     const v = ctx.view();
@@ -197,6 +217,7 @@ export class EndedScreen implements PhaseScreen {
     }
     this.el = h('div', { class: 'page ended' }, appBar(), h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, ...body));
     this.renderRematch(v);
+    window.addEventListener('storage', this.onStorage);
   }
 
   update(v: WMView): void {
@@ -205,20 +226,20 @@ export class EndedScreen implements PhaseScreen {
       const code = v.ended?.rematchCode ?? null;
       if (!code) {
         this.rematchState = 'none';
-        this.say('새 판이 열리지 않았어요. 다시 열어 주세요.', true);
+        this.sayRematch(NOT_OPENED_TEXT, true);
       } else if (findSeatByCode(code)) {
         this.rematchState = 'none';
-        this.say('');
+        this.sayRematch('');
       } else {
         this.rematchState = 'unknown';
-        this.say(`새 판이 열렸어요(코드 ${code}). 누가 열었는지는 확인하지 못했어요.`);
+        this.sayRematch(unknownOpenedText(code));
       }
     }
     this.renderRematch(v);
   }
 
   destroy(): void {
-    // 정리할 것 없음
+    window.removeEventListener('storage', this.onStorage);
   }
 
   private saveCardNow(r: AggregateReceipt): void {
@@ -252,20 +273,54 @@ export class EndedScreen implements PhaseScreen {
   }
 
   private say(text: string, again = false): void {
+    this.rematchSaid = null;
     setLiveText(this.status, text, again);
   }
 
-  private renderRematch(v: WMView): void {
+  /** 새 판 흐름의 상태 문장(상자가 바뀌면 renderRematch가 상자와 같은 사실로 맞춘다) */
+  private sayRematch(text: string, again = false): void {
+    setLiveText(this.status, text, again);
+    this.rematchSaid = text;
+  }
+
+  /** 새 판 상자 열쇠에 맞는 상태 문장. 'open'은 맞출 문장이 없다(null) */
+  private boxSentence(key: string, code: string | null): string | null {
+    if (!code) return null;
+    if (key.startsWith('mine:')) return `새 판을 열었어요(코드 ${code}).`;
+    if (key.startsWith('unknown:')) return unknownOpenedText(code);
+    if (key.startsWith('theirs:')) return `상대가 새 판을 열었어요(코드 ${code}).`;
+    return null;
+  }
+
+  /** syncStatus=false: 상태 줄은 부른 쪽이 곧 정한다(오류 응답 직후) */
+  private renderRematch(v: WMView, syncStatus = true): void {
+    // 이 탭이 새 판 요청을 보내는 중(busy)에는 상자도 상태 줄도 바꾸지 않는다: 그 사이 보인 새 판은 내 요청의 결과일 수 있고,
+    // 응답(성공 → 새 로비, 오류·끊김 → 여기서 다시 그림)이 곧 정한다(누른 쪽 상자가 잠깐 '누가 열었는지 모름'으로 깜박이지 않게)
+    if (this.busy) return;
     const code = v.ended?.rematchCode ?? null;
     const mine = code ? findSeatByCode(code) : null;
     const key =
-      this.rematchState === 'checking' ? 'checking' : code ? `${mine ? 'mine' : this.rematchState === 'unknown' ? 'unknown' : 'theirs'}:${code}` : 'open';
+      this.rematchState === 'checking' ? 'checking' : code ? `${mine ? 'mine' : this.unknownWho() ? 'unknown' : 'theirs'}:${code}` : 'open';
     if (key === this.rematchKey) return;
+    const prevKey = this.rematchKey;
     this.rematchKey = key;
     // 상자 안에 키보드 포커스가 있었으면 새로 그린 상자의 첫 단추(없으면 안내 문장)로 옮긴다(<body>로 사라지지 않게)
     const hadFocus = !!document.activeElement && this.rematchBox.contains(document.activeElement);
     this.drawRematch(code, !!mine);
     if (hadFocus) (this.rematchBox.querySelector<HTMLElement>('button') ?? this.rematchBox.querySelector<HTMLElement>('.rematch-note'))?.focus({ preventScroll: true });
+    // 상태 줄이 새 판 흐름의 문장(예: '열리지 않았어요')을 아직 들고 있으면 상자와 같은 사실로 맞춘다(클라이언트 N5)
+    if (!syncStatus || this.rematchSaid === null || this.status.textContent !== this.rematchSaid) return;
+    const sentence = this.boxSentence(key, code);
+    if (sentence !== null) this.sayRematch(sentence);
+    else if (key === 'open' && prevKey !== 'checking' && prevKey !== 'open' && prevKey !== '') this.sayRematch('');
+  }
+
+  /**
+   * 이 기기에 좌석이 없는 새 판을 '누가 열었는지 모름'으로 그릴지: 이 기기가 이 방에서 보낸 새 판 요청 가운데 결과를 모르는 것이
+   * 있으면 그렇다(이 화면이든 새로 고치기 전 화면이든 다른 탭이든, CN5-R)
+   */
+  private unknownWho(): boolean {
+    return this.rematchState === 'unknown' || loadRematchAsk(this.ctx.roomId) !== null;
   }
 
   private drawRematch(code: string | null, mine: boolean): void {
@@ -281,15 +336,19 @@ export class EndedScreen implements PhaseScreen {
         if (seat) this.ctx.goRoom(seat.roomId);
         else location.hash = `#/join/${code}`;
       });
-      if (!mine && this.rematchState === 'unknown') {
-        // 내가 연 판인데 응답만 잃었을 수도 있다: 상대가 열었다고 단정하지 않는다
+      if (!mine && this.unknownWho()) {
+        // 내가 연 판인데 응답만 잃었거나, 결과를 잃은 내 요청이 늦게 처리됐을 수도 있다: 상대가 열었다고 단정하지 않는다
+        const why =
+          this.rematchState === 'unknown'
+            ? '연결이 끊긴 사이에 열려 누가 열었는지 확인하지 못했어요.'
+            : '이 기기에서 보낸 새 판 요청의 결과를 확인하지 못해서, 이 새 판도 누가 열었는지 확인하지 못했어요.';
         replaceChildren(
           this.rematchBox,
           h('p', { class: 'rematch-note' }, `새 판이 열렸어요: 코드 ${code} `, go),
           h(
             'p',
             { class: 'hint rematch-unknown' },
-            '연결이 끊긴 사이에 열려 누가 열었는지 확인하지 못했어요. 상대가 연 판이면 [들어가기]를 누르세요. 내가 연 판이었다면 이 기기는 그 좌석 정보를 받지 못했어요 — 상대에게 코드를 알려 주고, 함께 처음 화면에서 새 방을 만들어 주세요.',
+            `${why} 상대가 연 판이면 [들어가기]를 누르세요. 내가 연 판이었다면 이 기기는 그 좌석 정보를 받지 못했어요 — 상대에게 코드를 알려 주고, 함께 처음 화면에서 새 방을 만들어 주세요.`,
           ),
         );
         return;
@@ -310,27 +369,35 @@ export class EndedScreen implements PhaseScreen {
     const btn = (): HTMLElement | null => this.rematchBox.querySelector<HTMLElement>('.rematch-open');
     const b0 = btn();
     if (b0) setBusy(b0, true);
-    this.say('새 판을 여는 중…');
+    this.sayRematch('새 판을 여는 중…');
+    // 응답 전에 이 탭이 닫히거나 화면을 떠나도 새로 고친 화면·다른 탭이 결과를 모른다는 것을 알도록 먼저 적는다(CN5-R)
+    noteRematchAsk(this.ctx.roomId, 'pending');
     try {
       const r = await this.ctx.conn.create({ rematchOf: this.ctx.roomId });
       const code = (r.view as WMView).code;
       saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code });
+      settleRematchAsk(this.ctx.roomId);
       this.ctx.goRoom(r.roomId);
     } catch (e) {
       this.busy = false;
       const b1 = btn();
       if (b1) setBusy(b1, false);
       const reason = reasonFromError(e);
+      // 화면을 떠남: 요청이 서버에 닿았는지 모르므로 pending 표시를 그대로 둔다
       if (reason.code === 'RELEASED' || reason.code === 'CANCELLED') return;
       if (reason.code === 'DISCONNECTED') {
-        // 서버가 새 판을 만들었는지 알 수 없다(C15): 다시 연결되어 뷰를 받으면 update()에서 판정한다
+        // 서버가 새 판을 만들었는지 알 수 없다(C15): 다시 연결되어 뷰를 받으면 update()에서 판정한다.
+        // 그 판정 뒤에도 이 요청이 옛 연결에서 늦게 처리될 수 있으므로 표시(lost)를 이 기기에 남긴다(클라이언트 N5·CN5-R)
+        noteRematchAsk(this.ctx.roomId, 'lost');
         this.rematchState = 'checking';
-        this.say('연결이 끊겨 새 판이 열렸는지 확인 중이에요.');
+        this.sayRematch('연결이 끊겨 새 판이 열렸는지 확인 중이에요.');
         this.renderRematch(this.ctx.view());
         return;
       }
-      this.say(`! ${reasonText(reason)}`, true);
-      this.renderRematch(this.ctx.view());
+      // 서버가 거절했다(새 판을 만들지 않음): pending 표시만 지운다. 상자를 먼저 맞추고 상태 줄은 이 오류로 둔다
+      settleRematchAsk(this.ctx.roomId);
+      this.renderRematch(this.ctx.view(), false);
+      this.sayRematch(`! ${reasonText(reason)}`, true);
     }
   }
 }

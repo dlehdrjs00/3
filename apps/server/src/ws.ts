@@ -19,9 +19,28 @@
  *   (2) IP 공용 토큰 버킷(ipBucketCapacity·ipRefillPerSecond): ping을 뺀 모든 메시지(create·join·resume·cmd 포함)는
  *       연결 버킷과 IP 버킷에서 토큰을 하나씩 쓴다. 둘 중 하나라도 비면 RATE_LIMITED(어느 쪽에서도 쓰지 않음).
  * - S14: create·join·resume의 문자열 필드가 문자열이 아니면 BAD_REQUEST.
+ * - V1(9.3 처리 비용 폭주): 빈도 제한이 메시지 처리 비용까지 막는다.
+ *   (1) ping도 연결당 작은 버킷(pingBucketCapacity·pingRefillPerSecond)으로 센다. 넘으면 error RATE_LIMITED(reqId 포함).
+ *       클라이언트는 20초마다(+ 화면 복귀·온라인 복귀 때 한 번) ping하므로 정상 주기는 닿지 않는다.
+ *       WebSocket 제어 ping 프레임(opcode 9)도 같은 버킷을 쓴다(autoPong 끔, 버킷 안에서만 pong. 넘치면 답하지 않는다).
+ *   (2) 파싱 전 계량: 소켓이 받은 바이트를 ws 수신기보다 먼저 보고(prependListener('data')) 프레임 경계를 따라가며
+ *       연결과 IP의 1초 창 프레임 수·바이트를 센다(maxFramesPerSecond·maxBytesPerSecond, maxIpFramesPerSecond·maxIpBytesPerSecond).
+ *       앱 메시지뿐 아니라 제어 ping·pong, FIN 없는 프레임 뒤의 이어짐 프레임(길이 0 포함), close까지 모든 프레임을 센다(V1-B1).
+ *       넘으면 오류 응답 없이 close 1008('flood') 뒤 읽기를 멈추고(pause) 잠시 뒤 terminate 한다.
+ *       그 IP는 floodPenaltyMs 동안 새 연결을 받지 않는다(app.ts가 TCP 연결을 받자마자 끊고, 열린 연결의 업그레이드는 429).
+ *   (3) WebSocket maxPayload(maxPayloadBytes, app.ts가 WebSocketServer에 넘김): 넘는 프레임은 ws가 1009로 닫고,
+ *       이 계층은 그 연결을 곧 terminate 한다(닫는 동안 상대가 계속 보내는 바이트를 읽지 않게).
+ *   (4) 쓰기 버퍼 상한(V1-B2): 상대가 읽지 않아 쌓이는 쓰기 버퍼(bufferedAmount)가 연결당 maxBufferedBytes,
+ *       또는 그 IP 연결들의 합이 maxIpBufferedBytes를 넘으면(합은 자기 버퍼가 쌓인 연결에서만 확인) 그 연결을 바로 끊는다.
+ *       보낼 때(응답·뷰·pong)와 생존 확인 때 검사한다. 생존 확인 ping에는 연결마다 무작위 값을 싣고, 같은 값의 pong만 살아 있다고 본다
+ *       (읽지 않으면서 요청 없는 pong만 보내 연결을 붙잡아 두지 못하게).
+ *   (5) HTTP 요청 빈도(V1-B3): IP당 1초 창 요청 수(maxHttpRequestsPerSecond, app.ts가 admitHttpRequest로 묻는다).
+ *       넘으면 429(Connection: close)로 답하고 그 IP에 같은 벌점을 준다.
+ *   제한으로 거절하는 연결(벌점 중·IP당 연결 수 상한)도 알린 뒤 읽기를 멈추고 곧 끊는다(닫는 동안 보내는 프레임을 처리하지 않게).
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import type { Socket } from 'node:net';
 import type { WebSocket, WebSocketServer } from 'ws';
 import {
   RoomError,
@@ -50,6 +69,41 @@ export interface TransportLimits {
   ipBucketCapacity: number;
   /** IP 공용 토큰 버킷이 초당 채워지는 양(N1) */
   ipRefillPerSecond: number;
+  /**
+   * 연결당 ping 버킷 용량(V1). ping 하나에 토큰 1개, 넘으면 error RATE_LIMITED(reqId 포함). 토큰 버킷·IP 버킷과 따로.
+   * WebSocket 제어 ping 프레임도 이 버킷을 쓴다(넘치면 pong 없이 버린다)
+   */
+  pingBucketCapacity: number;
+  /** 연결당 ping 버킷이 초당 채워지는 양(V1) */
+  pingRefillPerSecond: number;
+  /**
+   * 연결당 1초 창 프레임 상한(V1). ws가 프레임을 해석하기 전에 소켓이 받은 바이트에서 센다
+   * (앱 메시지·제어 ping·pong·이어짐 프레임·close 등 종류와 무관하게 모든 프레임, V1-B1).
+   * 넘으면 오류 응답 없이 close 1008 + IP 벌점. 정상 클라이언트의 최대 순간 버스트보다 넉넉히 위
+   */
+  maxFramesPerSecond: number;
+  /** 연결당 1초 창 바이트 상한(V1, 소켓이 받은 바이트. 프레임 머리 포함) */
+  maxBytesPerSecond: number;
+  /** IP 전체(그 IP의 모든 연결 합) 1초 창 프레임 상한(V1). 넘게 만든 프레임의 연결을 닫는다 */
+  maxIpFramesPerSecond: number;
+  /** IP 전체 1초 창 바이트 상한(V1) */
+  maxIpBytesPerSecond: number;
+  /**
+   * 프레임 홍수·HTTP 요청 홍수를 일으킨 IP의 새 연결을 거절하는 시간(ms, V1). 이미 열린 그 IP의 WebSocket 연결은 그대로 둔다.
+   * 벌점 중 그 IP의 새 TCP 연결은 받자마자 끊고, 열린 HTTP 연결의 요청은 429. 0이면 벌점 없음
+   */
+  floodPenaltyMs: number;
+  /**
+   * 연결당 쓰기 버퍼 상한(바이트, V1-B2). 상대가 읽지 않아 서버 쪽에 쌓인 보낼 데이터(bufferedAmount)가 넘으면 연결을 바로 끊는다.
+   * 정상 클라이언트는 느린 회선에서 몰린 응답(300개 방 뷰 약 78KiB × 수십 개)도 이 아래다
+   */
+  maxBufferedBytes: number;
+  /** IP 전체 쓰기 버퍼 상한(바이트, V1-B2). 자기 버퍼가 쌓인 연결에 보낼 때 그 IP 연결들의 합이 넘으면 그 연결을 끊는다 */
+  maxIpBufferedBytes: number;
+  /** IP당 1초 창 HTTP 요청 수 상한(V1-B3, WebSocket 업그레이드 제외). 넘으면 429(Connection: close) + IP 벌점 */
+  maxHttpRequestsPerSecond: number;
+  /** WebSocket 프레임(메시지) 최대 크기(바이트, V1). 넘으면 ws가 1009로 닫는다. app.ts가 WebSocketServer maxPayload로 넘긴다 */
+  maxPayloadBytes: number;
   /** IP당 방 생성 제한 창(ms) */
   createWindowMs: number;
   /** 창 안에서 IP당 만들 수 있는 방 수 */
@@ -72,6 +126,24 @@ export const DEFAULT_LIMITS: Readonly<TransportLimits> = Object.freeze({
   // N1: 한 사람(탭 두세 개)의 정상 사용은 넉넉히 넘고, 연결 수십 개로 나눠 보내는 폭주는 막는 값
   ipBucketCapacity: 60,
   ipRefillPerSecond: 20,
+  // V1: 정상 ping은 20초에 1번(+ 화면·온라인 복귀 때 1번)이다. 10개를 한꺼번에 써도 1초에 1개씩 다시 찬다
+  pingBucketCapacity: 10,
+  pingRefillPerSecond: 1,
+  // V1: 정상 클라이언트의 이론상 최대는 1초 창에 약 620프레임·170KB다(재연결 직후 resume + 몰린 ack 300 + send 재전송,
+  // RATE_LIMITED 자동 재시도가 0.5~2초 간격이라 대기 명령 하나가 한 창에 많아야 두 번). 그 3배 이상으로 둔다
+  maxFramesPerSecond: 2000,
+  maxBytesPerSecond: 1024 * 1024,
+  // 같은 IP(NAT) 두 사람이 동시에 최대 버스트를 내도(약 1240프레임) 닿지 않는 값
+  maxIpFramesPerSecond: 4000,
+  maxIpBytesPerSecond: 2 * 1024 * 1024,
+  floodPenaltyMs: 5000,
+  // V1-B2: 300개 방 뷰(약 78KiB)를 100개 넘게 쌓아야 닿는 값. IP 합은 그 2배(같은 IP 두 사람이 함께 느린 회선이어도)
+  maxBufferedBytes: 8 * 1024 * 1024,
+  maxIpBufferedBytes: 16 * 1024 * 1024,
+  // V1-B3: 페이지 한 번 여는 데 요청 3개(index.html·JS·CSS). 탭 수십 개를 한꺼번에 새로 고쳐도 닿지 않는 값
+  maxHttpRequestsPerSecond: 200,
+  // 정상 최대 send 프레임은 약 11KB(뜻 선택 64개 + 원문 2000자까지 보이지 않는 문자로 채운 경우), 보통은 6KB 이하
+  maxPayloadBytes: 32 * 1024,
   createWindowMs: 10 * 60 * 1000,
   maxCreatesPerWindow: 20,
   joinFailWindowMs: 60 * 1000,
@@ -89,6 +161,18 @@ export const RELAXED_LIMITS: Readonly<TransportLimits> = Object.freeze({
   refillPerSecond: 1_000_000,
   ipBucketCapacity: 1_000_000,
   ipRefillPerSecond: 1_000_000,
+  pingBucketCapacity: 1_000_000,
+  pingRefillPerSecond: 1_000_000,
+  maxFramesPerSecond: 1_000_000_000,
+  maxBytesPerSecond: Number.MAX_SAFE_INTEGER,
+  maxIpFramesPerSecond: 1_000_000_000,
+  maxIpBytesPerSecond: Number.MAX_SAFE_INTEGER,
+  floodPenaltyMs: 0,
+  // 쓰기 버퍼 상한·프레임 크기 상한은 빈도 제한이 아니므로 시험에서도 운영값 그대로(정상 메시지가 실제로 통과하는지 E2E가 함께 확인)
+  maxBufferedBytes: 8 * 1024 * 1024,
+  maxIpBufferedBytes: 16 * 1024 * 1024,
+  maxHttpRequestsPerSecond: 1_000_000_000,
+  maxPayloadBytes: 32 * 1024,
   createWindowMs: 10 * 60 * 1000,
   maxCreatesPerWindow: 1_000_000,
   joinFailWindowMs: 60 * 1000,
@@ -106,6 +190,71 @@ const LIMIT_MSG = {
   joins: '입장 시도가 너무 많아요. 1분쯤 뒤에 다시 시도해 주세요.',
 } as const;
 
+/** 1초 고정 창 계량(V1): 창 시작 시각, 창 안의 프레임 수·바이트 */
+interface Meter {
+  start: number;
+  frames: number;
+  bytes: number;
+}
+
+/**
+ * 프레임 경계 추적(V1-B1): 소켓이 받은 바이트를 ws 수신기와 같은 순서로 보며 프레임 머리만 읽고 페이로드는 건너뛴다.
+ * (클라이언트 → 서버 프레임 머리: 2바이트 + 확장 길이 0·2·8바이트 + 마스크 키 0·4바이트, 최대 14바이트)
+ */
+export interface FrameScanner {
+  /** 지금 프레임에서 아직 건너뛸 페이로드 바이트 */
+  skip: number;
+  /** 모으는 중인 프레임 머리 */
+  head: Uint8Array;
+  headLen: number;
+}
+
+export function newFrameScanner(): FrameScanner {
+  return { skip: 0, head: new Uint8Array(14), headLen: 0 };
+}
+
+/**
+ * chunk 안에서 머리가 끝난 프레임 수를 센다(길이 0 프레임 포함). limit을 넘으면 거기서 멈추고 limit+1을 돌려준다
+ * (넘은 연결은 닫으므로 나머지는 볼 필요가 없다)
+ */
+export function scanFrames(sc: FrameScanner, chunk: Uint8Array, limit = Number.POSITIVE_INFINITY): number {
+  let frames = 0;
+  let i = 0;
+  const n = chunk.length;
+  while (i < n) {
+    if (sc.skip > 0) {
+      const k = Math.min(sc.skip, n - i);
+      sc.skip -= k;
+      i += k;
+      continue;
+    }
+    sc.head[sc.headLen++] = chunk[i++];
+    if (sc.headLen < 2) continue;
+    const b1 = sc.head[1];
+    const len7 = b1 & 0x7f;
+    const need = 2 + (len7 === 126 ? 2 : len7 === 127 ? 8 : 0) + ((b1 & 0x80) !== 0 ? 4 : 0);
+    if (sc.headLen < need) continue;
+    let len = len7;
+    if (len7 === 126) len = (sc.head[2] << 8) | sc.head[3];
+    else if (len7 === 127) {
+      len = 0;
+      for (let k = 2; k < 10; k++) len = len * 256 + sc.head[k];
+    }
+    sc.headLen = 0;
+    sc.skip = len;
+    frames += 1;
+    if (frames > limit) return frames;
+  }
+  return frames;
+}
+
+/** 프레임 홍수로 1008을 보낸 뒤 읽기를 멈추고 이만큼 뒤 소켓을 끊는다(close 프레임이 나갈 시간) */
+const FLOOD_TERMINATE_MS = 250;
+/** 1초 창 길이(ms) */
+const METER_WINDOW_MS = 1000;
+/** 생존 확인 ping에 싣는 무작위 값 길이(V1-B2) */
+const HEARTBEAT_TOKEN_BYTES = 8;
+
 interface Conn {
   id: number;
   ws: WebSocket;
@@ -116,6 +265,18 @@ interface Conn {
   /** 토큰 버킷 */
   tokens: number;
   refilledAt: number;
+  /** ping 버킷(V1) */
+  ping: Bucket;
+  /** 프레임·바이트 1초 창(V1) */
+  meter: Meter;
+  /** 받은 바이트의 프레임 경계(V1-B1). 소켓을 얻지 못했으면 null(그때는 앱 메시지 단위로 센다) */
+  scanner: FrameScanner | null;
+  /** 프레임 홍수로 닫았다(같은 연결에 벌점·닫기를 두 번 하지 않음) */
+  flooded: boolean;
+  /** 쓰기 버퍼 상한으로 끊었다(V1-B2) */
+  dropped: boolean;
+  /** 마지막 생존 확인 ping에 실은 값. 같은 값의 pong만 살아 있다고 본다(V1-B2) */
+  heartbeatToken: Buffer | null;
   /** 이 연결의 join 실패 수 */
   joinFails: number;
   /** 제한으로 닫는 중: 이후 메시지는 처리하지 않는다 */
@@ -131,13 +292,20 @@ interface Bucket {
 }
 
 interface IpState {
-  conns: number;
+  /** 이 IP의 열린 연결 */
+  members: Set<Conn>;
   /** 성공한 방 생성 시각들(창 안) */
   creates: number[];
   /** join 실패 시각들(창 안) */
   joinFails: number[];
   /** IP 공용 토큰 버킷(N1) */
   bucket: Bucket;
+  /** IP 전체 프레임·바이트 1초 창(V1) */
+  meter: Meter;
+  /** IP 전체 HTTP 요청 1초 창(V1-B3, bytes는 쓰지 않음) */
+  http: Meter;
+  /** 프레임 홍수 벌점: 이 시각까지 새 연결을 거절한다(V1) */
+  penaltyUntil: number;
   /**
    * 끊긴 연결이 남긴 연결 버킷 잔량(N1). 같은 IP의 새 연결은 이 잔량(시간만큼 다시 찬 값)에서 시작한다.
    * 여러 연결이 끊기면 가장 적은 잔량을 남긴다. null이면 새 연결은 가득 찬 버킷으로 시작한다.
@@ -158,6 +326,26 @@ function viewFingerprint(version: number, view: unknown): string {
   return createHash('sha256').update(JSON.stringify([version, body])).digest('base64');
 }
 
+/** 창을 지금 시각으로 넘기고 프레임 frames개·bytes바이트를 더한다. 상한을 넘었으면 true */
+function meterAdd(m: Meter, now: number, frames: number, bytes: number, maxFrames: number, maxBytes: number): boolean {
+  if (now - m.start >= METER_WINDOW_MS || now < m.start) {
+    m.start = now;
+    m.frames = 0;
+    m.bytes = 0;
+  }
+  m.frames += frames;
+  m.bytes += bytes;
+  return m.frames > maxFrames || m.bytes > maxBytes;
+}
+
+/** ws 'message' 데이터의 바이트 수(Buffer·ArrayBuffer·조각 배열) */
+function byteLength(data: unknown): number {
+  if (Buffer.isBuffer(data)) return data.length;
+  if (data instanceof ArrayBuffer) return data.byteLength;
+  if (Array.isArray(data)) return data.reduce((n: number, b: unknown) => n + (Buffer.isBuffer(b) ? b.length : 0), 0);
+  return typeof data === 'string' ? Buffer.byteLength(data) : 0;
+}
+
 function prune(times: number[], since: number): void {
   let i = 0;
   while (i < times.length && times[i] <= since) i++;
@@ -167,6 +355,18 @@ function prune(times: number[], since: number): void {
 export interface Transport {
   /** 방에 접속 중인 좌석 집합(어댑터 presence 주입용) */
   presence(gameId: string, roomId: string): ReadonlySet<string>;
+  /**
+   * 이 IP의 새 연결을 받아도 되는가(V1). 프레임 홍수 벌점 중이면 false.
+   * app.ts는 WebSocket 업그레이드 전에 물어 false면 HTTP 429로 끊는다(핸드셰이크 비용도 쓰지 않게)
+   */
+  admits(ip: string): boolean;
+  /**
+   * HTTP 요청 하나를 그 IP의 1초 창에 센다(V1-B3). 벌점 중이거나 상한을 넘으면 false(넘긴 요청은 그 IP에 벌점).
+   * app.ts는 false면 429(Connection: close)로 답하고 연결을 닫는다
+   */
+  admitHttpRequest(ip: string): boolean;
+  /** 테스트·진단용: 생존 확인(30초마다 하는 것)을 지금 한 번 한다 */
+  heartbeat(): void;
   /** 현재 연결 수(테스트·상태 확인용) */
   connectionCount(): number;
   close(): void;
@@ -198,12 +398,45 @@ export function createTransport(opts: TransportOptions): Transport {
   let closed = false;
 
   function sendTo(conn: Conn, msg: ServerMessage): void {
-    if (conn.ws.readyState !== conn.ws.OPEN) return;
+    if (conn.dropped || conn.ws.readyState !== conn.ws.OPEN) return;
     try {
-      conn.ws.send(JSON.stringify(msg));
+      // V1-B2: UTF-8 바이트로 바꿔 텍스트 프레임으로 보낸다. 문자열을 그대로 넘기면 소켓 쓰기 대기열에 JS 문자열로 남고
+      // bufferedAmount가 바이트가 아니라 UTF-16 단위로 세어져(한국어는 실제 바이트의 1/3) 쓰기 버퍼 상한이 어긋난다
+      conn.ws.send(Buffer.from(JSON.stringify(msg), 'utf8'), { binary: false });
     } catch {
       // 끊어지는 중인 연결은 무시
     }
+    checkBacklog(conn);
+  }
+
+  /**
+   * 쓰기 버퍼 상한(V1-B2): 이 연결에 쌓인 보낼 데이터가 연결 상한을 넘거나, 자기 버퍼가 쌓인 상태에서 그 IP 연결들의 합이
+   * IP 상한을 넘으면 연결을 바로 끊는다(읽지 않는 상대에게는 close 프레임도 닿지 않으므로 terminate). 끊었으면 true.
+   * 잘 읽는 연결은 보낸 데이터가 곧바로 커널로 넘어가 버퍼가 0이므로 IP 합은 거의 계산하지 않는다
+   */
+  function checkBacklog(conn: Conn): boolean {
+    if (conn.dropped) return true;
+    const own = conn.ws.bufferedAmount;
+    if (own <= 0) return false;
+    let over = own > limits.maxBufferedBytes;
+    if (!over) {
+      const st = ips.get(conn.ip);
+      if (st) {
+        let sum = 0;
+        for (const c of st.members) if (!c.dropped) sum += c.ws.bufferedAmount;
+        over = sum > limits.maxIpBufferedBytes;
+      }
+    }
+    if (!over) return false;
+    conn.dropped = true;
+    conn.closing = true;
+    log('[ws] 읽지 않는 연결의 쓰기 버퍼가 상한을 넘어 끊음');
+    try {
+      conn.ws.terminate();
+    } catch {
+      // 이미 닫힘
+    }
+    return true;
   }
 
   function seatConns(gameId: string, roomId: string): Map<string, Set<Conn>> | undefined {
@@ -300,7 +533,17 @@ export function createTransport(opts: TransportOptions): Transport {
   function ipState(ip: string): IpState {
     let st = ips.get(ip);
     if (!st) {
-      st = { conns: 0, creates: [], joinFails: [], bucket: { tokens: limits.ipBucketCapacity, at: limitNow() }, spare: null };
+      const t = limitNow();
+      st = {
+        members: new Set(),
+        creates: [],
+        joinFails: [],
+        bucket: { tokens: limits.ipBucketCapacity, at: t },
+        spare: null,
+        meter: { start: t, frames: 0, bytes: 0 },
+        http: { start: t, frames: 0, bytes: 0 },
+        penaltyUntil: 0,
+      };
       ips.set(ip, st);
     }
     return st;
@@ -318,7 +561,88 @@ export function createTransport(opts: TransportOptions): Transport {
     prune(st.joinFails, t - limits.joinFailWindowMs);
     if (st.spare && refilled(st.spare, t, limits.bucketCapacity, limits.refillPerSecond) >= limits.bucketCapacity) st.spare = null;
     const ipFull = refilled(st.bucket, t, limits.ipBucketCapacity, limits.ipRefillPerSecond) >= limits.ipBucketCapacity;
-    if (st.conns <= 0 && st.creates.length === 0 && st.joinFails.length === 0 && st.spare === null && ipFull) ips.delete(ip);
+    const penalized = st.penaltyUntil > t;
+    if (st.members.size === 0 && st.creates.length === 0 && st.joinFails.length === 0 && st.spare === null && ipFull && !penalized) ips.delete(ip);
+  }
+
+  /** 프레임 홍수 벌점 중인가(V1) */
+  function penalized(ip: string): boolean {
+    const st = ips.get(ip);
+    return st !== undefined && st.penaltyUntil > limitNow();
+  }
+
+  /** 그 IP에 벌점을 준다(floodPenaltyMs 동안 새 연결 거절, 0이면 없음) */
+  function penalize(st: IpState): void {
+    if (limits.floodPenaltyMs <= 0) return;
+    st.penaltyUntil = Math.max(st.penaltyUntil, limitNow() + limits.floodPenaltyMs);
+  }
+
+  /** ping 버킷에서 토큰 하나(V1). 모자라면 false */
+  function takePing(conn: Conn): boolean {
+    const t = limitNow();
+    const tokens = refilled(conn.ping, t, limits.pingBucketCapacity, limits.pingRefillPerSecond);
+    if (tokens < 1) {
+      conn.ping = { tokens, at: t };
+      return false;
+    }
+    conn.ping = { tokens: tokens - 1, at: t };
+    return true;
+  }
+
+  /**
+   * 파싱 전 계량(V1): 연결과 IP의 1초 창에 프레임 frames개·bytes바이트를 더한다. 어느 쪽이든 상한을 넘으면 false.
+   * IP 창은 그 IP의 모든 연결이 함께 쓴다(넘게 만든 프레임을 보낸 연결을 닫는다)
+   */
+  function meterFrames(conn: Conn, frames: number, bytes: number): boolean {
+    const t = limitNow();
+    const connOver = meterAdd(conn.meter, t, frames, bytes, limits.maxFramesPerSecond, limits.maxBytesPerSecond);
+    const ipOver = meterAdd(ipState(conn.ip).meter, t, frames, bytes, limits.maxIpFramesPerSecond, limits.maxIpBytesPerSecond);
+    return !connOver && !ipOver;
+  }
+
+  /**
+   * 소켓이 받은 바이트(V1-B1): ws 수신기보다 먼저 프레임 수·바이트를 센다(prependListener). 넘으면 이 조각을 ws가 해석하기 전에
+   * closing으로 표시하므로 이 조각과 그 뒤의 메시지·ping은 처리하지 않는다. 닫는 중인 연결(join 실패 상한 1008 등)도 계속 센다
+   */
+  function onRawData(conn: Conn, chunk: Buffer): void {
+    if (conn.flooded || conn.dropped || !conn.scanner) return;
+    const frames = scanFrames(conn.scanner, chunk, limits.maxFramesPerSecond);
+    if (!meterFrames(conn, frames, chunk.length)) closeForFlood(conn);
+  }
+
+  /**
+   * 프레임 홍수로 닫기(V1): 오류 응답 없이 close 1008, 읽기를 멈추고(이미 받은 조각은 ws가 마저 넘기지만 onMessage·ping 처리가 버린다)
+   * 잠시 뒤 terminate. 그 IP에 벌점을 준다(새 연결 거절). 로그에는 IP·내용을 남기지 않는다
+   */
+  function closeForFlood(conn: Conn): void {
+    if (conn.flooded) return;
+    conn.flooded = true;
+    conn.closing = true;
+    penalize(ipState(conn.ip));
+    log('[ws] 처리 비용 폭주(프레임 홍수)로 연결을 닫음 code=1008');
+    try {
+      conn.ws.close(1008, 'flood');
+    } catch {
+      // 아래 terminate로 정리
+    }
+    terminateSoon(conn.ws);
+  }
+
+  /** 읽기를 멈추고 잠시 뒤 소켓을 끊는다(닫는 동안 상대가 계속 보내는 바이트를 읽고 버리느라 CPU를 쓰지 않게) */
+  function terminateSoon(ws: WebSocket): void {
+    try {
+      ws.pause();
+    } catch {
+      // 무시
+    }
+    const timer = setTimeout(() => {
+      try {
+        ws.terminate();
+      } catch {
+        // 이미 닫힘
+      }
+    }, FLOOD_TERMINATE_MS);
+    timer.unref?.();
   }
 
   /** 연결 버킷과 IP 공용 버킷에서 토큰을 하나씩 쓴다. 어느 하나라도 모자라면 쓰지 않고 false */
@@ -358,13 +682,15 @@ export function createTransport(opts: TransportOptions): Transport {
     return conn.joinFails >= limits.maxJoinFailsPerConnection;
   }
 
+  /** 제한으로 닫기(join 실패 상한 1008): 알린 뒤 읽기를 멈추고 곧 끊는다(닫는 동안 상대가 계속 보내는 프레임을 읽지 않게) */
   function closeForLimit(conn: Conn, code: number, reason: string): void {
     conn.closing = true;
     try {
       conn.ws.close(code, reason);
     } catch {
-      conn.ws.terminate();
+      // 아래 terminate로 정리
     }
+    terminateSoon(conn.ws);
   }
 
   const unsubscribe = core.onRoomChanged((gameId, roomId) => schedule(gameId, roomId));
@@ -389,6 +715,11 @@ export function createTransport(opts: TransportOptions): Transport {
 
   function onMessage(conn: Conn, data: unknown, isBinary: boolean): void {
     if (conn.closing) return;
+    // V1: 프레임은 소켓 단계(onRawData)에서 이미 셌다. 소켓을 얻지 못한 연결만 여기서 메시지 단위로 센다
+    if (!conn.scanner && !meterFrames(conn, 1, byteLength(data))) {
+      closeForFlood(conn);
+      return;
+    }
     if (isBinary) {
       if (!takeToken(conn)) return errorReply(conn, undefined, 'RATE_LIMITED', LIMIT_MSG.rate);
       errorReply(conn, undefined, 'BAD_REQUEST', '텍스트(JSON) 메시지만 받을 수 있어요.');
@@ -404,8 +735,13 @@ export function createTransport(opts: TransportOptions): Transport {
     }
     const obj = typeof msg === 'object' && msg !== null && !Array.isArray(msg) ? (msg as Record<string, unknown>) : null;
     const reqId = obj && typeof obj.reqId === 'string' && REQ_ID_RE.test(obj.reqId) ? obj.reqId : undefined;
-    // 토큰 버킷: ping을 뺀 모든 메시지(형식이 틀린 것 포함)에 토큰 1개
-    if (!(obj && obj.t === 'ping') && !takeToken(conn)) {
+    // 토큰 버킷: ping을 뺀 모든 메시지(형식이 틀린 것 포함)에 토큰 1개. ping은 따로 작은 ping 버킷(V1)
+    if (obj && obj.t === 'ping') {
+      if (!takePing(conn)) {
+        errorReply(conn, reqId, 'RATE_LIMITED', LIMIT_MSG.rate);
+        return;
+      }
+    } else if (!takeToken(conn)) {
       errorReply(conn, reqId, 'RATE_LIMITED', LIMIT_MSG.rate);
       return;
     }
@@ -504,25 +840,41 @@ export function createTransport(opts: TransportOptions): Transport {
     }
   }
 
+  /** 제한으로 받지 않는 연결: 알리고 닫은 뒤 읽기를 멈추고 곧 끊는다(닫는 동안 보내는 프레임을 처리하지 않게) */
+  function rejectConnection(ws: WebSocket, message: string, code: number, reason: string): void {
+    ws.on('error', () => {});
+    try {
+      ws.send(JSON.stringify({ t: 'error', code: 'RATE_LIMITED', message } satisfies ServerMessage));
+    } catch {
+      // 무시
+    }
+    try {
+      ws.close(code, reason);
+    } catch {
+      // 아래 terminate로 정리
+    }
+    terminateSoon(ws);
+  }
+
   wss.on('connection', (ws: WebSocket, req?: IncomingMessage) => {
     if (closed) {
       ws.close(1001, 'server closing');
+      terminateSoon(ws);
       return;
     }
-    const ip = req?.socket?.remoteAddress ?? 'unknown';
+    const socket: Socket | undefined = req?.socket;
+    const ip = socket?.remoteAddress ?? 'unknown';
+    if (penalized(ip)) {
+      // V1 벌점 중(보통은 app.ts가 TCP 연결·업그레이드 단계에서 거절한다)
+      rejectConnection(ws, LIMIT_MSG.rate, 1013, 'try again later');
+      return;
+    }
     const st = ipState(ip);
-    if (st.conns >= limits.maxConnectionsPerIp) {
+    if (st.members.size >= limits.maxConnectionsPerIp) {
       // IP당 동시 연결 상한: 알리고 닫는다(이 연결은 세지 않는다)
-      ws.on('error', () => {});
-      try {
-        ws.send(JSON.stringify({ t: 'error', code: 'RATE_LIMITED', message: LIMIT_MSG.connections } satisfies ServerMessage));
-      } catch {
-        // 무시
-      }
-      ws.close(1013, 'too many connections');
+      rejectConnection(ws, LIMIT_MSG.connections, 1013, 'too many connections');
       return;
     }
-    st.conns += 1;
     const t0 = limitNow();
     const conn: Conn = {
       id: nextId++,
@@ -533,48 +885,92 @@ export function createTransport(opts: TransportOptions): Transport {
       // N1: 다시 붙어도 가득 찬 버킷으로 시작하지 않는다(같은 IP에서 끊긴 연결의 잔량을 이어받음)
       tokens: startTokens(st, t0),
       refilledAt: t0,
+      ping: { tokens: limits.pingBucketCapacity, at: t0 },
+      meter: { start: t0, frames: 0, bytes: 0 },
+      scanner: socket ? newFrameScanner() : null,
+      flooded: false,
+      dropped: false,
+      heartbeatToken: null,
       joinFails: 0,
       closing: false,
       lastPush: null,
     };
+    st.members.add(conn);
     conns.add(conn);
-    ws.on('pong', () => {
-      conn.alive = true;
+    // V1-B1: ws 수신기보다 먼저 받은 바이트를 센다. ws가 업그레이드 뒤 남은 바이트(head)를 소켓에 되돌려 넣고 'data'를 다음 틱부터
+    // 흘리므로, 여기서 붙이면 업그레이드 직후의 첫 바이트부터 ws와 같은 바이트를 본다
+    socket?.prependListener('data', (chunk: Buffer) => onRawData(conn, chunk));
+    ws.on('ping', (data: Buffer) => {
+      // 제어 ping(autoPong 끔): 앱 ping과 같은 버킷 안에서만 답한다. 넘치거나 닫는 중이면 답하지 않는다(오류 응답도 없음)
+      if (conn.closing || conn.dropped || !takePing(conn)) return;
+      try {
+        ws.pong(data);
+      } catch {
+        // 끊어지는 중
+      }
+      checkBacklog(conn);
+    });
+    ws.on('pong', (data: Buffer) => {
+      // V1-B2: 마지막 생존 확인 ping에 실은 값과 같은 pong만 살아 있다는 뜻으로 본다(요청 없는 pong은 무시)
+      if (conn.heartbeatToken && Buffer.isBuffer(data) && data.equals(conn.heartbeatToken)) conn.alive = true;
     });
     ws.on('message', (data, isBinary) => onMessage(conn, data, isBinary));
     ws.on('close', () => {
       conns.delete(conn);
       const ipst = ips.get(conn.ip);
-      if (ipst) ipst.conns -= 1;
+      if (ipst) ipst.members.delete(conn);
       keepSpare(conn);
       dropIpIfIdle(conn.ip);
       const left = unbind(conn);
       if (left && !closed) schedule(left.gameId, left.roomId);
     });
     ws.on('error', () => {
-      // close 이벤트에서 정리한다
+      // 받기 오류(maxPayload 초과 1009, 잘못된 프레임 1002 등): ws가 close 프레임을 보낸다.
+      // 상대가 계속 보내는 바이트를 30초(ws closeTimeout) 동안 읽고 버리지 않도록 곧 끊는다(V1). 정리는 close 이벤트에서
+      if (!conn.closing) {
+        conn.closing = true;
+        terminateSoon(ws);
+      }
     });
   });
 
-  const heartbeat = setInterval(() => {
+  /** 생존 확인: 지난 확인에 답하지 않은 연결은 끊고, 쓰기 버퍼 상한을 보고, 연결마다 새 무작위 값을 실은 ping을 보낸다 */
+  function heartbeat(): void {
     // 창이 지난 IP 기록 정리(연결이 없는 IP)
     for (const ip of [...ips.keys()]) dropIpIfIdle(ip);
-    for (const conn of conns) {
+    for (const conn of [...conns]) {
       if (!conn.alive) {
         conn.ws.terminate();
         continue;
       }
+      if (checkBacklog(conn)) continue;
       conn.alive = false;
+      conn.heartbeatToken = randomBytes(HEARTBEAT_TOKEN_BYTES);
       try {
-        conn.ws.ping();
+        conn.ws.ping(conn.heartbeatToken);
       } catch {
         // 무시
       }
     }
-  }, HEARTBEAT_MS);
-  heartbeat.unref();
+  }
+
+  const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_MS);
+  heartbeatTimer.unref();
 
   return {
+    admits(ip) {
+      return !closed && !penalized(ip);
+    },
+    admitHttpRequest(ip) {
+      if (penalized(ip)) return false;
+      const st = ipState(ip);
+      if (!meterAdd(st.http, limitNow(), 1, 0, limits.maxHttpRequestsPerSecond, Number.POSITIVE_INFINITY)) return true;
+      penalize(st);
+      // 창마다 처음 넘었을 때만 남긴다(IP·경로 없음)
+      if (st.http.frames === limits.maxHttpRequestsPerSecond + 1) log('[http] 요청 홍수로 429 응답 후 연결을 닫음');
+      return false;
+    },
+    heartbeat,
     presence(gameId, roomId) {
       const seats = seatConns(gameId, roomId);
       return new Set(seats ? [...seats.keys()] : []);
@@ -584,15 +980,17 @@ export function createTransport(opts: TransportOptions): Transport {
     },
     close() {
       closed = true;
-      clearInterval(heartbeat);
+      clearInterval(heartbeatTimer);
       unsubscribe();
       ips.clear();
       for (const conn of conns) {
         try {
           conn.ws.close(1001, 'server closing');
         } catch {
-          conn.ws.terminate();
+          // 아래 terminate로 정리
         }
+        // 응답하지 않는 상대 때문에 종료가 30초(ws closeTimeout)씩 걸리지 않게 곧 끊는다
+        terminateSoon(conn.ws);
       }
     },
   };

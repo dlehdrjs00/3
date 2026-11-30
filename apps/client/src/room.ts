@@ -54,11 +54,13 @@ export interface PhaseScreen {
 export const DICT_MISMATCH_TEXT = '화면의 사전이 서버와 달라요. 새로 고침해 주세요';
 
 /**
- * 사전 지문 안내 띠. aria-live 영역은 처음부터 문서에 있어야 읽히므로 빈 채로 만들어 두고 내용만 바꾼다.
- * 화면(로비·대화·종료)이 바뀔 때마다 그 화면의 안내 자리(.banners 또는 main 맨 앞)로 옮긴다.
+ * 사전 지문 안내 띠. 화면(로비·대화·종료)이 바뀔 때마다 그 화면의 안내 자리(.banners 또는 main 맨 앞)로 옮긴다.
+ * 띠 자체는 낭독 영역(role=status·aria-live)이 아니다: 숨김에서 보임으로 바뀌는 순간은 띠가 스스로 읽힌다는 보장이 없고,
+ * 띠가 낭독 영역이면서 announce()도 부르면 같은 안내가 두 번 읽힌다. 보일 때 문서에 늘 있는 #live(announce)로 한 번만 알리고,
+ * 화면이 바뀌어 띠를 옮길 때는 다시 알리지 않는다(낭독 중복 점검).
  */
 function dictBannerEl(): { el: HTMLElement; set(mismatch: boolean, version: string): void } {
-  const el = h('div', { class: 'dict-banner', role: 'status', 'aria-live': 'polite', hidden: true });
+  const el = h('div', { class: 'dict-banner', hidden: true });
   let shown = false;
   return {
     el,

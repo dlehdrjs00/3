@@ -54,6 +54,8 @@ export class ChatScreen implements PhaseScreen {
   private readonly intro: HTMLDetailsElement | null;
   private introClosed = false;
   private signalKey = '';
+  /** 마지막으로 그린 상대 손 내밀기 표제어(새로 생겼을 때만 알린다). 처음 그리기 전에는 undefined */
+  private theirSignal: string | null | undefined = undefined;
   private draftIds: string[] = [];
   private lastSeq = 0;
   private lastCallShown = false;
@@ -94,9 +96,12 @@ export class ChatScreen implements PhaseScreen {
     );
 
     // ---- 안내 줄들
+    // 손 내밀기 줄과 명령 안내 줄은 낭독 영역이 아니다(숨김↔보임을 오가고, 손 내밀기 줄은 다시 그리면 바뀌지 않은 줄까지 다시 읽힌다).
+    // 그 사실은 문서에 늘 있는 #live(announce)로 한 번만 알린다: 내 손 내밀기·거두기·숨기기는 명령 결과에서,
+    // 상대의 새 손 내밀기는 renderSignals에서, 명령 거절·오류는 showAction에서(낭독 중복 점검)
     this.lastCallEl = h('div', { class: 'lastcall', role: 'status', hidden: true });
-    this.signalEl = h('div', { class: 'signals', 'aria-live': 'polite' });
-    this.actionStatus = h('p', { class: 'action-status', 'aria-live': 'polite', hidden: true });
+    this.signalEl = h('div', { class: 'signals' });
+    this.actionStatus = h('p', { class: 'action-status', hidden: true });
 
     // ---- 메시지
     this.listEl = h('ol', { class: 'msg-list' });
@@ -461,6 +466,12 @@ export class ChatScreen implements PhaseScreen {
       return;
     }
     this.signalKey = key;
+    // 상대가 새로 손을 내밀었으면 한 번 알린다(화면을 처음 그릴 때 이미 있던 것은 알리지 않는다)
+    const theirs = v.signals.theirs?.lexemeId ?? null;
+    if (this.theirSignal !== undefined && theirs && theirs !== this.theirSignal) {
+      announce(`${josa(this.ctx.partnerName(), '이', '가')} ${lexemeLabel(dict, theirs)}에 손을 내밀었어요. 잔액은 움직이지 않아요.`);
+    }
+    this.theirSignal = theirs;
     const rows: HTMLElement[] = [];
     if (v.signals.mine) {
       rows.push(

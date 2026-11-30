@@ -12,6 +12,14 @@
  * - 서버가 RATE_LIMITED(빈도 제한, 저장 안 함)로 답한 명령은 0.5~2초 뒤 **같은 봉투**로 자동으로 다시 보낸다.
  * - 지수 백오프 횟수는 연결이 열렸다는 것만으로 초기화하지 않는다(열리자마자 닫히는 연결에서 0.5초 고정 재시도가 되지 않게).
  *   좌석 복귀(joined)가 성공하거나 몇 초 동안 안정적으로 열려 있을 때만 0으로 되돌린다.
+ * - 서버가 제한으로 닫은 연결(1008 정책 위반·처리 비용 폭주, 1009 메시지 너무 큼, 1013 IP당 연결 수 상한)은 곧바로 다시 붙지 않는다:
+ *   첫 재연결을 몇 초 뒤로 미루고 거듭되면 늘린다. 이 벌점은 좌석 복귀 성공만으로는 풀지 않고, 연결이 몇 초 안정적으로 열려 있어야 푼다
+ *   (복귀 직후 다시 닫히는 고리에서 0.5초 간격 재연결 폭주가 되지 않게). 벌점 중에는 화면 복귀·온라인 사건도 그 기다림을 앞당기지 않는다
+ *   ([지금 다시 연결]을 직접 누를 때만 앞당긴다). 1009로 닫혔으면 답을 못 받은 명령을 같은 봉투로 다시
+ *   보내지 않고 TOO_LARGE로 끝낸다(같은 프레임이 같은 이유로 다시 닫히는 고리 방지). 보내기 전에도 프레임 크기를 재어
+ *   MAX_FRAME_BYTES를 넘는 명령은 보내지 않는다.
+ * - ping은 응답을 기다리는 동안이나 직전 ping 뒤 MIN_PING_GAP_MS 안에는 다시 보내지 않는다(화면 전환·온라인 사건이 잦아도
+ *   서버의 ping 버킷에 닿지 않게).
  */
 import type {
   ClientMessage,
@@ -94,6 +102,18 @@ const RATE_RETRY_MAX_MS = 2_000;
 const RATE_RETRY_MAX = 6;
 /** 복귀를 다시 시도해도 소용없는 오류 */
 const FATAL_RESUME = new Set(['BAD_KEY', 'ROOM_NOT_FOUND', 'BAD_REQUEST', 'UNKNOWN_GAME']);
+/** 서버가 제한으로 닫을 때 쓰는 close 코드(1008 정책 위반·홍수, 1009 메시지 너무 큼, 1013 연결 수 상한) */
+const LIMIT_CLOSE_CODES = new Set([1008, 1009, 1013]);
+/** 제한으로 닫힌 뒤 첫 재연결까지 최소 대기. 거듭되면 두 배씩(최대 LIMIT_MAX_BACKOFF_MS) */
+export const LIMIT_MIN_BACKOFF_MS = 3_000;
+const LIMIT_MAX_BACKOFF_MS = 30_000;
+/**
+ * 보낼 수 있는 한 프레임의 최대 바이트(UTF-8). 정상 명령은 1~수 KB다(본문 200자, 보내기 전에 공백·보이지 않는 문자를 정리).
+ * 넘는 명령은 보내지 않고 TOO_LARGE로 거절한다(서버 maxPayload에 닿아 1009로 끊기고 다시 보내는 고리 방지).
+ */
+export const MAX_FRAME_BYTES = 16 * 1024;
+/** ping 사이 최소 간격(응답을 기다리는 중에는 새 ping을 보내지 않는다) */
+const MIN_PING_GAP_MS = 2_000;
 
 export function wsUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -108,6 +128,10 @@ export class Connection {
   private resumeInFlight: string | null = null;
   private resumeWaiters: Waiter[] = [];
   private attempt = 0;
+  /** 서버가 제한(1008·1009·1013)으로 닫은 횟수. 연결이 몇 초 안정적으로 열려 있어야 0이 된다 */
+  private limitStrikes = 0;
+  private lastPingAt = 0;
+  private pingInFlight = false;
   private reconnectTimer = 0;
   private pingTimer = 0;
   private pingDeadline = 0;
@@ -119,9 +143,10 @@ export class Connection {
   status: ConnStatus = { state: 'idle', retryAt: null, attempt: 0 };
 
   constructor(private readonly url: () => string = wsUrl) {
-    window.addEventListener('online', () => this.retryNow());
+    // 온라인 복귀·화면 복귀는 저절로 일어나는 사건이다: 서버가 제한으로 닫은 벌점 중에는 기다림을 줄이지 않는다
+    window.addEventListener('online', () => this.retryNow(false));
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.retryNow();
+      if (document.visibilityState === 'visible') this.retryNow(false);
     });
   }
 
@@ -307,7 +332,10 @@ export class Connection {
       // 열렸다는 것만으로 백오프를 초기화하지 않는다(곧바로 닫히는 연결 대비). 몇 초 유지되면 초기화
       window.clearTimeout(this.stableTimer);
       this.stableTimer = window.setTimeout(() => {
-        if (this.ws === ws && this.isOpen()) this.attempt = 0;
+        if (this.ws === ws && this.isOpen()) {
+          this.attempt = 0;
+          this.limitStrikes = 0;
+        }
       }, STABLE_OPEN_MS);
       this.setStatus({ state: 'open', retryAt: null, attempt: this.attempt });
       this.startPing();
@@ -318,9 +346,9 @@ export class Connection {
       if (this.ws !== ws) return;
       this.onMessage(ev.data);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev: CloseEvent) => {
       if (this.ws !== ws) return;
-      this.onSocketGone();
+      this.onSocketGone(ev.code);
     };
     ws.onerror = () => {
       // close 이벤트에서 정리한다
@@ -350,15 +378,21 @@ export class Connection {
     }
   }
 
-  private onSocketGone(): void {
+  private onSocketGone(closeCode = 0): void {
     this.ws = null;
     this.bound = false;
     this.resumeInFlight = null;
     window.clearTimeout(this.stableTimer);
     this.stopPing();
+    if (LIMIT_CLOSE_CODES.has(closeCode)) this.limitStrikes += 1;
     for (const p of [...this.pending.values()]) {
       if (!p.sent) continue;
-      if (p.kind === 'cmd') {
+      if (p.kind === 'cmd' && closeCode === 1009) {
+        // 서버가 '메시지가 너무 크다'며 닫았다: 같은 봉투를 다시 보내면 같은 이유로 또 닫힌다. 다시 보내지 않고 끝낸다
+        this.pending.delete(p.reqId);
+        this.clearPendingTimers(p);
+        p.reject(new TransportError('TOO_LARGE', '보낼 내용이 너무 커서 서버가 받지 않았어요.'));
+      } else if (p.kind === 'cmd') {
         // 같은 봉투로 다시 보낸다(resume 뒤)
         p.sent = false;
       } else if (p.cancelled) {
@@ -380,17 +414,27 @@ export class Connection {
 
   private scheduleReconnect(): void {
     window.clearTimeout(this.reconnectTimer);
+    const jitter = 0.75 + Math.random() * 0.5;
     const exp = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** this.attempt);
-    const delay = Math.min(MAX_BACKOFF_MS, Math.round(exp * (0.75 + Math.random() * 0.5)));
+    let delay = Math.min(MAX_BACKOFF_MS, Math.round(exp * jitter));
+    if (this.limitStrikes > 0) {
+      // 서버가 제한으로 닫았다: 최소 몇 초, 거듭되면 두 배씩(좌석 복귀가 성공해도 줄이지 않는다)
+      const floor = Math.min(LIMIT_MAX_BACKOFF_MS, LIMIT_MIN_BACKOFF_MS * 2 ** (this.limitStrikes - 1));
+      delay = Math.max(delay, Math.round(floor * jitter));
+    }
     this.attempt += 1;
     const retryAt = Date.now() + delay;
     this.setStatus({ state: 'waiting', retryAt, attempt: this.attempt });
     this.reconnectTimer = window.setTimeout(() => this.connect(), delay);
   }
 
-  /** 온라인 복귀·화면 복귀 때 기다리지 않고 바로 연결 */
-  retryNow(): void {
+  /**
+   * 기다리지 않고 바로 연결([지금 다시 연결] = manual). 온라인 복귀·화면 복귀(manual=false)는 서버가 제한(1008·1009·1013)으로
+   * 닫은 벌점 중이면 예약된 재연결을 앞당기지 않는다(화면 전환이 잦아도 재연결이 몰리지 않게)
+   */
+  retryNow(manual = true): void {
     if (this.status.state === 'waiting') {
+      if (!manual && this.limitStrikes > 0) return;
       window.clearTimeout(this.reconnectTimer);
       this.connect();
     } else if (this.isOpen()) {
@@ -407,19 +451,33 @@ export class Connection {
   private stopPing(): void {
     window.clearInterval(this.pingTimer);
     window.clearTimeout(this.pingDeadline);
+    this.pingInFlight = false;
   }
 
   private sendPing(): void {
     if (!this.isOpen()) return;
+    // 응답을 기다리는 중이거나 방금 보냈으면 보내지 않는다(화면 전환이 잦아도 ping이 몰리지 않게)
+    if (this.pingInFlight || Date.now() - this.lastPingAt < MIN_PING_GAP_MS) return;
+    this.pingInFlight = true;
+    this.lastPingAt = Date.now();
     window.clearTimeout(this.pingDeadline);
     this.pingDeadline = window.setTimeout(() => {
       // 응답이 없으면 죽은 연결로 보고 새로 연결한다
+      this.pingInFlight = false;
       this.dropSocket(true);
     }, PING_TIMEOUT_MS);
     // 오류 응답(예: RATE_LIMITED)도 서버가 살아 있다는 뜻이다. 끊김(DISCONNECTED·RELEASED)만 그대로 둔다
+    const ws = this.ws;
+    const settle = (): void => {
+      if (this.ws === ws) this.pingInFlight = false;
+    };
     this.request({ t: 'ping', reqId: newReqId() }, 'ping').then(
-      () => window.clearTimeout(this.pingDeadline),
+      () => {
+        settle();
+        window.clearTimeout(this.pingDeadline);
+      },
       (e: unknown) => {
+        settle();
         const code = e instanceof TransportError ? e.code : '';
         if (code !== 'DISCONNECTED' && code !== 'RELEASED') window.clearTimeout(this.pingDeadline);
       },
@@ -451,14 +509,26 @@ export class Connection {
       if (p.kind === 'cmd' && !canCmd) continue;
       // 새 판(create)은 옛 방 좌석에 묶인 연결에서 보내야 하므로 복귀가 끝난 뒤 보낸다
       if (p.kind === 'create' && this.binding && !canCmd) continue;
+      const raw = JSON.stringify(p.msg);
+      if (p.kind === 'cmd' && utf8Length(raw) > MAX_FRAME_BYTES) {
+        // 서버가 받지 않을 크기: 보내지 않고 끝낸다(1009로 끊기고 다시 보내는 고리 방지)
+        this.pending.delete(p.reqId);
+        this.clearPendingTimers(p);
+        p.reject(new TransportError('TOO_LARGE', '보낼 내용이 너무 커서 보내지 않았어요.'));
+        continue;
+      }
       p.sent = true;
-      this.rawSend(p.msg);
+      this.rawSendText(raw);
     }
   }
 
   private rawSend(msg: ClientMessage): void {
+    this.rawSendText(JSON.stringify(msg));
+  }
+
+  private rawSendText(raw: string): void {
     try {
-      this.ws?.send(JSON.stringify(msg));
+      this.ws?.send(raw);
     } catch {
       this.dropSocket(true);
     }
@@ -592,6 +662,22 @@ export class Connection {
       this.idleIfUnused();
     }
   }
+}
+
+/** 문자열의 UTF-8 바이트 수 */
+function utf8Length(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      // 대리 쌍(4바이트)
+      n += 4;
+      i += 1;
+    } else n += 3;
+  }
+  return n;
 }
 
 function rateDelay(): number {

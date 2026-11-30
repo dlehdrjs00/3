@@ -5,6 +5,9 @@
  * - 'wm:seat:<roomId>' = { roomId, seatId, reconnectKey, code } — 좌석으로 돌아오는 유일한 수단
  * - 'wm:cards'          = 저장한 낱말 카드(표제어·숫자만, 원문 없음)
  * - 'wm:reduceMotion'   = '1' | '0' — 움직임 줄이기 설정
+ * - 'wm:rematchAsk:<roomId>' = { s: 'pending' | 'lost', at } — 이 기기가 끝난 방 <roomId>에서 보낸 새 판 요청(create) 가운데
+ *   결과를 모르는 것이 있다는 표시(원문·코드 없음). 새로 고침한 화면과 같은 방의 다른 탭도 이 기기에 좌석이 없는 새 판을
+ *   '상대가 열었다'고 단정하지 않게 한다(클라이언트 N5·CN5-R). 48시간 뒤(끝난 방 기록은 24시간 뒤 지워진다)나 그 방 좌석을 잊을 때 지운다.
  */
 
 export interface StoredSeat {
@@ -36,6 +39,8 @@ export interface SavedCard {
 const SEAT_PREFIX = 'wm:seat:';
 const CARDS_KEY = 'wm:cards';
 const MOTION_KEY = 'wm:reduceMotion';
+const REMATCH_ASK_PREFIX = 'wm:rematchAsk:';
+const REMATCH_ASK_TTL_MS = 48 * 60 * 60 * 1000;
 const MAX_CARDS = 50;
 
 const memory = new Map<string, string>();
@@ -104,6 +109,7 @@ export function saveSeat(seat: StoredSeat): void {
 
 export function forgetSeat(roomId: string): void {
   removeItem(SEAT_PREFIX + roomId);
+  removeItem(REMATCH_ASK_PREFIX + roomId);
 }
 
 export function allSeats(): StoredSeat[] {
@@ -123,6 +129,47 @@ export function findSeatByCode(code: string): StoredSeat | null {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * 끝난 방에서 이 기기가 보낸 새 판 요청의 결과 표시.
+ * - pending: 보냈고 아직 응답이 없다(다른 탭에서 보내는 중이거나, 응답 전에 탭이 닫혔거나 화면을 떠났다)
+ * - lost: 응답 전에 연결이 끊겨 결과를 잃었다. 판정 뒤에도 옛 연결의 요청이 늦게 처리될 수 있어 지우지 않는다
+ */
+export type RematchAsk = 'pending' | 'lost';
+
+/** 표시를 읽는다. 오래됐거나(48시간) 망가진 값은 지우고 null */
+export function loadRematchAsk(roomId: string, now: number = Date.now()): RematchAsk | null {
+  const key = REMATCH_ASK_PREFIX + roomId;
+  const raw = getItem(key);
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (isObj(v) && (v.s === 'pending' || v.s === 'lost') && isNum(v.at) && Math.abs(now - v.at) < REMATCH_ASK_TTL_MS) return v.s;
+  } catch {
+    // 아래에서 지운다
+  }
+  removeItem(key);
+  return null;
+}
+
+/** 새 판 요청을 보내기 직전(pending)이나 결과를 잃었을 때(lost) 적는다. 이미 lost면 pending으로 덮지 않는다 */
+export function noteRematchAsk(roomId: string, s: RematchAsk, now: number = Date.now()): void {
+  for (const k of allKeys()) {
+    if (k.startsWith(REMATCH_ASK_PREFIX)) loadRematchAsk(k.slice(REMATCH_ASK_PREFIX.length), now);
+  }
+  if (s === 'pending' && loadRematchAsk(roomId, now) === 'lost') return;
+  setItem(REMATCH_ASK_PREFIX + roomId, JSON.stringify({ s, at: now }));
+}
+
+/** 결과를 알게 된 요청(성공해 좌석을 저장했거나 서버가 거절함): pending만 지운다(lost는 늦게 처리될 수 있어 남긴다) */
+export function settleRematchAsk(roomId: string): void {
+  if (loadRematchAsk(roomId) === 'pending') removeItem(REMATCH_ASK_PREFIX + roomId);
+}
+
+/** 다른 탭의 저장소 변경(storage 사건)이 이 방 종료 화면의 새 판 상자에 영향을 주는가: 좌석 키·이 방 표시·전체 지움 */
+export function affectsRematch(key: string | null, roomId: string): boolean {
+  return key === null || key.startsWith(SEAT_PREFIX) || key === REMATCH_ASK_PREFIX + roomId;
+}
 
 function isCardLine(v: unknown): v is SavedCardLine {
   if (!isObj(v)) return false;

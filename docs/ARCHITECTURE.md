@@ -196,31 +196,52 @@ NFKC는 쓰지 않는다(호환 자모가 반쯤 조합되는 우회 경로가 �
 allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameAdapter<WMView, WMReceipt>`
 
 - 분석기는 주입받는다(테스트에서 가짜 주입 가능). 실제 서버는 `analyzer/index.ts`의 `analyze`와 `dict/registry.ts`를 연결.
-- 테이블(접두사 `wm_`):
-  - `wm_rooms(room_id PK, dict_version, rules_version, card_id, phase, ready_a, ready_b, created_at, started_at, ends_at, ended_at, end_reason, ended_by, purge_at, next_seq, aggregate_json, rematch_code)`
+- 테이블(접두사 `wm_`, 모두 `STRICT`, 정의는 `adapter/schema.ts`):
+  - `wm_rooms(room_id PK, dict_version, rules_version, card_id, phase, ready_a, ready_b, joined_a, joined_b, created_at, started_at, ends_at, ended_at, end_reason, ended_by, purge_at, next_seq, aggregate_json, rematch_code, rematch_room_id)`
+    — `joined_a/b`는 어댑터가 입장 상태를 직접 알기 위한 열(7장), `rematch_room_id`는 새 판 방 id(9.1 S8, 옛 개발 DB에는 migrate가 멱등으로 열을 더함).
+    색인: `(phase, ends_at)`, `(phase, purge_at)`, `(phase, created_at)`, `(rematch_room_id)`.
   - `wm_balances(room_id, lexeme_id, a, b, PK(room_id, lexeme_id), CHECK(a>=0 AND b>=0 AND a+b=2))` — DB 수준 불변식
   - `wm_messages(room_id, seq, sender, text, moves_json, at, command_id, acked, PK(room_id, seq))`
   - `wm_ledger(room_id, seq, command_id, dict_version, lexeme_id, count, from_seat, to_seat, PK(room_id, seq, lexeme_id))`
     (채팅 ID·명령 ID·사전 버전·표제어/뜻 ID·개수·송수신자·순번)
   - `wm_signals(room_id, seat, lexeme_id, at, hidden, PK(room_id, seat))`
-- `send` 처리: phase active & now < ends_at 확인 → 길이·빈 문장 → **서버가 원문을 다시 분석**(방의 사전 버전) →
-  오류/뜻 미선택/잘못된 선택 거절 → `preview.moves`와 서버 moves 비교(다르면 `PREVIEW_MISMATCH`, detail에 서버 moves)
-  → `checkMoves` 전부 충분할 때만 잔액 갱신·원장 행·메시지·영수증을 한 트랜잭션에서 기록. 메시지 본문은 canonical.
+  - `wm_signal_hides(room_id, seat, lexeme_id, PK(room_id, seat, lexeme_id))` — 받은 사람이 숨긴 (요청자 좌석, 낱말). 그 판 동안 같은 낱말 손 내밀기는 숨긴 채로 둔다(9.1 S9)
+- `send` 처리(room-core가 중복 확인 → 방 존재 → 좌석당 명령 상한 → `isClosed` → 버전 검사를 마친 뒤, 어댑터에서 이 순서로):
+  phase(종료·서버 시각 만료 → `ROOM_CLOSED`, 로비 → `NOT_ACTIVE`) → 방당 메시지 상한(`MAX_MESSAGES_PER_ROOM` 300 → `MESSAGE_LIMIT`)
+  → 정규화 전 원문 길이(`MAX_RAW_TEXT_LEN` 2000 초과 → `ANALYSIS_ERROR` `TOO_LONG`) → 페이로드 형식(`INVALID_PAYLOAD`) → 빈 문장(`EMPTY_MESSAGE`)
+  → **서버가 원문을 다시 분석**(방의 사전 버전) → 분석 오류(`ANALYSIS_ERROR`) → 잘못된 뜻 선택(`SENSE_INVALID`) → 뜻 미선택(`SENSE_REQUIRED`)
+  → 사전에 없는 이동 id(`UNKNOWN_LEXEME`, detail 없음) → `preview.moves`와 서버 moves 비교(다르면 `PREVIEW_MISMATCH`, detail에 서버 moves)
+  → `checkMoves`(부족하면 `INSUFFICIENT`) → 전부 충분할 때만 잔액 갱신·원장 행·메시지·영수증을 한 트랜잭션에서 기록. 메시지 본문은 canonical.
+  거절 detail에는 코드·구간·사전에 있는 표제어 id만 담는다(7장, 9.1 S12).
 - `end`(누구나, 로비 포함, 버전 검사 없음)와 만료(tick): 집계 영수증 계산·저장 → 같은 트랜잭션에서 `wm_messages`, `wm_ledger`,
-  `wm_signals`, `wm_balances` 행 삭제 → phase ended, purge_at = ended_at + 24h. 이미 ended면 `ROOM_CLOSED`.
+  `wm_signals`, `wm_signal_hides`, `wm_balances` 행 삭제 → phase ended, purge_at = ended_at + 24h. 이미 ended면 `ROOM_CLOSED`.
+  `end`는 `closesRoom: true`로 커밋하고, tick은 만료로 닫은 방을 `closed`로 돌려준다(room-core가 결과 축소·체크포인트, 9.1 S1·S2).
+  사전을 불러오지 못해도 집계(표제어 이름 = id)와 삭제는 한다(9.1 S7).
+- `isClosed`: 종료됐거나 서버 시각으로 만료됐으면 true(room-core가 새 버전이 필요한 명령을 버전 검사 전에 `ROOM_CLOSED`로 거절, 9.1 S10).
 - tick: active & ends_at ≤ now → expired 종료. ended & purge_at ≤ now → purge. 시작하지 않은 로비는 생성 6시간 뒤 purge.
+  지우는 방을 새 판으로 가리키던 옛 방은 새 판 정보(`rematch_code`·`rematch_room_id`)를 비우고 changed로 돌려준다(9.1 S8).
 - `bumpVersion:false`: ack, signal, withdrawSignal, hideSignal.
-- 뷰: 상대 주머니는 수량만. 상대가 숨긴 정보(상대의 숨김 여부 등)는 내 뷰에 없다. 종료 뒤 messages는 항상 빈 배열.
-- 새 판: `create` 옵션 `rematchOf`(요청 연결이 그 방 좌석이고 방이 ended일 때) → 새 방 생성 + 옛 방 `rematch_code` 기록(뷰 재발행).
-  새 방은 빈 이력·새 지급(1:1).
+- 뷰: 상대 주머니는 수량만. 상대가 숨긴 정보(상대의 숨김 여부 등)는 내 뷰에 없다. 종료 뒤 messages는 항상 빈 배열. 사전 내용 지문 `dictHash`(8장).
+- 새 판: `create` 옵션 `rematchOf`(요청 연결이 그 방 좌석이고 방이 ended일 때) → 새 방 생성 + 옛 방 `rematch_code`·`rematch_room_id` 기록(뷰 재발행).
+  새 판 방이 아직 있으면 `REMATCH_EXISTS`. 새 방은 빈 이력·새 지급(1:1).
 
-### 4.3 서버 (`apps/server/src/main.ts`)
+### 4.3 서버 (`apps/server/src/main.ts`, `app.ts`, `ws.ts`, `http.ts`)
 
 - 환경변수: `PORT`(기본 8787), `HOST`(기본 0.0.0.0), `WM_DB`(기본 `data/word-mass.sqlite`, `:memory:` 허용),
-  `WM_ALLOW_DICT_OVERRIDE`(테스트용).
-- HTTP: `apps/client/dist` 정적 제공(SPA 폴백), `GET /healthz`. WebSocket 경로 `/ws`(프로토콜은 room-core 계약).
-- tick 1초 간격. 접속 상태 변화 시 같은 버전으로 뷰 재발행. 로그에 메시지 본문을 남기지 않는다.
-- `startServer({ port, dbPath, clock? }) => Promise<{ port, close() }>`를 export 해서 E2E·테스트가 쓸 수 있게 한다.
+  `WM_ALLOW_DICT_OVERRIDE`(테스트용, `1`·`true`·`yes`). 전송 계층 제한값을 바꾸는 환경 변수는 없다(9.3).
+- HTTP(`http.ts`): `apps/client/dist` 정적 제공(SPA 폴백), `GET /healthz`. WebSocket 경로 `/ws`(프로토콜은 room-core 계약, 다른 경로의 업그레이드는 404).
+  모든 응답에 보안 헤더(9.1 C18, CSP `connect-src`는 요청 Host로 만듦 9.3 N5). IP당 HTTP 요청 창을 넘으면 429(9.3 V1).
+- WebSocket(`ws.ts`, `app.ts`): `WebSocketServer({ noServer: true, maxPayload: limits.maxPayloadBytes, autoPong: false })`.
+  전송 계층 제한은 `TransportLimits`(운영 기본값 `DEFAULT_LIMITS`, 테스트·E2E용 `RELAXED_LIMITS`). 값과 뜻은 README '배치 전제와 제한'.
+- DB(`app.ts`): `openServerDb(dbPath) => { db, checkpointPending, scrubPending }`, `openDb(dbPath) => DatabaseSync`(DB만 돌려주는 얇은 포장, 테스트·파일 잔존 검사용으로 export).
+  `busy_timeout 5000`, `secure_delete = ON`, 파일 DB면 `journal_mode = WAL`·`synchronous = NORMAL`.
+  서버 수준 표시 테이블 `srv_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`(접두사 `srv_`): `secure_delete_scrubbed = '1'`이 없으면 `VACUUM` → 체크포인트(기다리지 않음)
+  → 둘 다 끝났을 때만 표시. 체크포인트가 끝나지 못하면 `checkpointPending`을 `createRoomCore` 옵션으로 넘겨 첫 tick부터 다시 시도하고,
+  `onCheckpointed`가 올 때 표시를 남긴다(9.3 N3·V2).
+- tick 1초 간격(`tickMs`, 0이면 자동 tick 없음). 접속 상태 변화 시 같은 버전으로 뷰 재발행(연결마다 직전 발행과 serverNow만 다르면 보내지 않음, 9.1 S3). 로그에 메시지 본문을 남기지 않는다.
+- `startServer({ port, host?, dbPath, clock?, tickMs?, allowDictOverride?, staticDir?, log?, limits?, deps? }) => Promise<{ port, close(), tickNow(), core, transport, db }>`(`main.ts`).
+  `limits`는 `Partial<TransportLimits>`이고 빠진 항목은 운영 기본값이다. `deps`를 넘기면 그 분석기·사전을 쓴다.
+  `app.ts`의 `startAppServer({ ...같은 옵션, deps })`는 엔진 주입을 필수로 받는 조립 함수다(가짜 엔진으로 서버 전체를 띄울 때).
 
 ## 5. 클라이언트 명세 (클라이언트 UI 담당)
 

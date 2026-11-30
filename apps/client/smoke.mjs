@@ -13,6 +13,9 @@
  *    → 지금 끝내기 → 양쪽 집계 영수증.
  *    + 같은 방 두 번째 탭 복귀, IME 조합 중 Enter 오발송 없음, 60초 연습 첫 왕복, 가로 스크롤 없음,
  *      응답 유실 → 재접속 → 같은 commandId 재전송(routeWebSocket), 남은 1분 안내(브라우저 시계 앞당김).
+ *    + 운영 제한값(main.ts 기본 DEFAULT_LIMITS: 프레임 홍수 끊기·ping 버킷·maxPayload) 아래에서 정상 사용 몰림
+ *      (화면 복귀·온라인 사건 연타, 숨긴 동안 받은 메시지 확인 몰림)에도 RATE_LIMITED·제한 끊김(1008·1009·1013)이 없는지,
+ *      CSP connect-src가 요청 Host(127.0.0.1:포트)로 만든 'self' ws://… wss://… 인지.
  * 스크린샷: apps/client/.smoke-out/ (보고용, 커밋 대상 아님)
  */
 import { execSync, spawn } from 'node:child_process';
@@ -119,8 +122,47 @@ async function main() {
     process.exit(1);
   }
 
+  // CSP(ARCHITECTURE 9.3 N5): connect-src 는 요청 Host 로 만든 'self' ws://<Host> wss://<Host>
+  await step('보안 헤더: CSP connect-src(요청 Host)', async () => {
+    const r = await fetch(`${BASE}/`);
+    const csp = r.headers.get('content-security-policy') ?? '';
+    const host = `127.0.0.1:${PORT}`;
+    ok(csp.includes(`connect-src 'self' ws://${host} wss://${host};`) && csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'"), `CSP connect-src 'self' ws://${host} wss://${host}`);
+  });
+
   const browser = await chromium.launch();
   const consoleErrors = [];
+  /** WebSocket 감시(페이지 스크립트보다 먼저): 닫힘 코드·서버 오류 코드·보낸 프레임 종류 수 */
+  const wsTap = () => {
+    const W = window.WebSocket;
+    window.__ws = { closes: [], errors: [], sent: { ping: 0, cmd: 0, other: 0 } };
+    class Tap extends W {
+      constructor(...a) {
+        super(...a);
+        this.addEventListener('close', (e) => window.__ws.closes.push(e.code));
+        this.addEventListener('message', (e) => {
+          try {
+            const j = JSON.parse(e.data);
+            if (j && j.t === 'error') window.__ws.errors.push(j.code);
+          } catch {
+            // 무시
+          }
+        });
+      }
+      send(d) {
+        try {
+          const j = JSON.parse(d);
+          const k = j.t === 'ping' ? 'ping' : j.t === 'cmd' ? 'cmd' : 'other';
+          window.__ws.sent[k] += 1;
+        } catch {
+          // 무시
+        }
+        return super.send(d);
+      }
+    }
+    window.WebSocket = Tap;
+  };
+  const wsStat = (page) => page.evaluate(() => window.__ws ?? { closes: [], errors: [], sent: { ping: 0, cmd: 0, other: 0 } });
   const watch = (page, name) => {
     page.on('pageerror', (e) => consoleErrors.push(`${name} pageerror: ${e.message}`));
     page.on('console', (m) => {
@@ -131,6 +173,8 @@ async function main() {
   try {
     const ctxA = await browser.newContext({ ...devices['Pixel 7'], locale: 'ko-KR' });
     const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ko-KR' });
+    await ctxA.addInitScript(wsTap);
+    await ctxB.addInitScript(wsTap);
     const A = await ctxA.newPage();
     const B = await ctxB.newPage();
     watch(A, 'A');
@@ -264,6 +308,43 @@ async function main() {
       await A.screenshot({ path: `${OUT}/05-short-pixel7.png` });
     });
 
+    await step('운영 제한값 아래 정상 사용 몰림: 화면 복귀·온라인 사건 연타, 숨긴 동안 받은 메시지 확인 몰림', async () => {
+      await A.locator('#chat-input').fill('');
+      const p0 = (await wsStat(A)).sent.ping;
+      await A.evaluate(() => {
+        for (let i = 0; i < 30; i++) {
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('online'));
+        }
+      });
+      await sleep(600);
+      const p1 = (await wsStat(A)).sent.ping;
+      ok(p1 - p0 <= 1, `화면 복귀·온라인 사건 60번 연타 → ping ${p1 - p0}번(응답을 기다리는 동안·2초 안에는 다시 보내지 않음, 서버 ping 버킷 10개)`);
+      // A 를 숨긴 채(visibilityState=hidden) B 가 무료어 메시지 12개를 보내고, 다시 보이면 확인(ack)이 한꺼번에 나간다
+      await A.evaluate(() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }));
+      const words = ['응', '진짜', '정말', '지금', '오늘', '방금', '근데', '그래서', '하지만', '그래도', '그럼', '또'];
+      const nB = await B.locator('.msg.mine').count();
+      for (const [i, w] of words.entries()) {
+        await B.locator('#chat-input').fill(w);
+        await B.locator('#chat-input').press('Enter');
+        await B.locator('.msg.mine').nth(nB + i).waitFor();
+      }
+      await A.locator('.msg.theirs').nth(1 + words.length - 1).waitFor();
+      const c0 = (await wsStat(A)).sent.cmd;
+      const acked0 = await B.locator('.msg.mine .msg-ack:not([hidden])').count();
+      await A.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await sleep(2500);
+      const acked = (await B.locator('.msg.mine .msg-ack:not([hidden])').count()) - acked0;
+      const stA = await wsStat(A);
+      const stB = await wsStat(B);
+      ok(stA.sent.cmd - c0 >= 2 && acked >= 2, `다시 보이자 확인 ${stA.sent.cmd - c0}개를 한꺼번에 보냄 → B 화면 "✓ 상대 확인" ${acked}개`);
+      const limited = [...stA.errors, ...stB.errors].filter((c) => c === 'RATE_LIMITED');
+      ok(limited.length === 0 && (await A.locator('.conn-banner').isHidden()) && (await B.locator('.conn-banner').isHidden()), `운영 제한값에서 RATE_LIMITED ${limited.length}번, 두 화면 모두 연결 유지`);
+    });
+
     await step('A: 지금 끝내기(확인 1회) → 양쪽 집계 영수증', async () => {
       await A.getByRole('button', { name: '지금 끝내기' }).first().click();
       const dlg = A.locator('dialog[open]');
@@ -393,6 +474,10 @@ async function main() {
       await ctxE.close();
     });
 
+    // 한 판 내내(A·B 첫 탭) 서버가 제한으로 끊은 연결이 없어야 한다(1008 홍수·1009 크기·1013 연결 수)
+    const closes = [...(await wsStat(A)).closes, ...(await wsStat(B)).closes];
+    const limitCloses = closes.filter((c) => c === 1008 || c === 1009 || c === 1013);
+    ok(limitCloses.length === 0, `운영 제한값 아래 한 판 동안 제한 끊김(1008·1009·1013) ${limitCloses.length}번(닫힘 코드 전체: ${closes.join(',') || '없음'})`);
     await ctxA.close();
     await ctxB.close();
   } catch (e) {

@@ -49,7 +49,8 @@ export function mountPractice(root: HTMLElement): () => void {
   const timerEl = h('span', { class: 'timer-num' }, mmss(duration));
   const endBtn = h('button', { type: 'button', class: 'btn danger-outline small' }, '연습 끝내기');
   const hintEl = h('div', { class: 'practice-hint', 'aria-live': 'polite' });
-  const noticeEl = h('p', { class: 'action-status', 'aria-live': 'polite', hidden: true });
+  // 숨김↔보임을 오가는 안내 줄은 낭독 영역으로 두지 않고 announce()로 한 번만 알린다(두 번 읽힘 방지)
+  const noticeEl = h('p', { class: 'action-status', hidden: true });
   const listEl = h('ol', { class: 'msg-list' });
   const scrollEl = h('section', { class: 'messages', 'aria-label': '연습 메시지' }, h('div', { role: 'log', 'aria-label': '연습 대화 기록' }, listEl));
   const pockets = new PocketPanel({ dict, myName: me, partnerName: partner, openAll: window.matchMedia('(min-width: 900px)').matches });

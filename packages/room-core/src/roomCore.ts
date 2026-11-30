@@ -4,7 +4,7 @@
  * 명령 처리 순서(계약 핵심 규칙 2 그대로):
  *   (봉투 검증) → BEGIN IMMEDIATE → 중복 확인(같은 commandId인데 type이 다르면 COMMAND_ID_REUSED) → 방 존재 확인
  *   → 좌석당 저장 명령 상한(MAX_COMMANDS_PER_SEAT, 넘으면 TOO_MANY_COMMANDS. 단 방을 닫는 커밋(closesRoom)만은
- *   상한에 닿아도 처리·저장한다 — N4, 계약 변경 요청 중) → (새 버전이 필요한 명령) 닫힌 방 판정
+ *   상한에 닿아도 처리·저장한다 — N4, 계약 핵심 규칙 2의 상한 예외) → (새 버전이 필요한 명령) 닫힌 방 판정
  *   (adapter.isClosed → ROOM_CLOSED) → (필요 시) 버전 검사 → 어댑터 처리(SAVEPOINT) → 버전+1
  *   → (closesRoom이면 그 방의 저장된 결과 축소) → 결과 저장 → COMMIT → (닫았으면 WAL 체크포인트) → 좌석별 뷰 발행(알림)
  *
@@ -42,6 +42,16 @@ export interface RoomCoreOptions {
   codeAlphabet?: string;
   /** 난수 공급원(기본 crypto.randomBytes). 테스트에서 고정 시드 주입용 */
   random?: RandomBytes;
+  /**
+   * V2(4단계 재검증 뒤 결정 9.3): 시작할 때 이미 끝나지 못한 WAL 체크포인트가 있다(예: 서버 기동 체크포인트가
+   * 다른 프로세스의 읽기 트랜잭션 때문에 끝나지 못함). true면 첫 tick부터 끝날 때까지 다시 시도한다. 기본 false
+   */
+  checkpointPending?: boolean;
+  /**
+   * 체크포인트(TRUNCATE)가 끝까지 끝났을 때마다(WAL이 비었거나 WAL이 아님) 트랜잭션 밖에서 부른다.
+   * 서버는 기동 정리(VACUUM)가 체크포인트를 기다리는 중이면 이때 정리 완료 표시를 남긴다(V2). 예외는 삼킨다.
+   */
+  onCheckpointed?: () => void;
 }
 
 /** 전송 계층용 좌석 스냅숏(뷰 + 그 시점 방 버전) */
@@ -98,8 +108,11 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
   const txh: Tx = { db };
   let inTx = false;
   let closed = false;
-  /** 방을 닫거나 지운 뒤의 WAL 체크포인트가 끝나지 못했다(N2): tick마다 다시 시도한다 */
-  let checkpointPending = false;
+  /**
+   * 방을 닫거나 지운 뒤의 WAL 체크포인트가 끝나지 못했다(N2): tick마다 다시 시도한다.
+   * 시작 값은 옵션(V2: 서버 기동 체크포인트가 끝나지 못했으면 첫 tick부터 다시 시도)
+   */
+  let checkpointPending = opts.checkpointPending === true;
 
   function assertOpen(): void {
     if (closed) throw new RoomError('CLOSED', MSG.closed);
@@ -172,6 +185,14 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
         } catch {
           // 되돌리지 못해도 처리는 계속한다(다음 체크포인트에서 다시 읽는다)
         }
+      }
+    }
+    // V2: 끝까지 끝났으면 알린다(busy_timeout을 되돌린 뒤, 트랜잭션 밖)
+    if (!checkpointPending && opts.onCheckpointed) {
+      try {
+        opts.onCheckpointed();
+      } catch {
+        // 알림 받는 쪽의 실패가 명령·tick 처리에 번지지 않게 한다
       }
     }
   }

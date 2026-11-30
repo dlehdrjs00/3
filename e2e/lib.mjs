@@ -228,7 +228,7 @@ export class Scenario {
     page.__touch = ctx.__touch;
     page.__ctx = ctx;
     page.setDefaultTimeout(10_000);
-    const rec = { sent: [], sentAt: [], recv: [], conns: [], control: {}, refused: 0, attempts: [] };
+    const rec = { sent: [], sentAt: [], recv: [], conns: [], control: {}, refused: 0, attempts: [], serverCloses: [] };
     page.__rec = rec;
     page.on('pageerror', (e) => this.pageErrors.push(`${name}: ${e.message}`));
     page.on('console', (m) => {
@@ -279,12 +279,14 @@ export class Scenario {
 
 /**
  * page.routeWebSocket 으로 /ws 를 가로챈다. 평소에는 그대로 전달하고 모든 프레임을 rec 에 기록한다.
- * rec.control.refuse = true 이면 새 연결을 서버에 잇지 않고 바로 닫는다(연결 실패 흉내).
+ * rec.control.refuse = true 이면 새 연결을 서버에 잇지 않고 바로 닫는다(연결 실패 흉내). close 코드는 rec.control.refuseCode(기본 1011).
  * rec.control.flapMs = n 이면 새 연결을 받아 열어 준 뒤(서버에는 잇지 않음) n ms 뒤 1001로 닫는다(열리자마자 닫히는 연결 흉내).
  * rec.attempts 에는 모든 연결 시도 시각(Date.now)이 남는다.
  * rec.control.onClientMessage(json, raw, conn) 가 'handled' 를 돌려주면 서버로 보내지 않는다(붙잡기·끊기용).
  * rec.control.onServerMessage(json, raw, conn) 가 문자열을 돌려주면 그 문자열을 화면에 대신 보낸다(뷰 바꿔치기용),
  * 'handled' 면 화면에 보내지 않는다. rec.recv 에는 서버가 실제로 보낸 프레임이 남는다.
+ * 서버가 먼저 닫은 연결은 rec.serverCloses 에 {code, at}로 남기고 같은 코드로 화면 쪽도 닫는다(제한 끊김 1008·1009·1013 감시용).
+ * 화면 쪽이 닫히면 서버 쪽도 닫는다. 단 conn.keepServer = true 면 서버 쪽 연결을 그대로 둔다(옛 연결로 늦게 도착하는 프레임 흉내).
  */
 export async function tapSockets(page, rec) {
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -302,12 +304,33 @@ export async function tapSockets(page, rec) {
     }
     if (c.refuse) {
       rec.refused += 1;
-      ws.close({ code: 1011, reason: 'e2e refuse' });
+      ws.close({ code: c.refuseCode || 1011, reason: 'e2e refuse' });
       return;
     }
     const srv = ws.connectToServer();
     const conn = { ws, srv, open: true };
     rec.conns.push(conn);
+    // 화면 쪽이 닫히면 서버 쪽도 닫는다(기본 전달과 같음). conn.keepServer 면 서버 쪽 옛 연결을 살려 둔다(늦은 프레임 흉내)
+    ws.onClose((code, reason) => {
+      conn.open = false;
+      if (conn.keepServer) return;
+      try {
+        if (sendableCloseCode(code)) srv.close({ code, reason: reason || '' });
+        else srv.close();
+      } catch {
+        // 이미 닫힘
+      }
+    });
+    srv.onClose((code, reason) => {
+      rec.serverCloses.push({ code: code ?? null, at: Date.now() });
+      conn.open = false;
+      try {
+        if (sendableCloseCode(code)) ws.close({ code, reason: reason || '' });
+        else ws.close();
+      } catch {
+        // 이미 닫힘
+      }
+    });
     ws.onMessage((m) => {
       const j = parseJson(m);
       rec.sent.push(j);
@@ -331,11 +354,17 @@ export async function tapSockets(page, rec) {
   });
 }
 
-export function dropConnection(page) {
+/** close 프레임에 실을 수 있는 코드인가(1005·1006·1015 등 예약 코드 제외) */
+function sendableCloseCode(code) {
+  return typeof code === 'number' && (code === 1000 || (code >= 1001 && code <= 1003) || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999));
+}
+
+/** 마지막 연결을 끊는다. 화면 쪽은 code 로 닫는다(서버가 제한으로 닫은 것 흉내: 1008·1009·1013) */
+export function dropConnection(page, code = 4000) {
   const conn = page.__rec.conns[page.__rec.conns.length - 1];
   if (!conn) return false;
   try {
-    conn.ws.close({ code: 4000, reason: 'e2e drop' });
+    conn.ws.close({ code, reason: 'e2e drop' });
   } catch {
     // 무시
   }
@@ -345,6 +374,45 @@ export function dropConnection(page) {
     // 무시
   }
   return true;
+}
+
+/**
+ * 화면 낭독기가 읽을 만한 글 변경을 모두 기록하는 초기화 스크립트(page.addInitScript 또는 page.evaluate 로 넣는다).
+ * 낭독 영역 = aria-live polite·assertive 또는 role=status·alert 인 요소(그 안의 글 변경). 영역 밖에서 영역째 넣은 것은 세지 않는다
+ * (새로 넣은 낭독 영역의 처음 글은 보통 읽히지 않는다). 빈 글로 비우는 것도 세지 않는다.
+ * window.__reads = [{ region: '#live' 또는 '.첫 클래스', text }]. 같은 사실이 두 번 읽히는지(낭독 영역 + announce 등) 세는 데 쓴다.
+ */
+export function readSpyInit() {
+  window.__reads = [];
+  if (window.__readObs) window.__readObs.disconnect();
+  const regionOf = (node) => {
+    for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
+      const live = n.getAttribute('aria-live');
+      if (live === 'off') return null;
+      const role = n.getAttribute('role');
+      if (live === 'polite' || live === 'assertive' || role === 'status' || role === 'alert') return n;
+    }
+    return null;
+  };
+  const name = (el) => (el.id ? `#${el.id}` : `.${String(el.className).split(' ')[0]}`);
+  window.__readObs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      const target = m.type === 'characterData' ? m.target.parentElement : m.target;
+      const region = target ? regionOf(target) : null;
+      if (!region) continue;
+      let text = '';
+      if (m.type === 'characterData') text = m.target.data || '';
+      else for (const n of m.addedNodes) text += n.textContent || '';
+      text = text.replace(/\s+/g, ' ').trim();
+      if (text) window.__reads.push({ region: name(region), text: text.slice(0, 160) });
+    }
+  });
+  window.__readObs.observe(document, { childList: true, subtree: true, characterData: true });
+}
+/** readSpyInit 이 모은 기록. re 를 주면 글이 맞는 것만 */
+export async function readLog(page, re = null) {
+  const all = await page.evaluate(() => window.__reads ?? []);
+  return re ? all.filter((r) => re.test(r.text)) : all;
 }
 
 export const isSendCmd = (j) => !!j && j.t === 'cmd' && j.env && j.env.type === 'send';

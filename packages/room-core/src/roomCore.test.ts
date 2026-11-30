@@ -695,4 +695,62 @@ describe('4단계: 명령 처리 순서·닫힌 방·명령 상한(9.1)', () => 
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('V2: 옵션 checkpointPending이면 첫 tick(닫거나 지운 방이 없어도)부터 체크포인트를 다시 시도하고, 끝날 때마다 onCheckpointed를 부른다', async () => {
+    // 재검증 재현 verify-server/v_n3 (b): 서버 기동 체크포인트가 다른 프로세스의 읽기 때문에 끝나지 못해도
+    // room-core는 그것을 몰라 다음 종료·삭제 때까지 다시 시도하지 않았다
+    const { mkdtempSync, rmSync, statSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wm-core-pending-'));
+    try {
+      const file = join(dir, 'core.sqlite');
+      const fdb = new DatabaseSync(file);
+      fdb.exec('PRAGMA journal_mode = WAL');
+      fdb.exec('PRAGMA busy_timeout = 5000');
+      fdb.exec('CREATE TABLE junk (x TEXT)');
+      for (let i = 0; i < 50; i++) fdb.prepare('INSERT INTO junk (x) VALUES (?)').run(`row-${i}`);
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      // 미완 표시 없이 시작한 core: 평소 tick은 체크포인트를 하지 않는다
+      const plain = createRoomCore({ db: fdb, clock });
+      plain.register(counterAdapter());
+      plain.tick();
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      plain.close();
+      // 미완 표시로 시작: 읽는 쪽이 있으면 기다리지 않고 미완으로 두고, 읽기가 끝난 뒤 첫 tick에서 끝낸다
+      const reader = new DatabaseSync(file);
+      reader.exec('BEGIN');
+      reader.prepare('SELECT COUNT(*) AS n FROM junk').get();
+      let notified = 0;
+      const c = createRoomCore({ db: fdb, clock, checkpointPending: true, onCheckpointed: () => (notified += 1) });
+      c.register(counterAdapter('counter2'));
+      const t0 = performance.now();
+      c.tick();
+      expect(performance.now() - t0).toBeLessThan(1000);
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      expect(notified).toBe(0);
+      reader.exec('COMMIT');
+      reader.close();
+      c.tick();
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      expect(notified).toBe(1);
+      c.tick(); // 끝난 뒤에는 다시 하지 않는다
+      expect(notified).toBe(1);
+      // 방을 닫으면 다시 체크포인트(알림도 다시). 알림 쪽 예외는 명령 처리에 번지지 않는다
+      const c2 = createRoomCore({ db: fdb, clock, onCheckpointed: () => {
+        notified += 1;
+        throw new Error('구독자 실패');
+      } });
+      c2.register(counterAdapter('counter3'));
+      const a = c2.create('counter3', {}, null);
+      const P = { gameId: 'counter3', roomId: a.roomId, seatId: 'X' };
+      expect(c2.command(P, { gameId: 'counter3', roomId: a.roomId, commandId: 'cl', expectedVersion: 0, type: 'close', payload: {} }).outcome.status).toBe('accepted');
+      expect(notified).toBe(2);
+      c.close();
+      c2.close();
+      fdb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
