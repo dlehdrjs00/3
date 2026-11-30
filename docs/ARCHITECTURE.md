@@ -28,10 +28,10 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `src/levels/*` | 리허설 2 + 종합 무대 + 해법·대조군 | 콘텐츠 |
 | `scripts/verify.ts`, `scripts/render-level.ts` | 헤드리스 검증기, PNG 미리보기 | 콘텐츠 |
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
-| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit` 포함) | 엔진 |
+| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4·5단계 규칙 고정 `core.rules4`·`core.rules5` 포함) | 엔진 |
 | `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`) | 엔진 |
 | `src/ui/*.test.ts` | UI 순수 함수 단위 테스트 | UI |
-| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md` | 인수 테스트·검수 기록 | 검수 |
+| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트·검수 기록·스크린샷 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
 
 ## 공개 API (`src/core/index.ts` 에서 재수출)
@@ -122,6 +122,10 @@ export function describeAction(level: LevelData, a: Action): string; // 한국�
 export function rejectMessage(reason: RejectReason): string;          // 한국어
 ```
 
+그 밖의 보조 재수출(테스트·UI 가 씀): `cellIn`·`polygonBounds`·`shapeAngle`(geom), `rasterizeWindow`·`maskSub` 등(mask), `findRole`·`findPart`(choreo),
+`castersMask`(judge), `bowCounts`(engine), `normalizePlan`·`planFrom`(plan), `parseClock`(clock), `boundExitMessage`·`cellLabel`·`josa`(messages),
+`stableStringify`·`hashString`(stable). 정확한 목록은 `src/core/index.ts`.
+
 보조 파일: `resolve.ts`(박 해결 1~3단계, scene·engine 공유), `messages.ts`(한국어 문구), `stable.ts`(정렬 JSON·FNV 해시).
 UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-bus.ui.v1` 에 저장한다(SaveData 는 `dragon-last-bus.save.v1`).
 
@@ -135,6 +139,7 @@ UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-b
 export const LEVELS: LevelData[];                 // order 순: rehearsal1(턱 리허설), rehearsal2(엄폐 퇴장), main(종합 무대)
 export function getLevel(id: string): LevelData;
 export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, 기준 진행표), main-B(부채/캠), 리허설 해법(reference:true — 메뉴에 보임), 대조군·변형(expect:'fail'/'pass')
+//   SPEC 의 '레벨 데이터의 참조 입력열' = SOLUTIONS 중 reference:true(main-A·main-B·reh1-A·reh2-A). LevelData 에는 두지 않는다.
 ```
 
 ## UI 구성 (`src/ui`)
@@ -155,7 +160,8 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   띠를 탭한 가로 위치로 박, 세로 줄로 배우를 고른다.
 - 판정 막대의 큐는 `data-cue="required|hold"` 로 구별한다(필수 박 큐 / 빈 박 걸쇠 유지 '제자리').
   교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.
-- 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()` 등.
+- 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()`, `setPlan()`, `select()`, `planBeat()`, `diagnose()`(실패 패널 줄),
+  `backstage()`, `solutions()`, `step()`·`play()`·`pause()`·`rewind()`, `state()`·`report()`·`outcome()` 등. e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다.
 - 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
 
 ## 테스트·검증 명령
