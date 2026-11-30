@@ -26,7 +26,7 @@ export function ReviewPanel(props: { paper: PaperView | undefined }) {
       <p class="fx-review-for">
         「{p.title || '제목 없음'}」 <span class="fx-mono fx-muted">{p.id}</span>
       </p>
-      <div class={`fx-verdict ${approved ? 'v-ok' : 'v-no'}`}>
+      <div class={`fx-verdict ${approved ? 'v-ok' : 'v-no'}`} data-testid="future-verdict" data-verdict={r.verdict}>
         <span class="fx-verdict-sym" aria-hidden="true">
           {approved ? '✓' : '✕'}
         </span>

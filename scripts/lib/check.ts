@@ -43,3 +43,20 @@ function sortKeys(v: unknown): unknown {
   }
   return v;
 }
+
+/**
+ * 문장이 과거형(-았다/-었다/-였다 … 받침 ㅆ + '다')으로 끝나는가. 지층·도록 사건 문장 시제 검사용.
+ * 끝의 괄호 덧말(' (◆ 마름모)')과 마침표는 떼고 본다. '울린다'·'어둡다'·'…기'·'본다' 는 거짓.
+ */
+export function endsInPastTense(text: string): boolean {
+  const s = text
+    .trim()
+    .replace(/\s*\([^()]*\)\s*$/u, '')
+    .replace(/[.。]+$/u, '')
+    .trim();
+  const chars = [...s];
+  if (chars.length < 2 || chars[chars.length - 1] !== '다') return false;
+  const code = chars[chars.length - 2]!.codePointAt(0)! - 0xac00;
+  if (code < 0 || code > 11171) return false;
+  return code % 28 === 20; // 받침 ㅆ
+}

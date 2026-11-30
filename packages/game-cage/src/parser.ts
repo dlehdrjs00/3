@@ -7,10 +7,12 @@
  *  1. 정규화: NFKC(전각·호환 자모), 한글 채움 문자 제거, 낱자 풀어쓰기 다시 모으기, NFC, 문장부호 → 공백, 공백 정리.
  *     띄어쓰기를 뺀 글자열과 낱말 첫머리 표시를 따로 만든다.
  *  2. 한글을 자모로 풀어(겹모음도 풀어서) 사전 표면형과 비교 — 띄어쓰기·어미·조사 변형 흡수.
- *  3. 금지 범주가 하나라도 있으면 후보 없이 forbidden 사유만 낸다.
- *  4. 슬롯 표현을 모두 찾고, 겹치면 긴 표현이 이긴다.
- *  5. 본동사(문장 끝 쪽 작용 표현)가 부정되었으면 후보 없이 unknown(부정문).
+ *  3. 금지 범주가 하나라도 있으면 후보 없이 forbidden 사유만 낸다. 금지어는 띄어쓰기를 넘을 때 낱자 띄어 쓰기만 인정하고
+ *     (crossingAllowed), 혼동 문자 접기·한글만 투영 보기에서도 한 번 더 비교한다(forbiddenViews).
+ *  4. 슬롯 표현을 모두 찾고(원시 hits), 겹치면 긴 표현이 이긴다.
+ *  5. 본동사(문장 끝 쪽 작용 표현)가 부정되었으면 후보 없이 unknown(부정문). -진/-질 축약 포함.
  *  6. 최소 근거(아래 MIN_EXPLICIT_SLOTS): 문장에서 맞은 칸이 모자라면 후보 없이 unknown.
+ *     칸 수에는 남은 작용 표현 안에 든 대상 낱말도 센다(evidencedSlots).
  *  7. 감지된 값의 조합마다 근거 사전 기능과 맞춰 보고, 빈 슬롯은 기능의 기본값으로 추정(inferred).
  *  8. 점수 내림차순, 동일 의미·동일 기능 중복 제거, 최대 4개.
  */
@@ -127,6 +129,8 @@ function toJamo(s: string): string {
 }
 
 interface Prepared {
+  /** 정규화된 원문(공백 포함) */
+  norm: string;
   /** 정규화된 원문 글자들(공백 포함) */
   normArr: string[];
   /** 공백을 뺀 글자들 */
@@ -182,7 +186,12 @@ function syllable(l: number, v: number, t: number): string {
   return String.fromCharCode(HANGUL_BASE + (l * 21 + v) * 28 + t);
 }
 
-function composeLooseJamo(s: string): string {
+/**
+ * strict: 받침이 이미 있는 음절에 낱자를 더 붙여 겹받침을 만들지 않고, 받침 뒤 모음 낱자에 받침을 떼어 주지도 않는다
+ * (금지어 판정 보기 전용). '영원ㅎ히'를 '영웒히'(ㄴ+ㅎ=ㄶ)로, '영ㅡ원히'를 '여으원히'로 모으면 '영원'이 사라지므로,
+ * 금지어는 '영원 히'·'영 원히'로도 한 번 더 본다.
+ */
+function composeLooseJamo(s: string, strict = false): string {
   const out: string[] = [];
   for (const ch of Array.from(s)) {
     const c = ch.codePointAt(0) ?? 0;
@@ -195,7 +204,7 @@ function composeLooseJamo(s: string): string {
       if (prevSyl >= 0) {
         const t = prevSyl % 28;
         const base = prevSyl - t;
-        const nt = t === 0 ? (L_TO_T[li] ?? 0) : (T_PLUS_L[`${t}:${li}`] ?? 0);
+        const nt = t === 0 ? (L_TO_T[li] ?? 0) : strict ? 0 : (T_PLUS_L[`${t}:${li}`] ?? 0);
         if (nt) {
           out[out.length - 1] = String.fromCharCode(HANGUL_BASE + base + nt);
           continue;
@@ -217,12 +226,14 @@ function composeLooseJamo(s: string): string {
             out[out.length - 1] = syllable(l, nv, 0);
             continue;
           }
-        } else {
+        } else if (!strict) {
           const [keep, move] = T_SPLIT[t] as [number, number];
           out[out.length - 1] = syllable(l, v, keep);
           out.push(syllable(move, vi, 0));
           continue;
         }
+        // strict: 받침을 떼어 옮기지 않는다 — '영ㅡ원히'(ㅡ를 줄표처럼)를 '여으원히'로 모으면 '영원'이 사라진다.
+        // 공백으로 두면 '영 원히'(낱자 띄어 쓰기)로 금지어 비교에 걸린다(R4-PARSER-BYPASS-JAMO-VOWEL).
       }
       out.push(' ');
       continue;
@@ -238,21 +249,28 @@ function composeLooseJamo(s: string): string {
 }
 
 /**
- * 비교용 정규화: NFKC(전각 영문 ｔｅｌｅｐｏｒｔ → teleport, 호환 자모 → 조합형) → 채움 문자 제거 →
- * 낱자 모으기 → NFC → 문장부호를 공백으로 → 공백 정리.
+ * 비교용 정규화 앞 단계: NFKC(전각 영문 ｔｅｌｅｐｏｒｔ → teleport, 호환 자모 → 조합형) → 채움 문자 제거 →
+ * 낱자 모으기 → NFC. 문장부호는 아직 남아 있다(금지어 '한글만 투영'이 이 단계 문자열을 쓴다).
  */
-function normalizeText(text: string): string {
+function normalizeBase(text: string, strict = false): string {
   let s = text.normalize('NFKC').replace(HANGUL_FILLER, ' ');
-  if (LOOSE_JAMO.test(s)) s = composeLooseJamo(s);
+  if (LOOSE_JAMO.test(s)) s = composeLooseJamo(s, strict);
+  return s.normalize('NFC');
+}
+
+/** 비교용 정규화 뒤 단계: 문장부호를 공백으로 → 공백 정리 */
+function finishNormalize(s: string): string {
   return s
-    .normalize('NFC')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function prepare(text: string): Prepared {
-  const norm = normalizeText(text);
+  return prepareNormalized(finishNormalize(normalizeBase(text)));
+}
+
+function prepareNormalized(norm: string): Prepared {
   const normArr = Array.from(norm);
   const chars: string[] = [];
   const wordStart: boolean[] = [];
@@ -278,7 +296,68 @@ function prepare(text: string): Prepared {
     jamo += d;
   });
   charJ.push(jamo.length);
-  return { normArr, chars, compact: chars.join(''), wordStart, normIdx, jamo, owner, charJ };
+  return { norm, normArr, chars, compact: chars.join(''), wordStart, normIdx, jamo, owner, charJ };
+}
+
+// ── 금지어 판정 전용 보기: 혼동 문자 접기 · 한글만 투영 ──
+
+/**
+ * 키릴·그리스 문자 가운데 로마자와 모양이 같은 것 → 로마자(금지어 판정에만 쓴다).
+ * 'wаrp'(а = U+0430)·'еternal'(е = U+0435) 같은 우회를 로마자 금지어로 비교하기 위해서다.
+ */
+const CONFUSABLE_LATIN: Record<string, string> = {
+  // 키릴 소문자·대문자
+  а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x',
+  і: 'i', ї: 'i', ј: 'j', ѕ: 's', ԁ: 'd', ԛ: 'q', ԝ: 'w', һ: 'h', ӏ: 'l', ɡ: 'g',
+  А: 'a', В: 'b', Е: 'e', Ё: 'e', К: 'k', М: 'm', Н: 'h', О: 'o', Р: 'p', С: 'c', Т: 't', У: 'y', Х: 'x',
+  І: 'i', Ї: 'i', Ј: 'j', Ѕ: 's', Ԁ: 'd', Ԛ: 'q', Ԝ: 'w', Һ: 'h', Ӏ: 'l',
+  // 그리스 소문자·대문자
+  α: 'a', β: 'b', ε: 'e', ζ: 'z', η: 'n', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x', ω: 'w', γ: 'y',
+  Α: 'a', Β: 'b', Ε: 'e', Ζ: 'z', Η: 'h', Ι: 'i', Κ: 'k', Μ: 'm', Ν: 'n', Ο: 'o', Ρ: 'p', Τ: 't', Υ: 'y', Χ: 'x',
+  // 로마자 변형
+  ı: 'i', ɑ: 'a', ʏ: 'y',
+};
+const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLE_LATIN).join('')}]`, 'g');
+
+function foldConfusables(s: string): string {
+  return s.replace(CONFUSABLE_RE, (ch) => CONFUSABLE_LATIN[ch] ?? ch);
+}
+
+/**
+ * 낱말을 가르는 문장부호(가운뎃점·쉼표·빗금·괄호·말줄임·줄표 –—―·물결·느낌표·물음표·쌍점·따옴표 …).
+ * 한글만 투영에서 지우지 않고 공백으로 둔다('입구·출입문', '입구/출입문', '나무(한 그루)').
+ * 그 밖의 비한글(숫자·로마자·한자·마침표·붙임표 -·_*+=^#@ …)은 낱말 안에 끼워 넣은 잡음으로 보고 지운다.
+ * 마침표·붙임표(-)는 띄어쓰기 없이 두 한글 낱말을 가르는 일이 드물고 '텔레.포트'·'무제-한' 같은 끼워 넣기에 쓰이므로 잡음 쪽에 둔다
+ * (줄표 –—―는 가르는 쪽).
+ */
+const WORD_SEPARATOR = /[·・‧∙•,，、。/／\\()（）[\]［］{}｛｝「」『』【】〈〉《》<>＜＞…‥|｜–—―~～!?！？:;：；'"‘’“”`´]/u;
+
+/**
+ * 한글만 투영(금지어 판정에만 쓴다 — 슬롯 감지·후보에는 쓰지 않는다).
+ * 한글 음절 바로 뒤에 띄어쓰기 없이 붙은 비한글 연속(길이 무관)이 다음 한글 앞에서 끝나면:
+ *  - 낱말 안 잡음뿐이면 지운다: '영1원히'·'영123원히'·'영a원히'·'무_한히'·'순간*이동' → 영원히·무한히·순간이동.
+ *    잡음 뒤에 띄어 쓴 경우도 지운다: '영1 원히' → '영원히'(R4-PARSER-BYPASS-JAMO-VOWEL).
+ *  - 낱말을 가르는 문장부호가 하나라도 있으면 공백 하나로 둔다: '입구·출입문' → '입구 출입문'(여러 글자 어절 경계 — 허용),
+ *    '만.능'·'영(永)원히' → '만 능'·'영 원히'(낱자 띄어 쓰기 — 금지), '언제.까지나' → '언제 까지나'(띄어 쓴 표면형 — 금지)
+ *    (R4-PARSER-PROJECT-CROSSWORD).
+ */
+function projectHangul(s: string): string {
+  return s.replace(/([가-힣])([^\s가-힣]+)\s*(?=[가-힣])/g, (_m, h: string, run: string) => (WORD_SEPARATOR.test(run) ? `${h} ` : h));
+}
+
+/**
+ * 금지어를 비교할 보기들(달라지는 것만, 이 순서로): 원문(혼동 문자를 로마자로 접음) → 한글만 투영 →
+ * 겹받침을 만들지 않고 낱자를 모은 원문 → 그것의 한글만 투영.
+ */
+function forbiddenViews(text: string, p: Prepared): Prepared[] {
+  const bases = [normalizeBase(text)];
+  if (LOOSE_JAMO.test(text.normalize('NFKC'))) bases.push(normalizeBase(text, true));
+  const norms: string[] = [];
+  for (const b of bases) {
+    const folded = foldConfusables(b);
+    for (const n of [finishNormalize(folded), finishNormalize(projectHangul(folded))]) if (!norms.includes(n)) norms.push(n);
+  }
+  return norms.map((n) => (n === p.norm ? p : prepareNormalized(n)));
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -289,6 +368,8 @@ interface Compiled {
   spec: LexForm;
   j: string;
   order: number;
+  /** 표면형 자신의 띄어쓰기 자리(띄어쓰기를 뺀 글자 위치) — 금지어가 낱말 경계를 넘어도 되는 자리 */
+  gaps: Set<number>;
 }
 
 interface Span {
@@ -296,10 +377,46 @@ interface Span {
   s: number;
   /** 끝 글자(미포함) */
   e: number;
+  /** 표면형이 마지막 음절 중간에서 끝났다('담지'가 '담진'에 맞음) */
+  cut: boolean;
 }
 
 function compileForm(spec: LexForm, order: number): Compiled {
-  return { spec, j: toJamo(spec.s), order };
+  const gaps = new Set<number>();
+  let k = 0;
+  let afterSpace = false;
+  for (const ch of Array.from(spec.s)) {
+    if (/\s/.test(ch)) {
+      afterSpace = true;
+      continue;
+    }
+    if (afterSpace && k > 0) gaps.add(k);
+    afterSpace = false;
+    k++;
+  }
+  return { spec, j: toJamo(spec.s), order, gaps };
+}
+
+/** 매치 앞 원문(띄어쓰기 살림, 끝 공백 뺌) — LexForm.before / notBefore 비교용 */
+function textBefore(p: Prepared, s: number): string {
+  const a = p.normIdx[s] ?? p.normArr.length;
+  return p.normArr.slice(0, a).join('').trimEnd();
+}
+
+/**
+ * 금지어 매치가 띄어쓰기를 넘어도 되는가(팀장 결정 — 낱자 띄어 쓰기만).
+ * 넘는 자리마다: 표면형 자신의 띄어쓰기 자리이거나, 그 자리 바로 앞 어절이 한 글자('만 능', '영 원 히')여야 한다.
+ * '입구 출입문'(구출)·'나무 한 그루'(무한)처럼 여러 글자 어절의 경계를 넘는 매치는 금지어가 아니다.
+ * joined 표면형은 한 글자 어절도 넘지 않는다('이 길로'·'이 긴 갱도'는 이길·이긴이 아니다).
+ */
+function crossingAllowed(p: Prepared, span: Span, f: Compiled): boolean {
+  for (let b = span.s + 1; b < span.e; b++) {
+    if (!p.wordStart[b]) continue;
+    if (f.gaps.has(b - span.s)) continue;
+    if (p.wordStart[b - 1] && !f.spec.joined) continue;
+    return false;
+  }
+  return true;
 }
 
 function matchForm(p: Prepared, f: Compiled): Span[] {
@@ -321,12 +438,14 @@ function matchForm(p: Prepared, f: Compiled): Span[] {
     if (spec.next && !spec.next.test(after)) continue;
     if (spec.notNext && spec.notNext.test(after)) continue;
     if (spec.prev && !spec.prev.test(p.chars.slice(0, s).join(''))) continue;
+    if (spec.before && !spec.before.test(textBefore(p, s))) continue;
+    if (spec.notBefore && spec.notBefore.test(textBefore(p, s))) continue;
     if (spec.needs && !spec.needs.test(p.compact)) continue;
     if (spec.pos === 'n' && !spec.next && !spec.free) {
       const boundary = e >= p.chars.length || p.wordStart[e] === true;
       if (!boundary && !NOUN_FOLLOW.test(after)) continue;
     }
-    out.push({ s, e });
+    out.push({ s, e, cut: p.charJ[e] !== endK });
   }
   return out;
 }
@@ -399,16 +518,21 @@ function fillReason(template: string, canon: string): string {
 interface Hit extends Span {
   slot: Slot;
   value: string;
+  /** 표면형 품사(명사 n · 용언 v) */
+  pos: 'n' | 'v';
   /** 자모 길이(겹칠 때 긴 쪽 우선) */
   jl: number;
   order: number;
   text: string;
 }
 
-function detectForbidden(p: Prepared): ParseResult['forbidden'] {
-  const first = new Map<ForbiddenCategory, { s: number; order: number; text: string; reason: string }>();
+type ForbiddenHit = { s: number; order: number; text: string; reason: string };
+
+function detectForbiddenIn(p: Prepared): Map<ForbiddenCategory, ForbiddenHit> {
+  const first = new Map<ForbiddenCategory, ForbiddenHit>();
   for (const ff of FORBIDDEN_FORMS) {
     for (const span of matchForm(p, ff.form)) {
+      if (!crossingAllowed(p, span, ff.form)) continue;
       const prev = first.get(ff.category);
       if (prev && (prev.s < span.s || (prev.s === span.s && prev.order <= ff.form.order))) continue;
       first.set(ff.category, {
@@ -419,12 +543,28 @@ function detectForbidden(p: Prepared): ParseResult['forbidden'] {
       });
     }
   }
-  return [...first.entries()]
-    .sort((a, b) => a[1].s - b[1].s || a[1].order - b[1].order)
-    .map(([category, h]) => ({ category, text: h.text, reason: h.reason }));
+  return first;
 }
 
-function detectSlots(p: Prepared): Hit[] {
+/**
+ * 금지 범주 감지. 원문(혼동 문자를 로마자로 접은 것)에서 먼저 찾고, 한글만 투영한 보기에서 새로 나온 범주를 뒤에 붙인다.
+ */
+function detectForbidden(text: string, p: Prepared): ParseResult['forbidden'] {
+  const out: ParseResult['forbidden'] = [];
+  const seen = new Set<ForbiddenCategory>();
+  for (const view of forbiddenViews(text, p)) {
+    const found = [...detectForbiddenIn(view).entries()].sort((a, b) => a[1].s - b[1].s || a[1].order - b[1].order);
+    for (const [category, h] of found) {
+      if (seen.has(category)) continue;
+      seen.add(category);
+      out.push({ category, text: h.text, reason: h.reason });
+    }
+  }
+  return out;
+}
+
+/** 슬롯 표현을 모두 찾는다(겹침 정리 전의 원시 hits) */
+function collectSlotHits(p: Prepared): Hit[] {
   const all: Hit[] = [];
   for (const sf of SLOT_FORMS) {
     for (const span of matchForm(p, sf.form)) {
@@ -432,14 +572,19 @@ function detectSlots(p: Prepared): Hit[] {
         ...span,
         slot: sf.slot,
         value: sf.value,
+        pos: sf.form.spec.pos,
         jl: sf.form.j.length,
         order: sf.form.order,
         text: surface(p, span, sf.form.spec.pos),
       });
     }
   }
-  // 겹치면 긴 표현이 이긴다 → 같은 길이면 앞에 나온 것 → 사전 순서
-  all.sort((a, b) => b.jl - a.jl || a.s - b.s || a.order - b.order);
+  return all;
+}
+
+/** 겹침 정리: 겹치면 긴 표현이 이긴다 → 같은 길이면 앞에 나온 것 → 사전 순서 */
+function resolveOverlaps(raw: Hit[]): Hit[] {
+  const all = [...raw].sort((a, b) => b.jl - a.jl || a.s - b.s || a.order - b.order);
   const taken: boolean[] = [];
   const kept: Hit[] = [];
   for (const h of all) {
@@ -455,6 +600,25 @@ function detectSlots(p: Prepared): Hit[] {
     kept.push(h);
   }
   return kept.sort((a, b) => a.s - b.s || a.order - b.order);
+}
+
+function detectSlots(p: Prepared): Hit[] {
+  return resolveOverlaps(collectSlotHits(p));
+}
+
+/**
+ * 최소 근거 (가)에 세는 칸: 겹침 정리 뒤 남은 칸 + 남은 작용 표현 안에 든 대상 낱말.
+ * '빛을 튕겨'·'소리를 냈다'·'햇빛을 되돌렸다'는 긴 작용 표현이 대상 '빛'·'소리'·'햇빛'을 품어
+ * 겹침 정리에서 대상 칸이 사라지지만, 문장에는 대상이 쓰여 있으므로 센다(R3-PARSER-SPARSE-UNDERCOUNT).
+ * 후보 값은 여전히 겹침 정리 뒤 hits(긴 표현)로만 정한다.
+ */
+function evidencedSlots(kept: Hit[], raw: Hit[]): Slot[] {
+  const present = new Set<Slot>(kept.map((h) => h.slot));
+  for (const a of kept) {
+    if (a.slot !== 'action') continue;
+    if (raw.some((t) => t.slot === 'target' && t.s >= a.s && t.e <= a.e)) present.add('target');
+  }
+  return SLOT_ORDER.filter((slot) => present.has(slot));
 }
 
 function distinctValues<T extends string>(hits: Hit[], slot: Slot): T[] {
@@ -475,9 +639,12 @@ export const SPARSE_NOTE_TAIL = '나머지 칸을 추정으로 채워 뜻을 지
  * 최소 근거 규칙 — 사용자가 쓰지 않은 뜻을 지어내지 않는다(DESIGN §11 "모르는 문구는 전시 제목으로 보존").
  *  (가) 문장에서 실제로 맞은 칸(유물·작용·대상·발동 조건 가운데 서로 다른 칸 수)이 2개 이상이어야 후보를 낸다.
  *       유물은 문장에 쓴 경우만 센다 — 문장에 없어 논문 대상 유물(defaultArtifact)로 본 것은 세지 않는다.
- *       예: '…틈에 넣었다'(작용 하나) → unknown, '종판을 울리게 했다'(유물+작용) → 공명, '어둠을 잡아두었다'(작용+대상) → 어둠 담기.
+ *       [4차] 겹침 정리에서 긴 작용 표현에 묻힌 대상 낱말('빛을 튕겨'의 빛, '소리를 냈다'의 소리)도 대상 칸으로 센다.
+ *       예: '…틈에 넣었다'(작용 하나) → unknown, '종판을 울리게 했다'(유물+작용) → 공명, '어둠을 잡아두었다'(작용+대상) → 어둠 담기,
+ *           '빛을 튕겨 냈다'(작용+작용 속 대상) → 반사.
  *  (나) 근거 사전에 맞는 기능이 하나도 없어 '가장 가까운 기능'에서 빈 칸을 빌려 와야 하는 조합(functionId null)은
  *       작용·대상·발동 조건 가운데 2개 이상이 문장에서 맞아야 한다(빌려 오는 추정이 한 칸 이하).
+ *       (나)는 겹침 정리 뒤 칸만 센다 — 작용 속 대상을 세면 가까운 기능에서 다른 대상을 빌려 온 후보가 생긴다('새장으로 빛을 튕겼다').
  *       예: '새장을 부수었다'(유물+작용, 기능 없음) → unknown, '새장에 바람을 담았다'(작용+대상) → 기능 없는 후보(심사에서 기각).
  */
 const MIN_EXPLICIT_SLOTS = 2;
@@ -494,33 +661,45 @@ export const NEGATION_NOTE =
 /*
  * 부정이 본동사 자체에 걸렸을 때만 부정문이다. 본동사 낱말과 그 바로 뒤 낱말(보조 용언·부정 용언)만 본다.
  *  - 긴 부정: 본동사 낱말 끝이 '-지(는·도·만…)'이고 다음 낱말이 '않/못하/아니하…'   (잡아두지 않았다, 보관하지는 않았다)
- *             붙여 쓴 '잡아두지않았다'도 같다.
- *  - 보조 용언: 본동사가 '-아/-어/-게/-고'로 끝나고 다음 낱말이 '두지·놓지·주지·하지…' + 부정 (담아 놓지 않았다, 울리게 하지 않았다)
- *  - 명사구 부정: 본동사 관형형(-ㄴ/-ㄹ/-던) 바로 뒤 '수·적·리 + 없', '것·게 + 아니' (담을 수 없었다, 잡아둔 것이 아니다)
+ *             붙여 쓴 '잡아두지않았다'도 같다. [4차] '-지는→-진', '-지를→-질' 축약도 같다(담진 않았다, 잡아두질 못했다).
+ *             '못 했다'처럼 띄어 쓴 부정 용언도 '못했다'로 본다.
+ *  - 보조 용언: 본동사가 '-아/-어/-게/-고'로 끝나고 다음 낱말이 '두지·놓지·주지·하지…'(축약 '두진'…) + 부정 (담아 놓지 않았다, 울리게 하지 않았다)
+ *  - 명사구 부정: 본동사 관형형(-ㄴ/-ㄹ/-던) 바로 뒤 '수·적·리·일·법·바 + 없', '것·게 + 아니'
+ *                 (담을 수 없었다, 담은 적은 없었다, 담는 일이 없었다, 잡아둔 것이 아니다)
  *  - 짧은 부정: 본동사 바로 앞 '안·못' (안 잡아두었다, 못 담았다)
  * 본동사 뒤에 붙은 다른 동사의 부정 절('담았지만 새지 않았다', '잡아두어 길을 잃지 않았다')과
- * 종속절 '않게·않도록', 장소 '안'은 부정문이 아니다.
+ * 종속절 '않게·않도록', 장소 '안', '담을 수밖에 없었다'는 부정문이 아니다.
+ * 작용 표현이 없을 때(finalPredicateNegated)도 같은 규칙(jiNegReach·auxNegReach·nominalNegReach)을 문장 끝 서술어에 쓴다.
  */
 const NEG_V = '(?:않|아니하|아니했|아니한|아니하였|아니해|못하|못했|못한|못하였|못해)';
-const JI = '지(?:는|도|조차|만|를|가)?';
+/** '-지' 어미와 그 축약(-지는→-진, -지를→-질) */
+const JI = '(?:지(?:는|도|조차|만|를|가)?|진|질)';
+/** '-지' 앞에 올 수 있는 어간 나머지(두 글자까지) — '-지' 자신과 축약형은 제외 */
+const STEM_REST = '[^지진질]{0,2}';
 /** 보조 용언 어간(활용 축약형 포함) */
 const AUX = '(?:두|둬|뒀|놓|놔|놨|주|줘|줬|버리|버려|버렸|내|냈|하|해|했|드리|드려|드렸|보|봐|봤|대|댔|있|가|갔|오|와|왔|시키|시켜|시켰)';
 /** 본동사 낱말 안에서 바로 부정(붙여 씀 포함). 앞 두 글자까지는 어간 나머지('하'·'시키'·'리')로 본다 */
-const RE_FUSED_NEG = new RegExp(`^[^지]{0,2}${JI}${NEG_V}`);
-/** 본동사 낱말이 '-지'로 끝남 → 다음 낱말이 부정 용언이어야 한다 */
-const RE_JI_END = new RegExp(`^[^지]{0,2}${JI}$`);
+const RE_FUSED_NEG = new RegExp(`^${STEM_REST}${JI}${NEG_V}`);
+/** 본동사 낱말이 '-지'(축약 포함)로 끝남 → 다음 낱말이 부정 용언이어야 한다 */
+const RE_JI_END = new RegExp(`^${STEM_REST}${JI}$`);
 const RE_NEG_START = new RegExp(`^${NEG_V}`);
 /** 다음 낱말이 보조 용언 + 부정(붙여 씀) / 보조 용언 + '-지' */
 const RE_AUX_FUSED_NEG = new RegExp(`^${AUX}${JI}${NEG_V}`);
 const RE_AUX_JI = new RegExp(`^${AUX}${JI}$`);
 /** 보조 용언 앞 본동사 끝(연결 어미) */
 const RE_AUX_LINK = /^(?:아|어|여|게|고|서|아서|어서|여서|려|으려|려고|으려고)?$/;
-/** 관형형 뒤 명사구 부정 */
-const RE_NOMINAL_NEG = /^(?:(?:수|적|리)(?:가|이|는|도|조차)?없|(?:것|게|거|건)(?:이|은|는|도|만)?아니)/;
+/**
+ * 관형형 뒤 명사구 부정. [4차 후속] 의존 명사 '일·법·바'와 조사 '은·만'(만은)을 더했다
+ * (담은 적은 없었다, 담는 일이 없었다, 담는 법이 없었다, 담은 바가 없다 — R4-PARSER-NEG-NOMINAL).
+ * '담을 수밖에 없었다'(수 + 밖에)·'담은 적이 있었다'·'담는 일이 많았다'는 해당하지 않는다.
+ */
+const RE_NOMINAL_NEG = /^(?:(?:수|적|리|일|법|바)(?:가|이|은|는|도|조차|만|만은)?없|(?:것|게|거|건)(?:이|은|는|도|만)?아니)/;
 /** 관형형이 아닌데 받침 ㄴ 으로 끝나는 연결 어미(…지만·…으면) — 명사구 부정 앞 글자로 인정하지 않는다 */
 const NOT_ADNOMINAL = new Set(['만', '면']);
 /** 본동사 앞 짧은 부정 부사 */
 const NEG_ADVERB = new Set(['안', '못']);
+/** '-지' 로 끝나는 사전 표면형('담지')이 그 글자 또는 축약형('담진'·'담질')에 맞았을 때 그 글자부터 다시 본다 */
+const JI_SYLLABLES = new Set(['지', '진', '질']);
 
 /** i 가 든 낱말의 끝(미포함) */
 function wordEndAt(p: Prepared, i: number): number {
@@ -545,30 +724,77 @@ function adnominalEnding(ch: string | undefined): boolean {
   return t === 4 || t === 8;
 }
 
-/** [s, e) 에 놓인 용언(본동사)이 부정되었는가 */
-function predicateNegated(p: Prepared, s: number, e: number): boolean {
-  const we = wordEndAt(p, e - 1);
-  const tail = p.chars.slice(e, we).join('');
-  const w1End = we < p.chars.length ? wordEndAt(p, we) : we;
-  const w1 = p.chars.slice(we, w1End).join('');
-  const w2 = w1End < p.chars.length ? p.chars.slice(w1End, wordEndAt(p, w1End)).join('') : '';
+const RE_JI_TAIL = new RegExp(`${JI}$`);
 
-  // 사전 표면형이 '-지'까지 품은 경우('담지')는 그 '지'부터 본다
-  const tails = p.chars[e - 1] === '지' ? [tail, `지${tail}`] : [tail];
-  for (const t of tails) {
-    if (RE_FUSED_NEG.test(t)) return true;
-    if (RE_JI_END.test(t) && RE_NEG_START.test(w1)) return true;
+/**
+ * 낱말 목록에서 '-지' 뒤에 띄어 쓴 부정 용언 '못 했다'·'아니 했다'를 한 낱말로 붙인다('담지 못 했다' → '담지 못했다').
+ * lead = 목록 첫 낱말 바로 앞 낱말. '못 해냈다'처럼 '-지' 뒤가 아니면 붙이지 않는다(짧은 부정 '못'으로 본다).
+ */
+function joinSplitNegation(words: string[], lead = ''): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i] as string;
+    const next = words[i + 1];
+    const before = i === 0 ? lead : (words[i - 1] as string);
+    if ((w === '못' || w === '아니') && next !== undefined && /^(?:하|했|한|해)/.test(next) && RE_JI_TAIL.test(before)) {
+      out.push(w + next);
+      i++;
+      continue;
+    }
+    out.push(w);
   }
-  if (RE_AUX_LINK.test(tail)) {
-    if (RE_AUX_FUSED_NEG.test(w1)) return true;
-    if (RE_AUX_JI.test(w1) && RE_NEG_START.test(w2)) return true;
-  }
-  // 명사구 부정: 관형형 어미 바로 뒤(같은 낱말에 붙었거나 다음 낱말 첫머리)
+  return out;
+}
+
+/*
+ * 부정 규칙 셋 — 돌려주는 값은 부정 표현이 끝나는 낱말(0 = 본동사 낱말, 1 = 다음 낱말, 2 = 그다음), 부정이 아니면 -1.
+ * tail = 본동사 어간 바로 뒤 같은 낱말의 나머지, w1·w2 = 다음 두 낱말.
+ */
+function jiNegReach(tail: string, w1: string): number {
+  if (RE_FUSED_NEG.test(tail)) return 0;
+  if (RE_JI_END.test(tail) && RE_NEG_START.test(w1)) return 1;
+  return -1;
+}
+
+function auxNegReach(tail: string, w1: string, w2: string): number {
+  if (!RE_AUX_LINK.test(tail)) return -1;
+  if (RE_AUX_FUSED_NEG.test(w1)) return 1;
+  if (RE_AUX_JI.test(w1) && RE_NEG_START.test(w2)) return 2;
+  return -1;
+}
+
+/** 명사구 부정: 관형형 어미(before 또는 tail 앞 두 글자 안) 바로 뒤 '수 없'·'것이 아니' */
+function nominalNegReach(before: string | undefined, tail: string, w1: string, w2: string): number {
   const seq = tail + w1 + w2;
   for (let i = 0; i <= Math.min(tail.length, 2); i++) {
-    const before = i === 0 ? p.chars[e - 1] : tail[i - 1];
-    if (adnominalEnding(before) && RE_NOMINAL_NEG.test(seq.slice(i))) return true;
+    const b = i === 0 ? before : tail[i - 1];
+    if (!adnominalEnding(b)) continue;
+    const m = RE_NOMINAL_NEG.exec(seq.slice(i));
+    if (!m) continue;
+    const end = i + m[0].length;
+    return end <= tail.length ? 0 : end <= tail.length + w1.length ? 1 : 2;
   }
+  return -1;
+}
+
+/** [s, e) 에 놓인 용언(본동사)이 부정되었는가. cut = 표면형이 마지막 음절 중간에서 끝남 */
+function predicateNegated(p: Prepared, s: number, e: number, cut: boolean): boolean {
+  const we = wordEndAt(p, e - 1);
+  const tail = p.chars.slice(e, we).join('');
+  const following: string[] = [];
+  for (let i = we; i < p.chars.length && following.length < 3; ) {
+    const end = wordEndAt(p, i);
+    following.push(p.chars.slice(i, end).join(''));
+    i = end;
+  }
+  const [w1 = '', w2 = ''] = joinSplitNegation(following, p.chars.slice(wordStartAt(p, s), we).join(''));
+
+  // 사전 표면형이 '-지'까지 품은 경우('담지')는 그 '지'(또는 축약 '진'·'질')부터 본다
+  const last = p.chars[e - 1] as string;
+  const tails = JI_SYLLABLES.has(last) && (last === '지' || cut) ? [tail, `${last}${tail}`] : [tail];
+  for (const t of tails) if (jiNegReach(t, w1) >= 0) return true;
+  if (auxNegReach(tail, w1, w2) >= 0) return true;
+  if (nominalNegReach(last, tail, w1, w2) >= 0) return true;
   // '안잡아두었다'(붙여 씀) 또는 '안 잡아두었다'(띄어 씀)
   const ws = wordStartAt(p, s);
   const fused = p.chars.slice(ws, s).join('');
@@ -583,37 +809,64 @@ function predicateNegated(p: Prepared, s: number, e: number): boolean {
 /**
  * 작용 표현이 하나도 없을 때: 사전에 없는 동사가 본동사이므로 문장 끝 서술어의 부정을 본다
  * ('새장에 어둠을 모으지 않았다' — 대상·유물만으로 후보를 만들면 뜻이 뒤집힌다).
+ * 본동사 낱말을 마지막·그 앞·그 앞앞 낱말로 놓고, 어간 길이를 모르므로 그 낱말의 모든 글자 자리를 어간 끝으로 보아
+ * predicateNegated 와 같은 규칙을 쓴다. 부정 표현이 문장 마지막 낱말에서 끝나야 한다('모으지 않고 버렸다'는 부정문 아님).
  */
-function finalPredicateNegated(p: Prepared): boolean {
+function finalPredicateNegated(p: Prepared, hits: Hit[]): boolean {
   const n = p.chars.length;
   if (n === 0) return false;
-  const starts: number[] = [];
-  for (let i = 0; i < n; i++) if (p.wordStart[i]) starts.push(i);
-  const word = (k: number): string => {
-    const s = starts[k];
-    if (s === undefined) return '';
-    return p.chars.slice(s, starts[k + 1] ?? n).join('');
-  };
-  const k = starts.length - 1;
-  const last = word(k);
-  const prev = word(k - 1);
-  const prev2 = word(k - 2);
-  const fusedNeg = new RegExp(`${JI}${NEG_V}`);
-  if (fusedNeg.test(last)) return true; // 모으지않았다
-  if (RE_NEG_START.test(last) && new RegExp(`${JI}$`).test(prev)) return true; // 모으지 않았다
-  // 모을 수 없었다 · 모은 것이 아니다
-  if (RE_NOMINAL_NEG.test(prev + last) && adnominalEnding(Array.from(prev2).pop())) return true;
-  if (RE_NOMINAL_NEG.test(last) && adnominalEnding(Array.from(prev).pop())) return true;
-  // 안 모았다 · 못 모았다
-  if (NEG_ADVERB.has(prev)) return true;
+  const raw: string[] = [];
+  for (let i = 0; i < n; ) {
+    const end = wordEndAt(p, i);
+    raw.push(p.chars.slice(i, end).join(''));
+    i = end;
+  }
+  const words = joinSplitNegation(raw);
+  const k = words.length - 1;
+  const at = (i: number): string => (i >= 0 ? (words[i] ?? '') : '');
+  for (let back = 0; back <= 2; back++) {
+    const word = at(k - back);
+    if (!word) continue;
+    const w1 = back >= 1 ? at(k - back + 1) : '';
+    const w2 = back >= 2 ? at(k) : '';
+    const chars = Array.from(word);
+    for (let i = 0; i <= chars.length; i++) {
+      const before = i > 0 ? chars[i - 1] : undefined;
+      const tail = chars.slice(i).join('');
+      if (jiNegReach(tail, w1) === back) return true;
+      if (auxNegReach(tail, w1, w2) === back) return true;
+      if (nominalNegReach(before, tail, w1, w2) === back) return true;
+    }
+  }
+  // 안 모았다 · 못 모았다 — 단 조사 없는 유물·장소 명사 뒤 '안'은 장소('어둠이 새장 안 가득했다')
+  if (NEG_ADVERB.has(at(k - 1))) return !(at(k - 1) === '안' && placeAnBeforeLastWord(p, hits));
   return false;
+}
+
+/** 장소 '안' 앞에 조사 없이 올 수 있는 장소 낱말(낱말 전체가 같을 때만 — '보통 안'·'여기 안'은 짧은 부정) */
+const PLACE_NOUNS = new Set(['갱도', '굴', '동굴', '방', '상자', '집', '창고', '광산', '구덩이', '통로', '종루', '정원', '수로', '우물', '연못']);
+
+/**
+ * 문장 끝 서술어 바로 앞 '안'이 장소 명사인가(R4-PARSER-NEG-AN-PLACE). 그 앞 낱말 전체가 유물 명사(사전 hit)이거나
+ * 장소 낱말(PLACE_NOUNS)이고 조사가 붙지 않았을 때만 장소로 본다. '새장에 안'·'어둠을 안'·'어둠 안'(목적어 조사 생략)·
+ * 모르는 낱말 뒤 '안'은 지금처럼 짧은 부정으로 본다(뜻 반전 방지 — 보수적).
+ */
+function placeAnBeforeLastWord(p: Prepared, hits: Hit[]): boolean {
+  const lastStart = wordStartAt(p, p.chars.length - 1);
+  if (lastStart === 0) return false;
+  const anStart = wordStartAt(p, lastStart - 1);
+  if (p.chars.slice(anStart, lastStart).join('') !== '안' || anStart === 0) return false;
+  const prevStart = wordStartAt(p, anStart - 1);
+  const word = p.chars.slice(prevStart, anStart).join('');
+  if (PLACE_NOUNS.has(word)) return true;
+  return hits.some((h) => h.slot === 'artifact' && h.pos === 'n' && h.s === prevStart && h.e === anStart);
 }
 
 function negatedMainVerb(p: Prepared, hits: Hit[]): boolean {
   let main: Hit | undefined;
   for (const h of hits) if (h.slot === 'action' && (!main || h.s > main.s)) main = h;
-  if (!main) return finalPredicateNegated(p);
-  return predicateNegated(p, main.s, main.e);
+  if (!main) return finalPredicateNegated(p, hits);
+  return predicateNegated(p, main.s, main.e, main.cut);
 }
 
 function meaningKey(m: Meaning): string {
@@ -828,12 +1081,13 @@ export function parseSentence(text: string, ctx: ParseContext): ParseResult {
   const raw = typeof text === 'string' ? text : '';
   const p = prepare(raw);
 
-  const forbidden = detectForbidden(p);
+  const forbidden = detectForbidden(raw, p);
   if (forbidden.length) {
     return { text: raw, candidates: [], forbidden, unknown: false, notes: [FORBIDDEN_NOTE] };
   }
 
-  const hits = detectSlots(p);
+  const rawHits = collectSlotHits(p);
+  const hits = resolveOverlaps(rawHits);
   const meaningful = hits.some((h) => h.slot !== 'artifact');
   if (!meaningful) {
     return { text: raw, candidates: [], forbidden: [], unknown: true, notes: [UNKNOWN_NOTE] };
@@ -841,8 +1095,8 @@ export function parseSentence(text: string, ctx: ParseContext): ParseResult {
   if (negatedMainVerb(p, hits)) {
     return { text: raw, candidates: [], forbidden: [], unknown: true, notes: [NEGATION_NOTE] };
   }
+  if (evidencedSlots(hits, rawHits).length < MIN_EXPLICIT_SLOTS) return sparseResult(raw, hits, false);
   const present = SLOT_ORDER.filter((slot) => hits.some((h) => h.slot === slot));
-  if (present.length < MIN_EXPLICIT_SLOTS) return sparseResult(raw, hits, false);
 
   const drafts = buildCandidates(hits, ctx);
   if (drafts.length === 0) {

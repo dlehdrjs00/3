@@ -6,6 +6,8 @@
  * 두 사람 방(데스크톱 Chromium 컨텍스트 2개)에서 1장(기각 → 수정 → 승인) → 2장 빚 열림 → 회수까지 진행한다.
  * 3차 추가: 부정문 해석 상태 줄(≠ 부정문, data-parse-kind), 승인·정설 미달 심사서의 '정설까지 더 필요한 근거(선택)',
  * Q-1(기각된 논문 제목이 유물 이름으로 쓰이지 않음), 상대 접속 끊김 배지(BUG-presence-stale 해결 확인).
+ * 4차 추가: 부정 축약('담진 않았다' → ≠ 부정문), 읽은 칸 부족(R3-CLIENT-SPARSE-STATUS: △ 읽은 뜻이 모자람, data-parse-kind=sparse,
+ * '사전에 없는 표현'과 동시 표시 없음), 대조(아무것도 못 읽은 문장 → ? 사전에 없는 표현).
  */
 import { Scenario, auditBadges, consoleErrorsCheck, monitor, pastAction, pick, press, waitTextIn } from '../lib/helpers.mjs';
 import { createRoom, futureCite, futureInvestigate, futureNewPaper, futureSaveAndReview, futureVerdict, futureWrite, joinRoom, mineChapter, pastAdvance } from '../lib/flows.mjs';
@@ -120,6 +122,62 @@ export async function run(env) {
           sc.check('부정문 상태 줄: 기호 ≠ + 글자 "부정문" (색 아님), 후보 줄 없음', /≠/.test(t) && /부정문/.test(t) && cands === 0, sc.extra.states.negation);
           await sc.shot(fp, 'future-negation');
           return t.slice(0, 80);
+        }, { pages });
+        // 4차: 해석 상태 줄 세 종류 — 부정 축약(-진 않았다), 읽은 칸 부족(R3-CLIENT-SPARSE-STATUS), 사전에 없는 표현(대조)
+        // 기대한 종류가 5초 안에 안 나오면 멈추지 않고 그때 보이는 상태를 읽어 점검에서 실패로 남긴다(예전 빌드 비교용)
+        const statusOf = async (sentence, want) => {
+          await futureWrite(fp, sentence);
+          await fp.locator(`[data-parse-kind="${want}"]`).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+          return fp.evaluate(() => {
+            const note = document.querySelector('[data-parse-kind]');
+            const box = document.querySelector('#fx-composer') ?? document.querySelector('.fx-composer');
+            return {
+              kind: note?.getAttribute('data-parse-kind') ?? null,
+              kinds: [...document.querySelectorAll('[data-parse-kind]')].map((e) => e.getAttribute('data-parse-kind')),
+              line: (note?.textContent ?? '').trim().replace(/\s+/g, ' '),
+              sym: note?.querySelector('b')?.textContent?.trim() ?? '',
+              composer: (box?.innerText ?? '').replace(/\s+/g, ' '),
+              candidateLines: document.querySelectorAll('.fx-parse-count').length,
+              notes: [...document.querySelectorAll('.fx-parse-notes li')].map((li) => li.textContent.trim().replace(/\s+/g, ' ')),
+              preserve: (document.querySelector('[data-testid="future-preserve"]')?.textContent ?? '').trim().replace(/\s+/g, ' '),
+            };
+          });
+        };
+        await sc.step('부정 축약: "새장에 어둠을 담진 않았다" → ≠ 부정문(data-parse-kind=negation)', async () => {
+          const st = await statusOf('새장에 어둠을 담진 않았다', 'negation');
+          sc.extra.states.negationContraction = st;
+          sc.check(
+            '[NEG-CONTRACTION] "새장에 어둠을 담진 않았다" → 상태 줄 ≠ 부정문, 후보 줄 없음',
+            st.kinds.length === 1 && st.kind === 'negation' && st.sym === '≠' && /부정문/.test(st.line) && st.candidateLines === 0,
+            { kinds: st.kinds, line: st.line, candidateLines: st.candidateLines },
+          );
+          return st.line.slice(0, 60);
+        }, { pages });
+        await sc.step('읽은 칸 부족: "광부들은 정오의 해를 한 조각 잘라 틈에 넣었다" → △ 읽은 뜻이 모자람(data-parse-kind=sparse)', async () => {
+          const st = await statusOf('광부들은 정오의 해를 한 조각 잘라 틈에 넣었다', 'sparse');
+          sc.extra.states.sparse = st;
+          sc.check(
+            '[R3-CLIENT-SPARSE-STATUS] 1장 sparse 문장 → data-parse-kind="sparse" · △ 읽은 뜻이 모자람 · 무엇을 읽었는지 메모, 후보 줄 없음',
+            st.kinds.length === 1 && st.kind === 'sparse' && st.sym === '△' && /읽은 뜻이 모자람/.test(st.line) && st.candidateLines === 0 && st.notes.some((n) => /읽은 것은 ‘넣었다’\(작용\)뿐/.test(n)),
+            { kinds: st.kinds, line: st.line, notes: st.notes, candidateLines: st.candidateLines },
+          );
+          sc.check(
+            '[R3-CLIENT-SPARSE-STATUS] 같은 작성 칸에 "사전에 없는 표현"이 함께 보이지 않음(상태 줄·보존 안내·메모)',
+            !/사전에 없는 표현|사전이 이 문장의 뜻을 모릅니다/.test(st.composer),
+            { preserve: st.preserve, line: st.line },
+          );
+          await sc.shot(fp, 'future-sparse');
+          return st.line.slice(0, 60);
+        }, { pages });
+        await sc.step('대조: "이 물건은 아름다웠다" → ? 사전에 없는 표현(data-parse-kind=unknown)', async () => {
+          const st = await statusOf('이 물건은 아름다웠다', 'unknown');
+          sc.extra.states.unknown = st;
+          sc.check(
+            '대조: 아무 칸도 못 읽은 문장 → ? 사전에 없는 표현, "읽은 뜻이 모자람" 없음',
+            st.kinds.length === 1 && st.kind === 'unknown' && st.sym === '?' && /사전에 없는 표현/.test(st.line) && !/읽은 뜻이 모자람/.test(st.composer),
+            { kinds: st.kinds, line: st.line },
+          );
+          return st.line.slice(0, 60);
         }, { pages });
         await sc.step('승인·정설 미달: 빗장+안쪽 바닥만 인용 → 승인 + "☆ 정설까지 더 필요한 근거(선택)"', async () => {
           await futureInvestigate(fp, fm, '안쪽 들여다보기', '안쪽 바닥');

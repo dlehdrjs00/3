@@ -204,6 +204,19 @@ export async function pastAdvance(page, mon, how) {
 // 미래
 // ─────────────────────────────────────────────────────────────
 
+/** 면 이름 → 면 id (data-testid=future-face-<면 id>, 4차). 유물마다 면 이름이 같으면 id 도 같다(앞면=front …) */
+export const FACE_ID = {
+  앞면: 'front',
+  '안쪽 들여다보기': 'inside',
+  윗면: 'top',
+  밑면: 'bottom',
+  '출토 맥락': 'site',
+  '안쪽 면': 'back',
+  '동쪽 면': 'east',
+  '북쪽 면': 'north',
+  '서쪽 면': 'west',
+};
+
 /** 전시실 탭(유물) 고르기 */
 export async function futureTab(page, nameRe) {
   const t = await pick(`future-tab ${nameRe}`, [{ how: 'role', loc: page.getByRole('tab', { name: nameRe }) }]);
@@ -212,7 +225,9 @@ export async function futureTab(page, nameRe) {
 
 /** 면 바로 가기 → 부위 돋보기 조사 */
 export async function futureInvestigate(page, mon, faceName, partName, how = 'click') {
+  const faceId = FACE_ID[faceName];
   const face = await pick(`face ${faceName}`, [
+    ...(faceId ? [{ how: 'testid', loc: page.locator(`[data-testid="future-face-${faceId}"]`) }] : []),
     { how: 'role', loc: page.getByRole('group', { name: '면 바로 가기' }).getByRole('button', { name: faceName, exact: true }) },
     { how: 'css', loc: page.locator('.fx-face-pills button', { hasText: faceName }) },
   ]);
@@ -230,12 +245,14 @@ export async function futureInvestigate(page, mon, faceName, partName, how = 'cl
 
 export async function futureWrite(page, sentence, title) {
   const raw = await pick('fx-raw', [
+    { how: 'testid', loc: page.locator('[data-testid="future-raw"]') },
     { how: 'role', loc: page.getByRole('textbox', { name: /과거형 문장/ }) },
     { how: 'css', loc: page.locator('#fx-raw') },
   ]);
   await raw.fill(sentence);
   if (title !== undefined) {
     const t = await pick('fx-title', [
+      { how: 'testid', loc: page.locator('[data-testid="future-title"]') },
       { how: 'role', loc: page.getByRole('textbox', { name: /전시 제목/ }) },
       { how: 'css', loc: page.locator('#fx-title') },
     ]);
@@ -288,7 +305,10 @@ export async function futureNewPaper(page) {
 
 /** 저장하고 심사 받기 → draftPaper + reviewPaper 영수증 */
 export async function futureSaveAndReview(page, mon, how = 'click') {
-  const b = await pick('save+review', [{ how: 'role', loc: page.getByRole('button', { name: /저장하고 심사 받기/ }) }]);
+  const b = await pick('save+review', [
+    { how: 'testid', loc: page.locator('[data-testid="future-save-review"]') },
+    { how: 'role', loc: page.getByRole('button', { name: /저장하고 심사 받기/ }) },
+  ]);
   const since = mon.received.length;
   await press(b, mon, 'draftPaper', how);
   // 같은 버튼이 이어서 reviewPaper 를 보낸다
@@ -304,22 +324,32 @@ export async function futureSaveAndReview(page, mon, how = 'click') {
   throw new Error('reviewPaper 영수증이 오지 않았다');
 }
 
-/** 심사서 판정 글자('승인' / '기각 — …') */
+/** 심사서 판정 글자('승인' / '기각 — …') — future-verdict(data-verdict) 안의 본문 글자 */
 export async function futureVerdict(page) {
   const v = await pick('verdict', [
+    { how: 'testid', loc: page.locator('[data-testid="future-verdict"]') },
     { how: 'css', loc: page.locator('.fx-verdict-main') },
     { how: 'role', loc: page.getByRole('region', { name: /심사서/ }) },
   ]);
-  return (await v.innerText()).trim();
+  const main = v.locator('.fx-verdict-main');
+  if (await main.count()) return (await main.first().innerText()).trim();
+  // 기호(✓/✕, 낭독 제외)를 떼고 글자만
+  return (await v.innerText()).trim().replace(/^[✓✕]\s*/, '');
 }
 
 export async function futureSubmit(page, mon, how = 'click') {
-  const b = await pick('submit', [{ how: 'role', loc: page.getByRole('button', { name: /제출 — 과거에게 기능 부여/ }) }]);
+  const b = await pick('submit', [
+    { how: 'testid', loc: page.locator('[data-testid="future-submit"]') },
+    { how: 'role', loc: page.getByRole('button', { name: /제출 — 과거에게 기능 부여/ }) },
+  ]);
   return press(b, mon, 'submitPaper', how);
 }
 
 export async function futureAdvance(page, mon, how = 'click') {
-  const b = await pick('future-advance', [{ how: 'role', loc: page.getByRole('button', { name: /다음 장으로/ }) }]);
+  const b = await pick('future-advance', [
+    { how: 'testid', loc: page.locator('[data-testid="future-advance"]') },
+    { how: 'role', loc: page.getByRole('button', { name: /다음 장으로/ }) },
+  ]);
   return press(b, mon, 'advance', how);
 }
 

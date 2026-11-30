@@ -6,17 +6,22 @@
  *  (e) [E2E-5] 버튼 글자가 낱말 중간에서 줄바꿈되지 않음
  * 화면 전환: [E2E-1] 과거 탐색·도록은 맨 위(scrollY 0)에서 시작. [E2E-7] 높이 ≤480 이면 상단 막대 고정 해제, 넓고 높으면 sticky+scroll-padding.
  * 새 배치: 과거 탐색 화면의 첫 행동 버튼 위치(연습 — 위쪽 연습 안내 포함, 관찰).
+ * [LAND-1](4차): 가로 화면 연습 첫 행동 버튼 top/화면 높이 — 휴대폰 가로 ≤1.2화면, iPad 가로 ≤1.0화면.
  * 회전(세로 프로필만): 미래 논문 작성(원문·제목·인용·같은 DOM·초점)과 과거 되감기 확인 대화가 세로→가로→세로 회전 뒤에도 남는가.
+ *   [R3-CLIENT-ROTATE-MOVE-FOCUS](4차): 과거 이동 버튼에 초점 → 가로 → 세로 뒤 초점 요소가 같은 data-testid.
+ * [FAV-1](4차): 로비 <head> 의 아이콘 링크(data: SVG)가 있고 그려진다.
  * 덧붙여(경고): 입력 글꼴 16px 미만(iOS Safari 는 초점 때 확대).
  * 조작은 1인 연습 방에서 전부 tap() 으로 한다(좌석 교대 막대 포함).
  */
 import {
   Scenario,
+  activeKey,
   auditMidWordBreaks,
   auditOverflow,
   auditTouchTargets,
   consoleErrorsCheck,
   deviceProfile,
+  faviconLinkInfo,
   firstActionInfo,
   monitor,
   scrollTop,
@@ -24,6 +29,13 @@ import {
   topbarInfo,
 } from '../lib/helpers.mjs';
 import { mineChapter, seat, startPractice } from '../lib/flows.mjs';
+
+/**
+ * [LAND-1] 가로 화면 연습 과거 탐색의 첫 행동 버튼 목표(화면 수 = 버튼 top / 화면 높이).
+ * 3차 관측: Pixel 7 가로 2.29, iPad 가로 1.22. 4차 목표(팀장 지시): 휴대폰 가로 ≤1.2, iPad 가로 ≤1.0.
+ * 결과에 맞춰 느슨하게 바꾸지 않는다 — 목표를 못 지키면 이 점검을 warn 으로 두고 보고한다.
+ */
+export const LAND1_TARGET = { 'M-android-landscape': 1.2, 'M-ipad-landscape': 1.0 };
 
 /** 세로 프로필의 회전 대상(같은 기기의 가로 프로필 뷰포트) */
 const ROTATE_TO = {
@@ -123,6 +135,15 @@ export async function run(env) {
         await page.goto(env.baseUrl, { waitUntil: 'networkidle' });
       }, { pages });
       await audit('lobby');
+      {
+        const fi = await faviconLinkInfo(page);
+        rec.faviconLink = fi;
+        sc.check(
+          `${prof.qa} [FAV-1] 로비 <head> 아이콘 링크 ${fi.count}개 (${fi.scheme ?? '-'}…, 외부 파일 ${fi.external ? '있음' : '없음'}, 그려진 크기 ${fi.w ?? 0}×${fi.h ?? 0})`,
+          fi.count >= 1 && fi.external === false && /^data:image\/svg\+xml/.test(fi.scheme ?? '') && fi.w > 0 && fi.h > 0,
+          fi,
+        );
+      }
 
       await sc.step(`${prof.qa} (c) tap: 1인 연습 시작`, async () => {
         const before = mon.sent.filter((f) => f.msg.t === 'create').length;
@@ -175,11 +196,54 @@ export async function run(env) {
         const fa = await firstActionInfo(page);
         rec.firstAction = fa;
         sc.check(
-          `${prof.qa} [새 배치] 연습 과거 탐색: 첫 행동 버튼 top ${fa.top}px (${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
+          `${prof.qa} [새 배치] 연습 과거 탐색: 첫 행동 버튼 top ${fa.top}px·bottom ${fa.bottom}px ≤ 화면 ${fa.vh}px (${fa.screens}화면, 칸 순서 ${fa.slots?.join('→')})`,
           fa.found && fa.bottom <= fa.vh,
           fa,
           'warn',
         );
+        const land = LAND1_TARGET[prof.qa];
+        if (land !== undefined) {
+          sc.check(
+            `${prof.qa} [LAND-1] 연습 첫 행동 버튼 ≤${land}화면 (top ${fa.top}px / ${fa.vh}px = ${fa.screens}화면, 3차 ${prof.qa === 'M-android-landscape' ? '2.29' : '1.22'})`,
+            fa.found && fa.screens <= land,
+            fa,
+          );
+        }
+      }
+
+      if (portraitRotate) {
+        // R3-CLIENT-ROTATE-MOVE-FOCUS: 회전으로 배치(좁은↔넓은)가 바뀌어 이동 버튼이 다시 그려져도 같은 이동 버튼에 초점이 남는다
+        await sc.step(`${prof.qa} 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)`, async () => {
+          await scrollTop(page);
+          const tid = await page.evaluate(() => {
+            const el = [...document.querySelectorAll('[data-testid^="past-move-"]')].find((b) => {
+              const r = b.getBoundingClientRect();
+              return r.width > 2 && r.height > 2 && getComputedStyle(b).visibility !== 'hidden';
+            });
+            if (!el) return null;
+            el.focus();
+            return el.getAttribute('data-testid');
+          });
+          if (!tid) throw new Error('보이는 이동 버튼(past-move-*)이 없다');
+          const before = await activeKey(page);
+          const layoutOf = () => page.evaluate(() => [...(document.querySelector('.past-grid')?.classList ?? [])].filter((c) => c.startsWith('is-')).join(' ') || 'narrow');
+          const l0 = await layoutOf();
+          await page.setViewportSize(portraitRotate);
+          await settle(page);
+          const mid = await activeKey(page);
+          const l1 = await layoutOf();
+          await page.setViewportSize(baseViewport);
+          await settle(page);
+          const after = await activeKey(page);
+          const l2 = await layoutOf();
+          rec.rotation = { ...(rec.rotation ?? {}), moveFocus: { testid: tid, before, mid, after, layouts: [l0, l1, l2] } };
+          sc.check(
+            `${prof.qa} [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 ${tid} (가로 ${mid.testid ?? mid.tag} · 세로 복귀 ${after.testid ?? after.tag}; 배치 ${l0} → ${l1} → ${l2})`,
+            before.testid === tid && mid.testid === tid && after.testid === tid,
+            { before, mid, after },
+          );
+          return `${tid}: ${before.testid} → ${mid.testid ?? mid.tag} → ${after.testid ?? after.tag}`;
+        }, { pages });
       }
 
       let traceCmds = 0;

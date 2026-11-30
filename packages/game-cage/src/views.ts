@@ -54,6 +54,7 @@ import { DIRECTION_LABELS, HINTS, HINT_LIST, MARK_LABELS, PHASE_LABELS } from '.
 import { collectEvidence } from './evidence.ts';
 import { applyCommand, listActions } from './engine.ts';
 import { approvedSentence } from './engine/gate.ts';
+import { parseSentence } from './parser.ts';
 import {
   CONTENT_LABELS,
   FACILITY,
@@ -421,6 +422,22 @@ function titleCountsAsName(p: Paper): boolean {
   return (p.status === 'reviewed' || p.status === 'approved') && p.review?.verdict === 'approved' && p.title.trim().length > 0;
 }
 
+/**
+ * 제목을 유물 표시 이름으로 쓸 수 있으면 다듬은 제목, 아니면 null.
+ * 금지 표현(사람·출구·승리·무한·순간이동 등)이 든 제목은 전시 제목으로만 보존하고 유물 이름으로 쓰지 않는다
+ * (R3-Q1 — 금지 원문을 타일로 확정해 승인하면 자동 보존된 원문 제목이 이름이 되던 빈틈, 고착 전·후 모두).
+ * 판정은 파서(parseSentence)의 forbidden 만 본다 — 결정론. 파서가 예외를 내면 쓰지 않는다(기본 이름).
+ */
+function titleAsName(title: string, chapterId: ChapterId, artifactId: ArtifactId): string | null {
+  const t = title.trim();
+  if (!t) return null;
+  try {
+    return parseSentence(t, { chapterId, defaultArtifact: artifactId }).forbidden.length === 0 ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 function museumView(state: GameState): FutureArtifactView[] {
   const ch = state.chapter;
   const def = CHAPTERS[ch.id];
@@ -432,11 +449,12 @@ function museumView(state: GameState): FutureArtifactView[] {
     const adef = ARTIFACTS[id];
     const name = futureArtifactName(state, id);
     const layer = state.layers.find((l) => l.artifactId === id);
+    // 고착 뒤에는 지층 전시 제목, 고착 전에는 가장 최근 승인 논문 제목. 그 제목에 금지 표현이 있으면 기본 이름(name)
     let displayName = name;
-    if (layer && layer.paper.title.trim()) displayName = layer.paper.title.trim();
-    else if (!layer) {
+    if (layer) displayName = titleAsName(layer.paper.title, layer.chapterId, id) ?? name;
+    else {
       const titled = ch.papers.filter((p) => p.artifactId === id && titleCountsAsName(p)).sort((a, b) => b.updatedTick - a.updatedTick)[0];
-      if (titled) displayName = titled.title.trim();
+      if (titled) displayName = titleAsName(titled.title, titled.chapterId, id) ?? name;
     }
     return {
       id,

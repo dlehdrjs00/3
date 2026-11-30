@@ -171,6 +171,7 @@ export function PastMap({ view, onMove, pendingKey }: Props) {
               aria-label={aria}
               aria-busy={busy || undefined}
               data-node={l.id}
+              data-testid={`past-node-${l.id}`}
               onClick={movable ? () => activate(l.id) : undefined}
               onKeyDown={
                 movable

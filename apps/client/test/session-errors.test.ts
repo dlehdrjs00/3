@@ -18,7 +18,10 @@ const GONE_PHRASE = '방이 사라졌습니다 — 로비로 나가 새 방을 �
 describe('오류 문구 (errText)', () => {
   it('rate_limited · disconnected 를 한국어 안내로 바꾼다', () => {
     expect(errText({ code: 'rate_limited', message: 'x' })).toBe('틀린 방 코드를 너무 많이 넣었습니다. 1분 뒤 다시 시도하세요.');
-    expect(errText({ code: 'disconnected', message: 'x' })).toBe('응답을 받기 전에 연결이 끊겼습니다. 다시 시도하세요.');
+    // RoomClient 는 결과를 모르는 입장 시도의 nonce 를 같은 탭 메모리에 5분 보관한다 → 같은 방 코드·같은 역할로 다시 들어오면 자리를 되찾는다
+    expect(errText({ code: 'disconnected', message: 'x' })).toBe(
+      '응답을 받기 전에 연결이 끊겼습니다. 같은 방 코드·같은 역할로 다시 입장하면 5분 안에는 자리를 되찾습니다.',
+    );
   });
   it('모르는 코드는 서버 메시지, 그것도 없으면 기본 문구', () => {
     expect(errText({ code: 'weird', message: '서버가 말한 것' })).toBe('서버가 말한 것');
@@ -49,6 +52,14 @@ describe('닫힘 안내 (closedNote · connAnnouncement)', () => {
       expect(a?.urgent).toBe(true);
       expect(a?.text).toContain(GONE_PHRASE);
       expect(a?.text).not.toMatch(/이어하기/);
+    }
+  });
+  it('방이 사라졌을 때 낭독 알림 한 문장은 합니다체로 통일한다(해라체 \'닫혔다\'와 섞지 않는다)', () => {
+    for (const c of ROOM_GONE_CODES) {
+      const t = connAnnouncement('open', 'closed', c)!.text;
+      expect(t.startsWith('연결이 닫혔습니다 — ')).toBe(true);
+      expect(t).not.toMatch(/닫혔다|끊겼다|있다\.|없다\./);
+      expect(t).toContain(GONE_PHRASE);
     }
   });
   it('기호와 함께 쓰일 문장은 코드별 이유를 글자로 담는다', () => {

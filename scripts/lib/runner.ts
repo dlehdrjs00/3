@@ -29,7 +29,7 @@ import { startServer, type RunningServer } from '../../apps/server/src/server.ts
 import { safeParse } from '../../apps/client/src/screens/future/draft.ts';
 import { auditFutureRaw, auditPastRaw, type AuditResult } from './audit.ts';
 import { FutureBot, PastBot, type PaperScript } from './bots.ts';
-import { canonicalJson, Checker, type CheckRecord } from './check.ts';
+import { canonicalJson, Checker, endsInPastTense, type CheckRecord } from './check.ts';
 import {
   BELFRY_FUNCTION,
   BELFRY_PAPER,
@@ -723,6 +723,17 @@ function checkEnding(ctx: RouteCtx): CatalogView | null {
     (cp.entries[2]?.events ?? []).some((e) => e.includes(fin.action) && e.includes(FUNCTIONS[belfryFn as FunctionId].name)),
     (cp.entries[2]?.events ?? []).join(' / '),
   );
+  // 4차 시제 통일: 마지막 신호 사건 문장은 과거형 — 상수(FINAL_SIGNAL_TEXT.action)가 과거형이고, 도록 사건이 그 상수로 시작해 과거형으로 끝난다
+  ck.check(`결말: 3장 마지막 신호 동작(상수)은 과거형 — ${fin.action}`, endsInPastTense(fin.action), fin.action);
+  const finalSignal = (cp.entries[2]?.events ?? []).filter((e) => e.startsWith(fin.action));
+  ck.check(
+    '결말: 3장 마지막 신호 사건은 과거형 동작으로 시작해 과거형으로 끝난다(현재형 울린다·던진다 없음)',
+    finalSignal.length === 1 && finalSignal.every((e) => endsInPastTense(e) && !/울린다|던진다/.test(e)),
+    (cp.entries[2]?.events ?? []).join(' / '),
+  );
+  // 지층·도록의 사건·일기 문장은 모두 과거형으로 끝난다(시제 통일 회귀 — 승인 문장·맺음말 표제는 화자 문장이라 제외)
+  const notPast = cp.entries.flatMap((e) => [...e.events, e.diary].filter((t) => !endsInPastTense(t)).map((t) => `${e.chapterId}: ${t}`));
+  ck.check('결말: 도록 사건·일기 문장은 모두 과거형', notPast.length === 0, notPast.join(' / '));
   // SA-R73: 마지막 면의 사용 시설에 청동판(공명|반사)
   ck.check(
     `결말: 3장 사용 시설에 ${fin.facility}(엔트리·마지막 면)`,

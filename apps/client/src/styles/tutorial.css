@@ -147,6 +147,22 @@
   color: #7a4500;
 }
 
+/*
+ * 'bar' 배치(낮거나 좁은 태블릿·휴대폰 가로·노트북 — guideLayout.ts): 머리 한 줄에 제목과 접기 단추를 나란히.
+ * 펼치면 접기 단추가 머리 아래 한 줄을 다 쓰고 그 아래에 왜·요령·단계 목록이 열린다(DOM 순서 = 보이는 순서).
+ */
+.tut.is-bar .tut-head {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.tut.is-bar .tut-head > .tut-list {
+  margin-left: auto;
+}
+.tut.is-bar .tut-head > .tut-list[open] {
+  flex-basis: 100%;
+  margin-left: 0;
+}
 .tut-list > summary {
   min-height: var(--tap);
   display: flex;
@@ -419,6 +435,14 @@ h1[tabindex='-1']:focus:not(:focus-visible) {
   .past-head {
     padding: 8px 12px;
     align-items: center;
+  }
+  /* 장 머리를 한 줄로: '⌂ 과거 · 광부 — 1/1장  1장 · 갱도  갱도 · 땅속의 밤' (LAND-1) */
+  .past-head-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    min-width: 0;
   }
   .past-title {
     font-size: 1.3rem;

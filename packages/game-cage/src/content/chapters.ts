@@ -379,23 +379,38 @@ export const FUNCTION_DIARY: Record<string, string> = {
   water_filter: '구멍 난 그릇이 수로의 흙을 걸러 물길을 열었다.',
 };
 
+/**
+ * 흔적 동작의 사건 문장(과거형) — 사건·과거 피드·지층 기록·도록에 남는다.
+ * 행동 버튼 라벨(traceActions[].label, '…문지르기')은 명령형 그대로 두고, 일어난 일은 이 문장으로 적는다.
+ * 표에 없는 동작이면 버튼 라벨로 떨어진다(engine/past.ts).
+ */
+export const TRACE_EVENT_TEXT: Record<string, string> = {
+  rubWickInner: '등잔 심지를 새장 안쪽에 문질렀다',
+  rubWickOuter: '등잔 심지를 새장 바깥에 문질렀다',
+  hangAndStrike: '청동판을 종틀에 매달고 테두리를 쳤다',
+  polishInner: '청동판을 눕혀 안쪽 면을 닦았다',
+  scoopWater: '그릇 손잡이를 잡고 우물물을 떠 들고 있었다',
+  pourSilt: '수로의 흙탕물을 구멍 난 면으로 부었다',
+};
+
 /** 빛새 경로 빚 회수 일기 */
 export const BURN_DIARY = '종루 벽돌에 불새가 스친 탄 자국이 아직 따뜻했다.';
 
 /**
  * 마지막 신호(2장 고착 기능별) — 3장 관문에서 이월된 청동판을 쓴다.
- *  action  : 사건 문장 앞부분, choice: 관문 행동 라벨 앞부분('◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기'),
+ *  action  : 사건 문장 앞부분(과거형 — 다른 지층 사건과 시제를 맞춘다),
+ *  choice  : 관문 행동 라벨 앞부분('◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기' — 버튼이라 연결형 그대로),
  *  facility: 사용 시설 기록, diary: 도록 맺음말.
  */
 export const FINAL_SIGNAL_TEXT: Record<'resonate' | 'reflect', { action: string; choice: string; facility: string; diary: string }> = {
   resonate: {
-    action: '청동판을 신호대에 매달아 울린다',
+    action: '청동판을 신호대에 매달아 울렸다',
     choice: '청동판을 울려',
     facility: '청동판(공명)',
     diary: '저녁 무렵 청동판 소리가 정원 끝까지 갔다.',
   },
   reflect: {
-    action: '청동판으로 노을빛을 던진다',
+    action: '청동판으로 노을빛을 던졌다',
     choice: '청동판으로 빛을 던져',
     facility: '청동판(반사)',
     diary: '저녁 무렵 청동판 빛이 먼 망루에 닿았다.',

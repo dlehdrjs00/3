@@ -124,7 +124,10 @@ export async function run(env) {
 
     env.shared.badgeAudits = env.shared.badgeAudits ?? [];
     await sc.step('도록 → 게임 화면으로 돌아가기 → 도록 다시 보기', async () => {
-      const back = await pick('catalog-back', [{ how: 'role', loc: page.getByRole('button', { name: /게임 화면으로/ }) }]);
+      const back = await pick('catalog-back', [
+        { how: 'testid', loc: page.locator('[data-testid="catalog-back"]') },
+        { how: 'role', loc: page.getByRole('button', { name: /게임 화면으로/ }) },
+      ]);
       await back.click();
       env.shared.badgeAudits.push({ where: 'S2 연습 종료 후 게임 화면', ...(await auditBadges(page)) });
       const again = await pick('catalog-reopen', [

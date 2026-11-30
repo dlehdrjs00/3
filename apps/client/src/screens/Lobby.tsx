@@ -198,7 +198,7 @@ export function Lobby() {
           <p class="lobby-kicker">한국어 2인 웹 협동 퍼즐</p>
           <h1 class="lobby-title">학계에서는 이것을 새장으로 본다</h1>
           <p class="lobby-lede">
-            <b>과거의 광부</b>는 갱도에서 이름 모를 물건에 흔적을 남기고, <b>미래의 고고학자</b>는 그 물건을 파내 무엇이었는지 학설을 쓴다.
+            <b>과거의 광부</b>는 갱도에서 쓰임을 모르는 물건에 흔적을 남기고, <b>미래의 고고학자</b>는 그 물건을 파내 무엇이었는지 학설을 쓴다.
             심사를 통과한 학설만이 과거에게 유한한 기능 하나를 준다.
           </p>
           <p class="lobby-lede lobby-rule">

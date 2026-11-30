@@ -34,7 +34,7 @@ import {
   type SafeParse,
 } from './draft.ts';
 import { KIND_META, SLOT_LABELS, SLOT_ORDER, slotValueLabel } from './labels.ts';
-import { parseKind, parseStatusLine, parseSummary, type ParseKind } from './statusText.ts';
+import { parseKind, parseStatusLine, parseSummary, preserveReason, visibleNotes, type ParseKind } from './statusText.ts';
 
 export interface PaperComposerProps {
   chapterId: ChapterId;
@@ -101,11 +101,7 @@ function PreserveNote(props: { rawText: string; title: string; tilesOn: boolean;
         {props.title.trim() ? null : <span class="fx-muted"> — 제목 칸이 비어 있어 이 문장이 그대로 제목이 됩니다.</span>}
       </p>
       <p class="fx-help">
-        {props.kind === 'forbidden'
-          ? '이 표현은 어떤 기능도 만들지 않습니다(게임 상태를 바꾸지 않음). '
-          : props.kind === 'negation'
-            ? '부정문은 유물이 한 일을 주장하지 않으므로 뜻을 뒤집어 읽지 않습니다. '
-            : '사전이 이 문장의 뜻을 모릅니다. '}
+        {preserveReason(props.kind)}
         뜻은 타일(유물·작용·대상·발동 조건)로 확정해야 심사를 받을 수 있습니다.
       </p>
       {props.tilesOn ? (
@@ -135,8 +131,8 @@ function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: st
   const kind = parseKind(r);
   const status = parseStatusLine(r);
   const preserved = r.forbidden.length > 0 || (r.unknown && r.candidates.length === 0);
-  // 위 안내와 같은 말을 되풀이하는 사전 메모는 숨긴다
-  const notes = r.notes.filter((n) => !(preserved && /전시 제목으로(만)? 보존|해석 후보를 내지/.test(n)) && !(r.candidates.length >= 2 && /둘 이상|하나를 고르/.test(n)));
+  // 위 안내와 같은 말을 되풀이하는 사전 메모는 숨긴다(statusText.visibleNotes — 안내끼리 모순 없음을 테스트로 확인)
+  const notes = visibleNotes(r);
   return (
     <div class="fx-parse-result">
       {r.forbidden.length > 0 ? (
@@ -154,7 +150,7 @@ function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: st
         </div>
       ) : null}
       {status ? (
-        <p class={`fx-parse-note${kind === 'negation' ? ' is-negation' : ''}`} data-parse-kind={kind}>
+        <p class={`fx-parse-note${kind === 'negation' ? ' is-negation' : kind === 'sparse' ? ' is-sparse' : ''}`} data-parse-kind={kind}>
           <b aria-hidden="true">{status.sym}</b> {status.text}
         </p>
       ) : null}
@@ -272,6 +268,7 @@ export function PaperComposer(props: PaperComposerProps) {
         </label>
         <textarea
           id="fx-raw"
+          data-testid="future-raw"
           class="fx-input fx-textarea"
           rows={3}
           maxLength={RAW_MAX}
@@ -291,6 +288,7 @@ export function PaperComposer(props: PaperComposerProps) {
         </label>
         <input
           id="fx-title"
+          data-testid="future-title"
           class="fx-input"
           type="text"
           maxLength={TITLE_MAX}
@@ -417,7 +415,13 @@ export function PaperComposer(props: PaperComposerProps) {
         <Btn disabled={!!blocked} aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSave(false)}>
           {props.busy === 'draft' ? '저장 중…' : willCreate ? '초안 저장(새 논문)' : '고쳐 저장'}
         </Btn>
-        <Btn variant="ghost" disabled={!!blocked} aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSave(true)}>
+        <Btn
+          variant="ghost"
+          disabled={!!blocked}
+          aria-disabled={props.busy ? true : undefined}
+          onClick={() => !props.busy && props.onSave(true)}
+          data-testid="future-save-review"
+        >
           {props.busy === 'draft+review' ? '저장·심사 중…' : '저장하고 심사 받기'}
         </Btn>
       </div>

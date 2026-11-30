@@ -509,7 +509,7 @@ describe('빚 회수 (§6)와 이월 참조 (§3)', () => {
     bot.act('past', 'pressGate', { choice: right });
     expect(bot.state.phase).toBe('ended');
     const ev = bot.state.layers[2]!.events.at(-1)!;
-    expect(ev.text).toContain('청동판을 신호대에 매달아 울린다');
+    expect(ev.text).toContain('청동판을 신호대에 매달아 울렸다');
   });
 });
 

@@ -106,7 +106,7 @@ export function debtView(state: GameState, d: DebtState, role: Role): DebtView {
         resolutionText =
           d.resolution.lighting === 'sun'
             ? `${name}에서 풀었다 — 한낮에 잠깐 어둑해졌다가 흩어졌다.`
-            : `${name}에서 풀었다 — 그 자리는 한낮에도 어둡다.`;
+            : `${name}에서 풀었다 — 그 자리는 한낮에도 어두웠다.`;
       }
       return { ...base, prompt, resolutionText };
     }

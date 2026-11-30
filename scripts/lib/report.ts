@@ -1,6 +1,7 @@
 /**
  * 리플레이 결과 출력 — 콘솔 표 · JSON · docs/REPLAY.md. [담당: 리플레이 작업자]
  */
+import { ROUTES } from './routes.ts';
 import type { ReplayReport, RouteResult } from './runner.ts';
 
 /** 터미널 표시 폭: 한글·CJK·전각은 2칸 */
@@ -94,10 +95,32 @@ function auditSummary(routes: RouteResult[]) {
   return { pm, pb, pi, fm, fb, fi };
 }
 
+/** 실제로 돈 경로 수(1회차 기준) — --routes 로 일부만 돌리면 그 수만 센다 */
+export function routeTally(report: ReplayReport): { passed: number; total: number; partial: boolean; ids: string[] } {
+  const routes = report.runs[0]?.routes ?? [];
+  const ids = routes.map((r) => r.id);
+  return {
+    passed: routes.filter((r) => r.ok).length,
+    total: routes.length,
+    partial: !ROUTES.every((r) => ids.includes(r.id)),
+    ids,
+  };
+}
+
+/** 콘솔 마지막 줄 — 통과면 '결과: 통과 (n/n 경로)', 아니면 '결과: 실패 (통과 수/돈 수 경로 통과)'. 일부만 돌렸으면 어느 경로인지 덧붙인다 */
+export function resultLine(report: ReplayReport): string {
+  const t = routeTally(report);
+  const scope = t.partial ? ` — 전체 ${ROUTES.length}개 중 ${t.ids.join(',') || '없음'}만 재생(--routes)` : '';
+  return report.ok ? `결과: 통과 (${t.passed}/${t.total} 경로)${scope}` : `결과: 실패 (${t.passed}/${t.total} 경로 통과)${scope}`;
+}
+
 export function consoleReport(report: ReplayReport): string {
   const first = report.runs[0]!;
   const lines: string[] = [];
-  lines.push('《학계에서는 이것을 새장으로 본다》 8경로 전수 무모델 리플레이 — 실제 방 서버 + WebSocket 두 좌석');
+  const tally = routeTally(report);
+  lines.push(
+    `《학계에서는 이것을 새장으로 본다》 ${tally.partial ? `${tally.total}경로(일부) ` : `${tally.total}경로 전수 `}무모델 리플레이 — 실제 방 서버 + WebSocket 두 좌석`,
+  );
   lines.push(
     `환경: Node ${report.env.node} · ${report.env.platform}/${report.env.arch} · 서버 127.0.0.1:임의 포트 · SQLite :memory: · ` +
       (report.seedBase === null ? '시드: 서버가 방마다 뽑음' : `시드: 경로 i → ${report.seedBase}+i`),
@@ -124,7 +147,7 @@ export function consoleReport(report: ReplayReport): string {
     for (const f of fails) lines.push(`  - ${f}`);
   }
   lines.push('');
-  lines.push(report.ok ? '결과: 통과 (8/8 경로)' : '결과: 실패');
+  lines.push(resultLine(report));
   return lines.join('\n');
 }
 
@@ -178,12 +201,22 @@ export function markdownReport(report: ReplayReport, meta: { command: string; ge
   L.push('- BDF 는 1장에서 먼저 형태+출토 맥락만 인용해 기각(제의용 도구, 재검토 대기 · 부족한 근거=동적 흔적 · "장소만으로…")을 받고, 과거 화면에는 상태 신호(ritual)만 가는지 본 뒤 같은 논문을 고쳐 승인받는다. 기각 심사서에는 \'정설 요건 — 선택\' 줄이 없고, 정설 승인 심사서의 부족한 근거는 비어 있음도 본다.');
   L.push('- 장마다 과거 지도의 인물(1장 입구 동료 광부, 2장 종루 마당 아이, 3장 신호대 아이)이 ☺ 기호 + 글자(\'사람은 기능의 대상이 아니다\')로 보이고, 행동 payload 에는 인물 태그가 없는지 확인한다.');
   L.push('- 승인 문장(§13): 원문이 확정 뜻을 그대로 말할 때만 원문(1장 기준 문장, 3장 E), 그 밖에는 타일 조립 문장(2장 C·D, 3장 F)이다. 2장 D 의 해석 불가 원문은 승인 문장이 아니라 전시 제목으로 남는다.');
+  L.push('- 시제(4차): 3장 마지막 신호 사건의 앞부분(`FINAL_SIGNAL_TEXT.action` — "청동판을 신호대에 매달아 울렸다" / "청동판으로 노을빛을 던졌다")이 과거형인지 상수로 확인하고, 도록의 그 사건이 상수로 시작해 과거형으로 끝나는지(현재형 "울린다"·"던진다" 없음), 도록의 사건·일기 문장이 모두 과거형으로 끝나는지 본다. 승인 문장(사람이 쓴 문장)과 맺음말 표제("학계에서는 이것을 새장으로 본다.")는 화자 문장이라 제외한다.');
   L.push('');
   L.push('## 결과');
   L.push('');
   L.push(mdTable(MAIN_HEAD, mainRows(first.routes)));
   L.push('');
-  L.push(report.ok ? `**통과** — 8/8 경로, 실패 0` : `**실패** — 아래 실패 목록 참조`);
+  const tally = routeTally(report);
+  const scope = tally.partial ? ` (전체 ${ROUTES.length}개 중 ${tally.ids.join(',')}만 재생)` : '';
+  L.push(
+    report.ok
+      ? `**통과** — ${tally.passed}/${tally.total} 경로, 실패 0${scope}`
+      : `**실패** — ${tally.passed}/${tally.total} 경로 통과${scope}, 아래 실패 목록 참조`,
+  );
+  const checksAll = report.runs.reduce((n, run) => n + run.routes.reduce((m, r) => m + r.checks, 0), 0);
+  L.push('');
+  L.push(`단언 ${checksAll}개(${report.runs.length}회 재생 합계, 1회차 ${first.routes.reduce((m, r) => m + r.checks, 0)}개)`);
   L.push('');
   const fails = failureLines(report);
   if (fails.length) {

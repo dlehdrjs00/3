@@ -1,17 +1,21 @@
 /**
- * [담당: 과거·로비 UI 작업자 → 3차 클라이언트·UX] 과거(광부) 화면 — 따뜻한 점광원과 손에 든 유물.
+ * [담당: 과거·로비 UI 작업자 → 3·4차 클라이언트·UX] 과거(광부) 화면 — 따뜻한 점광원과 손에 든 유물.
  *
- * 배치 (시각 순서 = DOM 순서 = 탭 순서)
+ * 배치 (시각 순서 = DOM 순서 = 탭 순서) — 칸 순서는 past/layout.ts
  *  - 좁은 화면(<768px, 휴대폰 세로): 장·단계 요약 → 행동(이동 포함) → 역할 소개 → 지도·지금 칸 → 신호와 단서
  *    → 기능·빚·손 유물·자원·시험 → 현장 기록·지난 지층. 할 일이 첫 화면에 보이게 행동을 앞에 둔다(팀장 결정).
  *  - 넓은 화면(≥768px, 가로·태블릿): 역할 소개(두 열 걸침) → 지도 열(지도·이동·지금 칸) | 패널 열(신호 → 행동 → 나머지).
+ *  - 낮고 넓은 화면(≥768px·높이 ≤480px, 휴대폰 가로 — LAND-1): 지도 열 먼저는 같고 패널 열만 행동 → 신호 → 나머지.
+ *    역할 소개는 접은 채 시작한다.
  *
  * 회전(좁은↔넓은)에도 상태가 사라지지 않게: 격자 칸들을 **한 부모 아래 key 고정 형제**로 두고 순서만 바꾼다
  * (Preact 는 같은 부모 안의 key 형제를 옮길 뿐 다시 만들지 않는다). 넓은 배치의 두 열은 CSS 격자 영역으로 그린다.
- * 되감기 확인 대화(<dialog> 모달)는 옮겨지는 칸 바깥(화면 끝)에 두고, 회전으로 초점이 빠지면 같은 요소로 되돌린다.
+ * 되감기 확인 대화(<dialog> 모달)는 옮겨지는 칸 바깥(화면 끝)에 둔다.
+ * 이동 목록은 배치마다 다른 부모(좁은: 행동 패널 안, 넓은: 지도 카드 안)에 그려 회전 때 새로 만들어진다 —
+ * 초점은 ui/keepFocus.ts 가 같은 data-testid 의 새 버튼으로 옮긴다(R3-CLIENT-ROTATE-MOVE-FOCUS).
  */
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ActionView } from '@cage/game';
 import type { PastScreenProps } from '../ui/types.ts';
 import { Badge, LiveRegion } from '../ui/common.tsx';
@@ -27,28 +31,8 @@ import { FeedPanel, GateBanner, LayersPanel } from './past/HistoryPanels.tsx';
 import { PHASE_SYMBOL } from './past/labels.ts';
 import { useSender } from './past/useSender.ts';
 import { WIDE_QUERY, useMedia } from './past/useMedia.ts';
-import { PAST_SLOT_ORDER, type PastSlotName } from './past/layout.ts';
-
-/**
- * 배치가 바뀌는 렌더 직전에 초점 요소를 기억했다가, DOM 이 옮겨지며 초점이 body 로 빠졌으면 같은 요소로 되돌린다.
- */
-function useKeepFocusAcross(dep: unknown) {
-  const prev = useRef(dep);
-  const keep = useRef<HTMLElement | null>(null);
-  if (prev.current !== dep) {
-    prev.current = dep;
-    const a = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
-    keep.current = a && a !== document.body ? a : null;
-  }
-  useLayoutEffect(() => {
-    const el = keep.current;
-    keep.current = null;
-    if (!el) return;
-    const now = document.activeElement;
-    if (now && now !== document.body && now !== el) return;
-    if (el.isConnected) el.focus({ preventScroll: true });
-  }, [dep]);
-}
+import { PAST_SLOT_ORDER, SHORT_QUERY, introStartsOpen, pastLayout, type PastSlotName } from './past/layout.ts';
+import { useKeepFocusAcross } from '../ui/keepFocus.ts';
 
 function PartnerBadge({ presence }: { presence: Record<string, { claimed: boolean; connected: boolean }> }) {
   const f = presence.future;
@@ -73,16 +57,21 @@ function PartnerBadge({ presence }: { presence: Record<string, { claimed: boolea
 export function PastScreen({ view, send, practice }: PastScreenProps) {
   const { run, pending } = useSender(send);
   const wide = useMedia(WIDE_QUERY);
-  useKeepFocusAcross(wide);
+  const short = useMedia(SHORT_QUERY);
+  const layout = pastLayout(wide, short);
+  // 배치가 바뀌어(회전) 초점 요소가 옮겨지거나 새로 만들어져도 같은 조작에 초점을 둔다
+  useKeepFocusAcross(layout);
   // 되감기 확인 — 행동 패널 바깥에 둔다(회전으로 패널 DOM 이 옮겨져도 모달이 유지되게)
   const [confirmReset, setConfirmReset] = useState<ActionView | null>(null);
   const ch = view.common.chapter;
   const isPractice = practice || view.common.practice;
   // 역할 소개: 탐색 단계에서는 펼치고, 그 뒤로는 접어 둔다(장마다 새로).
-  // 연습에서는 위쪽 '연습 안내'가 할 일을 알려 주므로 처음부터 접어 지도·행동을 첫 화면 가까이 둔다.
-  const [introOpen, setIntroOpen] = useState(ch.phase === 'explore' && !isPractice);
+  // 연습은 위쪽 '연습 안내'가 할 일을 알려 주므로 접어서 시작한다. 낮은 화면(휴대폰 가로)도 소개가 첫 화면을
+  // 다 차지하지 않게 접어서 시작한다(LAND-1 — 요약 줄은 늘 보인다). 규칙은 past/layout.ts introStartsOpen.
+  const introDefault = () => introStartsOpen({ phase: ch.phase, practice: isPractice, short });
+  const [introOpen, setIntroOpen] = useState(introDefault);
   useEffect(() => {
-    setIntroOpen(ch.phase === 'explore' && !isPractice);
+    setIntroOpen(introDefault());
   }, [ch.id]);
 
   const latestFeed = view.feed[view.feed.length - 1];
@@ -94,7 +83,7 @@ export function PastScreen({ view, send, practice }: PastScreenProps) {
           <p class="past-kicker">
             <span aria-hidden="true">⌂ </span>과거 · 광부 — {ch.index + 1} / {ch.total}장
           </p>
-          <h1 class="past-title" tabIndex={-1}>
+          <h1 class="past-title" id="past-chapter-title" tabIndex={-1}>
             {ch.title}
           </h1>
           <p class="past-place">
@@ -105,13 +94,26 @@ export function PastScreen({ view, send, practice }: PastScreenProps) {
           <Badge tone={ch.phase === 'trial' ? 'good' : ch.phase === 'gate' || ch.phase === 'ended' ? 'info' : 'warn'} symbol={PHASE_SYMBOL[ch.phase]}>
             단계: {ch.phaseLabel}
           </Badge>
-          <PartnerBadge presence={view.common.presence} />
+          {/*
+            연습: 상대 좌석은 같은 사람이라 접속 배지 대신 '연습 중' 배지. 예전의 한 줄 띠(연습 중 — 위쪽 안내…)는
+            낮은 화면에서 첫 행동을 한 줄 더 밀어내므로 머리 배지로 옮겼다(LAND-1).
+          */}
+          {isPractice ? (
+            <span class="past-practice-badge" data-testid="past-practice-note">
+              <Badge tone="warn" symbol="✎">
+                연습 중 — 할 일은 위쪽 ‘연습 안내’
+              </Badge>
+            </span>
+          ) : (
+            <PartnerBadge presence={view.common.presence} />
+          )}
         </div>
       </header>
 
       {wide ? null : (
         <JumpNav
           testid="past-jump"
+          fallback="past-chapter-title"
           items={[
             { target: 'past-actions', label: '행동', sym: '▸' },
             { target: 'past-mapcard', label: '지도', sym: '✺' },
@@ -121,11 +123,6 @@ export function PastScreen({ view, send, practice }: PastScreenProps) {
           ]}
         />
       )}
-      {isPractice ? (
-        <p class="past-banner past-practice" data-testid="past-practice-note">
-          <span aria-hidden="true">◆ </span>연습 중 — 위쪽 ‘연습 안내’가 다음 할 일과 바꿀 좌석을 알려 준다.
-        </p>
-      ) : null}
 
       <GateBanner view={view} run={run} pending={pending} />
 
@@ -187,8 +184,8 @@ export function PastScreen({ view, send, practice }: PastScreenProps) {
             </div>
           ),
         };
-        const order = wide ? PAST_SLOT_ORDER.wide : PAST_SLOT_ORDER.narrow;
-        return <div class={`past-grid${wide ? ' is-wide' : ''}`}>{order.map((k) => slots[k])}</div>;
+        const order = PAST_SLOT_ORDER[layout];
+        return <div class={`past-grid${wide ? ' is-wide' : ''}${layout === 'wideShort' ? ' is-short' : ''}`}>{order.map((k) => slots[k])}</div>;
       })()}
       <LiveRegion text={latestFeed ? latestFeed.text : ''} />
       <ConfirmDialog

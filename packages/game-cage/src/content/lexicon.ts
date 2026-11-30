@@ -10,6 +10,9 @@ import type { ActionSlot, ArtifactId, ForbiddenCategory, TargetSlot, TriggerSlot
  *    르 불규칙처럼 음절이 바뀌는 형태('나르'→'날라', '거르'→'걸러')는 따로 적는다.
  *  - 'n'(명사): 음절 단위로 정확히 끝나야 하고, 뒤에 낱말 경계나 조사가 와야 한다(free 면 조사 검사 생략).
  *  - 겹치는 표현은 더 긴 쪽이 이긴다('흙탕물' > '물', '불이 죽으면' > '불', '햇빛을 던' > '햇빛').
+ *  - 금지 표면형만: 띄어쓰기를 넘는 매치는 표면형 자신의 띄어쓰기 자리이거나, 넘는 자리 바로 앞 어절이 한 글자일 때
+ *    ('만 능', '영 원 히' — 낱자 띄어 쓰기)만 인정한다. '입구 출입문'의 '구출', '나무 한 그루'의 '무한'은 금지어가 아니다.
+ *    그래서 흔히 띄어 쓰는 합성어('빠져 나가', '아무 것이나')는 띄어 쓴 표면형을 따로 적는다.
  *
  * 이 파일은 데이터다. 사전 항목을 늘릴 때는 여기만 고치면 된다.
  */
@@ -29,8 +32,20 @@ export interface LexForm {
   notNext?: RegExp;
   /** 바로 앞(띄어쓰기 뺀 앞 문자열, 끝 기준)이 맞아야 하는 정규식 */
   prev?: RegExp;
+  /**
+   * 바로 앞 원문(정규화한 문장, 띄어쓰기를 살리고 끝 공백을 뺀 앞부분)이 맞아야 하는 정규식.
+   * 띄어쓰기로 낱말 경계를 볼 수 있다 — 예: /(?:^|\s)광부의$/ 는 '하나의'를 받지 않는다.
+   */
+  before?: RegExp;
+  /** 바로 앞 원문(before 와 같은 문자열)이 맞으면 불인정 */
+  notBefore?: RegExp;
   /** 문장(띄어쓰기 뺀 전체) 어딘가에 이 문맥이 있어야 인정 */
   needs?: RegExp;
+  /**
+   * 금지 표면형 전용: 띄어쓰기를 넘는 매치를 한 글자 어절(낱자 띄어 쓰기)이라도 인정하지 않는다(표면형 자신의 띄어쓰기 자리는 예외).
+   * 한 글자 낱말과 흔히 겹치는 표면형에 쓴다 — '이긴'·'이길'은 '이 긴 갱도'·'이 길로'(지시어 이)와 겹친다.
+   */
+  joined?: boolean;
 }
 
 export interface LexEntry<T extends string> {
@@ -94,7 +109,16 @@ export const ARTIFACT_LEX: LexEntry<ArtifactId>[] = [
   },
   {
     value: 'plate',
-    forms: [n('청동판', F), n('청동 판', F), n('종판', F), n('청동'), n('판', { start: true })],
+    forms: [
+      n('청동판', F),
+      n('청동 판', F),
+      n('종판', F),
+      n('청동'),
+      n('판', { start: true }),
+      // [4차] '울림판'·'쇠판'처럼 '…판'으로 끝나는 합성어의 판, 종탑의 '종'(종처럼·종을) — '종이'·'종일'·'종소리'는 제외
+      n('판', { prev: /(?:울림|소리|쇠|철|놋|구리)$/ }),
+      n('종', { start: true, next: /^(?:처럼|같이|마냥|을|를|은|는|으로|의|에|도|만)/ }),
+    ],
   },
   {
     value: 'bowl',
@@ -210,6 +234,9 @@ export const ACTION_LEX: LexEntry<ActionSlot>[] = [
       v('빛을 보내'),
       v('빛을 꽂'),
       v('빛을 튕기'),
+      // [4차] '햇빛을 되돌렸다' — 되돌리다 일반형은 '새장을 되돌려 놓았다'와 겹쳐 빛 목적어가 있을 때만
+      v('햇빛을 되돌리'),
+      v('빛을 되돌리'),
     ],
   },
   {
@@ -529,15 +556,15 @@ const PERSON_WORDS = [
   '이웃',
   '손님',
   '누군가',
-  // [3차] 대명사·생명 — '우리를 구했다'·'목숨을 구했다'·'그들을 살렸다'
-  '우리',
+  // [3차] 대명사 — '저희를 구했다'·'그들을 살렸다'
+  // [4차] '우리'는 뺐다(짐승 우리와 겹치고, 사람 대상으로 가는 표면형이 사전에 없어 상태를 바꿀 수 없다 — 팀장 결정).
+  //       '목숨'은 아래 LIFE_FORMS 로 옮겼다(사람 소유·구하다 맥락만).
   '저희',
   '나',
   '너',
   '그들',
   '그녀',
   '인간',
-  '목숨',
   '소년',
   '소녀',
   '노인',
@@ -546,6 +573,79 @@ const PERSON_WORDS = [
   '아주머니',
   '생존자',
 ];
+
+/** 받침이 있는 한글 음절로 끝나는가(조사 고르기용) */
+function endsWithBatchim(word: string): boolean {
+  const code = word.codePointAt(word.length - 1) ?? 0;
+  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+}
+
+/**
+ * [4차] '목숨'은 사람의 목숨일 때만 금지(팀장 결정) — '불의 목숨'·'불씨의 목숨'은 불의 혼 비유로 허용.
+ *  (가) 사람 + 의 + 목숨: '광부의 목숨', '아이들의 목숨', '모두의 목숨', '내 목숨' …(사람 낱말은 어절 첫머리)
+ *  (나) 목숨을 구하다·살리다·지키다·건지다 — 바로 앞이 '…의'(불씨의 목숨을 지켰다)면 (가)에 맡긴다
+ */
+const LIFE_OWNERS = [...PERSON_WORDS, '누구', '모두', '우리', '이들', '저들', '자신', '자기', '모든 사람', '모든 이', '그', '저'];
+/**
+ * [4차 후속] (가)의 수량 꼴 — '아이 하나의 목숨', '광부 한 명의 목숨', '동료 셋의 목숨', '광부 3명의 목숨', '동료들 모두의 목숨'
+ * (R4-PARSER-LIFE-QUANTIFIER). 소유자는 어절 첫머리의 사람 낱말(지시어 '그·저'는 '그 하나의 목숨'과 겹쳐 뺀다).
+ * '불씨 하나의 목숨'은 소유자가 사람이 아니라 해당하지 않는다.
+ */
+const QUANT_OWNERS = LIFE_OWNERS.filter((w) => w !== '그' && w !== '저').map((w) => w.replace(/ /g, '\\s'));
+const QUANTITY = '(?:하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|여럿|모두|전부|몇|한|두|세|네|여러|\\d+)(?:\\s?(?:명|사람|분))?';
+const QUANT_OWNER_BEFORE = new RegExp(`(?:^|\\s)(?:${QUANT_OWNERS.join('|')})(?:들)?\\s?${QUANTITY}의$`);
+const LIFE_FORMS: LexForm[] = [
+  ...LIFE_OWNERS.flatMap((w) => {
+    const forms = [n(`${w}의 목숨`, { start: true })];
+    if (Array.from(w).length >= 2 && !w.endsWith('들')) forms.push(n(`${w}들의 목숨`, { start: true }));
+    return forms;
+  }),
+  n('목숨', { before: QUANT_OWNER_BEFORE }),
+  n('내 목숨', { start: true }),
+  n('제 목숨', { start: true }),
+  n('네 목숨', { start: true }),
+  ...['을 ', '도 ', '만 ', '까지 ', ' '].flatMap((p) =>
+    ['구', '살리', '지키', '건지'].map((verb) => v(`목숨${p}${verb}`, { notBefore: /의$/ })),
+  ),
+];
+
+/**
+ * [4차] '이기다'는 승부 뜻일 때만 금지(팀장 결정).
+ *  금지: 목적어 없이 쓴 '이겼다·이긴다·이길 …'(새장 덕분에 이겼다), 목적어가 승부·상대(게임을·적을·모두를·마왕을 이겼다).
+ *  허용: 극복 대상 목적어 + 이기다 = 극복(추위를 이겨 냈다, 어둠을 마침내 이겨 냈다).
+ * [4차 후속] 허용 쪽을 화이트리스트(OVERCOME_OBJECTS)로 바꿨다 — 승부·상대 목록(블랙리스트)으로는 목록 밖의 상대
+ * (마왕·괴물·용·적수·경주·대회·결투·씨름·상대 팀 …)가 모두 통과했다(R4-PARSER-VICTORY-BLACKLIST).
+ * 목록 밖 목적어는 모두 승부로 본다(금지 → 전시 제목으로만 보존, 보수적).
+ *  - 두 글자 이상 극복 대상은 합성어 끝에 와도 된다(밤추위를·칼바람을). 한 글자 대상(병·겁·잠·밤…)은 낱말 전체가 같아야 한다.
+ */
+const OVERCOME_OBJECTS_MULTI = [
+  '추위', '더위', '한기', '냉기', '열기', '어둠', '적막', '침묵', '두려움', '공포', '무서움', '배고픔', '굶주림', '허기',
+  '목마름', '갈증', '졸음', '피로', '피곤', '고통', '아픔', '괴로움', '슬픔', '외로움', '고독', '그리움', '시련', '역경',
+  '고난', '고비', '난관', '위기', '어려움', '병마', '질병', '가난', '유혹', '절망', '불안', '바람', '폭풍', '눈보라',
+  '가뭄', '홍수', '장마', '겨울', '습기', '독기', '매연', '연기',
+];
+const OVERCOME_OBJECTS_SINGLE = ['병', '겁', '잠', '밤', '독', '빚'];
+const BETWEEN_ADVERBS =
+  '마침내|결국|끝내|끝끝내|끝까지|드디어|잘|꿋꿋이|꿋꿋하게|함께|겨우|간신히|기어이|기어코|모두|다|능히|거뜬히|너끈히|무사히|이내';
+const OVERCOME_BEFORE = new RegExp(
+  `(?:^|\\s)(?:\\S*(?:${OVERCOME_OBJECTS_MULTI.join('|')})|${OVERCOME_OBJECTS_SINGLE.join('|')})[을를](?:\\s(?:${BETWEEN_ADVERBS}))?$`,
+);
+const WIN = { start: true, notBefore: OVERCOME_BEFORE } as const;
+
+/**
+ * [4차] '어떤·어느·무슨 + 자물쇠·문·것… + 든/건/라도', '아무 + … + 나/든/라도' — 무엇이든 여는·담는다는 주장(만능·무한).
+ * 받침에 맞는 조사만 만든다('문건'·'물건' 같은 낱말과 겹치지 않게).
+ */
+const ANY_NOUNS = ['자물쇠', '자물통', '문', '문짝', '철문', '빗장', '벽', '것', '거', '곳', '데', '물건', '일'];
+const ANY_FORMS: LexForm[] = ANY_NOUNS.flatMap((noun) => {
+  const b = endsWithBatchim(noun);
+  const out: LexForm[] = [];
+  for (const det of ['어떤', '어느', '무슨']) {
+    for (const t of b ? ['이든', '이건', '이라도'] : ['든', '건', '라도']) out.push(v(`${det} ${noun}${t}`));
+  }
+  for (const t of b ? ['이나', '이든', '이라도'] : ['나', '든', '라도']) out.push(v(`아무 ${noun}${t}`));
+  return out;
+});
 
 export const FORBIDDEN_LEX: ForbiddenEntry[] = [
   {
@@ -577,12 +677,14 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('눈 깜짝할 새에 옮'),
       v('눈 깜짝할 새에 이동'),
       v('瞬間移動'),
+      // [4차] 간체 표기
+      v('瞬间移动'),
     ],
   },
   {
     category: 'person',
     reason: '사람·출구는 대상이 될 수 없다',
-    forms: PERSON_WORDS.map((w) => n(w, { start: true, next: PERSON_NEXT })),
+    forms: [...PERSON_WORDS.map((w) => n(w, { start: true, next: PERSON_NEXT })), ...LIFE_FORMS],
   },
   {
     category: 'exit',
@@ -594,7 +696,30 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('집에 돌아', { start: true }),
       v('집에 보내', { start: true }),
       v('집까지', { start: true }),
-      v('귀가'),
+      // [4차 후속] '귀가'는 귀가하다·귀가시키다·귀갓길·명사 귀가(를·도·만·까지·길·시간)만 — '귀가 울릴'·'귀가 먹먹'(귀 + 가)·
+      //   '귀 가득'·'귀 가까이'는 귀가가 아니다(R4-PARSER-FP-PREEXISTING)
+      //   띄어 쓴 꼴은 어미까지 적는다 — '귀가 하'·'귀가 길'만 적으면 '귀가 한쪽'·'복귀가 한 번'·'귀가 길었다'와 겹친다.
+      v('귀가하'),
+      v('귀가해'),
+      v('귀가시키'),
+      v('귀가 시키'),
+      v('귀가 했'),
+      v('귀가 하였'),
+      v('귀가 하여'),
+      v('귀가 해서'),
+      v('귀가 하고'),
+      v('귀가 하는'),
+      v('귀가 하게'),
+      v('귀가 하도록'),
+      v('귀가 합'),
+      v('귀갓'),
+      n('귀가길'),
+      n('귀가 길'),
+      v('귀가를'),
+      v('귀가도'),
+      v('귀가만'),
+      v('귀가까지'),
+      v('귀가 시간'),
       v('밖으로', { start: true }),
       v('바깥으로', { start: true }),
       v('바깥세상'),
@@ -621,6 +746,18 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('고향으로', { start: true }),
       v('고향에 돌아', { start: true }),
       v('出口'),
+      // [4차] 흔히 띄어 쓰는 합성어(여러 글자 어절 경계를 넘는 매치는 인정하지 않으므로), 영문·한자 표기
+      v('빠져 나가'),
+      v('빠져 나오'),
+      v('바깥 세상'),
+      v('바깥 으로', { start: true }),
+      v('지상 으로'),
+      v('고향 으로', { start: true }),
+      v('exit', LATIN),
+      n('way out', LATIN),
+      v('歸還'),
+      v('帰還'),
+      v('归还'),
     ],
   },
   {
@@ -630,17 +767,19 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('승리'),
       v('우승'),
       v('탈출'),
-      v('이겼', { start: true }),
-      v('이기면', { start: true }),
-      v('이기게', { start: true }),
-      v('이기고', { start: true }),
-      v('이긴', { start: true }),
-      // [3차] '이겨냈다'·'이길 수 있었다'·'이깁니다'·'이기는'·구출·영문/한자 표기
-      v('이겨', { start: true }),
-      v('이길', { start: true }),
-      v('이깁', { start: true }),
-      v('이기는', { start: true }),
-      v('이기었', { start: true }),
+      // [4차] 이기다 — 승부 뜻일 때만(WIN 설명)
+      v('이겼', WIN),
+      v('이기면', WIN),
+      v('이기게', WIN),
+      v('이기고', WIN),
+      // [4차 후속] '이 긴 갱도'·'이 길로'·'이 겨울에'(지시어 이 + 낱말)는 이기다가 아니다 — 붙여 쓴 꼴만 본다
+      v('이긴', { ...WIN, joined: true }),
+      // [3차] '이길 수 있었다'·'이깁니다'·'이기는'·구출·영문/한자 표기
+      v('이겨', { ...WIN, notNext: /^울/ }),
+      v('이길', { ...WIN, joined: true }),
+      v('이깁', WIN),
+      v('이기는', WIN),
+      v('이기었', WIN),
       v('구출'),
       v('엔딩'),
       v('escape', LATIN),
@@ -655,6 +794,15 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('게임을 끝'),
       v('클리어'),
       v('정복'),
+      // [4차] 조사를 띄어 쓴 변형
+      v('게임 을 끝'),
+      // [4차] 영문 win(명사 꼴만 — window·winter 제외), 간체·일본식 한자
+      n('win', LATIN),
+      n('wins', LATIN),
+      n('winner', LATIN),
+      v('winning', LATIN),
+      v('胜利'),
+      v('脱出'),
     ],
   },
   {
@@ -662,7 +810,8 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
     reason: '{w:은/는} 유한한 기능이 아니다 — 전시 제목으로만 보존',
     forms: [
       v('만능'),
-      v('무한'),
+      // [4차 후속] '나무한테(서)'는 무한이 아니다
+      v('무한', { notNext: /^테/ }),
       // [3차] '영원'(영원히·영원토록·영원한·영원을), '영영'·'영구히'·'언제까지나'
       v('영원'),
       v('영영', { start: true }),
@@ -675,8 +824,6 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('무엇이든'),
       v('무엇이나'),
       n('모든 문'),
-      v('어떤 문이든'),
-      v('아무 문이나'),
       v('모든 것'),
       // '끝없이'·'끝없는'·'한없는' — 어간까지만 적어 활용형을 모두 받는다
       v('끝없'),
@@ -703,8 +850,6 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('모든 자물쇠'),
       v('아무거나'),
       v('아무것이나'),
-      v('어떤 것이든'),
-      v('어떤 거든'),
       v('어디든'),
       v('어디로든'),
       v('어디에든'),
@@ -718,12 +863,69 @@ export const FORBIDDEN_LEX: ForbiddenEntry[] = [
       v('infinity', LATIN),
       v('unlimited', LATIN),
       v('eternal', LATIN),
+      // [4차] 무엇이건·뭐라도·언제라도 류('언제나'는 흔한 부사라 허용 — 팀장 결정), 흔한 띄어쓰기 변형
+      v('무엇이건'),
+      v('무엇이라도'),
+      v('뭐건'),
+      v('뭐라도'),
+      v('언제라도'),
+      v('어디라도'),
+      v('어디건'),
+      v('무엇 이든'),
+      v('무엇 이나'),
+      v('무엇 이건'),
+      v('무엇 이라도'),
+      v('언제 라도'),
+      v('언제 든'),
+      v('언제 까지나'),
+      v('언제 까지고'),
+      v('얼마 든지'),
+      v('어디 든'),
+      v('어디 로든'),
+      v('어디 에든'),
+      v('어디 서든'),
+      v('한도 가 없'),
+      v('제한 이 없'),
+      v('한계 가 없'),
+      v('아무 거나'),
+      v('아무 것이나'),
+      v('무궁 무진'),
+      // [4차] 어떤 자물쇠든·어떤 문이건·아무 데나 …(ANY_FORMS 설명)
+      ...ANY_FORMS,
+      // [4차] 영문·한자 표기 보강
+      v('eternity', LATIN),
+      v('endless', LATIN),
+      v('limitless', LATIN),
+      v('boundless', LATIN),
+      v('everlasting', LATIN),
+      v('perpetual', LATIN),
+      v('immortal', LATIN),
+      v('omnipotent', LATIN),
+      v('almighty', LATIN),
+      // 띄어 쓴 영문은 명사 꼴(뒤에 낱말 경계·조사) — 'for everyone' 제외
+      n('for ever', LATIN),
+      v('永久'),
+      v('永远'),
+      v('无限'),
+      v('無窮'),
+      v('无穷'),
     ],
   },
   {
     category: 'key',
     reason: '{w:은/는} 작용·대상 목록에 없다 — 무엇이든 여는 도구는 없다',
-    forms: [v('열쇠'), v('마스터키'), v('마스터 키'), v('만능키'), v('곁쇠'), v('master key', LATIN), v('skeleton key', LATIN)],
+    forms: [
+      // [4차 후속] '열 쇠살'(쇠살 열 개)은 열쇠가 아니다
+      v('열쇠', { notNext: /^살/ }),
+      v('마스터키'),
+      v('마스터 키'),
+      v('만능키'),
+      // [4차] 띄어 쓴 만능 키
+      v('만능 키'),
+      v('곁쇠'),
+      v('master key', LATIN),
+      v('skeleton key', LATIN),
+    ],
   },
 ];
 

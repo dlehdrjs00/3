@@ -4,6 +4,8 @@
  *
  * 입력은 연습에서 서버가 두 좌석에 보내는 것과 같은 투영 뷰(projectView)뿐이다.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   CHAPTERS,
@@ -18,6 +20,7 @@ import {
   type ViewMeta,
 } from '@cage/game';
 import { STANDARD_SENTENCES, deriveTutorial, type StepId, type TutorialState } from '../src/tutorial/steps.ts';
+import { GUIDE_FULL_QUERY, GUIDE_ROOMY_QUERY, guideMode } from '../src/tutorial/guideLayout.ts';
 
 class Practice {
   state: GameState;
@@ -381,5 +384,30 @@ describe('연습 안내 — 단계 판정 (실제 엔진, 1장 갱도)', () => {
       seqs.add(seq.join('>'));
     }
     expect([...seqs]).toEqual(['trace>stand>investigate>write>review>submit>use>platform>gate>complete']);
+  });
+});
+
+// ── 연습 안내 배치 (LAND-1) ──────────────────────────────────────
+//  낮은 화면(휴대폰 가로 863×360 · iPad 가로 1080×810)에서 안내가 첫 화면을 다 차지해 첫 행동 버튼이
+//  2.29·1.22화면 아래에 있었다. 넓고 높은 화면만 펼쳐 두고, 그 밖에는 머리 한 줄에 접기 단추를 둔다.
+//  '지금 할 일'과 좌석 바꾸기 단추는 어느 배치에서도 접힌 목록 밖(늘 보임)에 있다.
+
+describe('연습 안내 배치 (LAND-1)', () => {
+  it('넓고 높은 화면(≥900×900)만 펼친다 — iPad 가로(1080×810)·노트북(1280×800)은 접는다', () => {
+    expect(GUIDE_FULL_QUERY).toBe('(min-width: 900px) and (min-height: 900px)');
+    expect(GUIDE_ROOMY_QUERY).toBe('(min-width: 641px)');
+    expect(guideMode(true, true)).toBe('full');
+    expect(guideMode(false, true)).toBe('bar');
+    expect(guideMode(false, false)).toBe('stack');
+  });
+  it("'할 일'·좌석 바꾸기 단추는 접히는 목록(details) 밖에 있고, bar 배치는 접기 단추를 머리 안에 둔다", () => {
+    const src = readFileSync(fileURLToPath(new URL('../src/tutorial/PracticeGuide.tsx', import.meta.url)), 'utf8');
+    const listBlock = src.slice(src.indexOf('const list = ('), src.indexOf('const listInHead'));
+    expect(listBlock).toMatch(/<details class="tut-list"/);
+    expect(listBlock).not.toMatch(/tut-todo|tut-switch/);
+    expect(src).toMatch(/class="tut-line tut-todo"/);
+    expect(src).toMatch(/data-testid="tut-switch"/);
+    expect(src).toMatch(/\{listInHead \? list : null\}[\s\S]*\{listInHead \? null : list\}/);
+    expect(src).toMatch(/useKeepFocusAcross\(mode\)/);
   });
 });

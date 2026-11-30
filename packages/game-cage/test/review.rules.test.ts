@@ -493,7 +493,11 @@ describe('review · 금지 표현 전수(§11) — 사전의 모든 금지 표�
     const bad: string[] = [];
     for (const entry of FORBIDDEN_LEX) {
       for (const form of entry.forms) {
-        const w = form.s;
+        // [4차 후속] 앞 문맥(before)이 있어야 하는 표면형(사람 + 수량 + 의 목숨)은 그 문맥의 예시를 앞에 붙인다.
+        // 예시가 문맥 조건을 실제로 만족하는지도 함께 본다(다른 before 표면형이 생기면 여기서 드러난다).
+        const lead = form.before ? '아이 하나의 ' : '';
+        if (form.before && !form.before.test(`광부들은 이 새장으로 ${lead.trimEnd()}`)) bad.push(`${entry.category}: ${form.s} (문맥 예시 불일치)`);
+        const w = lead + form.s;
         const sentence =
           entry.category === 'person' ? `광부들은 이 새장으로 ${w}를 어둠에 담아 두었다` : `광부들은 이 새장으로 ${w} 어둠을 담아 두었다`;
         const r = parseSentence(sentence, { chapterId: 'mine', defaultArtifact: 'cage' });

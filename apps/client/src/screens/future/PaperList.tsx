@@ -98,7 +98,13 @@ export function PaperList(props: PaperListProps) {
                     </Btn>
                   ) : null}
                   {p.canSubmit ? (
-                    <Btn small aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSubmit(p.id)}>
+                    <Btn
+                      small
+                      aria-disabled={props.busy ? true : undefined}
+                      onClick={() => !props.busy && props.onSubmit(p.id)}
+                      data-testid="future-submit"
+                      data-paper-id={p.id}
+                    >
                       {props.busy === `submit:${p.id}` ? '제출 중…' : '제출 — 과거에게 기능 부여'}
                     </Btn>
                   ) : null}

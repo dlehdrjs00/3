@@ -187,6 +187,7 @@ export function GatePanel(props: { layer: LayerRecordView | undefined; advance: 
             aria-disabled={props.busy ? true : undefined}
             title={props.advance.reason}
             onClick={() => !props.busy && props.onAdvance()}
+            data-testid="future-advance"
           >
             {props.busy === 'advance' ? '넘어가는 중…' : '다음 장으로 ▶'}
           </Btn>

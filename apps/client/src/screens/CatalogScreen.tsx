@@ -112,7 +112,7 @@ export function CatalogScreen(props: CatalogScreenProps) {
       <LiveRegion text={msg} />
       <div class="cat-toolbar no-print" role="toolbar" aria-label="도록 도구">
         {props.onBack ? (
-          <Btn variant="ghost" onClick={props.onBack}>
+          <Btn variant="ghost" onClick={props.onBack} data-testid="catalog-back">
             ◀ 게임 화면으로
           </Btn>
         ) : null}

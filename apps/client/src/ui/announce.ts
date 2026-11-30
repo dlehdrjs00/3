@@ -108,7 +108,8 @@ export function connAnnouncement(prev: ConnState | undefined, next: ConnState | 
   if (!next || prev === next) return null;
   if (next === 'reconnecting') return { text: '연결이 끊겼다 — 다시 연결하는 중. 보낸 행동은 연결되면 같은 번호로 다시 전송된다.', urgent: true };
   if (next === 'closed') {
-    if (isRoomGone(lastErrorCode)) return { text: `연결이 닫혔다 — ${roomGoneText(lastErrorCode)}`, urgent: true };
+    // 이 알림 한 문장은 합니다체로 통일한다(뒤에 붙는 roomGoneText 가 합니다체 — 해라체 '닫혔다'와 섞지 않는다)
+    if (isRoomGone(lastErrorCode)) return { text: `연결이 닫혔습니다 — ${roomGoneText(lastErrorCode)}`, urgent: true };
     return { text: '연결이 끊겼다. ‘나가기’ 뒤 로비의 ‘이어하기’로 같은 좌석에 돌아올 수 있다.', urgent: true };
   }
   if (next === 'open' && prev && DOWN.includes(prev)) return { text: '다시 연결되었다 — 최신 화면으로 갱신했다.', urgent: false };

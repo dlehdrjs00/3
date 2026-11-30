@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CatalogView, FutureView, PastView } from '@cage/game';
+import { FINAL_SIGNAL_TEXT, type CatalogView, type FutureView, type PastView } from '@cage/game';
 import type { RunningServer } from '../../apps/server/src/server.ts';
 import { bootServer, Duo } from '../helpers/wsDuo.ts';
 import {
@@ -103,14 +103,19 @@ describe('C5 8개 경로 전수 리플레이 — 실제 서버·WebSocket·무�
 
         // 3장: 2장에서 고착한 청동판 기능으로 마지막 신호 (이전 결과의 실제 참조)
         expect(log.carriedPlateTrace).toContain(r[1] === 'C' ? 'vibration@rim' : 'light_mark@inner');
+        // 마지막 신호 사건 앞부분은 과거형(4차 시제 통일 — 다른 지층 사건과 같은 시제). 상수와 글자 둘 다로 고정한다.
         const finalEvent = cat.entries[2]!.events.join(' / ');
+        const fin = FINAL_SIGNAL_TEXT[r[1] === 'C' ? 'resonate' : 'reflect'];
         if (r[1] === 'C') {
-          expect(finalEvent).toContain('청동판을 신호대에 매달아 울린다');
+          expect(fin.action).toBe('청동판을 신호대에 매달아 울렸다');
+          expect(finalEvent).toContain('청동판을 신호대에 매달아 울렸다');
           expect(cat.closing).toContain('청동판 소리');
         } else {
-          expect(finalEvent).toContain('청동판으로 노을빛을 던진다');
+          expect(fin.action).toBe('청동판으로 노을빛을 던졌다');
+          expect(finalEvent).toContain('청동판으로 노을빛을 던졌다');
           expect(cat.closing).toContain('청동판 빛');
         }
+        expect(finalEvent).not.toMatch(/울린다|던진다/);
 
         // 2장: 1장 빚을 플레이 가능한 사건으로 회수 (이전 결과의 실제 참조)
         const cageEntry = cat.entries[0]!;

@@ -5,7 +5,7 @@
 import type { GameState } from '../contract.ts';
 import { ARTIFACTS } from '../content/artifacts.ts';
 import { FUNCTIONS } from '../content/functions.ts';
-import { CHAPTERS } from '../content/chapters.ts';
+import { CHAPTERS, TRACE_EVENT_TEXT } from '../content/chapters.ts';
 import { TRACE_PER_KEY, addContext, addTrace, restoreSnapshot, traceCount } from './mutate.ts';
 import { reqString, LIMITS } from './payload.ts';
 import { nodeName } from './text.ts';
@@ -55,8 +55,10 @@ export function cmdMakeTrace(state: GameState, ctx: Ctx, p: Record<string, unkno
     const plate = ch.artifacts.plate;
     if (plate) plate.state.hung = true;
   }
-  pushFeed(state, 'past', `${def.label} — 흔적이 남았다: ${tr.label}`, 'good');
-  const ev = emit(state, ctx, 'traceMade', `${def.label} — 흔적이 남았다.`, { traceId: tr.id, key: tr.key });
+  // 일어난 일은 과거형 사건 문장으로(버튼 라벨 '…문지르기' 를 사건·지층에 그대로 쓰지 않는다)
+  const did = TRACE_EVENT_TEXT[def.id] ?? def.label;
+  pushFeed(state, 'past', `${did} — 흔적이 남았다: ${tr.label}`, 'good');
+  const ev = emit(state, ctx, 'traceMade', `${did} — 흔적이 남았다.`, { traceId: tr.id, key: tr.key });
   if (state.phase === 'trial') recordTrialEvent(state, ev);
 }
 
@@ -114,7 +116,7 @@ export function cmdResolveDebt(state: GameState, ctx: Ctx, p: Record<string, unk
     'past',
     brief
       ? `${here.name}에서 새장을 열어 어둠을 풀었다. 한낮의 햇빛 속에서 잠깐 어둑해졌다가 흩어졌다.`
-      : `${here.name}에서 새장을 열어 어둠을 풀었다. 그 자리가 한낮에도 밤처럼 어둡다.`,
+      : `${here.name}에서 새장을 열어 어둠을 풀었다. 그 자리가 한낮에도 밤처럼 어두워졌다.`,
     'good',
   );
   pushFeed(state, 'future', '과거가 지난 지층의 새장 속 어둠을 풀었다.', 'info');
@@ -122,7 +124,7 @@ export function cmdResolveDebt(state: GameState, ctx: Ctx, p: Record<string, unk
     state,
     ctx,
     'debtResolved',
-    brief ? '새장의 어둠을 풀어 주었다 — 한낮에 잠깐 어둑해졌다가 흩어졌다' : '새장의 어둠을 풀어 주었다 — 그 자리는 한낮에도 어둡다',
+    brief ? '새장의 어둠을 풀어 주었다 — 한낮에 잠깐 어둑해졌다가 흩어졌다' : '새장의 어둠을 풀어 주었다 — 그 자리는 한낮에도 어두웠다',
     { debt: 'release_darkness', node: here.id, lighting: here.lighting },
   );
   recordTrialEvent(state, ev);

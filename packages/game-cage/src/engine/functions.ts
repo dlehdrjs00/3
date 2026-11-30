@@ -220,7 +220,7 @@ export function cmdUseFunction(state: GameState, ctx: Ctx, p: Record<string, unk
           trialEvent(state, ctx, 'poured', '연못에 물을 부었다', { node: here.id, water: n });
           revealPattern(state, ctx, 'buoyFloated', '부표가 일어서며 깃발 문양이 드러났다', '부표 깃발 문양이 드러났다:');
         } else {
-          pushFeed(state, 'past', `연못에 물을 부었다(${Math.min(n, 2)}/2). 부표가 조금 흔들린다.`, 'info');
+          pushFeed(state, 'past', `연못에 물을 부었다(${Math.min(n, 2)}/2). 부표가 조금 흔들렸다.`, 'info');
           trialEvent(state, ctx, 'poured', '연못에 물을 부었다', { node: here.id, water: n });
         }
       } else {

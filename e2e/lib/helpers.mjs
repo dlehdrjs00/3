@@ -479,18 +479,56 @@ export async function newMonitoredPage(context, label, baseUrl, store) {
 // ─────────────────────────────────────────────────────────────
 
 /**
- * 콘솔·페이지 오류 점검. 파비콘(/favicon.ico) 404 는 따로 떼어 경고(FAV-1)로 남긴다 —
- * index.html 에 아이콘 링크가 없어 전체 Chrome(헤드리스 셸이 아닌 판)·실기기 브라우저가 /favicon.ico 를 요청한다.
+ * 콘솔·페이지 오류 점검. 파비콘(/favicon.ico) 요청·404 는 따로 떼어 [FAV-1] 점검으로 남긴다.
+ * 3차: index.html 에 아이콘 링크가 없어 전체 Chrome(헤드리스 셸이 아닌 판)·실기기 브라우저가 /favicon.ico 를 요청해 404(경고).
+ * 4차: <head> 에 data: SVG 아이콘 링크가 생겨 회귀 점검(error)으로 올렸다. 헤드리스 셸(기본)은 원래 /favicon.ico 를 요청하지
+ * 않으므로 이 점검은 E2E_CHROMIUM_PATH(전체 Chrome)로 돌릴 때만 뜻이 있다. 파비콘 요청은 Playwright 의 page 'request'
+ * 이벤트로 잡히지 않아(브라우저가 따로 보냄) 콘솔의 404 문장(주소 포함)과 HTTP 응답으로만 판정한다.
+ * 같은 브라우저 안에서는 처음 연 페이지 한 번만 요청하는 일이 많다(파비콘 캐시) — 그래서 보통 S1 에서만 걸린다.
  */
 export function consoleErrorsCheck(sc, mons, label = '콘솔·페이지 오류 0') {
   const all = mons.flatMap((m) => [...m.consoleErrors.map((e) => `${m.label} console: ${e}`), ...m.pageErrors.map((e) => `${m.label} page: ${e}`)]);
   const isFavicon = (e) => /favicon\.ico/.test(e);
   const errs = all.filter((e) => !isFavicon(e));
-  const fav = all.filter(isFavicon);
-  const bad = mons.flatMap((m) => m.badResponses.filter((r) => !/favicon\.ico$/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
+  const favBadResponses = mons.flatMap((m) => m.badResponses.filter((r) => /\/favicon\.ico(\?|$)/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
+  const fav = [...all.filter(isFavicon), ...favBadResponses];
+  const bad = mons.flatMap((m) => m.badResponses.filter((r) => !/\/favicon\.ico(\?|$)/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
   sc.check(label, errs.length === 0 && bad.length === 0, [...errs, ...bad].slice(0, 10));
-  if (fav.length) sc.check('[FAV-1] /favicon.ico 404 없음(아이콘 링크)', false, fav.slice(0, 3), 'warn');
+  sc.check(`[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 ${fav.length}건)`, fav.length === 0, fav.slice(0, 3));
   return { errs, fav, bad };
+}
+
+/** [FAV-1] <head> 아이콘 링크: rel~=icon, data:image/svg+xml, 이미지로 그려지는가(naturalWidth > 0) */
+export async function faviconLinkInfo(page) {
+  return page.evaluate(async () => {
+    const links = [...document.querySelectorAll('head link[rel~="icon"]')];
+    const l = links[0];
+    if (!l) return { count: 0 };
+    const href = l.getAttribute('href') ?? '';
+    const size = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => resolve({ w: 0, h: 0, error: true });
+      img.src = l.href;
+      setTimeout(() => resolve({ w: img.naturalWidth, h: img.naturalHeight, timeout: true }), 3000);
+    });
+    return { count: links.length, type: l.getAttribute('type'), scheme: href.slice(0, 19), external: !href.startsWith('data:'), ...size };
+  });
+}
+
+/** 초점 요소의 표식(data-testid → id) — 회전 초점 유지 점검용 */
+export async function activeKey(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return { tag: 'body', testid: null, id: null, payload: null, text: '' };
+    return {
+      tag: el.tagName.toLowerCase(),
+      testid: el.getAttribute('data-testid'),
+      id: el.id || null,
+      payload: el.getAttribute('data-payload'),
+      text: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40),
+    };
+  });
 }
 
 /**

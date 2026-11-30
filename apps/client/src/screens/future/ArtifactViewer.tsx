@@ -183,6 +183,7 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
               type="button"
               class={`fx-pill${i === idx ? ' is-on' : ''}`}
               aria-pressed={i === idx}
+              data-testid={`future-face-${f.id}`}
               onClick={() => {
                 setFaceIdx({ ...faceIdx, [art.id]: i });
                 setFocusPart(null);

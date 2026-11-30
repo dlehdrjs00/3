@@ -5,14 +5,16 @@
  *  0) Playwright 찾기: require('playwright') → 없으면 'playwright-core'. 둘 다 없으면 설치 안내를 한국어로 보이고 종료 코드 2.
  *     (playwright 는 package.json 에 넣지 않았다 — 브라우저 내려받기·설치 크기 때문. docs/E2E.md §1 '준비')
  *  1) 전용 빌드:  vite build --config apps/client/vite.config.ts --outDir e2e/out/dist --emptyOutDir
- *  2) 방 서버:    CAGE_PORT=<8811~8819 중 빈 포트> CAGE_DB=:memory: CAGE_STATIC=e2e/out/dist  tsx apps/server/src/main.ts (자식 프로세스)
+ *  2) 방 서버:    CAGE_PORT=<8811~8819 중 빈 포트(--ports 로 바꿈)> CAGE_DB=:memory: CAGE_STATIC=e2e/out/dist  tsx apps/server/src/main.ts (자식 프로세스)
  *  3) 시나리오:   S1 두 사람 실플레이 · S2 1인 연습→도록 · S3 재접속·로비 오류 · S4 기기 매트릭스·회전 · S5 키보드 전용 · S6 색 비의존
+ *                 · S7 3장(정원) 관문 긴 버튼·도록 마지막 면(WS 봇이 3장 관문 직전까지 진행 → 브라우저가 '이어하기'로 이어받음)
  *  4) 서버 종료 → e2e/out/report.json + e2e/out/screens/*.png → 실패가 있으면 종료 코드 1
  *
  * 선택 인자
  *  --skip-build        이미 만든 e2e/out/dist 를 그대로 쓴다
  *  --dist <폴더>       빌드하지 않고 그 폴더(이미 만든 클라이언트 빌드)를 서버 정적 파일로 쓴다 — 예전 빌드와 비교할 때
  *  --only S1,S4        일부 시나리오만
+ *  --ports 8821-8823   방 서버 포트 범위(기본 8811-8819, 환경 변수 E2E_PORTS 도 같음) — 다른 실행과 겹치지 않게
  *  --quiet             단계 로그 줄이기
  *  --help              이 안내
  *
@@ -49,6 +51,14 @@ const only = optVal('--only')?.split(',').map((s) => s.trim().toUpperCase());
 const distArg = optVal('--dist');
 const distDir = distArg ? resolve(process.cwd(), distArg) : builtDir;
 const quiet = flag('--quiet');
+const portRange = (() => {
+  const v = optVal('--ports') ?? process.env.E2E_PORTS;
+  const m = v ? /^(\d{2,5})(?:-(\d{2,5}))?$/.exec(v.trim()) : null;
+  if (!m) return [8811, 8819];
+  const a = Number(m[1]);
+  const b = m[2] ? Number(m[2]) : a;
+  return [Math.min(a, b), Math.max(a, b)];
+})();
 
 const SCENARIOS = [
   ['S1', './scenarios/s1-two-player.mjs'],
@@ -57,6 +67,7 @@ const SCENARIOS = [
   ['S4', './scenarios/s4-devices.mjs'],
   ['S5', './scenarios/s5-keyboard.mjs'],
   ['S6', './scenarios/s6-color.mjs'],
+  ['S7', './scenarios/s7-garden.mjs'],
 ];
 
 let server = null;
@@ -179,6 +190,9 @@ async function main() {
   }
   report.env.chromium = browser.version();
   report.env.chromiumExecutable = exe ?? `${safeExecutablePath(playwright)} (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)`;
+  // 어떤 판으로 돌렸는가 — 전체 Chrome 은 /favicon.ico 를 요청하고(FAV-1 점검이 뜻을 가짐), 헤드리스 셸은 요청하지 않는다
+  report.env.browserMode = exe ? `전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) ${exe}` : 'Playwright 기본 헤드리스 셸(chromium_headless_shell)';
+  report.env.ports = `${portRange[0]}-${portRange[1]}`;
 
   // 지난 실행의 스크린숏·다운로드는 지운다(빌드 산출물은 빌드가 비운다)
   for (const d of ['screens', 'downloads']) rmSync(join(outDir, d), { recursive: true, force: true });
@@ -209,10 +223,10 @@ async function main() {
     }
 
     // 2) 서버
-    const port = await pickPort(8811, 8819);
+    const port = await pickPort(portRange[0], portRange[1]);
     if (!port) {
-      console.error('[e2e] 8811~8819 에 빈 포트가 없다');
-      report.server = { ok: false, error: 'no free port 8811-8819' };
+      console.error(`[e2e] ${portRange[0]}~${portRange[1]} 에 빈 포트가 없다`);
+      report.server = { ok: false, error: `no free port ${portRange[0]}-${portRange[1]}` };
       finish(report, 1);
       return;
     }

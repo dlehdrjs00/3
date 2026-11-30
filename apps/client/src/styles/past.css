@@ -92,6 +92,19 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* 넓지만 높지 않은 화면(태블릿 가로·노트북 ≤900px 높이): 장 머리 세 줄을 한 줄로 — 첫 행동을 첫 화면 안으로(LAND-1) */
+@media (min-width: 768px) and (max-height: 900px) {
+  .past-head {
+    align-items: center;
+  }
+  .past-head-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    min-width: 0;
+  }
+}
 .past-head-badges .badge {
   white-space: normal;
 }
@@ -102,10 +115,9 @@
   border: 1px dashed var(--line);
   background: rgba(255, 181, 71, 0.08);
 }
-.past-practice {
-  border-color: var(--accent);
-  color: var(--past-amber-text);
-  font-weight: 600;
+.past-practice-badge {
+  display: inline-flex;
+  min-width: 0;
 }
 .past-conn {
   border-color: var(--warn);
@@ -195,6 +207,17 @@
 }
 .past-grid.is-wide > .past-slot-rest {
   grid-area: rest;
+}
+/*
+ * 낮고 넓은 배치(높이 ≤480px — 휴대폰 가로, LAND-1): 지도 열은 그대로 왼쪽, 오른쪽 열만 행동 → 신호 → 나머지.
+ * PastScreen 이 DOM 순서도 같게 바꾼다(PAST_SLOT_ORDER.wideShort) — CSS order 를 쓰지 않아 탭 순서 = 보이는 순서.
+ */
+.past-grid.is-wide.is-short {
+  grid-template-areas:
+    'intro intro'
+    'field actions'
+    'field signals'
+    'field rest';
 }
 @media (min-width: 1180px) {
   .past-grid.is-wide {

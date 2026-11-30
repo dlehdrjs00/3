@@ -10,6 +10,8 @@ import type { FutureScreenProps } from '../ui/types.ts';
 import { Badge, LiveRegion } from '../ui/common.tsx';
 import { JumpNav } from '../ui/JumpNav.tsx';
 import { WIDE_QUERY, useMedia } from './past/useMedia.ts';
+import { SHORT_QUERY, introStartsOpen } from './past/layout.ts';
+import { useKeepFocusAcross } from '../ui/keepFocus.ts';
 import { ArtifactViewer } from './future/ArtifactViewer.tsx';
 import { EvidenceBoard } from './future/EvidenceBoard.tsx';
 import { PaperComposer } from './future/PaperComposer.tsx';
@@ -79,12 +81,15 @@ export function FutureScreen(props: FutureScreenProps) {
   const act = useAct(props.send);
   // 좁은 화면(한 열)에서만 '빠른 이동'을 보인다
   const wide = useMedia(WIDE_QUERY);
+  const short = useMedia(SHORT_QUERY);
+  // 회전으로 배치가 바뀌어 조작 요소가 옮겨지거나 새로 그려져도 같은 조작(같은 data-testid·id)에 초점을 둔다
+  useKeepFocusAcross(wide);
   const [draft, setDraft] = useState<DraftState>(() => emptyDraft());
   const [selectedPaper, setSelectedPaper] = useState<string | null>(null);
 
   // 역할 소개: 유물을 기다리는 탐색 단계에서만 펼친다. 연습에서는 위쪽 '연습 안내'가 맡으므로 접어 두고
-  // 발굴대·문장 입력을 첫 화면 가까이 둔다.
-  const introDefault = () => ch.phase === 'explore' && !(props.practice || v.common.practice);
+  // 발굴대·문장 입력을 첫 화면 가까이 둔다. 낮은 화면(높이 ≤480px)도 접은 채 시작한다(과거 화면과 같은 규칙).
+  const introDefault = () => introStartsOpen({ phase: ch.phase, practice: !!(props.practice || v.common.practice), short });
   const [introOpen, setIntroOpen] = useState<boolean>(introDefault);
 
   // 장이 바뀌면 작성 상태를 비운다
@@ -203,6 +208,7 @@ export function FutureScreen(props: FutureScreenProps) {
       {wide ? null : (
         <JumpNav
           testid="future-jump"
+          fallback="fx-chapter-title"
           items={[
             { target: 'fx-viewer', label: '유물 뷰어', sym: '⌕' },
             { target: 'fx-evidence', label: '증거', sym: '≡' },
