@@ -77,7 +77,8 @@ export class App {
           const i = this.levels.findIndex((l) => l.id === lid);
           return i >= 0 && i + 1 < this.levels.length ? this.levels[i + 1].id : null;
         },
-        solutions: (lid): SolutionSpec[] => SOLUTIONS.filter((s) => s.levelId === lid),
+        // 메뉴의 '참조 해법 불러오기'에는 참조 해법만(대조군·변형은 검수 훅 __game.solutions() 로만)
+        solutions: (lid): SolutionSpec[] => SOLUTIONS.filter((s) => s.levelId === lid && s.reference),
         levelExists: (lid) => !!this.level(lid),
       },
       lv,

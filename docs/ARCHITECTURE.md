@@ -28,7 +28,8 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `src/levels/*` | 리허설 2 + 종합 무대 + 해법·대조군 | 콘텐츠 |
 | `scripts/verify.ts`, `scripts/render-level.ts` | 헤드리스 검증기, PNG 미리보기 | 콘텐츠 |
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
-| `tests/core.*.test.ts` | 엔진 단위 테스트 | 엔진 |
+| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit` 포함) | 엔진 |
+| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트 | UI |
 | `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md` | 인수 테스트·검수 기록 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
 
@@ -105,7 +106,11 @@ export function clockLabel(level: LevelData, beat: number): string;
 export function computeOutcome(level: LevelData, states: SimState[], reports: BeatReport[], judge?: boolean): Outcome; // UI 판정 캐시 → 결과
 
 // judge.ts (추가 공개)
-export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number; // R-7.4b 걸쇠 유지 IoU
+export function linkedActuators(state: SimState): Set<ToolId>;   // R-12.6 장치 마스크에 드는 작동기(신호가 하나라도 연결된 것)
+export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?: ReadonlySet<ToolId>): { device: number; role: number }; // R-5.8
+export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?: ReadonlySet<ToolId>): number; // R-7.4b 걸쇠 유지 IoU
+//   linked 생략 시 비고정 작동기 전부. 엔진은 linkedActuators(박 시작 상태)를 넘긴다.
+export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId): ToolId[]; // 부위 창에 그림자가 닿는 비고정 작동기(실패 안내용)
 
 // levelCheck.ts
 export function checkLevel(level: LevelData): string[];           // 문제 목록(빈 배열 = 정상)
@@ -127,23 +132,33 @@ UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-b
 ```ts
 export const LEVELS: LevelData[];                 // order 순: rehearsal1(턱 리허설), rehearsal2(엄폐 퇴장), main(종합 무대)
 export function getLevel(id: string): LevelData;
-export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, 기준 진행표), main-B(부채/캠), 리허설 해법, 대조군(expect:'fail')
+export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, 기준 진행표), main-B(부채/캠), 리허설 해법(reference:true — 메뉴에 보임), 대조군·변형(expect:'fail'/'pass')
 ```
 
 ## UI 구성 (`src/ui`)
 
 - 첫 화면: 제목, **'첫 리허설'**(rehearsal1 부터) / **'계속하기'**(저장된 마지막 레벨·박), 무대 선택.
-- 플레이 화면 세 패널을 한눈에: **관객 스크린**(그림자, 목표 윤곽·누락/돌출 표시 토글), **무대 뒤**(위에서 본 광원·레일·칸·배우·장치·연결선·출구),
+- 플레이 화면 세 패널을 한눈에(= 첫 화면에 세 패널이 **동시에** 보임, 휴대폰 포함): **관객 스크린**(그림자, 목표 윤곽·누락/돌출 표시 토글), **무대 뒤**(위에서 본 광원·레일·칸·배우·장치·연결선·출구),
   **박자 타임라인**(배우별 트랙, 필수 박 ●/빈 박 ○, 예약 행동 아이콘+글자, 충돌 ⚠, 실패 박 ✕, 마감·50박·현재 박 표시).
   배우 초상: 이름·역할·마감 시각·남은 박·상태(역할 중/자유/퇴장·탑승/놓침) — 색 외에 글자·형상으로 구별.
 - 조작: 한 박 진행, 연속 재생/정지, 직전 박 되감기, 배속(1×/2×/4×), 실패 시 원인 패널 + '리허설 복원'.
 - 입력: 탭 선택→대상 탭(설치) **과** 드래그(작업대 도구→칸, 배우→칸, 장치→칸) 둘 다. 키보드: 숫자 1·2·3 배우 선택, 화살표/Tab 대상 이동,
   Enter 확정, Space 한 박 진행, P 재생, Backspace 되감기, Esc 취소.
 - 50박 전 마지막 퇴장 뒤에는 승강장, 50박부터 차창 화면. 같은 엔진이 공연을 계속한다.
-- 세로(휴대폰)/가로(태블릿) 반응형, 터치 대상 ≥ 44px.
+- 배치 모드 세 가지(`.play` 의 `m-wide`/`m-land`/`m-narrow`, 훅 `__game.ui().mode`):
+  - **wide** — 태블릿 가로·데스크톱. 세 패널을 나란히/위아래로 둔다.
+  - **land** — 휴대폰 가로(키 ≤ 520px). 왼쪽 스크린·안내·행동 바·조작, 오른쪽 무대 뒤 + 그 아래 **미니 타임라인**. 도크는 흐름 안에 둔다(도면을 가리지 않음).
+  - **narrow** — 세로 휴대폰·세로 태블릿. 아래 고정 도크 안(조작 버튼 바로 위)에 **미니 타임라인**, 전체 타임라인은 '⇅ 전체' 버튼으로 아래에서 본다.
+- 미니 타임라인(`miniTimeline.ts`, testid `mini-timeline`·`mini-grid`·`btn-mini-all`): 초점 박 주변 9~31박, 칸마다 ● ○ 예약 글자·⚠ ✕ ◉, 막차·인사 구간·마감선.
+  띠를 탭한 가로 위치로 박, 세로 줄로 배우를 고른다.
+- 판정 막대의 큐는 `data-cue="required|hold"` 로 구별한다(필수 박 큐 / 빈 박 걸쇠 유지 '제자리').
+  교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.
+- 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()` 등.
+- 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
 
 ## 테스트·검증 명령
 
-- `npm test` — 단위 + 인수(D1–D5)
+- `npm test` — 엔진·UI 단위 + 인수(D1–D6) + 해법 회귀
 - `npm run verify` — 저장된 해법을 헤드리스 재생해 기대(통과/실패)와 비교, 박별 요약
-- `npm run e2e` — 빌드 미리보기를 Playwright(Chromium)로 열어 터치 첫 플레이·세로/가로 레이아웃 스크린샷(`docs/qa/`)
+- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 터치 첫 플레이(D6)·세 패널 동시 표시(P-*, 세 패널 모두 ≥ 60% 아니면 FAIL)·
+  새 규칙 화면판(N-*)·입력(I-*)·세로/가로 레이아웃(L-*)을 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다. 옵션 `--no-shots`·`--no-build`·`--only=…`. FAIL 이 있으면 종료 1.

@@ -177,6 +177,41 @@ export const VARIANTS = {
   ),
   /** 엉뚱한 박의 하품: 턱 바퀴를 주기 2·위상 0 으로 → 못이 짝수 박마다 발화해 집게가 2박마다 하품(필수 박은 4의 배수뿐) */
   doubleYawn: editItems(MAIN_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 2, phase: 0 }]]),
+  /**
+   * 잠금 전 엉뚱한 박의 하품(재감사 X1a): 턱 바퀴를 주기 2 로 돌리다 24박에 둘째가 주기 4·위상 0 으로 고침.
+   * 6·10·14·18·22박(턱 빈 박)에 집게가 하품 — 전체 IoU 0.93 이상이라 몸통에 묻히지만 걸쇠 유지 검사(R-7.4b 확장)가 +4.
+   */
+  earlyDoubleYawn: editItems(
+    MAIN_A_ITEMS,
+    [[3, 'maknae']],
+    [
+      [3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 2, phase: 0 }],
+      [24, 'dul', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 0 }],
+    ],
+  ),
+  /**
+   * 날개 펄럭임 엄폐(재감사 F2): 맏이가 날개 바퀴를 주기 2·위상 0 으로 9박 가동 → 쌍못이 매 박 발화해 날개가 매 박 오르내림.
+   * 33박에 주기 4·위상 2 로 고치고, 둘째는 본래 날개 쉬는 24·25박에 통로→트랩(펄럭이는 날개가 가려 노출 0.01).
+   * 12~33박 날개 빈 박마다 걸쇠 유지 IoU 0.00 → +4 (정상 날개로 24·25박에 나가면 노출 +10 한 번).
+   */
+  flapWing: editItems(
+    MAIN_A_ITEMS,
+    [
+      [5, 'mat'],
+      [8, 'mat'],
+      [9, 'mat'],
+      [26, 'dul'],
+      [27, 'dul'],
+    ],
+    [
+      [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 2, phase: 0 }],
+      [9, 'mat', { type: 'start', wheel: 'wingWheel' }],
+      [12, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' }],
+      [33, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 }],
+      [24, 'dul', walk(CELLS.pass)],
+      [25, 'dul', walkOut],
+    ],
+  ),
   /** 교대 생략: A 에서 막내의 8박 '교대'만 뺌(8박은 자동 하품) → 턱 역할 소품을 쥔 채라 11박 트랩 거부 */
   noHandover: editItems(MAIN_A_ITEMS, [[8, 'maknae']]),
   /**
@@ -244,6 +279,7 @@ export const SOLUTIONS: SolutionSpec[] = [
       '맏이: 1 날개 회전팔(1레일·2열) 4 쌍못 5 위상 2 8 가동 9 인사 래치(커튼콜 큐→머리 경첩) 39 교대 42·43 퇴장(20:56:39). ' +
       '의심 8(꼬리 조립 중 5·7박 +4).',
     expect: 'pass',
+    reference: true,
     plan: planOf('main', MAIN_A_ITEMS),
   },
   {
@@ -255,6 +291,7 @@ export const SOLUTIONS: SolutionSpec[] = [
       '막내 1 턱 부채 2 위상 3 하품 캠 5 가동 8 교대 10·11 퇴장 / 둘째 2 위상 4 꼬리 부채 6 꼬리 캠 10 가동(캠은 절대 자세라 아무 박에 켜도 맞음) 15 교대 18·19 퇴장 / ' +
       '맏이 1 날개 부채 4 날개 캠 5 위상 2 8 가동 9 인사 래치 31 교대 34·35 퇴장. 의심 12.',
     expect: 'pass',
+    reference: true,
     plan: planOf('main', MAIN_B_ITEMS),
   },
   {
@@ -263,6 +300,7 @@ export const SOLUTIONS: SolutionSpec[] = [
     name: '집게 옮겨 교대',
     description: '1박 집게를 3레일→2레일(조명 쪽)로 옮김, 2박 못, 3박 위상 0, 4박 자동 하품, 5박 가동, 8박 교대, 9박 자리 옆 트랩으로 퇴장.',
     expect: 'pass',
+    reference: true,
     plan: planOf('rehearsal1', REH1_A_ITEMS),
   },
   {
@@ -282,6 +320,7 @@ export const SOLUTIONS: SolutionSpec[] = [
     name: '날개 아래로 걷기',
     description: '6박(날개 올림)에 통로로, 7박(날개 내림)에 트랩으로 걸어 나감 — 노출 0.',
     expect: 'pass',
+    reference: true,
     plan: planOf('rehearsal2', REH2_A_ITEMS),
   },
   {
@@ -378,10 +417,30 @@ export const SOLUTIONS: SolutionSpec[] = [
     name: '엉뚱한 박의 하품',
     description:
       'A 와 같되 턱 바퀴를 주기 2·위상 0 으로 → 집게가 4의 배수 박(필수)뿐 아니라 짝수 박마다 하품. 필수 박 큐·교대는 모두 맞고 전체 IoU 도 0.97 이상이지만, ' +
-      '잠금(43박) 뒤 46·50·54…박(턱 빈 박)에 턱 걸쇠 유지 IoU 0.14 → POST_EXIT_CUE(제안 R-7.4b).',
+      '턱 빈 박(6·10…42박)마다 걸쇠 유지 IoU 0.14 로 +4(잠금 전), 잠금(43박) 뒤 46·50·54…박에는 POST_EXIT_CUE(R-7.4b). 의심 116.',
     expect: 'fail',
     expectFailReasons: ['POST_EXIT_CUE'],
     plan: planOf('main', VARIANTS.doubleYawn),
+  },
+  {
+    id: 'main-early-double-yawn',
+    levelId: 'main',
+    name: '잠금 전 엉뚱한 하품(고침)',
+    description:
+      '턱 바퀴 주기 2 로 6·10·14·18·22박(턱 빈 박)에 하품하다 24박에 둘째가 주기 4 로 고침. 전체 IoU 0.93 이상(몸통에 묻힘)이지만 ' +
+      '창 안 집게가 빈 박에 움직여 걸쇠 유지 검사(R-7.4b 확장) +4 × 5박 → 의심 28. 잠금 전이라 POST_EXIT_CUE 는 아님(통과).',
+    expect: 'pass',
+    plan: planOf('main', VARIANTS.earlyDoubleYawn),
+  },
+  {
+    id: 'main-flap-wing',
+    levelId: 'main',
+    name: '날개 펄럭임 엄폐',
+    description:
+      '날개 바퀴 주기 2 로 매 박 펄럭이며 둘째가 날개 쉬는 24·25박에 나감 — 노출은 0.01 로 가려지지만 12~33박 날개 빈 박 12박마다 ' +
+      '걸쇠 유지 IoU 0.00 → +4 × 12 = 의심 56(정상 날개로 같은 박에 나가면 노출 +10 한 번, 의심 18). 엄폐를 공짜로 얻지 못한다.',
+    expect: 'pass',
+    plan: planOf('main', VARIANTS.flapWing),
   },
   {
     id: 'main-no-latch',
@@ -512,8 +571,26 @@ export const SOLUTION_PROBES: Record<string, SolutionProbe> = {
   'main-double-yawn': {
     handovers: [{ beat: 8, roleId: 'jaw', ok: true }],
     beats: [
-      { beat: 10, error: false },
+      { beat: 9, error: false },
+      { beat: 10, error: true },
       { beat: 46, error: true },
+    ],
+  },
+  'main-early-double-yawn': {
+    suspicionFinal: 28,
+    beats: [
+      { beat: 6, error: true },
+      { beat: 22, error: true },
+      { beat: 26, error: false },
+    ],
+  },
+  'main-flap-wing': {
+    suspicionFinal: 56,
+    beats: [
+      { beat: 12, error: true },
+      { beat: 14, error: false },
+      { beat: 24, error: true, exposure: false },
+      { beat: 36, error: false },
     ],
   },
   'main-run-straight': { suspicionFinal: 18, beats: [{ beat: 9, exposure: true, exposedActors: ['maknae'] }] },

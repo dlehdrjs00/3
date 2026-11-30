@@ -520,6 +520,8 @@ export interface SolutionSpec {
   name: string; // '집게/회전축'
   description: string;
   expect: 'pass' | 'fail';
+  /** 참조 해법(메뉴 '📜 참조 해법 불러오기'에 보임). 대조군·변형은 비움 */
+  reference?: boolean;
   /** expect='fail' 일 때 반드시 포함돼야 하는 실패 사유 */
   expectFailReasons?: FailReason[];
   plan: Plan;

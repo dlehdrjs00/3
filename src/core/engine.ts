@@ -51,7 +51,7 @@ import {
   type ResolvedBeat,
 } from './resolve';
 import { sceneFromResolved } from './scene';
-import { devicesInWindow, evaluateScene, handoverIoU, holdIoU } from './judge';
+import { devicesInWindow, evaluateScene, handoverIoU, holdIoU, linkedActuators } from './judge';
 
 export { actionsForBeat } from './plan';
 
@@ -200,9 +200,10 @@ function fmt(x: number): string {
 }
 
 /**
- * 교대 실패 안내(R-5.8 장치 마스크 = 고정물 아닌 모든 작동기, R-12.6): 부위 창 안에 그림자가 닿았지만
- * 이 박에 신호를 받을 수 없는 장치 — 연결(못·캠)이 없거나, 바퀴 신호만 걸렸는데 그 바퀴가 박 시작에 멈춰 있음(R-6.2).
- * 관객 화면에서는 다른 그림자(머리 등)에 숨어 안 보여도 장치 마스크에는 섞여 IoU 를 떨어뜨린다. 판정은 바꾸지 않는다.
+ * 교대 실패 안내(R-5.8·R-12.6): 부위 창 안에 그림자가 닿았지만 이 박에 기계 신호로 움직일 수 없는 장치를 짚는다.
+ *  - 연결 안 된 장치(신호 0개): 장치 마스크에서 빠진다(R-12.6) — 그 장치로 교대하려면 못·캠을 걸어야 한다.
+ *  - 바퀴가 멈춘 장치: 바퀴 신호만 걸렸는데 그 바퀴가 박 시작에 멈춰 있음(R-6.2) — 장치 그림자가 제자리에 얼어 있다.
+ * 판정은 바꾸지 않는다.
  */
 function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inWin: ReadonlySet<string>): string {
   const ix = levelIndex(level);
@@ -216,7 +217,7 @@ function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inW
     const name = `${ix.tool.get(id)?.name ?? id}(${cellLabel(level, a.cell)})`;
     if (sigs.length === 0) {
       unlinked = true;
-      items.push(`연결 안 된 ${name}`);
+      items.push(`연결 안 된 ${name}(장치로 치지 않음)`);
     } else if (sigs.every((sg) => sg.type !== 'latch' && prev.wheels[sg.sourceId] !== undefined && !prev.wheels[sg.sourceId]!.running)) {
       stopped = true;
       items.push(`바퀴가 멈춘 ${name}`);
@@ -224,9 +225,9 @@ function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inW
   }
   if (!items.length) return '';
   const fixes: string[] = [];
-  if (unlinked) fixes.push('못·캠 연결 또는 창 밖으로 옮기기');
+  if (unlinked) fixes.push('못·캠 연결');
   if (stopped) fixes.push('바퀴 가동(다음 박부터 효력)');
-  return ` · ${partName} 창 안의 신호 없는 장치가 장치 그림자에 섞임: ${items.join(', ')} — ${fixes.join(' / ')}`;
+  return ` · ${partName} 창 안 장치: ${items.join(', ')} — ${fixes.join(' / ')}`;
 }
 
 export function stepBeat(
@@ -265,19 +266,36 @@ export function stepBeat(
   const hDes = rb.handovers.map((h) => designatedOf(ix.role.get(h.roleId)!));
   /** 교대 부위 창에 그림자가 닿은 장치(지정 서브포즈 합집합) — 실패 안내용 */
   const hInWin: Array<Set<string>> = rb.handovers.map(() => new Set<string>());
-  // R-7.4b 잠금 뒤 비필수 박: 역할마다 4개 서브포즈 걸쇠 유지 IoU
-  const holdRoles = judge && prev.locked ? level.roles.filter((r) => !roleRequired(r, n)) : [];
-  const holdIoUs: number[][] = holdRoles.map(() => []);
+  // R-7.4b 걸쇠 유지 검사: 역할 빈 박마다 4개 서브포즈 걸쇠 유지 IoU 를 잰다.
+  //  - 잠금 뒤(prev.locked): 항상 검사(실패 = 오차 +4 + POST_EXIT_CUE).
+  //  - 잠금 전: 고정물 아닌 작동기가 이 박 안에서 움직이고(p(q) ≠ 직전 박 끝 p) 그 그림자가 부위 창에 닿을 때만 검사(실패 = 오차 +4).
+  const holdCand = judge ? level.roles.filter((r) => !roleRequired(r, n)) : [];
+  const holdIoUs: number[][] = holdCand.map(() => []);
+  const moving = new Set<string>();
+  for (const id of Object.keys(rb.actuatorP)) {
+    const a = prev.actuators[id];
+    if (!a || a.fixed) continue;
+    if (rb.actuatorP[id]!.some((x) => Math.abs(x - a.p) > 1e-9)) moving.add(id);
+  }
+  const holdMoved: boolean[] = holdCand.map(() => false);
+  // R-12.6 장치 마스크: 고정물 아니면서 신호(못·캠·래치)가 하나라도 연결된 작동기만 — 연결 안 된 예비 장치는 기계가 아니다.
+  const linked = linkedActuators(prev);
   for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) {
     const needH = hDes.some((d) => d.includes(q));
     if (!judge && !needH) continue;
     const scene = sceneFromResolved(level, rb, q);
     if (judge) subposes.push(evaluateScene(level, scene, false).judge);
-    holdRoles.forEach((r, k) => holdIoUs[k]!.push(holdIoU(level, scene, r.id)));
+    holdCand.forEach((r, k) => {
+      holdIoUs[k]!.push(holdIoU(level, scene, r.id, linked));
+      if (!prev.locked && !holdMoved[k] && moving.size > 0) {
+        const partId = ix.role.get(r.id)!.partId;
+        if (devicesInWindow(level, scene, partId).some((id) => moving.has(id))) holdMoved[k] = true;
+      }
+    });
     for (let h = 0; h < rb.handovers.length; h++) {
       if (!hDes[h]!.includes(q)) continue;
       const roleId = rb.handovers[h]!.roleId;
-      const v = handoverIoU(level, scene, roleId);
+      const v = handoverIoU(level, scene, roleId, linked);
       hvDev[h]!.push(v.device);
       hvRole[h]!.push(v.role);
       const partId = ix.role.get(roleId)!.partId;
@@ -316,7 +334,8 @@ export function stepBeat(
       const ious = designatedOf(role).map((q) => subposes[q]!.partIoU[role.partId] ?? subposes[q]!.iou);
       cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'required' });
     }
-    holdRoles.forEach((role, k) => {
+    holdCand.forEach((role, k) => {
+      if (!prev.locked && !holdMoved[k]) return;
       const ious = holdIoUs[k]!;
       cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'hold' });
     });

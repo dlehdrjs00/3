@@ -170,7 +170,11 @@ describe('F3 (제안 R-7.4b) 잠금 뒤 비필수 박에도 역할 부위는 걸
   it('감사 E3(턱 2박마다 하품): 필수 박은 다 맞아도 잠금 뒤 46박부터 POST_EXIT_CUE', () => {
     const r = simulate(lv, planOf('main', VARIANTS.doubleYawn));
     expect(r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')!.ok).toBe(true);
-    expect(r.reports[9]!.errorAdded).toBe(0); // 잠금 전 빈 박은 아직 검사하지 않음
+    // 잠금 전 빈 박도 창 안 장치가 움직이면 걸쇠 유지 검사 → +4 (POST_EXIT_CUE 는 잠금 뒤만)
+    expect(r.reports[9]!.errorAdded).toBe(4);
+    expect(r.reports[9]!.cueChecks.find((c) => c.kind === 'hold' && c.roleId === 'jaw')!.ok).toBe(false);
+    expect(r.reports[9]!.failures).toEqual([]);
+    expect(r.reports[8]!.errorAdded).toBe(0); // 9박: 집게가 움직이지 않는 빈 박은 검사하지 않음
     expect(r.outcome.success).toBe(false);
     expect(r.outcome.postExitCueFailures[0]).toBe(46);
     const f = r.outcome.failures.find((x) => x.reason === 'POST_EXIT_CUE')!;
@@ -406,11 +410,14 @@ describe('RA4 큐 기록의 서브포즈 순서 계약 (R-7.4 필수 큐 / R-7.4
     expect(f.message).toContain('제자리를 지키지 못함');
   });
 
-  it('필수 큐(kind required)의 ious 길이 = 지정 서브포즈 수, 잠금 전에는 hold 기록이 없다', () => {
+  it('필수 큐(kind required)의 ious 길이 = 지정 서브포즈 수, 잠금 전 hold 기록은 창 안 장치가 움직인 턱 빈 박(n≡2)에만', () => {
     for (const rep of r.reports) {
       for (const c of rep.cueChecks) {
         if (c.kind === 'hold') {
-          expect(rep.beat, `${rep.beat}박 hold`).toBeGreaterThan(r.outcome.lastExitBeat!);
+          if (rep.beat <= r.outcome.lastExitBeat!) {
+            expect(c.roleId, `${rep.beat}박 hold`).toBe('jaw');
+            expect(rep.beat % 4, `${rep.beat}박 hold`).toBe(2);
+          }
           expect(c.ious.length).toBe(4);
         } else {
           expect(c.kind).toBe('required');

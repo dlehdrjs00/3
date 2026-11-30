@@ -9,7 +9,7 @@
  *  - 교대 IoU: 장치 마스크·역할 마스크 vs 부위 목표 (창 안, R-5.8)
  * 버퍼는 모듈 안에서 재사용한다(캐스터별 임시 마스크 할당 없음).
  */
-import type { ActorId, LevelData, PartId, PartSpec, Polygon, RoleId, Scene, SubposeJudge, Subpose, ToolId } from './types';
+import type { ActorId, LevelData, PartId, PartSpec, Polygon, RoleId, Scene, SimState, SubposeJudge, Subpose, ToolId } from './types';
 import { MASK_H, MASK_W } from './constants';
 import { Mask, SpanBuf, gridWindow, levelGrid, scanPolygon, type PixWin, type PixelGrid } from './mask';
 import { cellAnchor, placeShape } from './geom';
@@ -274,10 +274,28 @@ export function judgeScene(level: LevelData, scene: Scene): SubposeJudge & { mas
 }
 
 /**
- * R-5.8 교대 IoU (창 안): 장치 마스크 D(고정물 아닌 작동기 = kind 'device') 와 역할 소품 R 을
- * 그 부위 목표 폴리곤 Tp 와 비교.
+ * R-12.6 장치 마스크에 드는 작동기: 박 시작 상태(state)에서 신호(못·캠·래치)가 하나라도 연결된 작동기 id.
+ * 연결 안 된 예비 작동기는 기계 신호로 움직일 수 없으므로 교대·걸쇠 유지 판정에서 뺀다(관객 판정에는 그대로 쓰인다).
  */
-export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId): { device: number; role: number } {
+export function linkedActuators(state: SimState): Set<ToolId> {
+  return new Set(Object.values(state.signals).map((sg) => sg.actuatorId));
+}
+
+/** 장치 캐스터가 마스크에 드는가: kind 'device' 이고(고정물 아님), linked 가 주어지면 그 안에 있어야 한다 */
+function inDeviceMask(c: Scene['casters'][number], linked?: ReadonlySet<ToolId>): boolean {
+  return c.kind === 'device' && (!linked || (c.toolId !== undefined && linked.has(c.toolId)));
+}
+
+/**
+ * R-5.8 교대 IoU (창 안): 장치 마스크 D(R-12.6: 고정물 아닌 작동기 중 linked 에 든 것 — linked 생략 시 전부) 와 역할 소품 R 을
+ * 그 부위 목표 폴리곤 Tp 와 비교. 엔진은 linked = linkedActuators(박 시작 상태)를 넘긴다.
+ */
+export function handoverIoU(
+  level: LevelData,
+  scene: Scene,
+  roleId: RoleId,
+  linked?: ReadonlySet<ToolId>,
+): { device: number; role: number } {
   const ix = levelIndex(level);
   const role = ix.role.get(roleId);
   const part = role ? ix.part.get(role.partId) : undefined;
@@ -294,7 +312,7 @@ export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId): { d
   clearWin(Tp, W, pw);
   const sp = B.spans;
   for (const c of scene.casters) {
-    if (c.kind === 'device') {
+    if (inDeviceMask(c, linked)) {
       sp.reset();
       scanPolygon(c.screen, g, pw, sp);
       paint(sp, D, W);
@@ -314,11 +332,11 @@ export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId): { d
 }
 
 /**
- * R-7.4b 걸쇠 유지 IoU (창 안): 역할을 맡는 그림자 H = (고정물 아닌 작동기 ∪ 역할 소품) 을
+ * R-7.4b 걸쇠 유지 IoU (창 안): 역할을 맡는 그림자 H = (장치 마스크의 작동기 ∪ 역할 소품) 을
  * 그 부위 목표 폴리곤 Tp 와 비교. 몸통 세트·머리 경첩(고정물)·배우 몸은 빼므로 인사 같은 다른 부위의 움직임이
- * 섞이지 않는다. 둘 다 창 안에 없으면 1.
+ * 섞이지 않는다. 둘 다 창 안에 없으면 1. linked 는 handoverIoU 와 같다(생략 시 고정물 아닌 작동기 전부).
  */
-export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number {
+export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?: ReadonlySet<ToolId>): number {
   const ix = levelIndex(level);
   const role = ix.role.get(roleId);
   const part = role ? ix.part.get(role.partId) : undefined;
@@ -333,7 +351,7 @@ export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number 
   clearWin(Tp, W, pw);
   const sp = B.spans;
   for (const c of scene.casters) {
-    if (c.kind !== 'device' && c.kind !== 'rolePiece') continue;
+    if (c.kind !== 'rolePiece' && !inDeviceMask(c, linked)) continue;
     sp.reset();
     scanPolygon(c.screen, g, pw, sp);
     paint(sp, Hm, W);
