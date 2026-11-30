@@ -1396,6 +1396,11 @@ kbd {
   border-color: #b3261e;
   max-height: 46vh;
 }
+/* 비모달 실패 원인 패널의 호스트는 DOM 에서 진행 조작 줄 바로 앞(도크 안)에 놓인다(G8-5, O-22) — 상자를 만들지 않아 도크 높이·틈이 그대로.
+   패널(.overlay)은 position:fixed 라 보이는 자리도 그대로다 */
+.dock > .overlay-host {
+  display: contents;
+}
 .fail-list {
   margin: 0;
   padding-left: 18px;

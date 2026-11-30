@@ -1,6 +1,7 @@
 /**
  * 7단계 반사실 지목(E1·E2 — src/core/blame.ts blameRoleCue·probeRelink) 재현 계획 고정물.
- * 엔진 테스트(tests/core.rules7.test.ts)·UX(src/ui/diagnose.ts)·검수(e2e)가 같은 계획과 기대값을 다시 쓰도록 한곳에 둔다.
+ * 8단계(G1 침입 장치·G2 사전 설치 H = 0·G3 residual·G4 위상 가정 시험·G5 의심 반사실)는 파일 끝 BLAME8_CASES·RELINK_PHASE_CASES(tests/core.rules8.test.ts).
+ * 엔진 테스트(tests/core.rules7.test.ts·core.rules8.test.ts)·UX(src/ui/diagnose.ts)·검수(e2e)가 같은 계획과 기대값을 다시 쓰도록 한곳에 둔다.
  * 계획 출처: 6단계 검토관 스크립트(phase6/critic/adv6.ts M6·M7·M11·M13·대조, adv6d1.ts T2), 6단계 고정물 o12Plans.ts(O12·M1·M2·M3)·o9Plans.ts(T1).
  *
  * 계약(팀장 7단계 결정, 요약): H = 그 역할의 성공한 교대 박, F = H 뒤 그 역할 부위 큐(필수 'required'·걸쇠 유지 'hold')가 처음 실패한 박.
@@ -16,8 +17,9 @@
  * (c = n mod 2 = 1 ⇔ 홀수 박 발화 = 꼬리 필수 박과 같음). 날개 = 맏이 1박 날개 회전팔 설치 → 4박 쌍못(pins [0,1]) 연결 → 5박 날개 바퀴 주기 4·위상 2
  * → 8박 가동 → 39박 교대(c = (n+2) mod 4 ∈ {0,1} ⇔ n ≡ 2,3 mod 4 = 날개 필수 박). 막내 11박·둘째 27박(아래 34·35박 변형)·맏이 43박 퇴장 → 잠금 43박.
  */
-import type { CellRef, FailReason, Plan } from '../../src/core/index';
-import { MAIN_A_ITEMS, editItems, planOf, type Item } from '../../src/levels/solutions';
+import type { Action, CellRef, FailReason, Plan } from '../../src/core/index';
+import { MAIN_A_ITEMS, MAIN_B_ITEMS, REH1_A_ITEMS, REH2_A_ITEMS, editItems, planOf, type Item } from '../../src/levels/solutions';
+import { CELLS } from '../../src/levels/stage';
 import { M1_ITEMS, M2_ITEMS, M3_TARGETS, O12_ITEMS, m3Items } from './o12Plans';
 import { T1_ITEMS } from './o9Plans';
 
@@ -396,6 +398,936 @@ export const RELINK_CASES: readonly RelinkCase[] = [
   },
 ];
 
-export function blamePlan(items: Item[]): Plan {
-  return planOf('main', items);
+export function blamePlan(items: Item[], levelId = 'main'): Plan {
+  return planOf(levelId, items);
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 8단계: 지목 후보 확장(G1 침입 장치 X·G2 사전 설치 역할 H = 0)·잔여 원인(G3 residual)·위상 가정 시험(G4 phaseFix)·의심 반사실(G5)
+// 계획 출처: 7단계 검토관 스크립트 phase7/critic/adv7.ts(O3·O4·I1·I2·X1·S1·S3·S4·R1a·R2a)·adv7b.ts(U1·U2)·adv7c.ts(U6·U7)·
+// adv7d.ts(T1-위상1)·adv7e.ts(I5). I5R 은 침입 후보 몫(시도 한도) 검사용으로 엔진 담당이 더함.
+//
+// 기대값은 엔진 출력을 베끼지 않고 규칙에서 손으로 셈했다(근거는 why). 위 규칙 목록에 더해:
+//  R-4.4 턱 필수 박 n ≡ 0 (mod 4), 못 pins [0], 몸짓 snap(한 박 안에 열었다 닫기, 지정 서브포즈 q1 활짝·q3 닫힘)
+//  · R-7.4 부위 큐 = 창 안 IoU(S∩W, T∩W) — S 는 모든 그림자(연결 안 된 장치 포함)라 D 밖 장치가 창에 그림자를 드리우면 큐 실패
+//  · R-5.8·R-12.6 교대·걸쇠 유지는 신호가 걸린 비고정 작동기(+ 역할 소품)만 본다 — 연결 안 된 침입 장치가 있어도 교대는 성공
+//  · R-7.4b 잠금 전 걸쇠 유지 검사는 창 안 비고정 작동기가 움직인 빈 박에만 · R-7.5 오차 +4(윤곽 IoU < 0.90 또는 부위 큐 실패)·한도 100(리허설 2 는 20)
+//  · 리허설 2 턱은 처음부터 집게·못·가동 중인 바퀴가 맡고 아무 배우도 쥐지 않음(사전 설치 역할) → H = 0.
+// 패널이 넘기는 untilBeat = 계획 전체의 첫 실패 박(firstFailure.beat). residual 은 그 박까지 본다.
+// ═════════════════════════════════════════════════════════════════════════════
+
+export type BlameVia8 = 'device' | 'intruder';
+
+/** 한 역할의 8단계 기대(blameRoleCue(level, plan, sim, roleId, { untilBeat: firstFailure.beat })) */
+export interface RoleBlame8 {
+  roleId: 'jaw' | 'tail' | 'wing';
+  /** 교대한 배우(사전 설치 역할이면 null) */
+  actorId: 'maknae' | 'dul' | 'mat' | null;
+  handoverBeat: number;
+  failBeat: number;
+  failKind: 'required' | 'hold';
+  devices: { actuators: string[]; signals: string[]; wheels: string[] };
+  intruders: { actuators: string[]; signals: string[]; wheels: string[] };
+  /** 후보 전부(박 내림차순, 같은 박이면 계획 순서) */
+  candidates: Array<BlameStep & { noop: boolean; via: BlameVia8 }>;
+  /** 시험 순서대로 [박, 고쳐짐] */
+  tests: Array<[beat: number, fixes: boolean]>;
+  culprit: (BlameStep & { via: BlameVia8 }) | null;
+  group: { lead: number; restatements: number[] } | null;
+  residual: { beat: number; kind: 'required' | 'hold' } | null;
+}
+
+/** 8단계 의심 반사실 기대(blameSuspicion(level, plan, sim, failBeat)) */
+export interface SuspicionExpect {
+  failBeat: number;
+  limit: number;
+  runs: Array<{ from: number; to: number; added: number; roles: string[] }>;
+  peak: { from: number; to: number };
+  /** 의심 장치 Z */
+  focus: { actuators: string[]; signals: string[]; wheels: string[] };
+  /** 시험 순서 앞부분(박·배우·종류) — focus 무리에서 S 직전부터 */
+  orderHead: BlameStep[];
+  tests: Array<[beat: number, fixes: boolean]>;
+  culprit: BlameStep;
+  /** culprit 을 뺀 계획의 failBeat 의심 */
+  after: number;
+}
+
+export interface BlameCase8 {
+  id: 'I1' | 'I2' | 'I5' | 'I5R' | 'U1' | 'U2' | 'U6' | 'U7' | 'O3' | 'O4' | 'X1' | 'S1' | 'S3' | 'S4' | 'R1a' | 'R2a';
+  title: string;
+  levelId: 'main' | 'rehearsal1' | 'rehearsal2';
+  items: Item[];
+  /** 계획 사전 점검 거부(박·배우·사유) */
+  issues: Array<[beat: number, actor: string, reason: string]>;
+  /** 계획 전체 첫 실패(패널이 여는 실패) */
+  firstFailure: { beat: number; reason: FailReason; roleId?: string };
+  /** 지목이 있는 역할들(level.roles 순) */
+  roles: RoleBlame8[];
+  /** blameRoleCue 가 null 인 역할 */
+  nullRoles: string[];
+  suspicion: SuspicionExpect | null;
+  why: string[];
+}
+
+const walkOut8: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+const tuneTail = (period: number, phase: number): Action => ({ type: 'tune', wheel: 'tailWheel', period, phase });
+
+/** I1: A + 20박 둘째 꼬리 부채 설치(3레일·5열) */
+export const I1_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[20, 'dul', { type: 'install', tool: 'tailFan', cell: CELLS.tailFan }]]);
+/** I2: A + 20박 둘째 꼬리 부채 설치(2레일·5열) */
+export const I2_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[20, 'dul', { type: 'install', tool: 'tailFan', cell: CELLS.tailCanon }]]);
+/** I5: A + 10박 둘째 꼬리 부채 설치(3레일·5열, 교대 전 예비 장치) */
+export const I5_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[10, 'dul', { type: 'install', tool: 'tailFan', cell: CELLS.tailFan }]]);
+/** I5R: I5 + 둘째 12·16박 꼬리 바퀴 2·1, 14·18박 2·0(교대 전 짝수 박 — 한 박씩 늦췄다 되돌림, 침입 후보보다 최근인 D 후보 4개) */
+export const I5R_ITEMS: Item[] = editItems(I5_ITEMS, [], [
+  [12, 'dul', tuneTail(2, 1)],
+  [14, 'dul', tuneTail(2, 0)],
+  [16, 'dul', tuneTail(2, 1)],
+  [18, 'dul', tuneTail(2, 0)],
+]);
+/** U1: A + 40박 맏이 큰 우산 설치(통로 2레일·3열) */
+export const U1_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[40, 'mat', { type: 'install', tool: 'umbrella', cell: CELLS.pass }]]);
+/** U2: A + 20박 둘째 꼬리 부채 설치 + 22박 꼬리 캠 연결(꼬리 바퀴 → 부채, 거부됨) */
+export const U2_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [
+  [20, 'dul', { type: 'install', tool: 'tailFan', cell: CELLS.tailFan }],
+  [22, 'dul', { type: 'attach', tool: 'tailCam', source: 'tailWheel', actuator: 'tailFan' }],
+]);
+/** U6: A − 9박 맏이 인사 래치 연결 + 9박 맏이 큰 우산 설치(통로) + 12박 인사 래치 연결 — SPEC 의 '광원 가리기' 반대 전략 */
+export const U6_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[9, 'mat']], [
+  [9, 'mat', { type: 'install', tool: 'umbrella', cell: CELLS.pass }],
+  [12, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' }],
+]);
+/** U7: A + 20박 맏이 큰 우산 설치(통로) */
+export const U7_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[20, 'mat', { type: 'install', tool: 'umbrella', cell: CELLS.pass }]]);
+/** O3: A + 20박 둘째 꼬리 바퀴 정지 + 22박 주기 4·위상 1(각각 단독으로도 해로움) */
+export const O3_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [
+  [20, 'dul', { type: 'stop', wheel: 'tailWheel' }],
+  [22, 'dul', tuneTail(4, 1)],
+]);
+/** O4: A + 20·22·24박 둘째 꼬리 바퀴 주기 4·위상 0(22·24 는 같은 값 다시 걸기) */
+export const O4_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [
+  [20, 'dul', tuneTail(4, 0)],
+  [22, 'dul', tuneTail(4, 0)],
+  [24, 'dul', tuneTail(4, 0)],
+]);
+/** X1: O12 + 40박 맏이 날개 바퀴 정지(두 역할 동시 고장) */
+export const X1_ITEMS: Item[] = [...O12_ITEMS, [40, 'mat', { type: 'stop', wheel: 'wingWheel' }]];
+/** S1: A + 20박 둘째 꼬리 바퀴 주기 2·위상 1(짝수 박 발화) */
+export const S1_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [[20, 'dul', tuneTail(2, 1)]]);
+/** S3: A + 12박 둘째 턱 바퀴 정지 + 20박 꼬리 바퀴 2·1 */
+export const S3_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [
+  [12, 'dul', { type: 'stop', wheel: 'jawWheel' }],
+  [20, 'dul', tuneTail(2, 1)],
+]);
+/** S4: A + 12박 둘째 턱 바퀴 주기 2·위상 0 + 20박 맏이 날개 바퀴 주기 4·위상 0 */
+export const S4_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [], [
+  [12, 'dul', { type: 'tune', wheel: 'jawWheel', period: 2, phase: 0 }],
+  [20, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }],
+]);
+/** R1a: 리허설 1 A − 9박 막내 퇴장 + 9박 턱 바퀴 정지 + 10박 퇴장 */
+export const R1A_ITEMS: Item[] = editItems(REH1_A_ITEMS, [[9, 'maknae']], [
+  [9, 'maknae', { type: 'stop', wheel: 'jawWheel' }],
+  [10, 'maknae', walkOut8],
+]);
+/** R2a: 리허설 2 A + 2박 막내 턱 바퀴 정지 */
+export const R2A_ITEMS: Item[] = [...REH2_A_ITEMS, [2, 'maknae', { type: 'stop', wheel: 'jawWheel' }]];
+
+const jawDevices = () => ({ actuators: ['clamp'], signals: ['jawNail'], wheels: ['jawWheel'] });
+const none = () => ({ actuators: [] as string[], signals: [] as string[], wheels: [] as string[] });
+const onlyActuator = (id: string) => ({ actuators: [id], signals: [] as string[], wheels: [] as string[] });
+const dev = (beat: number, actor: string, type: BlameKind, noop = false) => ({ beat, actor, type, noop, via: 'device' as const });
+const intr = (beat: number, actor: string, type: BlameKind) => ({ beat, actor, type, noop: false, via: 'intruder' as const });
+/** 해법 A 의 꼬리·날개 조립 후보(via 'device') */
+const A_TAIL8 = A_TAIL.map((c) => ({ ...c, via: 'device' as const }));
+const A_WING8 = A_WING.map((c) => ({ ...c, via: 'device' as const }));
+/** 해법 A 의 막내 턱 조립 후보(1 설치·2 연결·3 조정·5 가동 — 박 내림차순) */
+const A_JAW8 = [dev(5, 'maknae', 'start'), dev(3, 'maknae', 'tune'), dev(2, 'maknae', 'attach'), dev(1, 'maknae', 'install')];
+
+/** 꼬리 부채(연결 안 됨) 침입 — I1·I2·U2 공통 꼬리 기대 */
+const tailFanIntruder = (installBeat: number): RoleBlame8 => ({
+  roleId: 'tail',
+  actorId: 'dul',
+  handoverBeat: 19,
+  failBeat: 21,
+  failKind: 'required',
+  devices: tailDevices(),
+  intruders: onlyActuator('tailFan'),
+  candidates: [intr(installBeat, 'dul', 'install'), ...A_TAIL8],
+  tests: [[installBeat, true]],
+  culprit: { beat: installBeat, actor: 'dul', type: 'install', via: 'intruder' },
+  group: null,
+  residual: null,
+});
+const WHY_FAN =
+  '꼬리 부채는 연결 안 된 채 정지 — 교대·걸쇠 유지 장치 마스크엔 안 들지만(R-12.6) 부위 큐는 창 안 모든 그림자를 보므로(R-7.4) 그림자가 꼬리 창에 드는 첫 꼬리 필수 박부터 큐 실패';
+const WHY_FIRST45 =
+  '첫 실패 45박: 맏이 43박 퇴장 → 잠금 43. 44박(꼬리 빈 박) 걸쇠 유지는 연결 장치(회전팔)·역할 소품만 보아(R-7.4b) 통과, 45박(필수) 창에 부채가 남아 POST_EXIT_CUE(required). 잠금 전 의심은 한도 100 미만(테스트가 확인)';
+
+export const BLAME8_CASES: readonly BlameCase8[] = [
+  {
+    id: 'I1',
+    title: 'I1: A + 20박 둘째 꼬리 부채 설치(3레일·5열)',
+    levelId: 'main',
+    items: I1_ITEMS,
+    issues: [],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [tailFanIntruder(20)],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      `20박 설치는 박 끝 적용(R-5.9) → 21박부터 장면에 부채. ${WHY_FAN} → F = 21(required). 19박 교대는 A 그대로 성공: H = 19`,
+      'D = 19박 교대 장치(꼬리 회전팔·꼬리 못·꼬리 바퀴). X = 21박 꼬리 창의 D 밖 비고정 작동기 = 꼬리 부채(신호 없음 → 신호·바퀴 없음)',
+      '후보(박 < 21): 20 설치(X 에만 닿음 → via intruder) + A 조립 8·6·4·2(D). 가장 최근인 20 을 빼면 A 와 같은 진행 → 21박 통과: culprit = 20(시험 1회)',
+      'residual: 20 을 뺀 계획 = A → 45박까지 꼬리 큐 실패 없음 → null',
+      WHY_FIRST45,
+    ],
+  },
+  {
+    id: 'I2',
+    title: 'I2: A + 20박 둘째 꼬리 부채 설치(2레일·5열)',
+    levelId: 'main',
+    items: I2_ITEMS,
+    issues: [],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [tailFanIntruder(20)],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      `I1 과 같은 구조(2레일은 배율이 커 그림자가 더 큼). ${WHY_FAN} → H = 19, F = 21, X = 꼬리 부채, culprit = 20 설치(intruder), residual null`,
+      WHY_FIRST45,
+    ],
+  },
+  {
+    id: 'I5',
+    title: 'I5: A + 10박 둘째 꼬리 부채 설치(3레일·5열, 교대 전 예비 장치)',
+    levelId: 'main',
+    items: I5_ITEMS,
+    issues: [],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [tailFanIntruder(10)],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      `10박 설치 → 11박부터 부채. 11~19박 꼬리 필수 박 큐는 역할 소품 연기 중에도 실패하지만 교대 전이라 지목 대상(H 뒤) 아님. ${WHY_FAN}`,
+      '19박 교대: 장치 마스크 = 연결된 회전팔뿐(부채는 연결 안 됨, R-12.6) → 성공: H = 19. 그 뒤 첫 실패 F = 21(required)',
+      'D = 꼬리 회전팔·못·바퀴(7단계 지목은 D 만 보아 8박 가동을 짚었다 — 회귀 반례). X = 꼬리 부채',
+      '후보: 10 설치(intruder)가 8·6·4·2 보다 최근 → 첫 시험 → 빼면 A → 21 통과: culprit = 10(시험 1회). residual null',
+      WHY_FIRST45,
+    ],
+  },
+  {
+    id: 'I5R',
+    title: 'I5R: I5 + 둘째 12·16박 꼬리 바퀴 2·1, 14·18박 2·0(침입 후보보다 최근 D 후보 4개 — 침입 후보 몫 검사)',
+    levelId: 'main',
+    items: I5R_ITEMS,
+    issues: [],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [
+      {
+        ...tailFanIntruder(10),
+        candidates: [dev(18, 'dul', 'tune'), dev(16, 'dul', 'tune'), dev(14, 'dul', 'tune'), dev(12, 'dul', 'tune'), intr(10, 'dul', 'install'), ...A_TAIL8],
+        tests: [
+          [18, false],
+          [16, false],
+          [14, false],
+          [12, false],
+          [10, true],
+        ],
+      },
+    ],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      '12박 2·1 → 13박 c = (13+1) mod 2 = 0 발화 없음, 14박 발화(빈 박) · 14박 2·0 → 15박부터 원래대로: 꼬리 회전팔 토글이 13 대신 14 로 한 박 늦을 뿐 15박부터 같은 자세. 16·18 도 같음 → 19박 교대 성공(H = 19), F = 21(부채)',
+      '네 조정은 모두 상태를 바꿈(noop 아님): 18 을 빼면 16박 2·1 이 남아 19박 발화 없음 → 교대 실패 ✗, 16·14·12 를 빼도 부채가 남아 21 실패 ✗',
+      '기본 한도 8: 18·16·14·12 ✗ 다음 10 설치 ✓ → culprit 10(시험 5회). maxSims 4 면 침입 후보 몫 1 을 남기려고 12 를 건너뛰고 10 을 시험(4회) — 한도가 1 이어도 10 만 시험해 찾는다',
+      WHY_FIRST45,
+    ],
+  },
+  {
+    id: 'U1',
+    title: 'U1: A + 40박 맏이 큰 우산 설치(통로 2레일·3열)',
+    levelId: 'main',
+    items: U1_ITEMS,
+    issues: [],
+    firstFailure: { beat: 44, reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 44,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(40, 'mat', 'install'), ...A_JAW8],
+        tests: [[40, true]],
+        culprit: { beat: 40, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 41,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(40, 'mat', 'install'), ...A_TAIL8],
+        tests: [[40, true]],
+        culprit: { beat: 40, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'wing',
+        actorId: 'mat',
+        handoverBeat: 39,
+        failBeat: 42,
+        failKind: 'required',
+        devices: wingDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(40, 'mat', 'install'), ...A_WING8],
+        tests: [[40, true]],
+        culprit: { beat: 40, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: [],
+    suspicion: null,
+    why: [
+      '40박 설치 → 41박부터 광원 쪽 통로의 큰 우산(연결 안 됨, 정지) 그림자가 턱·꼬리·날개 창에 듦 → 41(꼬리 필수)·42(날개 필수)·43·44(턱 필수, 44 mod 4 = 0) 큐 실패',
+      '맏이 42·43 퇴장 → 잠금 43 → 44박이 잠금 뒤 첫 박이고 턱 필수 박 → 첫 실패 44 POST_EXIT_CUE(턱). (꼬리·날개 44 는 빈 박 걸쇠 유지 — 연결 장치·역할 소품만 보아 통과)',
+      '턱: H = 8, F = 44, D = 집게·못·턱 바퀴, X = 우산. 후보 40 설치(intruder) + 막내 5·3·2·1 → 40 을 빼면 A → 44 통과: culprit 40(맏이). 7단계 지목은 "5박 막내 턱 바퀴 가동"이었다',
+      '꼬리: H = 19, F = 41 · 날개: H = 39, F = 42 — 둘 다 X = 우산, culprit 40(G6 다른 부위 줄). untilBeat 44 까지 residual 없음',
+    ],
+  },
+  {
+    id: 'U2',
+    title: 'U2: A + 20박 둘째 꼬리 부채 설치 + 22박 꼬리 캠 연결(거부)',
+    levelId: 'main',
+    items: U2_ITEMS,
+    issues: [[22, 'dul', 'CAM_PERIOD_MISMATCH']],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [tailFanIntruder(20)],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      '22박 연결 거부: 꼬리 캠 주기 4 ≠ 꼬리 바퀴 주기 2(A 의 2박 조정) → CAM_PERIOD_MISMATCH. 부채는 연결 안 된 채 → I1 과 같음',
+      `${WHY_FAN} → H = 19, F = 21, X = 꼬리 부채, culprit = 20 설치(intruder). 거부된 22 연결은 후보 아님(박 ≥ F 이기도 함). residual null`,
+      WHY_FIRST45,
+    ],
+  },
+  {
+    id: 'U6',
+    title: 'U6: A − 9박 래치 + 9박 맏이 큰 우산 설치(통로) + 12박 래치 — 광원 가리기 반대 전략',
+    levelId: 'main',
+    items: U6_ITEMS,
+    issues: [],
+    firstFailure: { beat: 32, reason: 'SUSPICION' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 12,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(9, 'mat', 'install'), ...A_JAW8],
+        tests: [[9, true]],
+        culprit: { beat: 9, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 21,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(9, 'mat', 'install'), ...A_TAIL8],
+        tests: [[9, true]],
+        culprit: { beat: 9, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['wing'],
+    suspicion: {
+      failBeat: 32,
+      limit: 100,
+      runs: [
+        { from: 5, to: 7, added: 8, roles: ['tail'] },
+        { from: 10, to: 32, added: 92, roles: ['jaw', 'tail', 'wing'] },
+      ],
+      peak: { from: 10, to: 32 },
+      focus: {
+        actuators: ['clamp', 'tailArm', 'wingArm', 'umbrella'],
+        signals: ['jawNail', 'tailNail', 'wingNail'],
+        wheels: ['jawWheel', 'tailWheel', 'wingWheel'],
+      },
+      orderHead: [
+        { beat: 9, actor: 'mat', type: 'install' },
+        { beat: 8, actor: 'dul', type: 'start' },
+        { beat: 8, actor: 'mat', type: 'start' },
+      ],
+      tests: [[9, true]],
+      culprit: { beat: 9, actor: 'mat', type: 'install' },
+      after: 8,
+    },
+    why: [
+      '9박 설치 → 10박부터 광원 쪽 통로 칸의 큰 우산 그림자가 윤곽·부위 창을 덮음 → 10박부터 매 박 오차 +4(R-7.5). 의심: 5·7박(A 꼬리 조립) +8 → 8 + 4k ≥ 100 → k = 23 → 32박 SUSPICION',
+      'runs: 5–7(꼬리, 5→7 은 꼬리 주기 2 이내라 한 구간, +8) · 10–32(매 박, +92 — 턱 12·16…, 꼬리 홀수 박, 날개 n≡2,3 박 실패). 7→10 은 3박 차이이고 10 에 실패한 역할은 날개뿐(꼬리 차이 3 > 2) → 다른 구간. peak = 10–32, S = 10',
+      'Z = 각 역할 창에 닿는 작동기(집게·회전팔 둘·우산) + 교대한 턱·꼬리 장치 + 못·바퀴. focus 후보를 S 직전부터: 9 우산 설치 → 빼면 A 와 같은 그림자(12박 래치는 105박 인사 큐 전이라 무관) → 32박 의심 8 < 100, 실패 없음: culprit 9, after 8(시험 1회)',
+      'blameRoleCue(untilBeat 32): 턱 H8 F12(12 mod 4 = 0), 꼬리 H19 F21 — 둘 다 X = 우산, 9박 설치가 가장 최근 후보라 culprit 9(intruder). 날개는 교대(39) 전이라 null',
+    ],
+  },
+  {
+    id: 'U7',
+    title: 'U7: A + 20박 맏이 큰 우산 설치(통로)',
+    levelId: 'main',
+    items: U7_ITEMS,
+    issues: [],
+    firstFailure: { beat: 43, reason: 'SUSPICION' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 24,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(20, 'mat', 'install'), ...A_JAW8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 21,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(20, 'mat', 'install'), ...A_TAIL8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'wing',
+        actorId: 'mat',
+        handoverBeat: 39,
+        failBeat: 42,
+        failKind: 'required',
+        devices: wingDevices(),
+        intruders: onlyActuator('umbrella'),
+        candidates: [intr(20, 'mat', 'install'), ...A_WING8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'mat', type: 'install', via: 'intruder' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: [],
+    suspicion: {
+      failBeat: 43,
+      limit: 100,
+      runs: [
+        { from: 5, to: 7, added: 8, roles: ['tail'] },
+        { from: 21, to: 43, added: 92, roles: ['jaw', 'tail', 'wing'] },
+      ],
+      peak: { from: 21, to: 43 },
+      focus: {
+        actuators: ['clamp', 'tailArm', 'wingArm', 'umbrella'],
+        signals: ['jawNail', 'tailNail', 'wingNail'],
+        wheels: ['jawWheel', 'tailWheel', 'wingWheel'],
+      },
+      orderHead: [
+        { beat: 20, actor: 'mat', type: 'install' },
+        { beat: 8, actor: 'dul', type: 'start' },
+        { beat: 8, actor: 'mat', type: 'start' },
+      ],
+      tests: [[20, true]],
+      culprit: { beat: 20, actor: 'mat', type: 'install' },
+      after: 8,
+    },
+    why: [
+      '20박 설치 → 21박부터 매 박 오차 +4 → 8 + 4·23 = 100 → 43박 SUSPICION. runs 5–7(+8) · 21–43(+92), peak S = 21',
+      'S 직전 focus 후보 = 20 우산 설치 → 빼면 A → 43박 의심 8: culprit 20, after 8',
+      'blameRoleCue(untilBeat 43): 턱 H8 F24(21 뒤 첫 턱 필수 박), 꼬리 H19 F21, 날개 H39 F42(교대는 연결 장치만 보아 성공) — 모두 X = 우산, culprit 20(intruder)',
+    ],
+  },
+  {
+    id: 'O3',
+    title: 'O3: A + 20박 꼬리 바퀴 정지 + 22박 주기 4·위상 1(각각 단독으로도 해로움)',
+    levelId: 'main',
+    items: O3_ITEMS,
+    issues: [],
+    firstFailure: { beat: 45, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 21,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: none(),
+        candidates: [dev(20, 'dul', 'stop'), ...A_TAIL8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'dul', type: 'stop', via: 'device' },
+        group: null,
+        residual: { beat: 23, kind: 'required' },
+      },
+    ],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      '20박 정지 → 21박 시작에 멈춤(R-6.2) → 21(필수) 발화 없음: F = 21. 22박 조정은 F 뒤라 후보 아님. 20 정지를 빼면 21박 c = 21 mod 2 = 1 발화 → 통과: culprit 20(시험 1회)',
+      'residual: 20 을 뺀 계획에선 22박 조정 4·1 이 23박부터 c = (n+1) mod 4 = 1 ⇔ n ≡ 0 (mod 4) → 23(필수) 발화 없음 → residual = 23(required) — "20박 정지만 빼면 23박에 다시 어긋남"',
+      '첫 실패 45: 바퀴가 21박부터 멈춰 회전팔은 19박 뒤 자세로 굳음. 목표는 21~43 홀수 박 12번 토글(짝수) → 43박 뒤 같은 자세 → 44(빈 박, 잠금 뒤) 통과, 45(필수) 목표만 토글 → POST_EXIT_CUE(required)',
+    ],
+  },
+  {
+    id: 'O4',
+    title: 'O4: A + 20·22·24박 꼬리 바퀴 주기 4·위상 0(22·24 는 같은 값 다시 걸기)',
+    levelId: 'main',
+    items: O4_ITEMS,
+    issues: [],
+    firstFailure: { beat: 47, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 23,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: none(),
+        candidates: [dev(22, 'dul', 'tune', true), dev(20, 'dul', 'tune'), ...A_TAIL8],
+        tests: [
+          [20, false],
+          [8, false],
+          [6, false],
+          [4, false],
+          [2, false],
+        ],
+        culprit: null,
+        group: { lead: 20, restatements: [22, 24] },
+        residual: null,
+      },
+    ],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: null,
+    why: [
+      '20박 조정 → 21박부터 c = n mod 4, pins [1] → n ≡ 1 (mod 4) 에만 발화: 21 통과, 23(필수) 발화 없음: F = 23(required)',
+      '22박 조정은 22박 시작 상태(4·0)와 같은 값 → noop. 24 도 같은 값이지만 박 ≥ F 라 후보 아님',
+      '20 만 빼면 22박 조정이 2·0 → 4·0 으로 바꾸는 진짜 조정이 되어 23 발화 없음 ✗. 8·6·4·2 는 조립 행동 ✗(WHY_SETUP_FAIL) → culprit 없음(시험 5회)',
+      '묶음(6회째): 20 + F 전 재진술 22 + F 뒤 재진술 24(24 < untilBeat 47) — 묶음 시험은 F 까지라 20·22 만으로 23 통과, 24 는 residual 이어 가기에서 빠짐 → culpritGroup = 20 + [22, 24]',
+      'residual: 20·22·24 를 모두 빼면 A → 47박까지 꼬리 실패 없음 → null. (대조: 24 를 남기면 25박부터 4·0 → 25 발화·27 발화 없음 → residual 27 — 테스트가 처음부터 확인)',
+      '첫 실패 47: 21박부터 회전팔은 n ≡ 1 (mod 4) 에만 토글(21·25·…·41 여섯 번), 목표는 21~43 홀수 박 12번 → 43박 뒤 같은 자세 → 44 통과, 45 둘 다 토글 통과, 46 통과, 47 목표만 토글 → POST_EXIT_CUE(required)',
+    ],
+  },
+  {
+    id: 'X1',
+    title: 'X1: O12 + 40박 맏이 날개 바퀴 정지(두 역할 동시 고장)',
+    levelId: 'main',
+    items: X1_ITEMS,
+    issues: [],
+    firstFailure: { beat: 44, reason: 'POST_EXIT_CUE', roleId: 'tail' },
+    roles: [
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 31,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: none(),
+        candidates: [dev(30, 'dul', 'stop'), ...A_TAIL8],
+        tests: [[30, true]],
+        culprit: { beat: 30, actor: 'dul', type: 'stop', via: 'device' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'wing',
+        actorId: 'mat',
+        handoverBeat: 39,
+        failBeat: 42,
+        failKind: 'required',
+        devices: wingDevices(),
+        intruders: none(),
+        candidates: [dev(40, 'mat', 'stop'), ...A_WING8],
+        tests: [[40, true]],
+        culprit: { beat: 40, actor: 'mat', type: 'stop', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['jaw'],
+    suspicion: null,
+    why: [
+      '꼬리: O12 그대로 — 30 정지 → 31(필수) 발화 없음: H19 F31, culprit 30. residual: 30 을 빼면 32박 가동이 "이미 가동 중"으로 거부되고 2·0 그대로 → 44박까지 꼬리 실패 없음 → null',
+      '날개: M13 과 같음 — 40 정지 → 41박부터 멈춤 → 42(필수) 쌍못 발화 없음: H39 F42, culprit 40(맏이). residual(44 까지): 40 을 빼면 A → null',
+      '첫 실패 44: O12 와 같은 꼬리 걸쇠 유지(멈춘 채 틀린 자세, moved=false). 날개 42·43 실패는 잠금 전 오차만 — 패널 실패 박 44 까지 날개도 어긋남(G6 다른 부위 줄)',
+    ],
+  },
+  {
+    id: 'S1',
+    title: 'S1: A + 20박 둘째 꼬리 바퀴 주기 2·위상 1(짝수 박 발화)',
+    levelId: 'main',
+    items: S1_ITEMS,
+    issues: [],
+    firstFailure: { beat: 43, reason: 'SUSPICION' },
+    roles: [
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 21,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: none(),
+        candidates: [dev(20, 'dul', 'tune'), ...A_TAIL8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'dul', type: 'tune', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['jaw', 'wing'],
+    suspicion: {
+      failBeat: 43,
+      limit: 100,
+      runs: [
+        { from: 5, to: 7, added: 8, roles: ['tail'] },
+        { from: 21, to: 43, added: 92, roles: ['tail'] },
+      ],
+      peak: { from: 21, to: 43 },
+      focus: tailDevices(),
+      orderHead: [
+        { beat: 20, actor: 'dul', type: 'tune' },
+        { beat: 8, actor: 'dul', type: 'start' },
+        { beat: 6, actor: 'dul', type: 'attach' },
+        { beat: 4, actor: 'dul', type: 'install' },
+        { beat: 2, actor: 'dul', type: 'tune' },
+        { beat: 9, actor: 'mat', type: 'attach' },
+      ],
+      tests: [[20, true]],
+      culprit: { beat: 20, actor: 'dul', type: 'tune' },
+      after: 8,
+    },
+    why: [
+      '20박 조정 → 21박부터 c = (n+1) mod 2 = 1 ⇔ n 짝수 → 홀수 필수 박엔 발화 없음(21 = F), 짝수 빈 박에 발화(움직임 → 잠금 전 걸쇠 유지 검사 실패, R-7.4b)',
+      '의심: 5·7 +8, 21~43 매 박 +4(홀수 = 필수 큐, 짝수 = 걸쇠 유지) → 8 + 92 = 100 → 43박 SUSPICION. runs 5–7 · 21–43(꼬리), peak S = 21',
+      'Z = 꼬리 장치(회전팔·못·꼬리 바퀴). focus 를 S 직전부터(20·8·6·4·2), 그다음 나머지(9 래치…) → 20 조정을 빼면 A → 43박 의심 8: culprit 20, after 8 — blameRoleCue 꼬리 culprit(20)과 같음(UI (1) 갈래 유지)',
+    ],
+  },
+  {
+    id: 'S3',
+    title: 'S3: A + 12박 둘째 턱 바퀴 정지 + 20박 꼬리 바퀴 2·1',
+    levelId: 'main',
+    items: S3_ITEMS,
+    issues: [],
+    firstFailure: { beat: 41, reason: 'SUSPICION' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 16,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: none(),
+        candidates: [dev(12, 'dul', 'stop'), ...A_JAW8],
+        tests: [[12, true]],
+        culprit: { beat: 12, actor: 'dul', type: 'stop', via: 'device' },
+        group: null,
+        residual: null,
+      },
+      {
+        roleId: 'tail',
+        actorId: 'dul',
+        handoverBeat: 19,
+        failBeat: 21,
+        failKind: 'required',
+        devices: tailDevices(),
+        intruders: none(),
+        candidates: [dev(20, 'dul', 'tune'), ...A_TAIL8],
+        tests: [[20, true]],
+        culprit: { beat: 20, actor: 'dul', type: 'tune', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['wing'],
+    suspicion: {
+      failBeat: 41,
+      limit: 100,
+      runs: [
+        { from: 5, to: 7, added: 8, roles: ['tail'] },
+        { from: 16, to: 41, added: 92, roles: ['jaw', 'tail'] },
+      ],
+      peak: { from: 16, to: 41 },
+      focus: { actuators: ['clamp', 'tailArm'], signals: ['jawNail', 'tailNail'], wheels: ['jawWheel', 'tailWheel'] },
+      orderHead: [{ beat: 12, actor: 'dul', type: 'stop' }],
+      tests: [[12, true]],
+      culprit: { beat: 12, actor: 'dul', type: 'stop' },
+      after: 92,
+    },
+    why: [
+      '턱: 12 정지(둘째 — 엉덩 열 자리에서 턱 바퀴(3레일·3열)에 손이 닿음) → 13박부터 멈춤 → 16(턱 필수, 16 mod 4 = 0) 발화 없음: H8 F16, culprit 12(시험 1회), residual(41 까지) null',
+      '꼬리: S1 과 같음 → H19 F21 culprit 20, residual null',
+      '의심: 5·7 +8 · 16·20(턱) +8 · 21~41 매 박 +4(21박 × 4 = 84) → 100 → 41박 SUSPICION. runs: 5–7 · 16–41(16→20 은 턱 주기 4 이내, 20→21 연속; +92). peak S = 16',
+      'focus 를 S 직전부터 → 12 정지를 빼면 턱은 정상, 꼬리만 21~41 +84 → 41박 의심 92 < 100·실패 없음: culprit 12, after 92(한도 바로 아래 — 꼬리 20 조정도 원인. UI 는 (1) 역할 큐 culprit 과 G6 다른 부위 줄을 먼저 씀)',
+    ],
+  },
+  {
+    id: 'S4',
+    title: 'S4: A + 12박 둘째 턱 바퀴 2·0 + 20박 맏이 날개 바퀴 4·0',
+    levelId: 'main',
+    items: S4_ITEMS,
+    issues: [
+      [42, 'mat', 'REQUIRED_BEAT_CONFLICT'],
+      [43, 'mat', 'REQUIRED_BEAT_CONFLICT'],
+    ],
+    firstFailure: { beat: 41, reason: 'SUSPICION' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 14,
+        failKind: 'hold',
+        devices: jawDevices(),
+        intruders: none(),
+        candidates: [dev(12, 'dul', 'tune'), ...A_JAW8],
+        tests: [[12, true]],
+        culprit: { beat: 12, actor: 'dul', type: 'tune', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['tail', 'wing'],
+    suspicion: {
+      failBeat: 41,
+      limit: 100,
+      runs: [
+        { from: 5, to: 7, added: 8, roles: ['tail'] },
+        { from: 14, to: 18, added: 8, roles: ['jaw'] },
+        { from: 21, to: 41, added: 84, roles: ['jaw', 'wing'] },
+      ],
+      peak: { from: 21, to: 41 },
+      focus: {
+        actuators: ['clamp', 'tailArm', 'wingArm'],
+        signals: ['jawNail', 'tailNail', 'wingNail'],
+        wheels: ['jawWheel', 'tailWheel', 'wingWheel'],
+      },
+      orderHead: [
+        { beat: 20, actor: 'mat', type: 'tune' },
+        { beat: 12, actor: 'dul', type: 'tune' },
+      ],
+      tests: [[20, true]],
+      culprit: { beat: 20, actor: 'mat', type: 'tune' },
+      after: 36,
+    },
+    why: [
+      '턱: 12 조정 → 13박부터 c = n mod 2 ∈ {0} ⇔ n 짝수 → 14(턱 빈 박) 발화 → 창 안 집게가 움직여 걸쇠 유지 검사 실패: H8 F14(hold), culprit 12, residual null(이후 14·18·…·38 이 같은 이유)',
+      '날개: 20 조정 4·0 → 21박부터 c = n mod 4 ∈ {0,1} ⇔ n ≡ 0,1 (빈 박)에 발화, 필수 박(≡2,3)엔 발화 없음 → 39박 교대 실패 → H 없음 → null. 맏이는 날개를 쥔 채 42·43(날개 필수 박) 퇴장 거부. 꼬리는 실패 없음 → null',
+      '의심: 5·7 +8 · 14·18(턱) +8 · 21~41 매 박 +4(+84: 날개 빈 박 움직임·필수 박 미발화, 턱 n≡2 박) → 100 → 41박 SUSPICION. 18→21 은 3박 차이이고 21 에 실패한 역할은 날개뿐 → 다른 구간. peak 21–41, S = 21',
+      'focus 를 S 직전부터: 20 날개 조정 → 빼면 날개 정상, 턱만 14·18·22·26·30·34·38 → 8 + 28 = 36 < 100: culprit 20(맏이), after 36',
+    ],
+  },
+  {
+    id: 'R1a',
+    title: 'R1a: 리허설 1 A − 9박 퇴장 + 9박 막내 턱 바퀴 정지 + 10박 퇴장',
+    levelId: 'rehearsal1',
+    items: R1A_ITEMS,
+    issues: [],
+    firstFailure: { beat: 12, reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: 'maknae',
+        handoverBeat: 8,
+        failBeat: 12,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: none(),
+        candidates: [dev(9, 'maknae', 'stop'), dev(5, 'maknae', 'start'), dev(3, 'maknae', 'tune'), dev(2, 'maknae', 'attach'), dev(1, 'maknae', 'shift')],
+        tests: [[9, true]],
+        culprit: { beat: 9, actor: 'maknae', type: 'stop', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: [],
+    suspicion: null,
+    why: [
+      '리허설 1: 1 집게 옮기기(3레일 → 2레일·1열)·2 못·3 위상 0·5 가동·8 교대. 9 정지 → 10박부터 멈춤 → 12(필수) 발화 없음: H8 F12, culprit 9(시험 1회)',
+      '막내 10박 퇴장 → 잠금 10. 11(빈 박) 걸쇠 유지: 집게는 8박 snap 뒤 닫힘, 목표도 닫힘 → 통과. 12 → POST_EXIT_CUE(required). residual(untilBeat 12 = F) null',
+    ],
+  },
+  {
+    id: 'R2a',
+    title: 'R2a: 리허설 2 A + 2박 막내 턱 바퀴 정지(사전 설치 역할 H = 0)',
+    levelId: 'rehearsal2',
+    items: R2A_ITEMS,
+    issues: [],
+    firstFailure: { beat: 8, reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    roles: [
+      {
+        roleId: 'jaw',
+        actorId: null,
+        handoverBeat: 0,
+        failBeat: 4,
+        failKind: 'required',
+        devices: jawDevices(),
+        intruders: none(),
+        candidates: [dev(2, 'maknae', 'stop')],
+        tests: [[2, true]],
+        culprit: { beat: 2, actor: 'maknae', type: 'stop', via: 'device' },
+        group: null,
+        residual: null,
+      },
+    ],
+    nullRoles: ['wing'],
+    suspicion: null,
+    why: [
+      '리허설 2 턱은 처음부터 집게(2레일·1열)·못·가동 중인 턱 바퀴(주기 4·위상 0)가 맡고 아무 배우도 쥐지 않음 → H = 0, D = 0박 상태의 연결 장치(집게·못·턱 바퀴)',
+      '2 정지(막내 자리 3레일·2열에서 턱 바퀴 3레일·3열에 손이 닿음) → 3박부터 멈춤 → 4(턱 필수) 발화 없음: F = 4(required). 후보는 2 정지 하나 → 빼면 4 발화·통과: culprit 2(막내)',
+      '첫 실패 8: 막내 7박 퇴장 → 잠금 7(마감 배우는 막내뿐) → 8(턱 필수) POST_EXIT_CUE. 4박 실패는 잠금 전 오차 +4 뿐(한도 20). 날개는 맏이가 계속 쥠(교대 없음) → null. residual(8 까지) null',
+    ],
+  },
+];
+
+/** T1-위상1(T1P1): T1 의 5박 턱 바퀴 위상 0 → 1(집게는 해법 A 와 같은 2레일·1열, 못은 턱 부채에) */
+export const T1P1_ITEMS: Item[] = editItems(T1_ITEMS, [[5, 'maknae']], [[5, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 1 }]]);
+
+export interface RelinkPhaseCase {
+  id: 'T1P1' | 'T1' | 'T2';
+  title: string;
+  items: Item[];
+  handoverOk: boolean;
+  phaseFix: { wheel: 'jawWheel'; period: 4; phase: number } | null;
+  anySubposeOk: boolean;
+  /** phaseFix 를 실제 계획으로: 이 (박, 배우)에 '조정(주기 그대로·위상 p)'을 넣고 3박 못을 집게로 → 교대 성공 */
+  realTune: { beat: number; actor: 'maknae' } | null;
+  why: string[];
+}
+
+export const RELINK_PHASE_CASES: readonly RelinkPhaseCase[] = [
+  {
+    id: 'T1P1',
+    title: 'T1-위상1: 3박 못을 빨래집게로 다시 걸어도 위상 1 이면 8박 교대 실패 → 위상 0 가정이면 성공',
+    items: T1P1_ITEMS,
+    handoverOk: false,
+    phaseFix: { wheel: 'jawWheel', period: 4, phase: 0 },
+    anySubposeOk: true,
+    realTune: { beat: 7, actor: 'maknae' },
+    why: [
+      '6박 가동 → 7박부터, 위상 1: c = (n+1) mod 4 ∈ pins [0] ⇔ n ≡ 3 → 7박 발화(snap), 8박 발화 없음 → 8박 집게가 닫힌 채: q1(활짝이어야 함) IoU 낮음, q3(닫힘) 은 맞음 → handoverOk false, anySubposeOk true',
+      '8박 시작 상태에서 위상 p: c = (8+p) mod 4 = 0 ⇔ p = 0 → 위상 0 이 처음 성공(0..3 오름차순) → phaseFix {턱 바퀴, 주기 4, 위상 0}. 8박에 발화하면 T1(해법 A 자리 집게)과 같은 교대',
+      '실제 계획: 막내 7박(턱 빈 박, T1 에서 비어 있음)에 "턱 바퀴 주기 4·위상 0" 조정 → 박 끝 적용(R-5.9)이라 8박 시작 위상 0 = 가정과 같은 상태 → 처음부터 시뮬레이션해도 8박 교대 성공',
+    ],
+  },
+  {
+    id: 'T1',
+    title: 'T1: 다시 걸면 바로 성공 → phaseFix 없음',
+    items: T1_ITEMS,
+    handoverOk: true,
+    phaseFix: null,
+    anySubposeOk: true,
+    realTune: null,
+    why: ['위상 0 이라 8박 발화 → 해법 A 와 같은 교대 성공. 위상 가정 시험은 교대가 실패할 때만'],
+  },
+  {
+    id: 'T2',
+    title: 'T2: 3레일 집게(작은 그림자) — 어느 위상도 모자람',
+    items: T2_ITEMS,
+    handoverOk: false,
+    phaseFix: null,
+    anySubposeOk: false,
+    realTune: null,
+    why: [
+      '위상 0 에서 이미 8박 발화하지만 3레일 집게 그림자가 작아 q1·q3 모두 < 0.80 → anySubposeOk false',
+      '위상 1·2·3 은 c = (8+p) mod 4 ≠ 0 → 8박 발화 없음 → 집게가 닫힌 채라 q1 은 더 나쁨 → phaseFix null(UI: T2 문구 그대로)',
+    ],
+  },
+];
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 8단계 보완: 처방 따라하기 검증(phase8/follow)의 막는 결함 B1·B2 와 개선 I-c 재현 계획(같은 변이를 기준 해법 항목으로 다시 적음).
+//  B1 = 의심 반사실이 '실패한 교대의 장치 자체'를 빼라고 처방(따르면 교대가 영영 불가) → 교대 보존 검사 + 값 바꾸기·넣기 가정 시험
+//  B2 = 멈춘 바퀴 교대 처방 '교대 전 박에 바퀴 가동'을 계산 없이 단정(토글 홀짝·위상이 틀리면 따라도 같은 실패) → probeWheelStart
+//  I-c = 의심 (1) 갈래 역할 큐 culprit 이 의심을 내리지 못함 → culpritSuspicion 으로 확인해 아니면 (2) 로
+// 손 셈 근거(위 R-6.2·R-6.3 에 더해): 해법 B 꼬리 = 꼬리 부채(toggle 아닌 캠 — 절대 자세 profile[c])·꼬리 캠(주기 4), 2박 꼬리 바퀴 주기 4·위상 0,
+//  10박 가동, 15박 교대. 캠은 c = (n + 위상) mod 4 의 자세를 그대로 그리므로 위상이 틀리면 매 박 자세가 목표에서 어긋난다(꼬리 큐·걸쇠 유지 실패).
+//  꼬리 바퀴 기본값은 주기 4·위상 1(stage), 날개 바퀴 기본값 주기 4·위상 0.
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** B1 (M-main-81068): 해법 B 의 둘째 2박 꼬리 바퀴 조정을 주기 4·위상 3 으로(위상 하나만 틀림) — 32박 SUSPICION */
+export const B1_PHASE_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[2, 'dul']], [[2, 'dul', tuneTail(4, 3)]]);
+/** B1 (M-main-81004·81067 꼴): 해법 B 에서 둘째 2박 꼬리 바퀴 조정을 뺌(기본값 4·1 로 돎) */
+export const B1_NOTUNE_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[2, 'dul']]);
+/** B1 (M-main-81043): 해법 B 의 맏이 1박 날개 부채를 3레일·2열 대신 2레일·3열에 설치 — 다른 배우(둘째)의 꼬리 부채 설치를 짚던 사례 */
+export const B1_WINGCELL_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[1, 'mat']], [[1, 'mat', { type: 'install', tool: 'wingFan', cell: { r: 1, c: 2 } }]]);
+/** B1 (M-main-81003): 해법 A 에서 맏이 5박 날개 바퀴 조정(4·2)을 뺌 — '8박 가동을 빼거나…'를 짚던 사례 */
+export const B1_WINGTUNE_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[5, 'mat']]);
+/** B2 (M-main-81037): 해법 A 에서 둘째 8박 꼬리 바퀴 가동을 뺌 — 19박 꼬리 교대 실패(바퀴가 멈춘 꼬리 회전팔) */
+export const B2_NOSTART_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[8, 'dul']]);
+/** B2 (M-r1-82014): 리허설 1 해법 A 의 3박 턱 바퀴 조정 4·0 → 4·3 + 6박 막내 턱 바퀴 정지 — 8박 턱 교대 실패 */
+export const B2_REH1_ITEMS: Item[] = editItems(REH1_A_ITEMS, [[3, 'maknae']], [
+  [3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 3 }],
+  [6, 'maknae', { type: 'stop', wheel: 'jawWheel' }],
+]);
+/** B2 (T1-미가동, 7단계 검토관 적대 사례): T1(못을 턱 부채(2레일·2열)에 건 계획)에서 6박 턱 바퀴 가동을 뺌 */
+export const B2_T1_NOSTART_ITEMS: Item[] = editItems(T1_ITEMS, [[6, 'maknae']]);
+/** I-c (M-main-81012): 해법 B + 둘째 12박 꼬리 부채를 1레일·5열로 옮기기 + 맏이 21박 턱 바퀴 정지 — 34박 SUSPICION */
+export const IC_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [], [
+  [12, 'dul', { type: 'shift', actuator: 'tailFan', cell: { r: 0, c: 4 } }],
+  [21, 'mat', { type: 'stop', wheel: 'jawWheel' }],
+]);
+
+/**
+ * B1·B2·I-c 기대값(손 셈 — why). 엔진 출력이 아니라 규칙에서 정한 값이며, 테스트는 처방을 적용한 계획을 처음부터 simulate 해 다시 확인한다.
+ */
+export const SUPP8_WHY = {
+  B1_PHASE: [
+    '꼬리 캠 c = (n + 3) mod 4: 해법 B(위상 0)와 다른 자세 → 10박 가동 뒤 매 박 꼬리 큐·걸쇠 유지 실패(오차 +4) → 32박 의심 100',
+    '4박 꼬리 부채 설치를 빼면 꼬리 창에 장치가 없어 15박 교대 전까지 둘째가 손으로 맞게 연기 → 32박까지 의심은 한도 미만이지만 15박 교대는 장치가 없어 실패(교대 보존 검사에 걸림)',
+    '2박 조정을 위상 0 으로 바꾸면 해법 B 그대로 → 15박 교대 성공·끝까지 성공(위상 0..3 오름차순 중 처음)',
+  ],
+  B1_NOTUNE: ['조정이 없으면 기본 위상 1 → 위와 같은 꼴. 빈 칸(둘째 2박)에 주기 4·위상 0 조정을 넣으면 해법 B 그대로'],
+  B1_WINGCELL: [
+    '날개 부채를 2레일·3열에 두면 그림자가 꼬리·날개 창 모두에 어긋나게 듦 → 15박 꼬리·31박 날개 교대 실패, 의심 누적',
+    '설치를 빼면 날개 교대 장치가 없어짐(교대 보존 검사에 걸림). 설치 칸을 3레일·2열(해법 B 자리)로 바꾸면 해법 B 그대로 → 두 교대 모두 성공',
+  ],
+  B1_WINGTUNE: ['날개 바퀴가 기본 위상 0 으로 돌면 c = n mod 4 ∈ {0,1}(쌍못) ⇔ n ≡ 0,1 — 날개 필수 박(n ≡ 2,3)과 어긋남 → 9박부터 날개 큐 실패', '8박 가동 전 빈 칸에 주기 4·위상 2 조정을 넣으면 해법 A 와 같은 발화'],
+  B2_NOSTART: [
+    '꼬리 회전팔은 toggle(발화마다 반대 자세), 바퀴 주기 2·위상 0 → 가동 뒤 홀수 박마다 발화. 19박 교대 = 19박에 발화해 목표 자세로 가야 함',
+    's 박에 가동하면 s+1 박부터 홀수 박 발화: s+1..19 의 홀수 박 수 = (19 − s)/2 올림. 해법 A(8박 가동)는 9..19 의 6번 → 짝수 번',
+    '18박 가동: 19 한 번(홀수 번) → 자세가 반대 → 교대 실패. 16박: 17·19 두 번(짝수) → 성공. 가장 늦은 성공 박 = 16(12·8 도 성공, 18·14·10 은 홀수 번이라 실패)',
+  ],
+  B2_REH1: [
+    '위상 3: 턱 못 pins [0] → c = (n+3) mod 4 = 0 ⇔ n ≡ 1 — 6박 정지 전 5박(n ≡ 1) 발화 snap, 8박엔 바퀴가 멈춰 발화 없음',
+    '가동만 넣으면(7박 — 6박 정지 뒤 빈 박): 8박 c = (8+3) mod 4 = 3 ≠ 0 → 발화 없음 → 실패. 3박 조정을 위상 0 으로 + 7박 가동 → 8박 c = 0 발화 → 성공',
+  ],
+  B2_T1_NOSTART: ['못이 걸린 턱 부채(2레일·2열)는 목표와 거의 안 겹침(T1) → 가동만으로는 실패. 3박 못을 빨래집게(2레일·1열)로 옮겨 걸고 7박 가동 → 8박 발화(위상 0) → T1 의 다시 걸기와 같은 교대 성공'],
+  IC: [
+    '12박 꼬리 부채를 1레일·5열로 옮기면 꼬리 그림자가 어긋나 13박부터 꼬리 큐 실패(오차 대부분), 21박 턱 정지는 24박 턱 큐만 어긋나게 함',
+    '21박 정지를 빼도 꼬리 오차가 그대로라 34박 의심 ≥ 100 → (1) 턱 culprit 은 의심을 못 내림 → (2) 12박 옮기기를 빼면 34박까지 의심 < 100',
+  ],
+} as const;

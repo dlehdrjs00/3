@@ -63,8 +63,18 @@ export function hideToast(): void {
   if (toastTimer !== undefined) window.clearTimeout(toastTimer);
 }
 
-/** 화면에는 보이지 않는 스크린리더 알림(aria-live polite) — 예약 확인·박 진행 알림이 함께 쓰는 하나의 영역(O-18) */
-export function announce(msg: string): void {
+/** 아직 영역에 쓰지 않은(30ms 대기 중) 알림과 그 타이머 — 짧은 사이에 겹친 알림은 마지막 것만 쓴다(전과 같은 최종 문구) */
+let livePending: string | null = null;
+let liveTimer: number | undefined;
+/** 잠깐 지키는 알림(hold): 그 시간 안에 오는 다른 알림 끝에 이어 붙여 덮어쓰이지 않게 한다 */
+let liveHold: { text: string; until: number } | null = null;
+
+/**
+ * 화면에는 보이지 않는 스크린리더 알림(aria-live polite) — 예약 확인·박 진행 알림이 함께 쓰는 하나의 영역(O-18).
+ * append: 같은 조작에서 먼저 낸 알림이 아직 쓰이기 전이면 그 뒤에 ' · '로 이어 붙인다(예: 예약 확인 · 낡은 실패 패널 닫힘, G8-3).
+ * hold(ms): 이 알림을 그 시간 동안 지킨다 — 곧이어 오는 다른 알림(초점이 옮겨 간 후보의 상세 줄 등) 끝에 붙여, 마지막 문구에서 빠지지 않게.
+ */
+export function announce(msg: string, opts: { append?: boolean; hold?: number } = {}): void {
   let el = document.getElementById('sr-live');
   if (!el) {
     el = document.createElement('div');
@@ -76,10 +86,19 @@ export function announce(msg: string): void {
     el.setAttribute('data-testid', 'sr-live');
     document.body.appendChild(el);
   }
+  let text = opts.append && livePending ? `${livePending} · ${msg}` : msg;
+  const now = Date.now();
+  if (liveHold && now >= liveHold.until) liveHold = null;
+  if (opts.hold) liveHold = { text: msg, until: now + opts.hold };
+  else if (liveHold && !text.includes(liveHold.text)) text = `${text} · ${liveHold.text}`;
   el.textContent = '';
+  livePending = text;
+  if (liveTimer !== undefined) window.clearTimeout(liveTimer);
   const target = el;
-  window.setTimeout(() => {
-    target.textContent = msg;
+  liveTimer = window.setTimeout(() => {
+    target.textContent = text;
+    livePending = null;
+    liveTimer = undefined;
   }, 30);
 }
 

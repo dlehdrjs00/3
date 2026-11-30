@@ -3,6 +3,7 @@
  * until: tap(‘다음’ 버튼) / planned(그 종류 행동을 예약) / beat(커서가 그 박에 도달).
  */
 import type { Action, CellRef, TutorialStep } from '../core/types';
+import { actionTargetCell, autoPassNote } from './a11y';
 import { h } from './dom';
 
 export interface TutorialHost {
@@ -16,16 +17,16 @@ export interface TutorialHost {
   visibleBottom?(r: DOMRect): number;
   /** 단계가 바뀌어 보인 뒤(화면이 키보드 사용자의 초점을 '한 박'으로 옮기는 등) */
   onStep?(step: TutorialStep): void;
+  /**
+   * 지금 계획이 이 직접 예약(planned) 단계를 이미 만족하나(8단계 G8-4, a11y.ts plannedStepSatisfied) — 그러면 그 단계를 자동으로 넘긴다.
+   * 안내 다시 보기·안내보다 먼저 예약해 둔 경우 '이미 한 예약을 다시 하라'에 갇히지 않게.
+   */
+  planSatisfied?(step: TutorialStep): boolean;
 }
 
-/** 예약 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음) */
+/** 예약 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음) — 자동 통과 판정(a11y.ts)과 같은 규칙 */
 function targetCell(a: Action): CellRef | null {
-  if (a.type === 'install' || a.type === 'shift') return a.cell;
-  if (a.type === 'move') {
-    const last = a.path[a.path.length - 1];
-    return last && 'r' in last ? last : null;
-  }
-  return null;
+  return actionTargetCell(a);
 }
 
 export class TutorialRunner {
@@ -71,6 +72,13 @@ export class TutorialRunner {
   }
 
   private show(): void {
+    // 직접 예약 단계를 지금 계획이 이미 만족하면 자동으로 넘긴다(G8-4) — 넘긴 단계 번호는 힌트 자리에 남긴다.
+    // 마지막 단계는 넘기지 않는다(생성 중에 안내가 끝나 버리지 않게 — 끝은 늘 사용자의 '시작'·건너뛰기·박 진행)
+    const passed: number[] = [];
+    while (this.idx < this.steps.length - 1 && this.step && this.step.until.kind === 'planned' && this.host.planSatisfied?.(this.step)) {
+      passed.push(this.idx + 1);
+      this.idx++;
+    }
     const st = this.step;
     if (!st) return this.finish(false);
     const hadFocus = this.el.contains(document.activeElement);
@@ -81,12 +89,13 @@ export class TutorialRunner {
     this.countEl.textContent = `${this.idx + 1} / ${this.steps.length}`;
     this.nextBtn.hidden = st.until.kind !== 'tap';
     this.nextBtn.textContent = this.idx === this.steps.length - 1 ? '시작' : '다음';
-    this.hintEl.textContent =
+    const base =
       st.until.kind === 'planned'
         ? '· 직접 예약하면 넘어가요'
         : st.until.kind === 'beat'
           ? `· ${st.until.beat}박까지 진행하면 넘어가요`
           : '';
+    this.hintEl.textContent = passed.length ? `· ${autoPassNote(passed)} ${base}`.trim() : base;
     this.setFocus(st.focus);
     // 키보드로 '다음'을 눌러 그 버튼이 숨으면(직접 예약·박 진행 단계) 초점을 강조한 영역의 첫 버튼으로 옮긴다 — 본문으로 떨어지지 않게
     if (hadFocus && this.nextBtn.hidden && !this.el.contains(document.activeElement)) {

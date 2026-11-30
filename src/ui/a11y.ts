@@ -321,3 +321,84 @@ export function diagDisplayOrder(kinds: ReadonlyArray<'cause' | 'fix'>): number[
   const fixes = kinds.map((k, i) => (k === 'fix' && i !== firstFix ? i : -1)).filter((i) => i >= 0);
   return [firstFix, ...causes, ...fixes];
 }
+
+// ───────────────────────────── 8단계 G8: 안내·패널 흐름 ─────────────────────────────
+
+/**
+ * 연속 재생 중 안내 보류(G8-1): 사용자가 시작한 재생(‘재생’·P·‘계속 보기’)이 박 하나를 끝낸 뒤 안내가 '다음'(tap)·직접 예약(planned)
+ * 단계로 넘어가 있으면 멈춘다(박 진행 단계 3/7·6/7 에서 시작한 재생이 4/7·7/7 을 지나 새지 않게).
+ * 검수 훅(__game.play)이 시작한 재생은 userRun=false 라 멈추지 않는다(E3-8 과 같은 규칙).
+ */
+export function holdStopsPlay(userRun: boolean, active: boolean, step: TutStepLike | null | undefined): boolean {
+  return userRun && tutorialHoldsBeat(active, step);
+}
+
+/**
+ * 겹침 창이 떠 있을 때 받는 단축키(G8-3): Esc 는 늘(닫기). 비모달 실패 원인 패널이면 Backspace(직전 박 되감기)도 —
+ * 되감아 커서가 실패 박 아래로 가면 낡은 패널이 닫힌다. 모달 창(소개·메뉴·결과·복원·내보내기)과 그 밖의 키(N·Space·P·숫자)는 막는다.
+ */
+export function overlayKeyAllowed(key: string, modal: boolean): boolean {
+  if (key === 'Escape') return true;
+  return !modal && key === 'Backspace';
+}
+
+/** 낡은 실패 패널을 닫을 때 #sr-live 문구(G8-3) */
+export const STALE_PANEL_TEXT = '계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인';
+
+/**
+ * 실패 원인 패널이 낡았나(G8-3): 패널이 떠 있고(panelBeat ≠ null) 계획이 바뀌었거나(예약·삭제·수정·복원·불러오기)
+ * 커서가 패널의 실패 박 아래로 갔으면(되감기·계획 수정으로 되감김) true — 패널을 닫는다. 커서가 실패 박 이상이고 계획이 그대로면 유지.
+ */
+export function failPanelStale(panelBeat: number | null, planChanged: boolean, cursor: number): boolean {
+  return panelBeat !== null && (planChanged || cursor < panelBeat);
+}
+
+/**
+ * 낡은 패널을 닫은 뒤 초점(G8-3): 초점이 패널 안이었으면 '▶ 한 박'(쓸 수 없으면 controlFallback 순서), 뒤 화면이었으면 그 자리(null).
+ */
+export function stalePanelFocus(focusInPanel: boolean, dis: { rewind: boolean; step: boolean; play: boolean }): ControlId | null {
+  return focusInPanel ? controlFallback(dis) : null;
+}
+
+/** 계획 행동의 최소 모양(core Action 과 같은 필드만) */
+export interface ActionLike {
+  type: string;
+  cell?: { r: number; c: number };
+  path?: ReadonlyArray<unknown>;
+}
+
+/** 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음), 그 밖은 null — 안내 '그 칸' 판정과 같은 규칙 */
+export function actionTargetCell(a: ActionLike): { r: number; c: number } | null {
+  if ((a.type === 'install' || a.type === 'shift') && a.cell) return a.cell;
+  if (a.type === 'move' && a.path && a.path.length) {
+    const last = a.path[a.path.length - 1] as { r?: unknown; c?: unknown } | null;
+    return last && typeof last.r === 'number' && typeof last.c === 'number' ? { r: last.r, c: last.c } : null;
+  }
+  return null;
+}
+
+/**
+ * 지금 계획이 안내의 직접 예약 단계를 이미 만족하나(G8-4): 그 종류 행동이 계획에 있고, 단계가 칸을 정했으면 그 칸을 겨냥한 행동.
+ * 안내 다시 보기(또는 안내보다 먼저 예약해 둔 경우)에 그 단계를 자동으로 넘겨 '예약할 수 없는데 예약하라'에 갇히지 않게 한다.
+ * tap·beat 단계는 false(‘다음’·박 진행으로 넘긴다).
+ */
+export function plannedStepSatisfied(step: TutStepLike, entries: ReadonlyArray<{ action: ActionLike }>): boolean {
+  const u = step.until;
+  if (u.kind !== 'planned') return false;
+  return entries.some((e) => {
+    if (e.action.type !== u.actionType) return false;
+    if (!u.cell) return true;
+    const got = actionTargetCell(e.action);
+    return !!got && got.r === u.cell.r && got.c === u.cell.c;
+  });
+}
+
+/** 안내 다시 보기의 되감기 박(G8-4): 진행한 박이 있으면 0박부터(잠긴 박에서 예약 단계에 갇히지 않게), 이미 0박이면 null(그대로) */
+export function tutorialReplayFrom(cursor: number): number | null {
+  return cursor > 0 ? 0 : null;
+}
+
+/** 자동으로 넘긴 안내 단계 알림(G8-4, 힌트 자리): '2단계는 이미 예약돼 넘김' / '4·5단계는 …' — 단계 번호는 1부터 */
+export function autoPassNote(stepNumbers: ReadonlyArray<number>): string {
+  return stepNumbers.length ? `${stepNumbers.join('·')}단계는 이미 예약돼 넘김` : '';
+}

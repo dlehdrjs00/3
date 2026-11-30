@@ -92,18 +92,25 @@ import {
   controlDisabled,
   controlFallback,
   diagDisplayOrder,
+  failPanelStale,
   focusables,
   HOLD_BUTTON_TITLE,
+  holdStopsPlay,
   intentSelectors,
   keyboardFocused,
   menuKeysText,
+  overlayKeyAllowed,
+  plannedStepSatisfied,
   repeatBlocked,
   rescueOrder,
   shortcutOf,
   spaceSteps,
+  STALE_PANEL_TEXT,
+  stalePanelFocus,
   trapTarget,
   tutorialHoldsBeat,
   tutorialHoldText,
+  tutorialReplayFrom,
   type ControlId,
   type FocusIntent,
   type FocusZone,
@@ -158,6 +165,14 @@ export class PlayScreen {
   inspect: { beat: number; q: Subpose } | null = null;
   private failAck = new Set<string>();
   private failPanelBeat: number | null = null;
+  /** 떠 있는 실패 원인 패널(카드·실패 박) — 계획이 바뀌거나 커서가 실패 박 아래로 가면 닫는다(G8-3) */
+  private openFail: { card: HTMLElement; beat: number } | null = null;
+  /** 낡은 패널 닫기 예약(같은 조작의 다른 알림 뒤에 #sr-live 로 알리려고 마이크로태스크로 미룸). inPanel = 그때 초점이 패널 안이었나 */
+  private staleClose: { inPanel: boolean } | null = null;
+  /** 다음 그리기에서 초점을 진행 조작 버튼으로(낡은 패널을 닫을 때 초점이 패널 안이었으면 — G8-3) */
+  private focusControlNext = false;
+  /** 사용자가 시작한 연속 재생인가(‘재생’·P·‘계속 보기’) — 박마다 안내 보류를 본다(G8-1). 검수 훅 play() 는 false */
+  private userRun = false;
   private resultShown = false;
   private drag: DragState | null = null;
   private tutorial: TutorialRunner | null = null;
@@ -264,6 +279,7 @@ export class PlayScreen {
           if (this.inspect && this.inspect.beat > this.session.cursor) this.inspect = null;
           if (this.lastFailBeat !== null && this.lastFailBeat > this.session.computedUntil) this.lastFailBeat = null;
         }
+        this.checkStalePanel(!!c.plan);
         this.persist();
         this.invalidate(true);
       }),
@@ -507,6 +523,8 @@ export class PlayScreen {
       } else if (!wide && this.elAction.parentElement !== this.elDock) {
         this.elDock.insertBefore(this.elAction, this.elControls);
         this.elAction.classList.remove('panel', 'in-grid');
+        // 실패 패널 호스트가 도크에 있으면 다시 진행 조작 줄 바로 앞으로(G8-5 — 패널 다음 Tab 이 '되감기')
+        if (this.elOverlay.parentElement === this.elDock) this.placeOverlayHost(false);
       }
       this.dockRef = 0;
       this.invalidate(true);
@@ -816,6 +834,18 @@ export class PlayScreen {
    * '아직 activeElement 인가'만 보지 않고 쓸 수 있는지까지 본다.
    */
   private restoreFocus(keep: ReturnType<PlayScreen['captureFocus']>): void {
+    // 낡은 실패 패널을 닫았고 초점이 패널 안이었음(G8-3): 진행 조작 버튼('▶ 한 박' 먼저)으로
+    if (this.focusControlNext) {
+      this.focusControlNext = false;
+      const b = this.elOverlay.firstChild ? null : this.controlButton();
+      if (b) {
+        this.focusIntent = null;
+        this.focusCat = null;
+        this.focusStepNext = false;
+        b.focus({ preventScroll: true });
+        return;
+      }
+    }
     // 안내가 '박 진행' 단계로 넘어감(키보드 사용자): 분류 버튼 대신 '▶ 한 박'으로 — Space 가 분류 버튼을 누르는 함정(O-13) 방지
     if (this.focusStepNext) {
       this.focusStepNext = false;
@@ -2066,10 +2096,10 @@ export class PlayScreen {
     this.step();
   }
 
-  /** 사용자의 '재생'(버튼·P): 안내 보류 중이면 재생하지 않고 이유를 알린다 */
+  /** 사용자의 '재생'(버튼·P·‘계속 보기’): 안내 보류 중이면 재생하지 않고 이유를 알린다. 재생 중에도 박마다 보류를 본다(G8-1) */
   userPlay(): void {
     if (this.holdNotice()) return;
-    this.play();
+    this.play(true);
   }
 
   /** 한 박 진행(같은 stepBeat 캐시). 애니메이션은 표시만 */
@@ -2107,16 +2137,19 @@ export class PlayScreen {
     this.pause();
     this.anim = null;
     this.inspect = null;
-    this.closeOverlay();
+    // 실패 원인 패널은 여기서 닫지 않는다 — 되감아 커서가 실패 박 아래로 가면 세션 알림(checkStalePanel)이 닫고 알린다(G8-3)
+    if (!this.openFailShown()) this.closeOverlay();
     this.session.rewind();
     this.resultShown = false;
     this.failPanelBeat = null;
     this.invalidate(true);
   }
 
-  play(): void {
+  /** 연속 재생. user = 사용자가 시작함(userPlay) — 박마다 안내 보류를 보고 멈춘다(G8-1). 검수 훅(__game.play)은 user=false */
+  play(user = false): void {
     if (this.playing || this.loading) return;
     if (this.session.cursor >= this.session.total) return;
+    this.userRun = user;
     this.playing = true;
     this.inspect = null;
     this.closeOverlay();
@@ -2156,6 +2189,12 @@ export class PlayScreen {
       const rep = s.step();
       if (!rep) break;
       if (this.afterBeat(rep, true)) return;
+      // 박 진행 단계(3/7·6/7)에서 시작한 재생이 다음 '다음'·직접 예약 단계로 넘어갔으면 멈추고 보류 힌트(G8-1)
+      if (token === this.playToken && holdStopsPlay(this.userRun, !!this.tutorial?.active, this.tutorial?.step)) {
+        this.pause();
+        this.holdNotice();
+        return;
+      }
     }
     if (token === this.playToken) {
       this.playing = false;
@@ -2632,8 +2671,9 @@ export class PlayScreen {
         return;
       }
     }
-    // 겹침 창이 떠 있으면 단축키를 막는다(Esc = 닫기만)
-    if (this.elOverlay.firstChild && k !== 'Escape') return;
+    // 겹침 창이 떠 있으면 단축키를 막는다(Esc = 닫기만). 비모달 실패 원인 패널이면 Backspace(되감기)도 받는다 —
+    // 되감아 커서가 실패 박 아래로 가면 낡은 패널이 닫힌다(G8-3, a11y.ts overlayKeyAllowed)
+    if (this.elOverlay.firstChild && !overlayKeyAllowed(k, this.modalOpen() || !this.openFailShown())) return;
     if (document.activeElement === this.bsCanvas && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Tab'].includes(k)) return;
     // 자동 반복(e.repeat)은 기본 동작만 막고 무시한다 — 키를 누르고 있어도 박이 연달아 넘어가거나 배우 선택이 깜빡이지 않게(E3-1)
     const rep = repeatBlocked(k, e.code, e.repeat);
@@ -2801,6 +2841,7 @@ export class PlayScreen {
     // inert 는 반드시 먼저 푼다 — 남으면 뒤 화면 전체가 막히고, 초점을 되돌릴 버튼도 inert 라 초점이 BODY 로 떨어진다
     this.setBackgroundInert(false);
     this.failPanelBeat = null;
+    this.openFail = null;
     const ret = this.overlayReturn;
     this.overlayReturn = null;
     if (!had || !restore || !ret || this.disposed) return;
@@ -2829,6 +2870,8 @@ export class PlayScreen {
       this.overlayReturn = { el: opener, testid: opener?.getAttribute('data-testid') ?? null, fallback };
     }
     clear(this.elOverlay);
+    this.openFail = null;
+    this.placeOverlayHost(modal);
     // 모달(배경이 어두워지는 창)이면 뒤 화면을 inert 로(스크린리더 가상 커서·클릭·Tab 모두 막힘), 닫으면 해제(O-18).
     // 실패 패널(modal=false)은 뒤 화면을 그대로 둔다 — 터치로 뒤 화면을 보고 만질 수 있게. 그래서 aria-modal 도 붙이지 않는다(E3-2)
     this.setBackgroundInert(modal);
@@ -2844,6 +2887,54 @@ export class PlayScreen {
     this.elOverlay.appendChild(wrap);
     const f = card.querySelector<HTMLElement>('button, textarea, input');
     (f ?? card).focus({ preventScroll: true });
+  }
+
+  /**
+   * 겹침 창 호스트의 DOM 자리(G8-5, O-22). 보이는 자리는 position:fixed 그대로라 바뀌지 않는다.
+   * - 비모달(실패 원인 패널): 진행 조작 줄(되감기·한 박·재생) 바로 앞 — 패널 마지막 버튼에서 Tab 이 문서 밖(BODY)으로 나가지 않고
+   *   '되감기'로 이어지며, 거기서 Shift+Tab 으로 패널에 돌아온다. 도크 안에서는 display:contents(도크 높이·틈 불변).
+   * - 모달: 플레이 화면 맨 끝(뒤 화면 inert 대상에서 빠지는 맨 바깥 자식).
+   */
+  private placeOverlayHost(modal: boolean): void {
+    if (modal) {
+      if (this.elOverlay.parentElement !== this.root || this.root.lastElementChild !== this.elOverlay) this.root.appendChild(this.elOverlay);
+    } else if (this.elControls.parentElement && this.elOverlay.nextElementSibling !== this.elControls) {
+      this.elControls.parentElement.insertBefore(this.elOverlay, this.elControls);
+    }
+  }
+
+  /** 실패 원인 패널이 지금 떠 있나 */
+  private openFailShown(): boolean {
+    return !!this.openFail && this.elOverlay.contains(this.openFail.card);
+  }
+
+  /**
+   * 낡은 실패 패널 닫기(G8-3): 세션 알림(계획 바뀜·커서 이동)마다 본다. 계획이 바뀌었거나 커서가 실패 박 아래로 갔으면
+   * 같은 조작의 다른 알림(예약 확인 등) 뒤에 닫고 알리도록 마이크로태스크로 미룬다. 초점이 패널 안이었는지는 지금 기억한다.
+   */
+  private checkStalePanel(planChanged: boolean): void {
+    if (!this.openFailShown() || this.staleClose) return;
+    if (!failPanelStale(this.openFail!.beat, planChanged, this.session.cursor)) return;
+    const ae = document.activeElement;
+    this.staleClose = { inPanel: !!ae && ae !== document.body && this.elOverlay.contains(ae) };
+    queueMicrotask(() => this.closeStalePanel());
+  }
+
+  private closeStalePanel(): void {
+    const q = this.staleClose;
+    this.staleClose = null;
+    if (!q || this.disposed || !this.openFailShown()) return;
+    const ae = document.activeElement;
+    const inPanel = q.inPanel || (!!ae && ae !== document.body && this.elOverlay.contains(ae));
+    this.closeOverlay(false);
+    // 같은 조작의 예약 확인 뒤에 잇고, 곧이어 초점이 옮겨 간 후보의 상세 줄 알림에도 1.2초 동안 붙여 덮어쓰이지 않게
+    announce(STALE_PANEL_TEXT, { append: true, hold: 1200 });
+    // 초점이 패널 안이었으면 '▶ 한 박'(쓸 수 없으면 대체 순서)으로 — 다음 그리기(조작 버튼 상태를 맞춘 뒤)에서. 뒤 화면이었으면 그 자리
+    const s = this.session;
+    if (stalePanelFocus(inPanel, controlDisabled({ cursor: s.cursor, total: s.total, playing: this.playing, loading: !!this.loading }))) {
+      this.focusControlNext = true;
+    }
+    this.invalidate(true);
   }
 
   /** 모달 뒤 화면(겹침 창 호스트를 뺀 플레이 화면의 자식들)의 inert 켜기/끄기 */
@@ -2916,7 +3007,8 @@ export class PlayScreen {
       this.closeOverlay();
       this.inspect = null;
       this.invalidate(true);
-      if (s.cursor < s.total) this.play();
+      // 사용자 재생과 같은 길(안내 보류를 본다 — G8-1)
+      if (s.cursor < s.total) this.userPlay();
       else this.showResult();
     });
     const card = h(
@@ -2928,6 +3020,7 @@ export class PlayScreen {
       h('div', { class: 'row' }, rw, rs, cont),
     );
     this.overlay(card, false, 'step');
+    this.openFail = { card, beat };
     if (this.host.store.extras.sound) click('fail');
     this.invalidate(true);
   }
@@ -3220,7 +3313,7 @@ export class PlayScreen {
     if (L.tutorial?.length) items.push(btn('? 안내 다시 보기', 'menu-tutorial', () => {
       // 메뉴를 닫고 안내를 다시 띄운 뒤 초점은 안내 주 버튼('다음')으로(7단계 E3-3) — 메뉴 버튼에 남아 Shift+Tab 으로 찾지 않게
       this.closeOverlay(false);
-      this.startTutorial();
+      this.replayTutorial();
       const t = this.tutorial?.mainButton() ?? null;
       (t && this.focusUsable(t) ? t : this.skipLink).focus({ preventScroll: true });
     }));
@@ -3333,6 +3426,8 @@ export class PlayScreen {
       visibleBottom: (r) => this.visibleBottomFor(r),
       cursor: () => this.session.cursor,
       cellName: (c) => cellLabel(this.level, c),
+      // 지금 계획이 직접 예약 단계를 이미 만족하면 그 단계는 자동으로 넘긴다(G8-4)
+      planSatisfied: (st) => plannedStepSatisfied(st, this.session.plan.entries),
       // 박 진행 단계('▶ 한 박' 강조·N박까지 진행)로 넘어가면 키보드 사용자의 초점을 '한 박'으로(6단계 D3)
       onStep: (st) => {
         if (this.lastKb && (st.focus === 'controls' || st.until.kind === 'beat')) this.focusStepNext = true;
@@ -3349,6 +3444,25 @@ export class PlayScreen {
     });
     if (this.root.isConnected) this.mountTutorialEl();
     requestAnimationFrame(() => this.tutorial?.position());
+  }
+
+  /**
+   * 메뉴 '안내 다시 보기'(G8-4): 진행한 박이 있으면 0박으로 되감고 안내를 처음부터. 잠긴 박(퇴장 뒤)에서 '예약하세요' 단계에
+   * 갇히지 않게 하고, 지금 계획이 이미 만족하는 예약 단계(옮기기 2레일·1열·연결·조정)는 안내가 자동으로 넘긴다.
+   */
+  private replayTutorial(): void {
+    const s = this.session;
+    const from = tutorialReplayFrom(s.cursor);
+    if (from !== null) {
+      this.pause();
+      this.anim = null;
+      this.inspect = null;
+      s.goto(from);
+      this.resultShown = false;
+      this.failPanelBeat = null;
+      toast(`${from}박으로 되감고 안내를 처음부터 봅니다 — 계획은 그대로`);
+    }
+    this.startTutorial();
   }
 
   // ───────────────────────────── QA 훅 ─────────────────────────────

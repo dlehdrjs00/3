@@ -417,11 +417,16 @@ describe('4단계: 원인 줄·처방', () => {
     expect(fx.actorId).toBe('maknae');
   });
 
-  it('바퀴가 멈춘 집게(main-frozen-jaw): 처방은 "바퀴 가동"', () => {
+  it('바퀴가 멈춘 집게(main-frozen-jaw): 가동만으로는 교대가 성립하지 않음을 계산해 알린다(8단계 보완 B2 — "가동" 단정 없음)', () => {
+    // 꼬리 캠을 턱 바퀴에 건 '정답 모양만 맞는 장치' — 교대 전 어느 빈 박에 가동해도(기존 조정 위상을 바꿔도) 8박 교대가 성립하지 않는다
     const lines = diag('main', solPlan('main-frozen-jaw'), (f) => f.reason === 'MISSED_BUS');
     const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
-    expect(fx.text).toContain('바퀴 ‘가동’');
+    expect(fx.text).toContain(
+      '빨래집게(2레일·1열)의 바퀴가 멈춰 있음 — 그러나 교대 전 어느 빈 박에 가동해도(다음 박부터 효력) 8박 교대가 성립하지 않음(계산해 봄): 바퀴 주기·위상(조정)과 장치 자리·연결을 함께 확인',
+    );
+    expect(fx.text).not.toContain('교대 전 박에 바퀴 ‘가동’');
     expect(fx.text).not.toContain('레일(조명');
+    expect(fx.beat).toBe(7);
   });
 
   it('꼬리가 없으면 예전 처방(레일·위상·가동)', () => {

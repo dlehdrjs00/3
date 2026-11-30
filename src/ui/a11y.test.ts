@@ -7,20 +7,30 @@ import { cellLabel, simulate } from '../core';
 import { getLevel, SOLUTIONS } from '../levels';
 import {
   ACTOR_KEY_TEXT,
+  actionTargetCell,
   actorSelectText,
+  autoPassNote,
   cellErrorText,
+  controlDisabled,
   diagDisplayOrder,
   ENTRY_KEY_TEXT,
   exitDesc,
+  failPanelStale,
   HOLD_BUTTON_TITLE,
+  holdStopsPlay,
   menuKeysText,
   OVERLAY_TAB_TEXT,
+  overlayKeyAllowed,
+  plannedStepSatisfied,
   repeatBlocked,
   shortcutOf,
+  STALE_PANEL_TEXT,
+  stalePanelFocus,
   STEP_KEY_TEXT,
   titleKeysText,
   tutorialHoldsBeat,
   tutorialHoldText,
+  tutorialReplayFrom,
   type TutStepLike,
 } from './a11y';
 import { errorCauses } from './diagnose';
@@ -204,5 +214,185 @@ describe('E3-9 실패 원인 줄 표시 순서(O-16): 첫 고칠 것 → 원인�
     const o = diagDisplayOrder(kinds);
     expect([...o].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(kinds[o[0]!]).toBe('fix');
+  });
+});
+
+// ───────────────────────────── 8단계 G8: 안내·패널 흐름 ─────────────────────────────
+
+describe('G8-1 연속 재생 중 안내 보류(박 진행 단계에서 시작한 재생이 다음 보류 단계에서 멈춤)', () => {
+  const L = getLevel('rehearsal1');
+  const steps = L.tutorial ?? [];
+  const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<string, TutStepLike>;
+
+  it('사용자 재생: 박 뒤 단계가 tap·planned 면 멈춤(4/7 연결 예약·7/7 시작), beat 단계면 계속', () => {
+    // 3/7(r1-beat1)에서 P → 1박 뒤 4/7(r1-attach) → 멈춤
+    expect(holdStopsPlay(true, true, byId['r1-attach'])).toBe(true);
+    // 6/7(r1-beat4)에서 P → 4박 뒤 7/7(r1-handover, tap) → 멈춤
+    expect(holdStopsPlay(true, true, byId['r1-handover'])).toBe(true);
+    expect(holdStopsPlay(true, true, byId['r1-tune'])).toBe(true);
+    // 박 진행 단계에 머무는 동안(아직 그 박 전)은 계속
+    expect(holdStopsPlay(true, true, byId['r1-beat1'])).toBe(false);
+    expect(holdStopsPlay(true, true, byId['r1-beat4'])).toBe(false);
+  });
+
+  it('안내가 꺼졌거나 끝났으면, 또는 검수 훅 재생(userRun=false)이면 멈추지 않음', () => {
+    expect(holdStopsPlay(true, false, byId['r1-attach'])).toBe(false);
+    expect(holdStopsPlay(true, true, null)).toBe(false);
+    expect(holdStopsPlay(false, true, byId['r1-attach'])).toBe(false);
+    expect(holdStopsPlay(false, true, byId['r1-handover'])).toBe(false);
+  });
+
+  it('리허설 1 해법을 박마다 따라가면 사용자 재생이 멈추는 박은 4/7·7/7 에 들어설 때뿐', () => {
+    // 안내 진행을 흉내: beat 단계는 커서가 그 박에 닿으면 다음 단계로, planned 단계는 이미 예약돼 있으면 넘김(G8-4), tap 은 멈춤
+    const sol = SOLUTIONS.find((x) => x.id === 'reh1-A')!;
+    const stopsAt = (startIdx: number, entries: ReadonlyArray<{ action: { type: string } }>): Array<{ beat: number; step: string }> => {
+      let idx = startIdx;
+      const out: Array<{ beat: number; step: string }> = [];
+      for (let cursor = 1; cursor <= 8 && idx < steps.length; cursor++) {
+        const st = steps[idx]!;
+        if (st.until.kind === 'beat' && cursor >= st.until.beat) idx++;
+        while (idx < steps.length && plannedStepSatisfied(steps[idx]!, entries)) idx++;
+        if (holdStopsPlay(true, idx < steps.length, steps[idx])) {
+          out.push({ beat: cursor, step: steps[idx]!.id });
+          break;
+        }
+      }
+      return out;
+    };
+    // 3/7 에서 1박 예약만 있음(처음 안내대로) → 1박 뒤 4/7 에서 멈춤
+    const onlyShift = sol.plan.entries.filter((e) => e.beat === 1);
+    expect(stopsAt(2, onlyShift)).toEqual([{ beat: 1, step: 'r1-attach' }]);
+    // 6/7(1~3박 예약) 에서 재생 → 4박 뒤 7/7 에서 멈춤
+    const upTo3 = sol.plan.entries.filter((e) => e.beat <= 3);
+    let idx6 = steps.findIndex((s) => s.id === 'r1-beat4');
+    expect(idx6).toBe(5);
+    const r = (() => {
+      for (let cursor = 2; cursor <= 8; cursor++) {
+        const st = steps[idx6]!;
+        if (st.until.kind === 'beat' && cursor >= st.until.beat) idx6++;
+        if (holdStopsPlay(true, idx6 < steps.length, steps[idx6])) return { beat: cursor, step: steps[idx6]!.id };
+      }
+      return null;
+    })();
+    expect(r).toEqual({ beat: 4, step: 'r1-handover' });
+    expect(upTo3.length).toBe(3);
+  });
+});
+
+describe('G8-2 리허설 1 마지막 안내 문구', () => {
+  it("7/7(r1-handover, tap)은 '‘시작’을 누르고 ‘재생’' — 보류 문구('‘시작’을 누르세요')와 맞음", () => {
+    const st = (getLevel('rehearsal1').tutorial ?? []).find((s) => s.id === 'r1-handover')!;
+    expect(st.until.kind).toBe('tap');
+    expect(st.text.endsWith('다 예약했으면 ‘시작’을 누르고 ‘재생’!')).toBe(true);
+    expect(st.text).not.toMatch(/다 예약하면 ‘재생’/);
+    expect(tutorialHoldText(st, { tapLabel: '시작' })).toContain('‘시작’을 누르세요');
+  });
+});
+
+describe('G8-3 낡은 실패 원인 패널 닫기', () => {
+  it('계획이 바뀌거나 커서가 실패 박 아래로 가면 닫음', () => {
+    // M6: 44박 패널을 연 채 🗑 로 24박 조정 삭제 → 계획 바뀜 + 커서 23
+    expect(failPanelStale(44, true, 23)).toBe(true);
+    // 행동 바로 실패 박 뒤(50박)에 예약 → 커서는 그대로지만 계획이 바뀜
+    expect(failPanelStale(44, true, 44)).toBe(true);
+    // Backspace·되감기 → 커서 43 < 44
+    expect(failPanelStale(44, false, 43)).toBe(true);
+    expect(failPanelStale(44, false, 0)).toBe(true);
+  });
+
+  it('계획이 그대로이고 커서가 실패 박 이상이면 유지, 패널이 없으면 해당 없음', () => {
+    expect(failPanelStale(44, false, 44)).toBe(false);
+    // 다시 연 패널(커서 50, 실패 44)에서 한 박 되감기 → 49 ≥ 44 유지
+    expect(failPanelStale(44, false, 49)).toBe(false);
+    expect(failPanelStale(null, true, 0)).toBe(false);
+  });
+
+  it('닫은 뒤 초점: 패널 안이었으면 한 박(쓸 수 없으면 대체 순서), 뒤 화면이었으면 그 자리', () => {
+    const at = (cursor: number, total = 60) => controlDisabled({ cursor, total, playing: false, loading: false });
+    expect(stalePanelFocus(true, at(23))).toBe('btn-step');
+    // 마지막 박(되감기로 total 아래가 되지 않는 경우는 없지만) 한 박이 막히면 재생 → 되감기 → 메뉴
+    expect(stalePanelFocus(true, at(60))).toBe('btn-rewind');
+    expect(stalePanelFocus(false, at(23))).toBeNull();
+  });
+
+  it('#sr-live 문구', () => {
+    expect(STALE_PANEL_TEXT).toBe('계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인');
+  });
+
+  it('겹침 창이 떠 있을 때의 키: Esc 는 늘, Backspace 는 비모달 실패 패널일 때만, 그 밖은 막음', () => {
+    expect(overlayKeyAllowed('Escape', true)).toBe(true);
+    expect(overlayKeyAllowed('Escape', false)).toBe(true);
+    expect(overlayKeyAllowed('Backspace', false)).toBe(true);
+    expect(overlayKeyAllowed('Backspace', true)).toBe(false);
+    for (const k of ['n', 'N', ' ', 'p', '1', 'Enter', 'ArrowLeft']) {
+      expect(overlayKeyAllowed(k, false), k).toBe(false);
+      expect(overlayKeyAllowed(k, true), k).toBe(false);
+    }
+  });
+});
+
+describe('G8-4 안내 다시 보기: 0박 되감기·이미 만족한 예약 단계 자동 통과', () => {
+  const L = getLevel('rehearsal1');
+  const steps = L.tutorial ?? [];
+  const byId = Object.fromEntries(steps.map((s) => [s.id, s])) as Record<string, TutStepLike>;
+  const sol = SOLUTIONS.find((x) => x.id === 'reh1-A')!;
+
+  it('진행한 박이 있으면 0박부터, 이미 0박이면 그대로', () => {
+    expect(tutorialReplayFrom(12)).toBe(0);
+    expect(tutorialReplayFrom(1)).toBe(0);
+    expect(tutorialReplayFrom(0)).toBeNull();
+  });
+
+  it('리허설 1 해법 계획(잠금 뒤 다시 보기): 옮기기(2레일·1열)·연결·조정 단계는 모두 만족', () => {
+    expect(plannedStepSatisfied(byId['r1-shift']!, sol.plan.entries)).toBe(true);
+    expect(plannedStepSatisfied(byId['r1-attach']!, sol.plan.entries)).toBe(true);
+    expect(plannedStepSatisfied(byId['r1-tune']!, sol.plan.entries)).toBe(true);
+    // tap·beat 단계는 자동 통과 대상이 아님
+    for (const id of ['r1-panels', 'r1-beat1', 'r1-beat4', 'r1-handover']) expect(plannedStepSatisfied(byId[id]!, sol.plan.entries), id).toBe(false);
+  });
+
+  it('빈 계획·다른 칸 옮기기·연결 없음 → 그 단계는 자동으로 넘기지 않음(직접 예약)', () => {
+    expect(plannedStepSatisfied(byId['r1-shift']!, [])).toBe(false);
+    // 집게를 안 옮긴 대조 계획: 옮기기 단계는 남고 연결·조정은 만족
+    const small = SOLUTIONS.find((x) => x.id === 'reh1-small-clamp')!;
+    expect(plannedStepSatisfied(byId['r1-shift']!, small.plan.entries)).toBe(false);
+    expect(plannedStepSatisfied(byId['r1-attach']!, small.plan.entries)).toBe(true);
+    // 다른 칸(3레일·1열 = 제자리)으로 옮긴 계획
+    const shift = sol.plan.entries.find((e) => e.action.type === 'shift')!;
+    const wrong = [{ ...shift, action: { ...shift.action, cell: { r: 2, c: 0 } } }];
+    expect(plannedStepSatisfied(byId['r1-shift']!, wrong)).toBe(false);
+    expect(plannedStepSatisfied(byId['r1-attach']!, sol.plan.entries.filter((e) => e.action.type !== 'attach'))).toBe(false);
+  });
+
+  it('잠금 뒤 다시 보기 흐름: 0박 되감기 후 사용자가 멈출 곳은 1/7(다음)·3/7(1박)·6/7(4박)·7/7(시작)뿐 — 예약 단계에 갇히지 않음', () => {
+    // 안내 진행 흉내: tap 은 사용자가 누름, beat 는 사용자가 진행, planned 는 계획이 만족하면 자동
+    const waits: string[] = [];
+    let idx = 0;
+    let guard = 0;
+    while (idx < steps.length && guard++ < 20) {
+      const st = steps[idx]!;
+      if (st.until.kind === 'planned') {
+        expect(plannedStepSatisfied(st, sol.plan.entries), st.id).toBe(true);
+        idx++;
+        continue;
+      }
+      waits.push(st.id);
+      idx++;
+    }
+    expect(waits).toEqual(['r1-panels', 'r1-beat1', 'r1-beat4', 'r1-handover']);
+  });
+
+  it('겨냥 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음), 그 밖은 없음', () => {
+    expect(actionTargetCell({ type: 'shift', cell: { r: 1, c: 0 } })).toEqual({ r: 1, c: 0 });
+    expect(actionTargetCell({ type: 'install', cell: { r: 2, c: 3 } })).toEqual({ r: 2, c: 3 });
+    expect(actionTargetCell({ type: 'move', path: [{ r: 1, c: 2 }, { r: 1, c: 3 }] })).toEqual({ r: 1, c: 3 });
+    expect(actionTargetCell({ type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }] })).toBeNull();
+    expect(actionTargetCell({ type: 'tune' })).toBeNull();
+  });
+
+  it('넘긴 단계 알림 문구', () => {
+    expect(autoPassNote([2])).toBe('2단계는 이미 예약돼 넘김');
+    expect(autoPassNote([4, 5])).toBe('4·5단계는 이미 예약돼 넘김');
+    expect(autoPassNote([])).toBe('');
   });
 });
