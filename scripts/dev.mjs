@@ -113,5 +113,5 @@ process.on('exit', () => {
 });
 
 console.log(`[dev] 방 서버 :${env.CAGE_PORT} + 클라이언트 :${env.CAGE_CLIENT_PORT ?? '5173'} 를 띄운다. 끄려면 Ctrl+C`);
-start('방 서버', command('tsx', 'dist/cli.mjs', ['watch', '--clear-screen=false', 'apps/server/src/main.ts']));
+start('방 서버', command('tsx', 'dist/cli.mjs', ['watch', '--clear-screen=false', '--disable-warning=ExperimentalWarning', 'apps/server/src/main.ts']));
 start('Vite', command('vite', 'bin/vite.js', ['--config', 'apps/client/vite.config.ts']));
