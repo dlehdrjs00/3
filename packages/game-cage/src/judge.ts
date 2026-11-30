@@ -28,7 +28,7 @@ import type {
 import { ARTIFACTS } from './content/artifacts.ts';
 import { FUNCTION_LIST } from './content/functions.ts';
 import { ACTION_LABELS, ARTIFACT_TILE_LABELS, HINTS, TARGET_LABELS, TRIGGER_LABELS } from './content/labels.ts';
-import { josa } from './parser.ts';
+import { NEGATION_NOTE, josa } from './parser.ts';
 
 // ─────────────────────────────────────────────────────────────
 // 문구
@@ -256,6 +256,8 @@ export function judgePaper(input: JudgeInput): ReviewReport {
     } else if (input.parse && input.parse.candidates.length >= 2) {
       reasons.push('해석 후보가 둘 이상이라 뜻이 확정되지 않았다');
       nextActions.push('후보 가운데 하나를 고르세요');
+    } else if (input.parse?.unknown && input.parse.notes.includes(NEGATION_NOTE)) {
+      reasons.push('부정문은 유물이 한 일을 주장하지 않는다 — 뜻이 확정되지 않았다');
     } else if (input.parse?.unknown) {
       reasons.push('문장에서 뜻을 읽어 내지 못했다');
     } else {

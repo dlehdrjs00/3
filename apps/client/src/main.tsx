@@ -5,5 +5,6 @@ import './styles/lobby.css';
 import './styles/past.css';
 import './styles/future.css';
 import './styles/catalog.css';
+import './styles/tutorial.css';
 
 render(<App />, document.getElementById('app')!);

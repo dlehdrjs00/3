@@ -9,6 +9,7 @@ import { FUNCTIONS } from '../content/functions.ts';
 import { HINT_LIST } from '../content/labels.ts';
 import { applyCommand } from './apply.ts';
 import { gateChoiceLabel, gateChoices } from './gate.ts';
+import { LIMITS } from './payload.ts';
 import { futureArtifactName } from './text.ts';
 import { isNewArtifact, josa, nodeDef } from './util.ts';
 
@@ -122,7 +123,11 @@ function futureActions(state: GameState): ActionView[] {
       { artifactId: newArt ?? CHAPTERS[ch.id].newArtifacts[0], rawText: '', title: '', meaning: null, citedEvidenceIds: [] },
       '논문 쓰기 — 과거형 문장·뜻 타일·인용 증거',
       'paper',
-      paperPhase && newArt ? { enabled: true } : { enabled: false, reason: '유물이 발굴대에 올라온 뒤에 쓸 수 있다.' },
+      !paperPhase || !newArt
+        ? { enabled: false, reason: '유물이 발굴대에 올라온 뒤에 쓸 수 있다.' }
+        : ch.papers.length >= LIMITS.papers
+          ? { enabled: false, reason: `논문은 한 지층에 ${LIMITS.papers}편까지 쓸 수 있다 — 기존 논문을 고쳐 써라.` }
+          : { enabled: true },
     ),
   );
 

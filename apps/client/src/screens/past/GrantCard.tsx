@@ -23,7 +23,7 @@ export function GrantCard({ view }: { view: PastView }) {
   const vessel = g ? g.chargeKind === 'vessel' : false; // 그릇형: 충전 수가 남은 횟수가 아니라 용량(DESIGN §5)
   const held = g ? (view.hand.find((h) => h.id === g.artifactId)?.contents ?? []) : [];
   return (
-    <Panel title="기능 카드" class="past-grant">
+    <Panel title="기능 카드" class="past-grant" id="past-grantcard">
       {g ? (
         <div class="gc" data-testid="past-grant">
           <div class="gc-head">

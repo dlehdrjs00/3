@@ -56,7 +56,13 @@ export function TrialPanel(props: {
       </ul>
       <p class="fx-help">과거가 이 기능만 쓸 수 있습니다. 미래는 계속 조사하고 동작 힌트를 보낼 수 있습니다.</p>
       <div class="fx-actions">
-        <Btn variant="danger" disabled={!props.canRevise || !!props.busy} title={props.canRevise ? undefined : props.reviseReason} onClick={() => setAsk(true)}>
+        <Btn
+          variant="danger"
+          disabled={!props.canRevise}
+          aria-disabled={props.busy ? true : undefined}
+          title={props.canRevise ? undefined : props.reviseReason}
+          onClick={() => !props.busy && setAsk(true)}
+        >
           {props.busy === 'revise' ? '요청 중…' : '↺ 가설 수정 요청(시험 시작으로 되감기)'}
         </Btn>
       </div>

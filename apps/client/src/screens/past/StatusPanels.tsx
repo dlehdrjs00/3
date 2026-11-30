@@ -103,7 +103,7 @@ export function HintsPanel({ view }: { view: PastView }) {
 /** 신호와 단서 — 미래 심사 신호·드러난 정보·받은 힌트를 한 패널에 */
 export function SignalsPanel({ view }: { view: PastView }) {
   return (
-    <section class="panel past-signals" aria-labelledby="past-signals-title">
+    <section class="panel past-signals" aria-labelledby="past-signals-title" id="past-signals">
       <h2 class="panel-title" id="past-signals-title">
         신호와 단서
       </h2>

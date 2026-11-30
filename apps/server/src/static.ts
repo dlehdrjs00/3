@@ -1,7 +1,7 @@
 /**
  * 정적 파일 제공 — 클라이언트 빌드(apps/client/dist).
  *  - SPA fallback: 확장자 없는 경로는 index.html
- *  - 경로 탈출 방지(.., 인코딩된 /, NUL), 숨김 파일 차단
+ *  - 경로 탈출 방지(.., 인코딩된 /, NUL), 숨김 파일 차단, 심볼릭 링크를 풀어 실제 경로가 빌드 폴더 밖이면 차단
  *  - Content-Type, 해시 자산(/assets/*) 장기 캐시, index.html 은 no-cache
  *  - 빌드가 없으면 안내 HTML
  */
@@ -109,6 +109,16 @@ export function resolveStaticPath(root: string, urlPath: string): string | null 
   return target;
 }
 
+/** 심볼릭 링크를 끝까지 풀어 실제 경로가 realRoot 안인지 (빌드 폴더에 바깥을 가리키는 링크가 섞여도 새지 않게) */
+async function realInside(realRoot: string, file: string): Promise<boolean> {
+  try {
+    const real = await fsp.realpath(file);
+    return real === realRoot || real.startsWith(realRoot.endsWith(sep) ? realRoot : realRoot + sep);
+  } catch {
+    return false;
+  }
+}
+
 export interface StaticHandler {
   (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void>;
 }
@@ -156,7 +166,8 @@ export function createStaticHandler(staticDir: string | null | undefined): Stati
     const head = req.method === 'HEAD';
     const indexFile = root ? resolve(root, 'index.html') : null;
     const indexStat = indexFile ? await statFile(indexFile) : null;
-    const hasBuild = !!indexStat?.isFile();
+    const realRoot = root ? await fsp.realpath(root).catch(() => null) : null;
+    const hasBuild = !!indexStat?.isFile() && !!realRoot && (await realInside(realRoot, indexFile!));
 
     const target = root ? resolveStaticPath(root, pathname) : null;
     if (root && target === null) {
@@ -171,7 +182,7 @@ export function createStaticHandler(staticDir: string | null | undefined): Stati
         file = resolve(target, 'index.html');
         st = await statFile(file);
       }
-      if (st?.isFile()) {
+      if (st?.isFile() && (await realInside(realRoot!, file))) {
         const isIndex = file === indexFile || extname(file).toLowerCase() === '.html';
         const cache = isIndex
           ? 'no-cache'

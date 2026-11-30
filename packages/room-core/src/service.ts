@@ -66,6 +66,17 @@ function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * 어댑터가 돌려준 값을 JSON 으로 한 번 옮긴다. 영수증은 저장소(SQLite: JSON)와 전송(WS: JSON) 모두 JSON 이라
+ * 처음 보낸 영수증과 재전송 때 저장본에서 꺼낸 영수증이 같아야 하고, 옮길 수 없는 값(BigInt·순환)은
+ * 커밋 **전에** 걸러야 한다 — 안 그러면 상태만 커밋되고 영수증이 전송·저장되지 못한다.
+ */
+function jsonCopy<T>(v: T): T {
+  const text = JSON.stringify(v);
+  if (typeof text !== 'string') throw new Error('JSON 으로 옮길 수 없는 값이다.');
+  return JSON.parse(text) as T;
+}
+
 export class RoomService {
   private readonly store: RoomStore;
   private readonly adapters = new Map<string, GameAdapter>();
@@ -235,6 +246,7 @@ export class RoomService {
     // ④ 어댑터 적용 (상태는 저장본에서 새로 풀어 어댑터가 실수로 바꿔도 저장본은 안전)
     let result: ReturnType<GameAdapter['apply']>;
     let nextJson: string | null = null;
+    let events: unknown[] | undefined;
     try {
       const state = JSON.parse(room.stateJson) as unknown;
       result = adapter.apply(state, seatId, { type: env.type, payload: env.payload });
@@ -244,6 +256,8 @@ export class RoomService {
       if (result.ok) {
         nextJson = JSON.stringify(result.state);
         if (typeof nextJson !== 'string') throw new Error('다음 상태를 직렬화할 수 없다.');
+        // 사건도 커밋 전에 JSON 으로 옮긴다 (못 옮기면 커밋하지 않고 internal 거부)
+        if (Array.isArray(result.events) && result.events.length > 0) events = jsonCopy(result.events);
       }
     } catch (e) {
       this.onInternalError(e, { where: 'apply', gameId, roomId });
@@ -263,7 +277,14 @@ export class RoomService {
         code: String(result.code || 'rejected'),
         message: String(result.message ?? ''),
       };
-      if (result.details !== undefined) error.details = result.details;
+      if (result.details !== undefined) {
+        try {
+          error.details = jsonCopy(result.details);
+        } catch (e) {
+          // 상세는 덤이다 — 옮길 수 없으면 빼고 거부 코드·문장만 남긴다
+          this.onInternalError(e, { where: 'apply.details', gameId, roomId });
+        }
+      }
       const receipt: Receipt = {
         commandId: env.commandId,
         seatId,
@@ -284,7 +305,7 @@ export class RoomService {
       status: 'committed',
       version: nextVersion,
     };
-    if (Array.isArray(result.events) && result.events.length > 0) receipt.events = result.events;
+    if (events && events.length > 0) receipt.events = events;
     const ok = this.store.commit({
       gameId,
       roomId,
@@ -426,13 +447,17 @@ export class RoomService {
   private project(adapter: GameAdapter, room: RoomRecord, seatId: string, assumeClaimed?: string): unknown {
     try {
       const state = JSON.parse(room.stateJson) as unknown;
-      return adapter.view(state, seatId, {
+      const view = adapter.view(state, seatId, {
         roomId: room.roomId,
         roomCode: room.roomCode,
         version: room.version,
         seatId,
         presence: this.presenceOf(adapter, room, assumeClaimed),
       });
+      // 전송은 JSON 이다 — 옮길 수 없는 뷰(BigInt·순환)는 여기서 잡는다.
+      // 입장 때는 좌석 점유 **전에** 걸러야 키를 못 받은 채 좌석이 잠기지 않는다.
+      if (typeof JSON.stringify(view) !== 'string') throw new Error('뷰를 JSON 으로 옮길 수 없다.');
+      return view;
     } catch (e) {
       this.onInternalError(e, { where: 'view', gameId: room.gameId, roomId: room.roomId });
       throw new RoomError('internal', '화면 정보를 만들지 못했다.');

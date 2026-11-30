@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { PastScreenProps } from '../ui/types.ts';
 import { Badge, LiveRegion } from '../ui/common.tsx';
+import { JumpNav } from '../ui/JumpNav.tsx';
 import { PastMap, MoveList, NodeAtlas } from './past/PastMap.tsx';
 import { HerePanel } from './past/HerePanel.tsx';
 import { HandPanel } from './past/HandPanel.tsx';
@@ -16,12 +17,6 @@ import { FeedPanel, GateBanner, LayersPanel } from './past/HistoryPanels.tsx';
 import { PHASE_SYMBOL } from './past/labels.ts';
 import { useSender } from './past/useSender.ts';
 import { WIDE_QUERY, useMedia } from './past/useMedia.ts';
-
-const CONN_NOTE: Record<string, string> = {
-  connecting: '방에 연결하는 중이다.',
-  reconnecting: '연결이 끊겨 다시 붙는 중이다 — 보낸 행동은 연결되면 같은 번호로 다시 전송된다.',
-  closed: '연결이 끊겼다. 위쪽 ‘나가기’ 뒤 로비의 ‘이어하기’로 돌아올 수 있다.',
-};
 
 function PartnerBadge({ presence }: { presence: Record<string, { claimed: boolean; connected: boolean }> }) {
   const f = presence.future;
@@ -42,19 +37,20 @@ function PartnerBadge({ presence }: { presence: Record<string, { claimed: boolea
   );
 }
 
-export function PastScreen({ view, send, conn, practice }: PastScreenProps) {
+// 연결 끊김 안내는 App 의 공통 배너(conn-banner)와 알림(Announcer)이 맡는다.
+export function PastScreen({ view, send, practice }: PastScreenProps) {
   const { run, pending } = useSender(send);
   const wide = useMedia(WIDE_QUERY);
   const ch = view.common.chapter;
-  // 역할 소개: 탐색 단계에서는 펼치고, 그 뒤로는 접어 둔다(장마다 새로)
-  const [introOpen, setIntroOpen] = useState(ch.phase === 'explore');
+  const isPractice = practice || view.common.practice;
+  // 역할 소개: 탐색 단계에서는 펼치고, 그 뒤로는 접어 둔다(장마다 새로).
+  // 연습에서는 위쪽 '연습 안내'가 할 일을 알려 주므로 처음부터 접어 지도·행동을 첫 화면 가까이 둔다.
+  const [introOpen, setIntroOpen] = useState(ch.phase === 'explore' && !isPractice);
   useEffect(() => {
-    setIntroOpen(ch.phase === 'explore');
+    setIntroOpen(ch.phase === 'explore' && !isPractice);
   }, [ch.id]);
 
   const latestFeed = view.feed[view.feed.length - 1];
-  const isPractice = practice || view.common.practice;
-  const connNote = conn && conn !== 'open' && conn !== 'idle' ? CONN_NOTE[conn] : null;
 
   return (
     <main class="theme-past past" data-phase={ch.phase} data-testid="past-screen">
@@ -63,7 +59,9 @@ export function PastScreen({ view, send, conn, practice }: PastScreenProps) {
           <p class="past-kicker">
             <span aria-hidden="true">⌂ </span>과거 · 광부 — {ch.index + 1} / {ch.total}장
           </p>
-          <h1 class="past-title">{ch.title}</h1>
+          <h1 class="past-title" tabIndex={-1}>
+            {ch.title}
+          </h1>
           <p class="past-place">
             {ch.place} · {ch.timeOfDay}
           </p>
@@ -76,15 +74,21 @@ export function PastScreen({ view, send, conn, practice }: PastScreenProps) {
         </div>
       </header>
 
+      {wide ? null : (
+        <JumpNav
+          testid="past-jump"
+          items={[
+            { target: 'past-actions', label: '행동', sym: '▸' },
+            { target: 'past-mapcard', label: '지도', sym: '✺' },
+            { target: 'past-signals', label: '신호와 단서', sym: '◆' },
+            ...(view.grant ? [{ target: 'past-grantcard', label: '기능 카드', sym: view.grant.icon }] : []),
+            { target: 'past-hand', label: '유물', sym: '◇' },
+          ]}
+        />
+      )}
       {isPractice ? (
         <p class="past-banner past-practice" data-testid="past-practice-note">
-          <span aria-hidden="true">◆ </span>연습: 위쪽 막대에서 미래 좌석으로 바꿔 조작하세요.
-        </p>
-      ) : null}
-      {connNote ? (
-        <p class="past-banner past-conn" role="status">
-          <span aria-hidden="true">△ </span>
-          {connNote}
+          <span aria-hidden="true">◆ </span>연습 중 — 위쪽 ‘연습 안내’가 다음 할 일과 바꿀 좌석을 알려 준다.
         </p>
       ) : null}
 
@@ -104,7 +108,7 @@ export function PastScreen({ view, send, conn, practice }: PastScreenProps) {
 
       {(() => {
         const mapCard = (
-          <section class="panel past-mapcard" aria-label="지도" key="map">
+          <section class="panel past-mapcard" aria-label="지도" key="map" id="past-mapcard">
             <h2 class="panel-title">
               <span aria-hidden="true">✺ </span>
               {ch.place} 지도

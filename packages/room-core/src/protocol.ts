@@ -87,6 +87,8 @@ export type RoomErrorCode =
   | 'not_joined'
   | 'wrong_room'
   | 'room_expired'
+  /** 전송 계층: 한 주소에서 없는 방 코드로 입장을 너무 많이 시도했다(방 코드 추측 막기) */
+  | 'rate_limited'
   | 'internal';
 
 export class RoomError extends Error {

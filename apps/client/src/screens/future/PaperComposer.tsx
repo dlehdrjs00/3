@@ -90,7 +90,33 @@ function CandidateBody(props: { c: ParseCandidate }) {
   );
 }
 
-function ParsePanel(props: { parse: SafeParse | null }) {
+/** 모르는 문구·금지 표현이 전시 제목으로 보존되는 흐름: 보존될 제목을 보여 주고 타일 확정으로 이끈다 */
+function PreserveNote(props: { rawText: string; title: string; tilesOn: boolean; onUseTiles: () => void; forbidden: boolean }) {
+  const kept = props.title.trim() || props.rawText.trim();
+  return (
+    <div class="fx-preserve" data-testid="future-preserve">
+      <p>
+        <b aria-hidden="true">▤ </b>전시 제목으로 보존: 「{kept.length > TITLE_MAX ? `${Array.from(kept).slice(0, TITLE_MAX).join('')}…` : kept}」
+        {props.title.trim() ? null : <span class="fx-muted"> — 제목 칸이 비어 있어 이 문장이 그대로 제목이 됩니다.</span>}
+      </p>
+      <p class="fx-help">
+        {props.forbidden ? '이 표현은 어떤 기능도 만들지 않습니다(게임 상태를 바꾸지 않음). ' : '사전이 이 문장의 뜻을 모릅니다. '}
+        뜻은 타일(유물·작용·대상·발동 조건)로 확정해야 심사를 받을 수 있습니다.
+      </p>
+      {props.tilesOn ? (
+        <p class="fx-help">
+          <b aria-hidden="true">↓ </b>아래 ‘뜻 확정’의 타일 네 칸을 고르세요.
+        </p>
+      ) : (
+        <Btn small onClick={props.onUseTiles} data-testid="future-use-tiles">
+          타일로 뜻 확정하기 <span aria-hidden="true">↓</span>
+        </Btn>
+      )}
+    </div>
+  );
+}
+
+function ParsePanel(props: { parse: SafeParse | null; rawText: string; title: string; tilesOn: boolean; onUseTiles: () => void }) {
   const p = props.parse;
   if (!p) return <p class="fx-muted">문장을 쓰면 여기서 바로 해석 후보를 보여 줍니다.</p>;
   if (!p.ok) {
@@ -101,6 +127,9 @@ function ParsePanel(props: { parse: SafeParse | null }) {
     );
   }
   const r = p.result;
+  const preserved = r.forbidden.length > 0 || (r.unknown && r.candidates.length === 0);
+  // 위 안내와 같은 말을 되풀이하는 사전 메모는 숨긴다
+  const notes = r.notes.filter((n) => !(preserved && /전시 제목으로(만)? 보존|해석 후보를 내지/.test(n)) && !(r.candidates.length >= 2 && /둘 이상|하나를 고르/.test(n)));
   return (
     <div class="fx-parse-result">
       {r.forbidden.length > 0 ? (
@@ -122,15 +151,18 @@ function ParsePanel(props: { parse: SafeParse | null }) {
           <b aria-hidden="true">?</b> 사전에 없는 표현 — 전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.
         </p>
       ) : null}
+      {preserved ? (
+        <PreserveNote rawText={props.rawText} title={props.title} tilesOn={props.tilesOn} onUseTiles={props.onUseTiles} forbidden={r.forbidden.length > 0} />
+      ) : null}
       {r.candidates.length > 0 ? (
         <p class="fx-parse-count">
           <b aria-hidden="true">◇</b> 해석 후보 {r.candidates.length}개
-          {r.candidates.length >= 2 ? ' — 아래에서 하나를 고르세요' : ''}
+          {r.candidates.length >= 2 ? ' — 두 가지로 읽힙니다. 아래 ‘뜻 확정’에서 작성자가 하나를 고르세요' : ''}
         </p>
       ) : null}
-      {r.notes.length > 0 ? (
+      {notes.length > 0 ? (
         <ul class="fx-parse-notes">
-          {r.notes.map((n, i) => (
+          {notes.map((n, i) => (
             <li key={i}>{n}</li>
           ))}
         </ul>
@@ -193,7 +225,7 @@ export function PaperComposer(props: PaperComposerProps) {
 
   if (props.artifacts.length === 0) {
     return (
-      <Panel title="✎ 논문 작성" class="fx-composer">
+      <Panel title="✎ 논문 작성" class="fx-composer" id="fx-composer">
         <p class="fx-empty-line">발굴 대기 — 이 지층의 새 유물이 받침대에 오르면 논문을 쓸 수 있습니다.</p>
         {props.papers.length > 0 ? <p class="fx-help">이미 쓴 논문은 아래 목록에 있습니다.</p> : null}
       </Panel>
@@ -201,7 +233,7 @@ export function PaperComposer(props: PaperComposerProps) {
   }
 
   return (
-    <Panel title="✎ 논문 작성" class="fx-composer">
+    <Panel title="✎ 논문 작성" class="fx-composer" id="fx-composer">
       {editing ? (
         <div class={`fx-editing${editable ? '' : ' is-locked'}`}>
           <p>
@@ -274,7 +306,13 @@ export function PaperComposer(props: PaperComposerProps) {
 
       <section class="fx-parse" aria-label="실시간 해석">
         <h3 class="fx-sub">실시간 해석</h3>
-        <ParsePanel parse={parse} />
+        <ParsePanel
+          parse={parse}
+          rawText={text}
+          title={effective.title}
+          tilesOn={effective.choice.kind === 'tiles'}
+          onUseTiles={() => set({ choice: { kind: 'tiles' } })}
+        />
         <p class="sr-only" aria-live="polite">
           {parseSummary(parse)}
         </p>
@@ -282,6 +320,14 @@ export function PaperComposer(props: PaperComposerProps) {
 
       <fieldset class="fx-field fx-meaning">
         <legend>뜻 확정</legend>
+        {candidates.length >= 2 && !chosenCandidate(effective.choice, candidates) && effective.choice.kind !== 'tiles' ? (
+          <p class="fx-choose" role="note" data-testid="future-choose">
+            <b aria-hidden="true">△ </b>
+            <span>
+              <b>두 해석이 모두 가능합니다 — 작성자가 고릅니다.</b> 고르지 않고 저장하면 뜻 미확정으로 남아 심사에서 기각됩니다.
+            </span>
+          </p>
+        ) : null}
         <div class="fx-cands">
           {candidates.map((c, i) => (
             <label key={i} class={`fx-cand${candChecked(c, i) ? ' is-on' : ''}`}>
@@ -372,10 +418,10 @@ export function PaperComposer(props: PaperComposerProps) {
       </div>
 
       <div class="fx-actions">
-        <Btn disabled={!!blocked || !!props.busy} onClick={() => props.onSave(false)}>
+        <Btn disabled={!!blocked} aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSave(false)}>
           {props.busy === 'draft' ? '저장 중…' : willCreate ? '초안 저장(새 논문)' : '고쳐 저장'}
         </Btn>
-        <Btn variant="ghost" disabled={!!blocked || !!props.busy} onClick={() => props.onSave(true)}>
+        <Btn variant="ghost" disabled={!!blocked} aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSave(true)}>
           {props.busy === 'draft+review' ? '저장·심사 중…' : '저장하고 심사 받기'}
         </Btn>
       </div>

@@ -108,7 +108,7 @@ export function CatalogScreen(props: CatalogScreenProps) {
   };
 
   return (
-    <main class="catalog" aria-labelledby="cat-title">
+    <main class="catalog" aria-labelledby="cat-title" data-testid="catalog">
       <LiveRegion text={msg} />
       <div class="cat-toolbar no-print" role="toolbar" aria-label="도록 도구">
         {props.onBack ? (
@@ -116,11 +116,13 @@ export function CatalogScreen(props: CatalogScreenProps) {
             ◀ 게임 화면으로
           </Btn>
         ) : null}
-        <Btn onClick={() => window.print()}>⎙ 인쇄</Btn>
-        <Btn variant="ghost" onClick={saveHtml}>
+        <Btn onClick={() => window.print()} data-testid="catalog-print">
+          ⎙ 인쇄
+        </Btn>
+        <Btn variant="ghost" onClick={saveHtml} data-testid="catalog-save-html">
           ⇩ HTML로 저장
         </Btn>
-        <Btn variant="ghost" onClick={saveJson}>
+        <Btn variant="ghost" onClick={saveJson} data-testid="catalog-save-json">
           ⇩ JSON으로 저장
         </Btn>
         {msg ? <p class="cat-msg">{msg}</p> : null}
@@ -129,7 +131,7 @@ export function CatalogScreen(props: CatalogScreenProps) {
       <div class="cat-book">
         <section class="cat-page cat-cover" aria-labelledby="cat-title">
           <p class="cat-kicker">{CATALOG_MOTTO}</p>
-          <h1 class="cat-title" id="cat-title">
+          <h1 class="cat-title" id="cat-title" tabIndex={-1}>
             {c.title}
           </h1>
           <p class="cat-sub">{coverSubtitle(c)}</p>

@@ -11,10 +11,10 @@ const k = (...parts: string[]) => parts.join(SEP);
 function copyRoom(r: RoomRecord): RoomRecord {
   return { ...r, options: structuredClone(r.options) };
 }
+/** SQLite 저장소와 같은 규칙: 영수증은 JSON 으로 저장한다(BigInt·순환은 오류, 함수는 버림) */
 function copyReceipt(r: Receipt): Receipt {
-  const out = structuredClone(r);
-  delete out.duplicate; // 전송 시 덧붙이는 표시 — 저장하지 않는다
-  return out;
+  const { duplicate: _dup, ...rest } = r; // 전송 시 덧붙이는 표시 — 저장하지 않는다
+  return JSON.parse(JSON.stringify(rest)) as Receipt;
 }
 
 export class MemoryStore implements RoomStore {
@@ -87,9 +87,11 @@ export class MemoryStore implements RoomStore {
     if (!room || room.version !== args.expectedVersion) return false;
     const key = k(args.gameId, args.roomId, args.receipt.seatId, args.receipt.commandId);
     if (this.receipts.has(key)) return false; // 같은 명령이 이미 처리됨
+    // 실패할 수 있는 일(영수증 직렬화)을 먼저 끝낸다 — 그 뒤로는 던지지 않으므로 부분 커밋이 없다
+    const stored = copyReceipt(args.receipt);
     // 단일 스레드라 여기서부터는 끼어들 수 없다 — 상태·버전·영수증을 함께 바꾼다
     this.rooms.set(rk, { ...room, stateJson: args.stateJson, version: args.nextVersion, updatedAt: args.now });
-    this.receipts.set(key, copyReceipt(args.receipt));
+    this.receipts.set(key, stored);
     return true;
   }
 

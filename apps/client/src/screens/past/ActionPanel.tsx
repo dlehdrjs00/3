@@ -78,7 +78,7 @@ export function ActionPanel({ view, run, pending }: Props) {
   };
 
   return (
-    <Panel title="행동" class="past-actions">
+    <Panel title="행동" class="past-actions" id="past-actions">
       {groups.length === 0 ? (
         <p class="past-muted">
           {view.common.chapter.phase === 'gate'

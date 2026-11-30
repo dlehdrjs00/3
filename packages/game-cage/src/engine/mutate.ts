@@ -15,8 +15,22 @@ import type {
 import { fail, isNewArtifact, nextId, pushFeed } from './util.ts';
 import { futureArtifactName } from './text.ts';
 
-/** 유물 하나에 남길 수 있는 흔적 상한(상태 크기 보호) */
+/**
+ * 흔적 상한(상태 크기 보호).
+ *  - 과거의 흔적 동작(makeTrace)은 **같은 흔적 키마다** TRACE_PER_KEY 개까지. 키마다 따로 세므로
+ *    한 동작을 아무리 눌러도 다른 흔적(예: 안쪽 그을음)을 남길 자리는 남는다 — 필수 근거를 잃지 않는다.
+ *  - 기능 사용이 남기는 흔적(시험 효과)은 동작 상한과 무관하게 남는다(기능이 흔적 때문에 막히면 안 된다).
+ *    시험당 효과 흔적은 충전·자원으로 유한하고 되감기로 사라지므로, 전체 상한은 안전장치로만 둔다.
+ */
+export const TRACE_PER_KEY = 8;
 export const TRACE_LIMIT = 30;
+/** 효과 흔적까지 포함한 절대 상한(도달 불가한 안전장치) */
+export const TRACE_HARD_LIMIT = TRACE_LIMIT + 16;
+
+/** 같은 키의 흔적 수 */
+export function traceCount(state: GameState, artifactId: ArtifactId, key: TraceKey): number {
+  return state.chapter.artifacts[artifactId]?.traces.filter((t) => t.key === key).length ?? 0;
+}
 
 function dustFeed(state: GameState, artifactId: ArtifactId): void {
   const art = state.chapter.artifacts[artifactId];
@@ -31,10 +45,12 @@ export function addTrace(
   partId: PartId,
   label: string,
   source: Trace['source'],
+  opts: { effect?: boolean } = {},
 ): Trace {
   const art = state.chapter.artifacts[artifactId];
   if (!art) fail('invalid_payload', '이 장에 없는 유물이다.');
-  if (art.traces.length >= TRACE_LIMIT) fail('invalid_payload', '이 유물에는 더 흔적을 남길 자리가 없다.');
+  const limit = opts.effect ? TRACE_HARD_LIMIT : TRACE_LIMIT;
+  if (art.traces.length >= limit) fail('invalid_payload', '이 유물에는 더 흔적을 남길 자리가 없다.');
   art.version += 1;
   art.stamp += 1;
   const location = (key.split('@')[1] ?? 'inner') as TraceLocation;

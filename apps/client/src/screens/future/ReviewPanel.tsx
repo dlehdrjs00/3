@@ -11,7 +11,7 @@ export function ReviewPanel(props: { paper: PaperView | undefined }) {
   const r = p?.review ?? null;
   if (!p || !r) {
     return (
-      <Panel title="⚖ 심사서" class="fx-review">
+      <Panel title="⚖ 심사서" class="fx-review" id="fx-review">
         <p class="fx-empty-line">{p ? `「${p.title || '제목 없음'}」은(는) 아직 심사 전입니다.` : '아직 받은 심사서가 없습니다 — 논문을 저장하고 심사를 받으세요.'}</p>
       </Panel>
     );
@@ -19,7 +19,7 @@ export function ReviewPanel(props: { paper: PaperView | undefined }) {
   const f = r.functionId ? FUNCTIONS[r.functionId] : null;
   const approved = r.verdict === 'approved';
   return (
-    <Panel title="⚖ 심사서" class={`fx-review ${approved ? 'is-approved' : 'is-rejected'}`}>
+    <Panel title="⚖ 심사서" class={`fx-review ${approved ? 'is-approved' : 'is-rejected'}`} id="fx-review">
       <p class="fx-review-for">
         「{p.title || '제목 없음'}」 <span class="fx-mono fx-muted">{p.id}</span>
       </p>

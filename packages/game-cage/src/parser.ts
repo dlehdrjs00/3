@@ -362,6 +362,41 @@ function distinctValues<T extends string>(hits: Hit[], slot: Slot): T[] {
 
 const UNKNOWN_NOTE = '전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.';
 const FORBIDDEN_NOTE = '금지된 표현이 있어 해석 후보를 내지 않습니다. 문장은 전시 제목으로만 보존됩니다.';
+/** 본동사가 부정된 문장 — 유물이 한 일을 주장하지 않으므로 후보를 내지 않는다(뜻 반전 방지) */
+export const NEGATION_NOTE =
+  '부정문(…지 않았다·못 …했다)은 유물이 한 일을 주장하지 않아 해석 후보를 내지 않습니다. 전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.';
+
+// ─────────────────────────────────────────────────────────────
+// 부정문 감지 — 문장 끝 쪽 본동사(마지막 작용 표현)가 부정되었는가
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * 본동사 바로 뒤(띄어쓰기 뺀 글자열)에 오는 부정: -지 않/못하/아니하, -ㄹ 수 없, -ㄴ 것이 아니.
+ * 본동사와 부정 사이에는 어간·어미 몇 글자('하' 등)만 허용한다 — '새지 않게 담아 두었다' 처럼
+ * 종속절 안의 부정은 본동사 뒤가 아니므로 걸리지 않는다.
+ */
+const NEG_AFTER =
+  /^[가-힣]{0,3}?(?:지(?:는|도|조차|만|를)?(?:않|아니하|아니했|아니한|아니하였|못하|못했|못한|못하였)|(?:수|적|일|리)(?:가|이|는|도|조차)?없|(?:것|게|거|건)(?:이|은|는|도|만)?아니)/;
+/** 본동사 앞 짧은 부정 부사 */
+const NEG_ADVERB = new Set(['안', '못']);
+
+function negatedMainVerb(p: Prepared, hits: Hit[]): boolean {
+  let main: Hit | undefined;
+  for (const h of hits) if (h.slot === 'action' && (!main || h.s > main.s)) main = h;
+  if (!main) return false;
+  if (NEG_AFTER.test(p.chars.slice(main.e).join(''))) return true;
+  // '안잡아두었다'(붙여 씀) 또는 '안 잡아두었다'(띄어 씀)
+  let ws = main.s;
+  while (ws > 0 && !p.wordStart[ws]) ws--;
+  const fused = p.chars.slice(ws, main.s).join('');
+  if (NEG_ADVERB.has(fused)) return true;
+  if (fused === '' && ws > 0) {
+    let pw = ws - 1;
+    while (pw > 0 && !p.wordStart[pw]) pw--;
+    if (NEG_ADVERB.has(p.chars.slice(pw, ws).join(''))) return true;
+  }
+  return false;
+}
 
 function meaningKey(m: Meaning): string {
   return `${m.artifact}|${m.action}|${m.target}|${m.trigger}`;
@@ -548,6 +583,7 @@ const SLOT_NAMES: Record<Slot, string> = {
  * 자유 문장 → 의미 후보.
  * - 금지 범주 감지 → candidates [], forbidden 사유.
  * - 작용·대상·발동 조건이 하나도 없으면 → unknown true, notes ['전시 제목으로 보존합니다. 타일로 뜻을 확정하세요.'].
+ * - 본동사가 부정된 문장('잡아두지 않았다', '못 담았다') → unknown true, notes [NEGATION_NOTE] (뜻을 뒤집어 채택하지 않는다).
  */
 export function parseSentence(text: string, ctx: ParseContext): ParseResult {
   const raw = typeof text === 'string' ? text : '';
@@ -562,6 +598,9 @@ export function parseSentence(text: string, ctx: ParseContext): ParseResult {
   const meaningful = hits.some((h) => h.slot !== 'artifact');
   if (!meaningful) {
     return { text: raw, candidates: [], forbidden: [], unknown: true, notes: [UNKNOWN_NOTE] };
+  }
+  if (negatedMainVerb(p, hits)) {
+    return { text: raw, candidates: [], forbidden: [], unknown: true, notes: [NEGATION_NOTE] };
   }
 
   const drafts = buildCandidates(hits, ctx);

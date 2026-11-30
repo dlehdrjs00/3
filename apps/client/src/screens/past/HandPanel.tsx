@@ -23,7 +23,7 @@ function standName(view: PastView, id: string): string {
 
 export function HandPanel({ view }: { view: PastView }) {
   return (
-    <Panel title="손에 든 유물" class="past-hand">
+    <Panel title="손에 든 유물" class="past-hand" id="past-hand">
       {view.hand.length === 0 ? <p class="past-muted">손에 든 것이 없다.</p> : null}
       <ul class="hand-list">
         {view.hand.map((a) => (

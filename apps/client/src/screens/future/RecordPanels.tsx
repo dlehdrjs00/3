@@ -182,7 +182,12 @@ export function GatePanel(props: { layer: LayerRecordView | undefined; advance: 
       {props.layer ? <LayerCard layer={props.layer} /> : <p class="fx-muted">지층 기록을 불러오는 중…</p>}
       {props.advance ? (
         <div class="fx-actions">
-          <Btn disabled={!props.advance.enabled || !!props.busy} title={props.advance.reason} onClick={props.onAdvance}>
+          <Btn
+            disabled={!props.advance.enabled}
+            aria-disabled={props.busy ? true : undefined}
+            title={props.advance.reason}
+            onClick={() => !props.busy && props.onAdvance()}
+          >
             {props.busy === 'advance' ? '넘어가는 중…' : '다음 장으로 ▶'}
           </Btn>
         </div>

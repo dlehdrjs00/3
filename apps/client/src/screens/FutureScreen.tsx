@@ -8,6 +8,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ArtifactId, FutureView } from '@cage/game';
 import type { FutureScreenProps } from '../ui/types.ts';
 import { Badge, LiveRegion } from '../ui/common.tsx';
+import { JumpNav } from '../ui/JumpNav.tsx';
+import { WIDE_QUERY, useMedia } from './past/useMedia.ts';
 import { ArtifactViewer } from './future/ArtifactViewer.tsx';
 import { EvidenceBoard } from './future/EvidenceBoard.tsx';
 import { PaperComposer } from './future/PaperComposer.tsx';
@@ -51,17 +53,45 @@ function PhaseSteps(props: { phase: FutureView['common']['chapter']['phase'] }) 
   );
 }
 
+/** 과거 좌석 접속 현황(방 단위 공개 메타데이터) — 기호 + 글자 */
+function PartnerBadge({ presence }: { presence: FutureView['common']['presence'] }) {
+  const p = presence.past;
+  if (!p || !p.claimed)
+    return (
+      <Badge tone="muted" symbol="○">
+        과거 좌석 비어 있음
+      </Badge>
+    );
+  return p.connected ? (
+    <Badge tone="good" symbol="●">
+      과거 접속 중
+    </Badge>
+  ) : (
+    <Badge tone="warn" symbol="◌">
+      과거 연결 끊김
+    </Badge>
+  );
+}
+
 export function FutureScreen(props: FutureScreenProps) {
   const v = props.view;
   const ch = v.common.chapter;
   const act = useAct(props.send);
+  // 좁은 화면(한 열)에서만 '빠른 이동'을 보인다
+  const wide = useMedia(WIDE_QUERY);
   const [draft, setDraft] = useState<DraftState>(() => emptyDraft());
   const [selectedPaper, setSelectedPaper] = useState<string | null>(null);
+
+  // 역할 소개: 유물을 기다리는 탐색 단계에서만 펼친다. 연습에서는 위쪽 '연습 안내'가 맡으므로 접어 두고
+  // 발굴대·문장 입력을 첫 화면 가까이 둔다.
+  const introDefault = () => ch.phase === 'explore' && !(props.practice || v.common.practice);
+  const [introOpen, setIntroOpen] = useState<boolean>(introDefault);
 
   // 장이 바뀌면 작성 상태를 비운다
   useEffect(() => {
     setDraft(emptyDraft());
     setSelectedPaper(null);
+    setIntroOpen(introDefault());
   }, [ch.id]);
 
   const writable = paperArtifacts(v.museum);
@@ -112,7 +142,7 @@ export function FutureScreen(props: FutureScreenProps) {
   const lastFeed = v.feed[v.feed.length - 1]?.text ?? '';
 
   return (
-    <main class="theme-future fx-screen" aria-labelledby="fx-chapter-title">
+    <main class="theme-future fx-screen" aria-labelledby="fx-chapter-title" data-testid="future-screen">
       <LiveRegion text={lastFeed} />
       <header class="fx-head">
         <div class="fx-head-top">
@@ -120,7 +150,7 @@ export function FutureScreen(props: FutureScreenProps) {
             <p class="fx-kicker">
               미래 · 고고학자의 전시실 — {ch.index + 1}/{ch.total} 지층 · {ch.place} · {ch.timeOfDay}
             </p>
-            <h1 class="fx-title" id="fx-chapter-title">
+            <h1 class="fx-title" id="fx-chapter-title" tabIndex={-1}>
               {ch.title}
             </h1>
           </div>
@@ -132,11 +162,22 @@ export function FutureScreen(props: FutureScreenProps) {
               <Badge tone="warn" symbol="✎">
                 연습
               </Badge>
-            ) : null}
+            ) : (
+              <PartnerBadge presence={v.common.presence} />
+            )}
           </div>
         </div>
         <PhaseSteps phase={ch.phase} />
-        <p class="fx-intro">{ch.intro}</p>
+        <details
+          class="fx-intro-box"
+          open={introOpen}
+          onToggle={(e) => setIntroOpen((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary>
+            <span aria-hidden="true">⌕ </span>역할 소개 — 미래의 고고학자
+          </summary>
+          <p class="fx-intro">{ch.intro}</p>
+        </details>
         <div class="fx-past" role="group" aria-label="과거 상태">
           <span class="fx-past-k">
             <span aria-hidden="true">⌂</span> 과거
@@ -159,6 +200,18 @@ export function FutureScreen(props: FutureScreenProps) {
         </div>
       </header>
 
+      {wide ? null : (
+        <JumpNav
+          testid="future-jump"
+          items={[
+            { target: 'fx-viewer', label: '유물 뷰어', sym: '⌕' },
+            { target: 'fx-evidence', label: '증거', sym: '≡' },
+            ...(!ended && ch.phase !== 'gate' ? [{ target: 'fx-composer', label: '논문 작성', sym: '✎' }] : []),
+            { target: 'fx-review', label: '심사서', sym: '⚖' },
+            { target: 'fx-hints', label: '힌트', sym: '⇢' },
+          ]}
+        />
+      )}
       {ch.phase === 'gate' ? (
         <GatePanel layer={lastLayer} advance={advanceAction} busy={act.busy} onAdvance={() => void act.run('advance', 'advance', {})} />
       ) : null}

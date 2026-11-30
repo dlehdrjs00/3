@@ -60,7 +60,7 @@ export function EvidenceBoard(props: EvidenceBoardProps) {
   const full = props.cited.length >= CITE_MAX;
 
   return (
-    <Panel title="≡ 증거 보드" class="fx-evidence">
+    <Panel title="≡ 증거 보드" class="fx-evidence" id="fx-evidence">
       <div class="fx-row-between">
         <p class="fx-muted fx-tight">조사한 것만 보입니다. 체크하면 논문에 인용합니다.</p>
         <p class="fx-cite-count" aria-live="polite">

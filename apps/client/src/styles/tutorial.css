@@ -1,0 +1,454 @@
+/*
+ * 1인 연습 안내(공개 튜토리얼)·연결 배너·접근성 보강. [담당: ux-tutorial]
+ * 색은 역할 테마 토큰(--panel/--fg/--accent/--warn)을 그대로 써서 과거(따뜻한 어둠)·미래(차가운 석판) 모두에 맞는다.
+ * 상태는 기호 + 글자로 구별한다(✓ 끝남 · ▶ 지금 · ○ 남음, △ 주의 · ◆ 참고).
+ */
+
+.tut-wrap,
+.conn-banner {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.tut-wrap {
+  padding: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+.role-future .tut-wrap {
+  max-width: 1480px;
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+
+.tut {
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--fg);
+  padding: 10px 14px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.role-past .tut {
+  /* 손에 든 등잔 같은 따뜻한 테두리 빛 */
+  box-shadow: 0 0 0 1px rgba(255, 181, 71, 0.12), 0 6px 24px rgba(255, 181, 71, 0.08);
+}
+.role-future .tut {
+  box-shadow: 0 2px 8px rgba(20, 32, 42, 0.08);
+}
+.tut p {
+  margin: 0;
+}
+.tut-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.tut-title {
+  margin: 0;
+  font-size: 1.02rem;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.tut-title:focus {
+  outline: none;
+}
+.tut-title:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.tut-count {
+  font-size: 0.85em;
+  font-weight: 700;
+  color: var(--accent);
+}
+.role-future .tut-count {
+  color: var(--fg);
+}
+.tut-public {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.tut-now {
+  display: grid;
+  gap: 6px;
+}
+.tut-seat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.tut-step-name {
+  font-size: 1.02rem;
+}
+.tut-here {
+  font-size: 0.88rem;
+  color: var(--good);
+  font-weight: 600;
+}
+.tut-switch {
+  margin-left: auto;
+}
+.tut-line {
+  line-height: 1.5;
+}
+.tut-k {
+  display: inline-block;
+  min-width: 2.6em;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 0.78em;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: 0.08em;
+}
+.tut-todo {
+  font-weight: 600;
+}
+.tut-why {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.tut-why .tut-k {
+  color: var(--fg);
+}
+.tut-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.tut-tip {
+  display: flex;
+  gap: 6px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.tut-tip-sym {
+  flex: none;
+  font-weight: 800;
+}
+.tut-tip.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.role-future .tut-tip.is-warn {
+  /* 밝은 석판 위 대비 확보 */
+  color: #7a4500;
+}
+
+.tut-list > summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.tut-more {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.tut-list-count {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tut-steps {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.tut-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.86rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+.tut-step-sym {
+  flex: none;
+  font-weight: 800;
+}
+.tut-step-title {
+  min-width: 0;
+}
+.tut-step-seat {
+  flex: none;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.tut-step-state {
+  flex: none;
+  font-size: 0.8em;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.tut-step.is-done {
+  color: var(--muted);
+}
+.tut-step.is-done .tut-step-sym {
+  color: var(--good);
+}
+.tut-step.is-now {
+  border: 2px solid var(--accent);
+  font-weight: 700;
+}
+.tut-step.is-todo {
+  border-style: dashed;
+}
+@media (max-width: 640px) {
+  /* 좁은 화면: 한 줄에 하나씩 */
+  .tut-steps {
+    flex-direction: column;
+  }
+  .tut-step {
+    white-space: normal;
+  }
+}
+
+/* 미래 역할 소개(접기) — 과거의 .past-intro 와 같은 모양 */
+.fx-intro-box {
+  margin: 6px 0;
+}
+.fx-intro-box > summary {
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.fx-intro-box > summary::-webkit-details-marker {
+  display: none;
+}
+.fx-intro-box > summary::after {
+  content: '▾ 펼치기';
+  font-size: 0.85em;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fx-intro-box[open] > summary::after {
+  content: '▴ 접기';
+}
+.tut-list > summary::-webkit-details-marker {
+  display: none;
+}
+.tut-list > summary::after {
+  content: '▾ 펼치기';
+  font-size: 0.85em;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tut-list[open] > summary::after {
+  content: '▴ 접기';
+}
+.fx-intro-box > .fx-intro {
+  margin-top: 0;
+}
+
+/* 미래 작성: 전시 제목 보존 흐름 · 두 해석 고르기 */
+.fx-preserve {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+  background: rgba(255, 255, 255, 0.55);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.fx-preserve p {
+  margin: 0;
+}
+.fx-choose {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid #7a4500;
+  color: #5c3400;
+  background: #fff6e6;
+}
+
+/* 화면 안 빠른 이동(좁은 화면) */
+.jump-nav {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.jump-k {
+  flex: none;
+  line-height: var(--tap);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.jump-sym {
+  margin-right: 5px;
+}
+.jump-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.jump-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.jump-link:hover {
+  border-color: currentColor;
+}
+.fx-screen .jump-nav {
+  margin-bottom: 12px;
+}
+.panel[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* 연결 끊김 배너 (모든 좌석 공통) */
+.conn-banner {
+  margin-top: 8px;
+  width: calc(100% - 2 * max(16px, env(safe-area-inset-left)));
+  padding: 10px 14px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+/* 상단 막대가 따라 내려오는 화면: 초점·앵커 이동이 막대 밑에 가려지지 않게(WCAG 2.4.11) */
+@media (min-width: 641px) and (min-height: 481px) {
+  html {
+    scroll-padding-top: 76px;
+  }
+}
+
+/* 조건부 조각을 담는 빈 칸 — 배치에 영향 없음 */
+.slot {
+  display: contents;
+}
+
+/* 프로그램으로 초점을 옮기는 화면 제목: 마우스·터치로는 고리를 그리지 않는다 */
+h1[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* 좁은 화면 */
+@media (max-width: 640px) {
+  .tut-wrap {
+    padding-top: 8px;
+  }
+  .tut {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .tut-public {
+    flex-basis: 100%;
+  }
+  .tut-switch {
+    margin-left: 0;
+  }
+}
+
+/*
+ * 휴대폰 가로처럼 낮은 화면(높이 ≤ 480px): 상단 막대를 따라 내려오지 않게 하고(고정 해제),
+ * 안내·화면 머리를 줄여 지도·행동(과거)과 발굴대·문장 입력(미래)을 첫 화면 가까이 올린다.
+ */
+@media (max-height: 480px) {
+  .topbar {
+    position: static;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .tut-wrap {
+    padding-top: 6px;
+  }
+  .tut {
+    padding: 6px 12px;
+    gap: 4px;
+  }
+  .tut-now {
+    gap: 4px;
+  }
+  .tut-public {
+    display: none;
+  }
+  .past {
+    padding-top: 8px;
+    gap: 8px;
+  }
+  .past-head {
+    padding: 8px 12px;
+    align-items: center;
+  }
+  .past-title {
+    font-size: 1.3rem;
+    margin: 0;
+  }
+  .past-kicker,
+  .past-place {
+    font-size: 0.8rem;
+  }
+  .past-banner {
+    padding: 6px 12px;
+  }
+  .fx-screen {
+    padding-top: 8px;
+  }
+  .fx-head {
+    padding: 8px 12px;
+    margin-bottom: 8px;
+  }
+  .fx-title {
+    font-size: 1.3rem;
+  }
+  .fx-steps {
+    margin-top: 6px;
+  }
+}
+
+@media print {
+  .tut-wrap,
+  .conn-banner {
+    display: none !important;
+  }
+}

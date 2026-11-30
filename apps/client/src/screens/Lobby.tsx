@@ -41,7 +41,18 @@ export function Lobby() {
   const [code, setCode] = useState(invite.code);
   const [codeError, setCodeError] = useState<string | null>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  const errRef = useRef<HTMLDivElement>(null);
   const busy = s.busy;
+  // 실패 안내(서버 끊김·시간 초과 등)는 위쪽에 뜬다 — 아래 버튼을 누른 휴대폰 화면에서도 보이게 끌어온다
+  useEffect(() => {
+    if (!s.lobbyError || !errRef.current) return;
+    const el = errRef.current;
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > (window.innerHeight || 0)) {
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  }, [s.lobbyError]);
   // 연결이 오래 걸리면(서버 꺼짐 등) 안내 — 세션은 스스로 다시 붙으려 계속 시도한다
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -128,8 +139,59 @@ export function Lobby() {
     </form>
   );
 
+  const hasTickets = s.savedTickets.length > 0;
+  // 이 기기에 저장된 좌석이 있으면 '이어하기'를 맨 위로 올린다(휴대폰 첫 화면에서 바로 돌아가게)
+  const resumeCard = (
+    <section class="lobby-card lobby-resume" aria-labelledby="lobby-resume-title">
+      <h2 id="lobby-resume-title" class="lobby-card-title">
+        이어하기
+      </h2>
+      {s.savedTickets.length ? (
+        <ul class="ticket-list" data-testid="lobby-tickets">
+          {s.savedTickets.map((t) => {
+            const r = (t.seatId === 'future' ? 'future' : 'past') as Role;
+            return (
+              <li key={`${t.roomId}:${t.seatId}`} class="ticket">
+                <p class="ticket-info">
+                  <span class="ticket-code">
+                    방 <b>{t.roomCode}</b>
+                  </span>
+                  <span class={`ticket-role ticket-role-${r}`}>
+                    <span aria-hidden="true">{ROLE_INFO[r].glyph} </span>
+                    {ROLE_INFO[r].name}
+                  </span>
+                </p>
+                <div class="ticket-actions">
+                  <Button
+                    disabled={busy}
+                    onClick={() => !busy && void actions.resume(t)}
+                    aria-label={`방 ${t.roomCode} ${ROLE_INFO[r].name} 좌석 이어하기`}
+                    data-testid="lobby-resume"
+                  >
+                    이어하기
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => forgetTicket(t)}
+                    aria-label={`방 ${t.roomCode} ${ROLE_INFO[r].name} 저장된 좌석 지우기`}
+                  >
+                    지우기
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p class="lobby-help">이 기기에 저장된 좌석이 없다. 방에 들어가면 좌석 재접속 키가 여기에 저장되어, 끊겨도 같은 자리로 돌아올 수 있다.</p>
+      )}
+    </section>
+  );
+
   return (
     <main class="lobby" aria-busy={busy || undefined} data-testid="lobby">
+      {hasTickets ? <div class="lobby-resume-top">{resumeCard}</div> : null}
       <header class="lobby-hero">
         <LobbyArt />
         <div class="lobby-hero-text">
@@ -146,7 +208,7 @@ export function Lobby() {
       </header>
 
       {s.lobbyError ? (
-        <div class="lobby-error" role="alert" data-testid="lobby-error">
+        <div class="lobby-error" role="alert" data-testid="lobby-error" ref={errRef}>
           <span aria-hidden="true">✕ </span>
           {s.lobbyError}
         </div>
@@ -220,52 +282,7 @@ export function Lobby() {
         </section>
 
         <div class="lobby-side">
-        <section class="lobby-card lobby-resume" aria-labelledby="lobby-resume-title">
-          <h2 id="lobby-resume-title" class="lobby-card-title">
-            이어하기
-          </h2>
-          {s.savedTickets.length ? (
-            <ul class="ticket-list" data-testid="lobby-tickets">
-              {s.savedTickets.map((t) => {
-                const r = (t.seatId === 'future' ? 'future' : 'past') as Role;
-                return (
-                  <li key={`${t.roomId}:${t.seatId}`} class="ticket">
-                    <p class="ticket-info">
-                      <span class="ticket-code">
-                        방 <b>{t.roomCode}</b>
-                      </span>
-                      <span class={`ticket-role ticket-role-${r}`}>
-                        <span aria-hidden="true">{ROLE_INFO[r].glyph} </span>
-                        {ROLE_INFO[r].name}
-                      </span>
-                    </p>
-                    <div class="ticket-actions">
-                      <Button
-                        disabled={busy}
-                        onClick={() => !busy && void actions.resume(t)}
-                        aria-label={`방 ${t.roomCode} ${ROLE_INFO[r].name} 좌석 이어하기`}
-                        data-testid="lobby-resume"
-                      >
-                        이어하기
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => forgetTicket(t)}
-                        aria-label={`방 ${t.roomCode} ${ROLE_INFO[r].name} 저장된 좌석 지우기`}
-                      >
-                        지우기
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p class="lobby-help">이 기기에 저장된 좌석이 없다. 방에 들어가면 좌석 재접속 키가 여기에 저장되어, 끊겨도 같은 자리로 돌아올 수 있다.</p>
-          )}
-        </section>
-
+        {hasTickets ? null : resumeCard}
         <section class="lobby-card lobby-practice" aria-labelledby="lobby-practice-title">
           <h2 id="lobby-practice-title" class="lobby-card-title">
             1인 연습

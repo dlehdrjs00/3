@@ -6,7 +6,7 @@ import type { GameState } from '../contract.ts';
 import { ARTIFACTS } from '../content/artifacts.ts';
 import { FUNCTIONS } from '../content/functions.ts';
 import { CHAPTERS } from '../content/chapters.ts';
-import { addContext, addTrace, restoreSnapshot } from './mutate.ts';
+import { TRACE_PER_KEY, addContext, addTrace, restoreSnapshot, traceCount } from './mutate.ts';
 import { reqString, LIMITS } from './payload.ts';
 import { nodeName } from './text.ts';
 import {
@@ -45,6 +45,9 @@ export function cmdMakeTrace(state: GameState, ctx: Ctx, p: Record<string, unkno
   }
   if (!isNewArtifact(ch.id, def.artifact) || !ch.artifacts[def.artifact]) {
     fail('invalid_payload', '이 장의 새 유물에만 흔적을 남길 수 있다.');
+  }
+  if (traceCount(state, def.artifact, def.produces) >= TRACE_PER_KEY) {
+    fail('invalid_payload', '같은 흔적이 이미 짙게 남았다 — 더 해도 달라지지 않는다. 다른 흔적을 남기거나 그대로 두어도 된다.');
   }
   const source = state.phase === 'trial' ? 'trial' : 'past';
   const tr = addTrace(state, def.artifact, def.produces, def.partId, def.traceLabel, source);

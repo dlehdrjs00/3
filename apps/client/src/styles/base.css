@@ -214,8 +214,14 @@ body {
     padding-bottom: 6px;
     gap: 6px;
   }
+  /* 긴 제목은 화면에서만 숨기고 화면 읽기 프로그램에는 남긴다(줄임말 '새장'은 aria-hidden) */
   .brand-full {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .brand-short {
     display: inline;

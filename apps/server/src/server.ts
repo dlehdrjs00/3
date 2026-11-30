@@ -6,7 +6,9 @@
  *  - 커밋되면 같은 방에 연결된 다른 소켓들에 **각자 좌석의 뷰**를 {t:'view'} 로 발행한다.
  *    (상대 좌석의 뷰를 다른 소켓으로 보내지 않는다 — 뷰는 RoomService 가 좌석별로 투영)
  *  - 접속·끊김으로 presence 가 바뀌면 {t:'presence'} 를 발행한다.
- *  - 정적 파일(클라이언트 빌드) + GET /healthz.
+ *  - 정적 파일(클라이언트 빌드) + GET /healthz. 모든 HTTP 응답에 최소 보안 헤더(nosniff·Referrer-Policy·X-Frame-Options).
+ *  - 방 코드 추측 막기: 한 주소에서 없는 방 코드로 입장 실패가 창(windowMs) 안에 max 번에 이르면 그 창이 끝날 때까지
+ *    입장(join)을 rate_limited 로 거절한다. 재접속 키(256비트)는 추측 대상이 아니라 복귀(resume)는 막지 않는다.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -18,6 +20,7 @@ import {
   SqliteStore,
   type ClientMessage,
   type GameAdapter,
+  type JoinResult,
   type RoomStore,
   type ServerMessage,
   type SessionRef,
@@ -42,7 +45,19 @@ export interface StartServerOptions {
   store?: RoomStore;
   /** (추가) 하트비트 주기(ms). 기본 30000 */
   heartbeatMs?: number;
+  /**
+   * (추가) 방 코드 추측 막기. 한 주소(IP)에서 없는 방 코드로 입장 실패가 windowMs 안에 max 번에 이르면
+   * 그 창이 끝날 때까지 입장을 막는다. 기본 {max: 30, windowMs: 60000}. false 면 끈다.
+   */
+  guessLimit?: { max: number; windowMs: number } | false;
 }
+
+/** 모든 HTTP 응답에 붙이는 최소 보안 헤더 */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
 
 export interface RunningServer {
   port: number;
@@ -65,6 +80,8 @@ interface Conn {
   ws: WebSocket;
   session: SessionRef | null;
   alive: boolean;
+  /** 원격 주소 (방 코드 추측 막기의 키) */
+  addr: string;
 }
 
 interface PurgeableStore extends RoomStore {
@@ -117,6 +134,41 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const rooms = new Map<string, Set<Conn>>();
   let nextConnId = 1;
   let closing = false;
+
+  // ── 방 코드 추측 막기 ───────────────────────────────────
+  const guess =
+    opts.guessLimit === false
+      ? null
+      : {
+          max: Math.max(1, Math.floor(opts.guessLimit?.max ?? 30)),
+          windowMs: Math.max(1, Math.floor(opts.guessLimit?.windowMs ?? 60_000)),
+        };
+  /** 주소 → 창 안의 입장 실패 수 (첫 실패부터 windowMs 고정 창) */
+  const guessFailures = new Map<string, { count: number; resetAt: number }>();
+  function guessBlocked(addr: string): boolean {
+    if (!guess) return false;
+    const e = guessFailures.get(addr);
+    if (!e) return false;
+    if (Date.now() >= e.resetAt) {
+      guessFailures.delete(addr);
+      return false;
+    }
+    return e.count >= guess.max;
+  }
+  function noteGuessFailure(addr: string) {
+    if (!guess) return;
+    const now = Date.now();
+    let e = guessFailures.get(addr);
+    if (!e || now >= e.resetAt) {
+      e = { count: 0, resetAt: now + guess.windowMs };
+      guessFailures.set(addr, e);
+    }
+    e.count += 1;
+  }
+  function pruneGuesses() {
+    const now = Date.now();
+    for (const [addr, e] of guessFailures) if (now >= e.resetAt) guessFailures.delete(addr);
+  }
 
   // ── 전송 ───────────────────────────────────────────────
 
@@ -226,10 +278,21 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       }
       case 'join':
       case 'resume': {
-        const result =
-          msg.t === 'join'
-            ? service.join(msg.gameId, msg.roomCode, msg.seatId)
-            : service.resume(msg.gameId, msg.roomId, msg.seatId, msg.reconnectKey);
+        let result: JoinResult;
+        if (msg.t === 'join') {
+          if (guessBlocked(conn.addr)) {
+            sendError(conn, msg.reqId, 'rate_limited', '없는 방 코드로 입장을 너무 많이 시도했다. 잠시 뒤 다시 시도하라.');
+            return;
+          }
+          try {
+            result = service.join(msg.gameId, msg.roomCode, msg.seatId);
+          } catch (e) {
+            if (e instanceof RoomError && e.code === 'room_not_found') noteGuessFailure(conn.addr);
+            throw e;
+          }
+        } else {
+          result = service.resume(msg.gameId, msg.roomId, msg.seatId, msg.reconnectKey);
+        }
         bind(conn, { gameId: result.gameId, roomId: result.roomId, seatId: result.seatId });
         // presence 가 이 바인딩(connected)을 반영하도록 뷰를 다시 투영한다.
         // 실패해도 좌석 키는 반드시 돌려준다(못 받으면 좌석이 잠긴다) — 그때는 처음 뷰 그대로.
@@ -295,6 +358,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   // ── HTTP ───────────────────────────────────────────────
 
   async function onRequest(req: IncomingMessage, res: ServerResponse) {
+    // 보안 헤더를 먼저 걸어 둔다 — 뒤의 writeHead 헤더와 합쳐진다(정적 파일·오류 응답 모두)
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const pathname = pathOf(req);
     const head = req.method === 'HEAD';
     const plain = (status: number, body: string, extra: Record<string, string> = {}) => {
@@ -333,8 +398,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
-  wss.on('connection', (ws: WebSocket) => {
-    const conn: Conn = { id: nextConnId++, ws, session: null, alive: true };
+  wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+    const conn: Conn = { id: nextConnId++, ws, session: null, alive: true, addr: req?.socket?.remoteAddress ?? 'unknown' };
     conns.add(conn);
     ws.on('message', (data) => onMessage(conn, data));
     ws.on('pong', () => {
@@ -354,6 +419,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   // 하트비트: 응답 없는 소켓 정리 (끊김 presence 가 늦지 않게)
   const heartbeatMs = Math.max(1000, opts.heartbeatMs ?? 30_000);
   const heartbeat = setInterval(() => {
+    pruneGuesses();
     for (const c of conns) {
       if (!c.alive) {
         c.ws.terminate();

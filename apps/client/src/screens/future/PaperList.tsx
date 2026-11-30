@@ -89,15 +89,16 @@ export function PaperList(props: PaperListProps) {
                     <Btn
                       small
                       variant={p.status === 'draft' || p.status === 'revising' || p.reviewStale ? 'primary' : 'ghost'}
-                      disabled={!review.enabled || !!props.busy}
+                      disabled={!review.enabled}
+                      aria-disabled={props.busy ? true : undefined}
                       title={review.enabled ? undefined : review.reason}
-                      onClick={() => props.onReview(p.id)}
+                      onClick={() => !props.busy && props.onReview(p.id)}
                     >
                       {props.busy === `review:${p.id}` ? '심사 중…' : p.review ? '다시 심사 받기' : '심사 받기'}
                     </Btn>
                   ) : null}
                   {p.canSubmit ? (
-                    <Btn small disabled={!!props.busy} onClick={() => props.onSubmit(p.id)}>
+                    <Btn small aria-disabled={props.busy ? true : undefined} onClick={() => !props.busy && props.onSubmit(p.id)}>
                       {props.busy === `submit:${p.id}` ? '제출 중…' : '제출 — 과거에게 기능 부여'}
                     </Btn>
                   ) : null}

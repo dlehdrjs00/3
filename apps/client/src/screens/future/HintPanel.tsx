@@ -16,7 +16,7 @@ export function HintPanel(props: {
   const related = new Set<string>(props.grant ? props.grant.hintIds ?? [] : []);
   const recent = [...props.sent].reverse();
   return (
-    <Panel title="⇢ 힌트 보내기" class="fx-hints">
+    <Panel title="⇢ 힌트 보내기" class="fx-hints" id="fx-hints">
       <p class="fx-help">기능 아이콘과 동작 힌트만 보낼 수 있습니다 (쪽지 없음).</p>
       <div class="fx-hint-grid" role="group" aria-label="동작 힌트">
         {props.palette.map((h) => {
@@ -27,9 +27,10 @@ export function HintPanel(props: {
               key={h.id}
               type="button"
               class={`fx-hint${rel ? ' is-related' : ''}`}
-              disabled={!props.enabled || !!props.busy}
+              disabled={!props.enabled}
+              aria-disabled={props.busy ? true : undefined}
               title={props.enabled ? undefined : props.reason}
-              onClick={() => props.onSend(h.id)}
+              onClick={() => !props.busy && props.onSend(h.id)}
               aria-label={`${h.label} 힌트 보내기${rel ? ' (부여한 기능의 동작)' : ''}`}
             >
               <span class="fx-hint-icon" aria-hidden="true">

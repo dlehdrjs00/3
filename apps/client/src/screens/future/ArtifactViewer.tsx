@@ -42,7 +42,7 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
 
   if (!art) {
     return (
-      <Panel title="⌕ 유물 뷰어" class="fx-viewer">
+      <Panel title="⌕ 유물 뷰어" class="fx-viewer" id="fx-viewer">
         <div class="fx-empty">
           <EmptyStand />
           <p class="fx-empty-text">
@@ -96,7 +96,7 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
   const panelId = `fx-tabpanel-${art.id}`;
 
   return (
-    <Panel title="⌕ 유물 뷰어" class="fx-viewer">
+    <Panel title="⌕ 유물 뷰어" class="fx-viewer" id="fx-viewer">
       {props.newPending ? (
         <p class="fx-note">
           <span aria-hidden="true">…</span> 새 유물 발굴 대기 — 과거가 받침대에 올려 둘 때까지. 이전 지층 유물은 먼저 볼 수 있습니다.
@@ -203,7 +203,8 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
                 <button
                   type="button"
                   class="fx-part-btn"
-                  disabled={!props.canInvestigate || !!props.busy}
+                  disabled={!props.canInvestigate}
+                  aria-disabled={props.busy ? true : undefined}
                   title={props.canInvestigate ? undefined : props.investigateReason}
                   onClick={() => investigate(p.id)}
                   onMouseEnter={() => setFocusPart(p.id)}
@@ -211,6 +212,7 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
                   onFocus={() => setFocusPart(p.id)}
                   onBlur={() => setFocusPart(null)}
                   aria-label={`${p.name} 돋보기로 조사 — ${partStatusText(p)}`}
+                  data-testid={`future-part-${p.name}`}
                 >
                   <span class="fx-part-lens" aria-hidden="true">
                     ⌕

@@ -93,7 +93,7 @@ export function cmdUseFunction(state: GameState, ctx: Ctx, p: Record<string, unk
       if ((w.vessel.darkness ?? 0) >= 1) fail('vessel_full', '새장이 이미 어둠으로 가득 찼다.');
       ns.darkness -= 1;
       w.vessel.darkness = (w.vessel.darkness ?? 0) + 1;
-      addTrace(state, 'cage', 'dark_residue@inner', 'inner', TRACE_LABELS['dark_residue@inner']!, 'trial');
+      addTrace(state, 'cage', 'dark_residue@inner', 'inner', TRACE_LABELS['dark_residue@inner']!, 'trial', { effect: true });
       if (hasFeature(t, 'mark')) {
         pushFeed(state, 'past', `${t.name}의 어둠을 새장에 담았다. 어둠이 걷혔다.`, 'good');
         trialEvent(state, ctx, 'capture', '새장을 열어 갈림길에 고인 어둠을 담았다', { node: t.id });
@@ -113,7 +113,7 @@ export function cmdUseFunction(state: GameState, ctx: Ctx, p: Record<string, unk
         if (!vesselEmpty(w.vessel)) fail('vessel_full', '새장에 이미 무언가 들어 있다.');
         w.resources.embers = (w.resources.embers ?? 0) - 1;
         w.vessel.ember = 1;
-        addTrace(state, 'cage', 'ember_scorch@inner', 'inner', TRACE_LABELS['ember_scorch@inner']!, 'trial');
+        addTrace(state, 'cage', 'ember_scorch@inner', 'inner', TRACE_LABELS['ember_scorch@inner']!, 'trial', { effect: true });
         addFacility(state, FACILITY.furnace);
         pushFeed(state, 'past', `화로의 남은 불씨 하나가 빛새가 되어 새장에 깃들었다(남은 불씨 ${w.resources.embers}).`, 'good');
         trialEvent(state, ctx, 'emberTaken', '화로의 남은 불씨 하나가 빛새가 되어 새장에 깃들었다');
@@ -144,7 +144,7 @@ export function cmdUseFunction(state: GameState, ctx: Ctx, p: Record<string, unk
       if (hasFeature(here, 'frame')) {
         const plate = ch.artifacts.plate;
         if (plate) plate.state.hung = true;
-        addTrace(state, 'plate', 'vibration@rim', 'rim', TRACE_LABELS['vibration@rim']!, 'trial');
+        addTrace(state, 'plate', 'vibration@rim', 'rim', TRACE_LABELS['vibration@rim']!, 'trial', { effect: true });
         addFacility(state, FACILITY.frame);
         revealLatch(
           state,
@@ -172,7 +172,7 @@ export function cmdUseFunction(state: GameState, ctx: Ctx, p: Record<string, unk
       if (t.id === here.id || !here.neighbors.includes(t.id)) fail('out_of_range', `${josa(t.name, '은/는')} 인접한 칸이 아니다.`);
       consumeCharge(state);
       if (hasFeature(t, 'slit')) {
-        addTrace(state, 'plate', 'light_mark@inner', 'inner', TRACE_LABELS['light_mark@inner']!, 'trial');
+        addTrace(state, 'plate', 'light_mark@inner', 'inner', TRACE_LABELS['light_mark@inner']!, 'trial', { effect: true });
         addFacility(state, FACILITY.sunbeam);
         addFacility(state, FACILITY.slit);
         revealLatch(
