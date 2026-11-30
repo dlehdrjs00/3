@@ -24,13 +24,14 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `src/core/plan.ts` | 계획 편집 유틸 | 엔진 |
 | `src/core/clock.ts` | 시각 문자열 | 엔진 |
 | `src/core/levelCheck.ts` | 레벨 데이터 정합성 검사 | 엔진 |
+| `src/core/blame.ts` | 반사실 지목(안내 전용, 판정과 무관): 큐 실패 원인 행동 찾기 `blameRoleCue`, 못·캠을 다른 장치에 걸었을 때 교대 시험 `probeRelink` | 엔진 |
 | `src/core/index.ts` | 공개 API 재수출 | 엔진 |
 | `src/levels/*` | 리허설 2 + 종합 무대 + 해법·대조군 | 콘텐츠 |
 | `scripts/verify.ts`, `scripts/render-level.ts` | 헤드리스 검증기, PNG 미리보기 | 콘텐츠 |
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
-| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4·5단계 규칙 고정 `core.rules4`·`core.rules5` 포함) | 엔진 |
-| `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`) | 엔진 |
-| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트 | UI |
+| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4~7단계 규칙 고정 `core.rules4`~`core.rules7` 포함) | 엔진 |
+| `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`, 지목 재현 계획·F·기대 지목 `o12Plans.ts`·`blamePlans.ts`, 교대 처방 T1·경계 계획 `o9Plans.ts`). UI 테스트도 import 하므로 고치면 UI 테스트도 함께 돌린다(e2e 는 같은 항목을 스크립트 안에 다시 적음) | 엔진 |
+| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트(진단 테스트는 엔진 고정물 `tests/fixtures/*Plans.ts` 를 읽음) | UI |
 | `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트·검수 기록·스크린샷 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
 
@@ -117,10 +118,32 @@ export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId):
 // levelCheck.ts
 export function checkLevel(level: LevelData): string[];           // 문제 목록(빈 배열 = 정상)
 
+// blame.ts (안내 전용 — 판정 값·규칙을 바꾸지 않음, R-12.14)
+export function blameRoleCue(level: LevelData, plan: Plan, sim: SimResult, roleId: RoleId, opts?: { maxSims?: number }): BlameResult | null;
+//   H = 그 역할의 성공한 교대 박, F = H 뒤 그 역할 부위 큐(required·hold)가 처음 실패한 박.
+//   후보 = 박 < F 의 받아들여진 stop·start·tune·shift·install·attach 중 교대 장치(연결 작동기·신호 도구·동력 바퀴)에 닿는 것, 최근 박부터.
+//   같은 값 조정·가동 중 가동·정지 중 정지는 noop. 후보를 하나 뺀 계획을 sim.states[후보 박 − 1] 부터 F 까지 다시 진행해
+//   교대가 성공하고 F 까지 그 역할 큐가 모두 통과하면 '고쳐짐' → 첫 고쳐짐 = culprit(maxSims 기본 8).
+export function probeRelink(level: LevelData, plan: Plan, sim: SimResult, entryIndex: number, newActuator: ToolId): { handoverOk: boolean; deviceIoU: number[] } | null;
+//   그 attach 의 작동기만 바꾼 계획으로 교대 시도 박까지 다시 진행 — 처방의 '맞는 자리' 판단용
+
 // 메시지
 export function describeAction(level: LevelData, a: Action): string; // 한국어 한 줄 (engine.ts 또는 별도 파일)
 export function rejectMessage(reason: RejectReason): string;          // 한국어
 ```
+
+**엔진 → UI 문자열 계약**(UI 가 문구를 읽어 처방을 만든다 — 형식을 바꾸면 양쪽을 함께 고친다)
+- `HandoverCheck.reason` 꼬리: `` · {부위} 창 안 장치: {항목 ', '} — {처방 ' / '}``.
+  - 항목은 `가동 중인 {도구}({칸})` → `바퀴가 멈춘 …` → `연결 안 된 …(장치로 치지 않음)` 순서다(c → b → a).
+  - a 는 c 가 없을 때, 또는 교대의 장치 IoU 가 모든 지정 서브포즈에서 0.05 미만일 때만 넣는다(R-12.6).
+  - 처방은 `바퀴 주기·위상·장치 자리 확인` / `바퀴 가동(다음 박부터 효력)` / `못·캠 연결` 을 같은 순서로, 중복 없이 붙인다.
+  - UI 는 `diagnose.ts` `handoverDeviceHint` 정규식으로 이 꼬리를 읽는다.
+- 0.05 는 안내 전용 값이라 `constants.ts` 밖에 두 곳 있다: `engine.ts` `HINT_DEVICE_IOU_NEAR_ZERO`, `diagnose.ts` `NEAR_ZERO_DEVICE_IOU`. 바꿀 때 함께 바꾼다.
+- 잠금 뒤 `POST_EXIT_CUE` 메시지는 세 갈래다.
+  - 필수 박: '… 큐 실패 — 모양·위상·주기 …'
+  - 걸쇠 유지 moved=true: '엉뚱한 박에 움직이는 … 주기·위상·못 …'
+  - 걸쇠 유지 moved=false: '… 장치가 직전 자세와 다른 자세로 멈춰 있음: 바퀴 정지·재가동·주기 변경이나 장치 옮기기로 필수 박 동작·자세가 어긋났는지 확인하세요'
+- 오차 사건 줄: `오차 +4: 최소 IoU x` 뒤에 ` · 부위 큐 실패(부위)`(필수 박)·` · 제자리 실패(부위)`(빈 박 걸쇠 유지).
 
 그 밖의 보조 재수출(테스트·UI 가 씀): `cellIn`·`polygonBounds`·`shapeAngle`(geom), `rasterizeWindow`·`maskSub` 등(mask), `findRole`·`findPart`(choreo),
 `castersMask`(judge), `bowCounts`(engine), `normalizePlan`·`planFrom`(plan), `parseClock`(clock), `boundExitMessage`·`cellLabel`·`josa`(messages),
@@ -149,8 +172,27 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   **박자 타임라인**(배우별 트랙, 필수 박 ●/빈 박 ○, 예약 행동 아이콘+글자, 충돌 ⚠, 실패 박 ✕, 마감·50박·현재 박 표시).
   배우 초상: 이름·역할·마감 시각·남은 박·상태(역할 중/자유/퇴장·탑승/놓침) — 색 외에 글자·형상으로 구별.
 - 조작: 한 박 진행, 연속 재생/정지, 직전 박 되감기, 배속(1×/2×/4×), 실패 시 원인 패널 + '리허설 복원'.
-- 입력: 탭 선택→대상 탭(설치) **과** 드래그(작업대 도구→칸, 배우→칸, 장치→칸) 둘 다. 키보드: 숫자 1·2·3 배우 선택, 화살표/Tab 대상 이동,
-  Enter 확정, Space 한 박 진행, P 재생, Backspace 되감기, Esc 취소.
+- 입력: 탭 선택→대상 탭(설치) **과** 드래그(작업대 도구→칸, 배우→칸, 장치→칸) 둘 다.
+- 키보드(`a11y.ts`·`play.ts`):
+  - 숫자 1·2·3 배우 선택(다시 누르면 해제, `#sr-live` 로 알림).
+  - 화살표 = 무대 뒤 후보·후보 목록 이웃·타임라인 칸.
+  - Enter 확정. 키보드로 고르면 초점이 다음 단계로 간다(배우 → 분류 → 도구 → 후보 → 다음 박 분류).
+  - N(ㅜ, 한글 조합 중 KeyN) = 한 박. 초점과 무관하고, 창·글 입력 칸에서는 무시한다.
+  - Space 는 조작 요소 밖(본문·캔버스)과 '한 박' 버튼에서만 한 박이다(다른 버튼 위에서는 그 버튼).
+  - P(ㅔ) 재생, Backspace 되감기, Esc 취소·창 닫기. 박을 움직이는 키는 자동 반복(`e.repeat`)을 무시한다.
+- 초점 흐름:
+  - 화면 전환 직후 초점은 소개 창 안 → 안내 주 버튼('다음') → '행동 바로 건너뛰기'(`skip-action`) 순이다. 첫 화면으로 돌아오면 제목 h1(`title-heading`)으로 간다.
+  - 안내가 박 진행 단계(focus `controls` 또는 until beat)로 넘어갈 때 마지막 입력이 키보드면 초점을 '▶ 한 박'으로 옮긴다.
+  - 리허설 1 안내가 tap·planned 단계면 박 진행(버튼·N·Space·P)을 보류하고 힌트를 띄운다. 검수 훅은 막지 않는다.
+  - 타임라인은 로빙 tabindex(←→↑↓·Home/End·PageUp/Down 10박)다.
+  - 모달 창(소개·메뉴·결과·복원·내보내기)은 aria-modal, Tab 가두기, Esc, 연 요소로 초점 복원을 한다. 초점 요소가 비활성·숨김이 되면 `a11y.ts` `rescueOrder`·`controlFallback` 순서로 옮긴다.
+- 접근성 구조:
+  - 제목: 첫 화면 h1(`title-heading`, tabindex −1). 무대 h1(`play-heading` = 무대 이름) 아래 h2 6개(관객 스크린·무대 뒤·박자 타임라인, 시각적으로 숨긴 배우·행동·진행 조작).
+  - 타임라인: grid > row(`.tl-row`, display:contents) > columnheader·rowheader·gridcell. 배우 칸 aria-label 에 현재 박·고른 칸·실패·오차·노출·마감을 넣는다.
+  - 분류 버튼: role=group(행동 분류) 안의 button[aria-pressed].
+  - 박 진행 알림: 하나뿐인 polite 영역 `#sr-live`(role=status, aria-atomic, `.play` 밖).
+  - 모달이 열리면 `.play` 의 자식 중 겹침 창 호스트를 뺀 나머지에 inert 를 걸고, 닫으면 푼다.
+  - 실패 패널은 비모달이라 inert·Tab 가두기가 없다(터치로 뒤 화면을 볼 수 있음). 열릴 때 초점은 패널 안 첫 버튼, Esc 로 닫고 초점을 돌려준다.
 - 50박 전 마지막 퇴장 뒤에는 승강장, 50박부터 차창 화면. 같은 엔진이 공연을 계속한다.
 - 배치 모드 세 가지(`.play` 의 `m-wide`/`m-land`/`m-narrow`, 훅 `__game.ui().mode`):
   - **wide** — 태블릿 가로·데스크톱. 세 패널을 나란히/위아래로 둔다.
@@ -159,14 +201,28 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
 - 미니 타임라인(`miniTimeline.ts`, testid `mini-timeline`·`mini-grid`·`btn-mini-all`): 초점 박 주변 6~31박(폭에 따라: 320px 6박 · 360px 7박 · 412px 9박, ⌊(폭−28)/34⌋), 칸마다 ● ○ 예약 글자·⚠ ✕ ◉, 막차·인사 구간·마감선.
   띠를 탭한 가로 위치로 박, 세로 줄로 배우를 고른다.
 - 판정 막대의 큐는 `data-cue="required|hold"` 로 구별한다(필수 박 큐 / 빈 박 걸쇠 유지 '제자리').
+  hold 실패 항목에는 `data-moved="1|0"`(1 = 빈 박에 움직임, 0 = 멈춘 채 틀린 자세 — `CueCheck.moved`, 0 은 잠금 뒤에만)을 붙인다.
+  휴대폰 판정 줄에서는 미리보기 경고(`judge-preview`)를 맨 앞에 둔다.
+- 실패 패널(`diagnose.ts` `diagnoseFailure`):
+  - 교대 실패 꼬리에 c 와 a 가 함께 있으면(R-12.6 장치 IoU < 0.05), 엉뚱한 못·캠 연결 예약 박을 원인 줄과 첫 고칠 것으로 가리킨다.
+    '맞는 자리의 장치'라는 표현은 `probeRelink` 로 그 장치에 다시 걸어 교대가 성공할 때만 쓴다.
+  - 교대 뒤 장치가 박자를 놓친 실패에는 `blameRoleCue` 의 culprit 을 첫 지목으로 쓴다(R-12.14). 대상은 잠금 뒤 걸쇠 유지 moved=false, 잠금 뒤 필수 박 큐 실패, 교대 뒤 큐 실패로 오른 의심이다.
+    - 원인 줄: '{b}박 {배우}: {행동} — 이 행동을 빼면 {F}박 {부위} 큐가 통과함'
+    - 첫 고칠 것: 행동 종류별 처방 + [b박 보기]
+    - culprit 이 없으면 F 직전 마지막 장치·바퀴 행동을 가리키고 '여러 행동이 겹쳤을 수 있음'을 덧붙인다. 그런 행동도 없으면 설치·연결 박을 가리킨다.
+    - 같은 계획·같은 실패는 캐시한다.
   교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.
 - 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()`, `setPlan()`, `select()`, `planBeat()`, `diagnose()`(실패 패널 줄),
-  `backstage()`, `solutions()`, `step()`·`play()`·`pause()`·`rewind()`, `state()`·`report()`·`outcome()` 등. e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다.
+  `backstage()`, `solutions()`, `step()`·`play()`·`pause()`·`rewind()`, `state()`·`report()`·`outcome()`, `inertCount()`(모달 배경 inert 수 — 닫히면 0) 등.
+  e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다. 주요 testid: `title-heading`·`play-heading`·`sr-live`·`skip-action`·`judge-preview`·`menu-keys`·`inspect-q-0~3`·`fail-panel`·`diag-go-N`.
 - 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
 
 ## 테스트·검증 명령
 
 - `npm test` — 엔진·UI 단위 + 인수(D1–D6) + 해법 회귀
 - `npm run verify` — 저장된 해법을 헤드리스 재생해 기대(통과/실패)와 비교, 박별 요약
-- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 터치 첫 플레이(D6)·세 패널 동시 표시(P-*, 세 패널 모두 ≥ 60% 아니면 FAIL)·
-  새 규칙 화면판(N-*)·입력(I-*)·세로/가로 레이아웃(L-*)을 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다. 옵션 `--no-shots`·`--no-build`·`--only=…`. FAIL 이 있으면 종료 1.
+- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다(65항목). FAIL 이 있으면 종료 1.
+  - 대상: 터치 첫 플레이(D6), D1~D5 화면판, 세 패널 동시 표시(P-*, 세 패널 모두 ≥ 60% 아니면 FAIL), 새 규칙 화면판(N-*)
+  - 대상: 입력(I-*). 키보드·접근성 I-3~I-3g 는 1280×800·iPad Pro 11 가로에서 본다.
+  - 대상: 세로/가로 레이아웃(L-*), 콘솔 오류(E-1)
+  - 옵션: `--no-shots`, `--no-build`, `--only=d6,drag,d2,main,fail,judge,bound,hold,reh2,d5,layout,keys,a11y,webkit`
