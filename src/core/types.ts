@@ -394,8 +394,13 @@ export interface CueCheck {
   partId: PartId;
   ok: boolean;
   ious: number[]; // 지정 서브포즈별 (kind 'hold' 면 q0~q3)
-  /** 'required' = 필수 박 부위 큐(R-7.4), 'hold' = 잠금 뒤 빈 박 걸쇠 유지 검사(R-7.4b). 생략 = 'required' */
+  /** 'required' = 필수 박 부위 큐(R-7.4), 'hold' = 빈 박 걸쇠 유지 검사(R-7.4b: 잠금 뒤 모든 빈 박, 잠금 전엔 창 안 비고정 작동기가 움직인 빈 박). 생략 = 'required' */
   kind?: 'required' | 'hold';
+  /**
+   * kind 'hold' 에만: 이 박 안에서 움직인(p(q) ≠ 직전 박 끝 p) 비고정 작동기의 그림자가 부위 창에 닿았는가.
+   * true = '엉뚱한 박에 움직임', false = 움직임 없이 직전 자세와 다른 자세로 멈춰 있음(잠금 뒤에만 생김). 판정 값에는 영향 없음 — 안내용.
+   */
+  moved?: boolean;
 }
 
 export interface HandoverCheck {

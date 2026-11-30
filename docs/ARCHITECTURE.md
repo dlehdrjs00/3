@@ -29,6 +29,7 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `scripts/verify.ts`, `scripts/render-level.ts` | 헤드리스 검증기, PNG 미리보기 | 콘텐츠 |
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
 | `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit` 포함) | 엔진 |
+| `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`) | 엔진 |
 | `src/ui/*.test.ts` | UI 순수 함수 단위 테스트 | UI |
 | `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md` | 인수 테스트·검수 기록 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
@@ -110,7 +111,8 @@ export function linkedActuators(state: SimState): Set<ToolId>;   // R-12.6 장�
 export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?: ReadonlySet<ToolId>): { device: number; role: number }; // R-5.8
 export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId, linked?: ReadonlySet<ToolId>): number; // R-7.4b 걸쇠 유지 IoU
 //   linked 생략 시 비고정 작동기 전부. 엔진은 linkedActuators(박 시작 상태)를 넘긴다.
-export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId): ToolId[]; // 부위 창에 그림자가 닿는 비고정 작동기(실패 안내용)
+export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId): ToolId[]; // 부위 창에 그림자가 닿는 비고정 작동기
+//   교대 실패 안내 + R-7.4b 잠금 전 걸쇠 유지 검사의 발동 조건(움직인 작동기가 창에 닿는가) — 후자는 판정에 영향
 
 // levelCheck.ts
 export function checkLevel(level: LevelData): string[];           // 문제 목록(빈 배열 = 정상)
@@ -149,7 +151,7 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   - **wide** — 태블릿 가로·데스크톱. 세 패널을 나란히/위아래로 둔다.
   - **land** — 휴대폰 가로(키 ≤ 520px). 왼쪽 스크린·안내·행동 바·조작, 오른쪽 무대 뒤 + 그 아래 **미니 타임라인**. 도크는 흐름 안에 둔다(도면을 가리지 않음).
   - **narrow** — 세로 휴대폰·세로 태블릿. 아래 고정 도크 안(조작 버튼 바로 위)에 **미니 타임라인**, 전체 타임라인은 '⇅ 전체' 버튼으로 아래에서 본다.
-- 미니 타임라인(`miniTimeline.ts`, testid `mini-timeline`·`mini-grid`·`btn-mini-all`): 초점 박 주변 9~31박, 칸마다 ● ○ 예약 글자·⚠ ✕ ◉, 막차·인사 구간·마감선.
+- 미니 타임라인(`miniTimeline.ts`, testid `mini-timeline`·`mini-grid`·`btn-mini-all`): 초점 박 주변 6~31박(폭에 따라: 320px 6박 · 360px 7박 · 412px 9박, ⌊(폭−28)/34⌋), 칸마다 ● ○ 예약 글자·⚠ ✕ ◉, 막차·인사 구간·마감선.
   띠를 탭한 가로 위치로 박, 세로 줄로 배우를 고른다.
 - 판정 막대의 큐는 `data-cue="required|hold"` 로 구별한다(필수 박 큐 / 빈 박 걸쇠 유지 '제자리').
   교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.

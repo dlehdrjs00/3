@@ -287,7 +287,8 @@ export function stepBeat(
     if (judge) subposes.push(evaluateScene(level, scene, false).judge);
     holdCand.forEach((r, k) => {
       holdIoUs[k]!.push(holdIoU(level, scene, r.id, linked));
-      if (!prev.locked && !holdMoved[k] && moving.size > 0) {
+      // 잠금 뒤에도 계산한다: 검사 여부에는 쓰지 않고 CueCheck.moved(실패 안내)에만 쓴다.
+      if (!holdMoved[k] && moving.size > 0) {
         const partId = ix.role.get(r.id)!.partId;
         if (devicesInWindow(level, scene, partId).some((id) => moving.has(id))) holdMoved[k] = true;
       }
@@ -337,7 +338,7 @@ export function stepBeat(
     holdCand.forEach((role, k) => {
       if (!prev.locked && !holdMoved[k]) return;
       const ious = holdIoUs[k]!;
-      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'hold' });
+      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'hold', moved: holdMoved[k]! });
     });
   }
 
@@ -469,9 +470,13 @@ export function stepBeat(
   const failures: FailRecord[] = [];
   s.suspicion = prev.suspicion + errorAdded + exposureAdded;
   if (errorAdded) {
-    const bad = cueChecks.filter((c) => !c.ok).map((c) => ix.part.get(c.partId)?.name ?? c.partId);
+    const pn = (c: CueCheck) => ix.part.get(c.partId)?.name ?? c.partId;
+    const badReq = cueChecks.filter((c) => !c.ok && c.kind !== 'hold').map(pn);
+    const badHold = cueChecks.filter((c) => !c.ok && c.kind === 'hold').map(pn);
     events.push(
-      `오차 +${errorAdded}: 최소 IoU ${fmt(minIoU)}${bad.length ? ` · 부위 큐 실패(${bad.join('·')})` : ''}`,
+      `오차 +${errorAdded}: 최소 IoU ${fmt(minIoU)}` +
+        (badReq.length ? ` · 부위 큐 실패(${badReq.join('·')})` : '') +
+        (badHold.length ? ` · 제자리 실패(${badHold.join('·')})` : ''),
     );
   }
   if (exposureAdded) {
@@ -510,7 +515,9 @@ export function stepBeat(
         roleId: c.roleId,
         message: roleRequired(role, n)
           ? `마지막 퇴장 뒤 ${n}박 ${role.name} 큐 실패 — ${role.name} 장치의 모양·위상·주기를 확인하세요`
-          : `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — 엉뚱한 박에 움직이는 ${role.name} 장치의 주기·위상·못을 확인하세요`,
+          : c.moved
+            ? `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — 엉뚱한 박에 움직이는 ${role.name} 장치의 주기·위상·못을 확인하세요`
+            : `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — ${role.name} 장치가 직전 자세와 다른 자세로 멈춰 있음: 바퀴 정지·재가동이나 주기 변경으로 필수 박 동작이 빠졌는지 확인하세요`,
       });
     }
   }
