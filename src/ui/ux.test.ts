@@ -5,6 +5,7 @@
  * 5단계 회귀: O-9 가동 중인 장치 처방(c 항목), O-12 잠금 뒤 hold 실패의 moved 구분 처방, L-11 미리보기 경고 순서,
  * 키보드(타임라인 로빙 이동·창 Tab 가두기·다음 단계 초점) 순수 함수.
  * 5단계 보완: 조작 버튼이 막히거나 사라질 때 초점 되살리기(B1 재생 중 한 박 · B2 0박 되감기 · B3 실패 다시 보기 → 직전 박).
+ * 7단계: 진단 절(O-12·D2·D1)은 반사실 지목(culprit)·옮겨 걸기 계산(E2) 문구로 갱신 — 사례별 문구 전문은 diagnose.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { legalActions, simulate, planIssues, validateAction } from '../core';
@@ -545,7 +546,7 @@ describe('5단계 O-12: 잠금 뒤 빈 박 hold 실패를 CueCheck.moved 로 나
       ]),
     );
 
-  it('moved=false: 원인 줄 "멈춰 있음", 고칠 곳 30박 둘째 정지 → 32박 재가동, 고칠 것은 정지·재가동 빼기/위상, [30박 보기] = 둘째', () => {
+  it('moved=false: 원인 줄 "멈춰 있음", 고칠 곳 30박 둘째 정지(반사실 지목) → 32박 재가동, 고칠 것은 정지·재가동 빼기, [30박 보기] = 둘째', () => {
     const p = stuckPlan();
     const full = simulate(MAIN, p);
     const f = full.outcome.failures[0]!;
@@ -557,11 +558,12 @@ describe('5단계 O-12: 잠금 뒤 빈 박 hold 실패를 CueCheck.moved 로 나
     const causes = lines.filter((l) => l.kind === 'cause');
     expect(causes[0]!.text).toContain('44박(꼬리 빈 박)에 꼬리 장치가 움직임 없이 직전 자세와 다른 자세로 멈춰 있음 — 필수 박 동작이 빠짐');
     expect(causes[0]!.text).not.toContain('엉뚱한 박');
-    // 6단계 D2: 첫 지목 줄 끝에 '그 뒤 F박 큐부터 어긋남'(F = 교대 뒤 첫 꼬리 큐 실패 박 31)
-    expect(causes[1]).toMatchObject({ text: '30박 둘째: 꼬리 바퀴 정지 — 그 뒤 31박(●) 꼬리 큐부터 어긋남', beat: 30, actorId: 'dul' });
+    // 7단계 E1(R-12.14): 반사실 지목 — 30박 정지를 빼면 F = 31박(교대 뒤 첫 꼬리 큐 실패) 꼬리 큐가 통과함
+    expect(causes[1]).toMatchObject({ text: '30박 둘째: 꼬리 바퀴 정지 — 이 행동을 빼면 31박(●) 꼬리 큐가 통과함(다시 계산해 확인)', beat: 30, actorId: 'dul' });
     expect(causes[2]).toMatchObject({ text: '32박 둘째: 꼬리 바퀴 재가동', beat: 32, actorId: 'dul' });
     const fx = lines.find((l) => l.kind === 'fix')!;
-    expect(fx.text).toContain('30박 정지·32박 재가동을 빼거나 바퀴 위상을 다시 맞추기');
+    // 정지 다음 박(31)이 꼬리 필수 박이라 '다음 박 재가동'으로는 못 고침 → 정지·짝 재가동 빼기
+    expect(fx.text).toContain('30박 정지·32박 재가동을 빼기(31박이 꼬리 필수 박(●)이라 바퀴가 멈추면 그 박 동작이 빠짐)');
     expect(fx).toMatchObject({ beat: 30, actorId: 'dul' });
     // 판정 막대·타임라인·미니 타임라인이 쓰는 짧은 까닭
     expect(errorCauses(MAIN, full.reports[43]!)).toContain('꼬리 제자리 0.22: 멈춘 채 틀린 자세');
@@ -719,8 +721,8 @@ describe('5단계 보완: 초점을 가진 조작 버튼이 막히거나 사라�
   });
 });
 
-describe('6단계 D2(O-12 지목 기준): 잠금 뒤 멈춘 채 틀린 자세 — 교대 뒤 첫 큐 실패 박 F 전의 마지막 장치·바퀴 행동을 첫 지목', () => {
-  // 계획 고정물: tests/fixtures/o12Plans.ts(엔진·콘텐츠 담당) — M1·M2·M3(세 칸)·O-12 원 재현
+describe('6단계 D2(O-12 지목 기준) → 7단계 E1: 잠금 뒤 멈춘 채 틀린 자세 — 첫 지목은 반사실 지목(culprit), 이 여섯 계획에선 D2 기대와 같은 박', () => {
+  // 계획 고정물: tests/fixtures/o12Plans.ts(엔진·콘텐츠 담당) — M1·M2·M3(세 칸)·O-12 원 재현. 문구 전문은 diagnose.test.ts
   for (const c of O12_CASES) {
     it(`${c.id}: F = ${c.firstRoleCueFail.beat}박, 첫 지목 ${c.expected.first.join('·')}박 ${c.actorId}${c.expected.companion.length ? `(+ ${c.expected.companion.join('·')}박)` : ''} — [N박 보기]가 그 박·그 배우`, () => {
       const p = o12Plan(c);
@@ -734,9 +736,9 @@ describe('6단계 D2(O-12 지목 기준): 잠금 뒤 멈춘 채 틀린 자세 �
       const seen = JSON.stringify(lines.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`));
       const causes = lines.filter((l) => l.kind === 'cause');
       expect(causes[0]!.text, seen).toContain('움직임 없이 직전 자세와 다른 자세로 멈춰 있음');
-      // 첫 지목 = 원인 둘째 줄, 끝에 '그 뒤 F박(●) 꼬리 큐부터 어긋남'
+      // 첫 지목 = 원인 둘째 줄, 끝에 '이 행동을 빼면 F박(●) 꼬리 큐가 통과함(다시 계산해 확인)'(7단계 반사실 지목)
       const F = c.firstRoleCueFail.beat;
-      const prim = causes.filter((l) => l.text.includes(`그 뒤 ${F}박(●) 꼬리 큐부터 어긋남`));
+      const prim = causes.filter((l) => l.text.includes(`이 행동을 빼면 ${F}박(●) 꼬리 큐가 통과함(다시 계산해 확인)`));
       expect(prim.map((l) => l.beat), seen).toEqual(c.expected.first);
       expect(causes[1]).toMatchObject({ beat: c.expected.first[0], actorId: c.actorId });
       for (const b of c.expected.companion) expect(causes.some((l) => l.beat === b && l.actorId === c.actorId), seen).toBe(true);
@@ -746,7 +748,7 @@ describe('6단계 D2(O-12 지목 기준): 잠금 뒤 멈춘 채 틀린 자세 �
       const fx = lines.find((l) => l.kind === 'fix')!;
       expect([fx.beat, fx.actorId], seen).toEqual([c.expected.first[0], c.actorId]);
       // 행동 종류에 맞는 처방
-      if (c.id === 'O12') expect(fx.text).toContain('30박 정지·32박 재가동을 빼거나 바퀴 위상을 다시 맞추기');
+      if (c.id === 'O12') expect(fx.text).toContain('30박 정지·32박 재가동을 빼기(31박이 꼬리 필수 박(●)이라');
       else if (c.id === 'M1' || c.id === 'M2') {
         expect(fx.text).toContain('24박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기');
         expect(fx.text).toContain('그 전 값 주기 2·위상 0');
@@ -807,9 +809,16 @@ describe('6단계 D1(O-9 반례 T1): 연결된 장치가 목표와 거의 안 �
     expect(nearZeroLink(hint, [0.05, 0])).toBe(false);
     expect(nearZeroLink(hint, [0.13, 0.94])).toBe(false);
     expect(nearZeroLink({ running: ['x'], unlinked: [] })).toBe(false);
-    expect(handoverFixText(T1_REASON)).toBe(`${NEAR}못·캠을 맞는 자리의 장치(연결 안 된 빨래집게(2레일·1열))로 옮겨 걸기(교대 전 빈 박(○)에 연결) / ${C_PART}`);
+    // 7단계 E2: 다시 걸어 계산해 본 결과(relink)가 없으면 중립 문구, 교대 성공이면 '맞는 자리', 실패면 '…도 지금 자리로는 맞지 않음'
+    expect(handoverFixText(T1_REASON)).toBe(`${NEAR}못·캠을 창 안의 연결 안 된 장치(빨래집게(2레일·1열))로 옮겨 걸어 보기(교대 전 빈 박(○)에 연결) / ${C_PART}`);
     expect(handoverFixText(T1_REASON, { deviceIoU: [0, 0], link: { beat: 3, tool: '못' } })).toBe(
+      `${NEAR}3박 못 연결을 창 안의 연결 안 된 장치(빨래집게(2레일·1열))로 옮겨 걸어 보기 / ${C_PART}`,
+    );
+    expect(handoverFixText(T1_REASON, { deviceIoU: [0, 0], link: { beat: 3, tool: '못' }, relink: { ok: true, ious: [] } })).toBe(
       `${NEAR}3박 못 연결을 맞는 자리의 장치(연결 안 된 빨래집게(2레일·1열))로 옮겨 걸기 / ${C_PART}`,
+    );
+    expect(handoverFixText(T1_REASON, { deviceIoU: [0, 0], link: { beat: 3, tool: '못' }, relink: { ok: false, ious: [0.524, 0.51] } })).toBe(
+      `${NEAR}창 안의 연결 안 된 장치(빨래집게(2레일·1열))도 지금 자리로는 맞지 않음(3박 못을 옮겨 걸어도 장치 IoU 0.52/0.51 < 0.80) — 목표 윤곽과 겹치는 칸에 장치를 두고 못·캠 연결 / ${C_PART}`,
     );
   });
 

@@ -75,8 +75,9 @@ export class TutorialRunner {
     if (!st) return this.finish(false);
     const hadFocus = this.el.contains(document.activeElement);
     this.textEl.textContent = st.text;
-    this.el.classList.remove('tut-retry');
+    this.el.classList.remove('tut-retry', 'tut-hold');
     this.hintEl.removeAttribute('role');
+    this.hintEl.removeAttribute('data-testid');
     this.countEl.textContent = `${this.idx + 1} / ${this.steps.length}`;
     this.nextBtn.hidden = st.until.kind !== 'tap';
     this.nextBtn.textContent = this.idx === this.steps.length - 1 ? '시작' : '다음';
@@ -97,6 +98,33 @@ export class TutorialRunner {
     if (st.until.kind === 'beat' && this.host.cursor() >= st.until.beat) {
       window.setTimeout(() => this.onBeat(this.host.cursor()), 0);
     }
+  }
+
+  /** 지금 단계의 '다음' 버튼 글자('다음' / 마지막 단계 '시작') */
+  tapLabel(): string {
+    return this.nextBtn.textContent || '다음';
+  }
+
+  /**
+   * 박 진행 보류 안내(7단계 E3-8): 'tap'·'planned' 단계에서 사용자가 박을 넘기려 하면 힌트 자리에 이유를 띄운다(role=status).
+   * 단계가 바뀌면(show) 지워진다.
+   */
+  hold(text: string): void {
+    if (!this.active) return;
+    const again = this.el.classList.contains('tut-hold') && this.hintEl.textContent === text;
+    this.el.classList.remove('tut-retry');
+    this.el.classList.add('tut-hold');
+    this.hintEl.setAttribute('role', 'status');
+    this.hintEl.setAttribute('data-testid', 'tut-hold');
+    if (again) {
+      // 같은 문구를 다시 누르면 비웠다가 채워 스크린리더가 한 번 더 읽게 한다
+      const el = this.hintEl;
+      el.textContent = '';
+      window.setTimeout(() => {
+        if (this.active && this.el.classList.contains('tut-hold')) el.textContent = text;
+      }, 30);
+    } else this.hintEl.textContent = text;
+    this.position();
   }
 
   /** 안내 카드의 주 버튼(화면 진입 시 초점, O-17): 보이는 '다음'/'시작', 없으면 '건너뛰기' */
@@ -146,6 +174,8 @@ export class TutorialRunner {
         const name = this.host.cellName ? this.host.cellName(want) : `${want.r + 1}레일·${want.c + 1}열`;
         const gotName = got ? (this.host.cellName ? this.host.cellName(got) : `${got.r + 1}레일·${got.c + 1}열`) : '';
         this.hintEl.textContent = `✕ 그 칸이 아니에요${gotName ? `(${gotName})` : ''} — ${name} 칸으로 다시 예약해 보세요`;
+        this.el.classList.remove('tut-hold');
+        this.hintEl.removeAttribute('data-testid');
         this.el.classList.add('tut-retry');
         this.hintEl.setAttribute('role', 'alert');
         this.position();

@@ -88,16 +88,22 @@ import { MiniTimeline } from './miniTimeline';
 import { Timeline } from './timeline';
 import { TutorialRunner } from './tutorial';
 import {
+  actorSelectText,
   controlDisabled,
   controlFallback,
+  diagDisplayOrder,
   focusables,
+  HOLD_BUTTON_TITLE,
   intentSelectors,
   keyboardFocused,
+  menuKeysText,
+  repeatBlocked,
   rescueOrder,
   shortcutOf,
   spaceSteps,
-  STEP_KEY_TEXT,
   trapTarget,
+  tutorialHoldsBeat,
+  tutorialHoldText,
   type ControlId,
   type FocusIntent,
   type FocusZone,
@@ -404,8 +410,8 @@ export class PlayScreen {
     this.btnStep = h('button', { class: 'btn ctl primary', type: 'button', 'data-testid': 'btn-step', 'aria-label': '한 박 진행 (N)', 'aria-keyshortcuts': 'N' }, h('span', { class: 'ico' }, '▶'), h('span', null, '한 박'));
     this.btnPlay = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-play', 'aria-label': '연속 재생 (P)', 'aria-keyshortcuts': 'P' }, h('span', { class: 'ico' }, '⏵⏵'), h('span', null, '재생'));
     this.btnRewind.addEventListener('click', () => this.rewind());
-    this.btnStep.addEventListener('click', () => this.step());
-    this.btnPlay.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
+    this.btnStep.addEventListener('click', () => this.userStep());
+    this.btnPlay.addEventListener('click', () => (this.playing ? this.pause() : this.userPlay()));
     const speeds = h('div', { class: 'seg', role: 'group', 'aria-label': '배속' });
     const SPEEDS = [1, 2, 4];
     for (const sp of SPEEDS) {
@@ -1009,6 +1015,18 @@ export class PlayScreen {
     this.btnRewind.disabled = dis.rewind;
     this.btnStep.disabled = dis.step;
     this.btnPlay.disabled = dis.play;
+    // 안내 보류(E3-8): 버튼은 보이고 눌리되(누르면 이유 안내) aria-disabled·title 로 이유를 알린다
+    const held = !!this.tutorialHold();
+    for (const b of [this.btnStep, this.btnPlay]) {
+      b.classList.toggle('held', held && !(b === this.btnPlay && this.playing));
+      if (held && !(b === this.btnPlay && this.playing)) {
+        b.setAttribute('aria-disabled', 'true');
+        b.title = HOLD_BUTTON_TITLE;
+      } else {
+        b.removeAttribute('aria-disabled');
+        b.removeAttribute('title');
+      }
+    }
     this.btnPlay.classList.toggle('on', this.playing);
     this.btnPlay.setAttribute('aria-pressed', this.playing ? 'true' : 'false');
     replaceChildren(
@@ -2023,6 +2041,37 @@ export class PlayScreen {
     if (r.top < 0) window.scrollBy({ top: r.top - 8, behavior: this.reduceMotion ? 'auto' : 'smooth' });
   }
 
+  /**
+   * 안내 보류(7단계 E3-8): 안내가 켜져 있고 지금 단계가 '다음'(tap)·직접 예약(planned)이면 그 단계.
+   * 사용자의 박 진행(‘▶ 한 박’·N·Space·‘재생’·P)만 막는다 — 검수 훅(__game.step·play)은 step()/play() 를 바로 불러 막히지 않는다.
+   */
+  private tutorialHold(): TutorialRunner['step'] {
+    const t = this.tutorial;
+    return t && tutorialHoldsBeat(t.active, t.step) ? t.step : null;
+  }
+
+  /** 보류 중이면 안내 힌트에 이유를 띄우고 true */
+  private holdNotice(): boolean {
+    const st = this.tutorialHold();
+    const t = this.tutorial;
+    if (!st || !t) return false;
+    const cell = st.until.kind === 'planned' && st.until.cell ? cellLabel(this.level, st.until.cell) : undefined;
+    t.hold(tutorialHoldText(st, { tapLabel: t.tapLabel(), cellName: cell }));
+    return true;
+  }
+
+  /** 사용자의 '한 박'(버튼·N·Space): 안내 보류 중이면 진행하지 않고 이유를 알린다 */
+  userStep(): void {
+    if (this.holdNotice()) return;
+    this.step();
+  }
+
+  /** 사용자의 '재생'(버튼·P): 안내 보류 중이면 재생하지 않고 이유를 알린다 */
+  userPlay(): void {
+    if (this.holdNotice()) return;
+    this.play();
+  }
+
   /** 한 박 진행(같은 stepBeat 캐시). 애니메이션은 표시만 */
   step(): BeatReport | null {
     if (this.loading) return null;
@@ -2566,22 +2615,36 @@ export class PlayScreen {
 
   private onKey(e: KeyboardEvent): void {
     if (this.disposed) return;
-    // 겹침 창(role=dialog, aria-modal): Tab 은 창 안에서만 돈다(글 입력 칸 포함)
-    if (e.key === 'Tab' && this.elOverlay.firstChild && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // 모달 겹침 창(aria-modal=true — 소개·메뉴·결과·복원·내보내기): Tab 은 창 안에서만 돈다(글 입력 칸 포함).
+    // 비모달 실패 원인 패널은 가두지 않는다 — Tab 이 패널 밖(뒤 화면)으로 나갈 수 있음(7단계 E3-2)
+    if (e.key === 'Tab' && this.modalOpen() && !e.ctrlKey && !e.metaKey && !e.altKey) {
       this.trapTab(e);
       return;
     }
     if (isTextInput(document.activeElement) && !(e.key === 'Escape' && this.elOverlay.firstChild)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
+    // 진행 버튼(한 박·재생·되감기) 위 Enter 자동 반복도 한 번만(E3-1) — 표준 버튼은 Enter 를 누르고 있으면 click 이 되풀이된다
+    if (k === 'Enter' && e.repeat) {
+      const ae = document.activeElement;
+      if (ae === this.btnStep || ae === this.btnPlay || ae === this.btnRewind) {
+        e.preventDefault();
+        return;
+      }
+    }
     // 겹침 창이 떠 있으면 단축키를 막는다(Esc = 닫기만)
     if (this.elOverlay.firstChild && k !== 'Escape') return;
     if (document.activeElement === this.bsCanvas && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Tab'].includes(k)) return;
+    // 자동 반복(e.repeat)은 기본 동작만 막고 무시한다 — 키를 누르고 있어도 박이 연달아 넘어가거나 배우 선택이 깜빡이지 않게(E3-1)
+    const rep = repeatBlocked(k, e.code, e.repeat);
     if (/^[1-9]$/.test(k)) {
       const a = this.level.actors[Number(k) - 1];
       if (a) {
         e.preventDefault();
+        if (rep) return;
         this.selectActor(a.id, true);
+        // 숫자 키 선택·해제는 초점이 움직이지 않으므로 알림으로 알린다(E3-4): '막내 선택 — 3박' / '배우 선택 해제'
+        announce(actorSelectText(this.selectedActor ? a.name : null, this.session.planBeat));
       }
       return;
     }
@@ -2589,7 +2652,7 @@ export class PlayScreen {
     // N(ㅜ) = 한 박: 초점 위치와 무관하게 늘(창이 없고 글 입력 칸이 아닐 때 — 위에서 걸렀음)
     if (sc === 'step') {
       e.preventDefault();
-      this.step();
+      if (!rep) this.userStep();
       return;
     }
     // Space: 초점이 조작 요소(버튼·링크·후보·타임라인 칸 …)면 그 요소를 누르는 표준 동작, 조작 요소 밖(본문·캔버스·'한 박')일 때만 한 박(O-13)
@@ -2597,18 +2660,19 @@ export class PlayScreen {
       const ae = document.activeElement as HTMLElement | null;
       if (!spaceSteps(ae === document.body || ae === document.documentElement ? null : ae, this.btnStep)) return;
       e.preventDefault();
-      this.step();
+      if (!rep) this.userStep();
       return;
     }
     if (sc === 'play') {
       e.preventDefault();
+      if (rep) return;
       if (this.playing) this.pause();
-      else this.play();
+      else this.userPlay();
       return;
     }
     if (k === 'Backspace') {
       e.preventDefault();
-      this.rewind();
+      if (!rep) this.rewind();
       return;
     }
     if (k === 'Escape') {
@@ -2730,6 +2794,9 @@ export class PlayScreen {
   /** 겹침 창 닫기. restore=true 면 창을 연 요소(없으면 대신할 곳)로 초점을 되돌린다 */
   private closeOverlay(restore = true): void {
     const had = !!this.elOverlay.firstChild;
+    // 비모달 실패 원인 패널을 연 채 Tab 으로 뒤 화면에 나가 있었으면(E3-2) 닫아도 초점을 그 자리에 둔다
+    const ae = document.activeElement as HTMLElement | null;
+    const outside = !!ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
     clear(this.elOverlay);
     // inert 는 반드시 먼저 푼다 — 남으면 뒤 화면 전체가 막히고, 초점을 되돌릴 버튼도 inert 라 초점이 BODY 로 떨어진다
     this.setBackgroundInert(false);
@@ -2737,6 +2804,7 @@ export class PlayScreen {
     const ret = this.overlayReturn;
     this.overlayReturn = null;
     if (!had || !restore || !ret || this.disposed) return;
+    if (outside && this.focusUsable(outside)) return;
     let t: HTMLElement | null = this.focusUsable(ret.el) ? ret.el : null;
     if (!t && ret.testid) {
       const byId = this.root.querySelector<HTMLElement>(`[data-testid="${ret.testid}"]`);
@@ -2747,21 +2815,25 @@ export class PlayScreen {
   }
 
   /**
-   * 겹침 창 열기(소개·메뉴·실패·결과·복원·내보내기 — 모두 role=dialog/alertdialog, aria-modal=true).
-   * Tab 은 창 안에서만 돌고(trapTab), Esc 로 닫으며, 닫으면 연 요소로 초점을 되돌린다.
+   * 겹침 창 열기. 모달(소개·메뉴·결과·복원·내보내기 — role=dialog, aria-modal=true): 뒤 화면 inert, Tab 은 창 안에서만(trapTab).
+   * 비모달(실패 원인 패널 — role=alertdialog, aria-modal 없음, 7단계 E3-2): 뒤 화면을 그대로 두고 Tab 도 가두지 않는다.
+   * 둘 다 여는 순간 초점은 창 안 첫 버튼, Esc 로 닫으며, 닫으면 연 요소로 초점을 되돌린다(뒤 화면에 나가 있었으면 그 자리).
    * fallback: 연 요소가 없을 때(자동으로 뜬 창) 초점을 돌려줄 곳 — 'skip'(맨 앞 건너뛰기) / 'step'(한 박·재생·되감기)
    */
   private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip'): void {
-    if (!this.elOverlay.firstChild || !this.overlayReturn) {
-      const ae = document.activeElement as HTMLElement | null;
-      const el = ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
-      this.overlayReturn = { el, testid: el?.getAttribute('data-testid') ?? null, fallback };
+    const ae = document.activeElement as HTMLElement | null;
+    const opener = ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
+    // 창이 없을 때, 또는 비모달 실패 패널이 떠 있는 동안 뒤 화면의 버튼(예: 메뉴)으로 새 창을 열면 그 버튼이 '연 요소'.
+    // 창 안에서 다른 창을 열면(실패 패널 → 복원) 처음 연 요소를 유지한다
+    if (!this.elOverlay.firstChild || !this.overlayReturn || opener) {
+      this.overlayReturn = { el: opener, testid: opener?.getAttribute('data-testid') ?? null, fallback };
     }
     clear(this.elOverlay);
     // 모달(배경이 어두워지는 창)이면 뒤 화면을 inert 로(스크린리더 가상 커서·클릭·Tab 모두 막힘), 닫으면 해제(O-18).
-    // 실패 패널(modal=false)은 뒤 화면을 그대로 둔다 — 터치로 뒤 화면을 보고 만질 수 있는 지금 동작 유지(Tab 은 창 안에 가둠)
+    // 실패 패널(modal=false)은 뒤 화면을 그대로 둔다 — 터치로 뒤 화면을 보고 만질 수 있게. 그래서 aria-modal 도 붙이지 않는다(E3-2)
     this.setBackgroundInert(modal);
-    card.setAttribute('aria-modal', 'true');
+    if (modal) card.setAttribute('aria-modal', 'true');
+    else card.removeAttribute('aria-modal');
     if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
     const wrap = h('div', { class: `overlay${modal ? ' modal' : ''}` }, card);
     if (modal) {
@@ -2788,7 +2860,12 @@ export class PlayScreen {
     return this.root.querySelectorAll('[inert]').length;
   }
 
-  /** 겹침 창 Tab 가두기: 창 밖에 초점이 있거나 끝에서 넘어가면 창 안 처음/끝으로 */
+  /** 모달 겹침 창(aria-modal=true)이 떠 있는가 — 비모달 실패 원인 패널은 아님 */
+  private modalOpen(): boolean {
+    return !!this.elOverlay.querySelector('[aria-modal="true"]');
+  }
+
+  /** 겹침 창 Tab 가두기(모달만): 창 밖에 초점이 있거나 끝에서 넘어가면 창 안 처음/끝으로 */
   private trapTab(e: KeyboardEvent): void {
     const card = this.elOverlay.querySelector<HTMLElement>('[aria-modal="true"]');
     if (!card) return;
@@ -2855,24 +2932,53 @@ export class PlayScreen {
     this.invalidate(true);
   }
 
+  /**
+   * 원인·고칠 것 줄. 같은 계획·같은 실패는 캐시한다(7단계: 반사실 지목 계산이 들어가 실패 패널을 다시 열 때 지연이 생기지 않게).
+   * 계획이 바뀌면(키 = 계획 JSON) 다시 계산한다.
+   */
+  private diagCache = new Map<string, DiagLine[]>();
+  private diagPlanKey = '';
+
   private diag(f: FailRecord): DiagLine[] {
     try {
       const s = this.session;
-      return diagnoseFailure(this.level, f, { reports: s.reports(), struct: s.struct, plan: s.plan, issues: s.issues });
+      const planKey = JSON.stringify(s.plan.entries);
+      if (planKey !== this.diagPlanKey) {
+        this.diagPlanKey = planKey;
+        this.diagCache.clear();
+      }
+      const reports = s.reports();
+      // 같은 계획이라도 판정한 박 수가 다르면(드묾) 다시 계산 — 진단이 받는 입력이 같을 때만 재사용
+      const key = `${reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}`;
+      const hit = this.diagCache.get(key);
+      if (hit) return hit;
+      const lines = diagnoseFailure(this.level, f, { reports, struct: s.struct, plan: s.plan, issues: s.issues });
+      this.diagCache.set(key, lines);
+      return lines;
     } catch {
       return [];
     }
   }
 
-  /** 원인·고칠 것 줄(박 보기 버튼 포함) */
+  /**
+   * 원인·고칠 것 줄(박 보기 버튼 포함). 표시 순서(E3-9, O-16): 첫 '고칠 것' → 원인들 → 나머지 고칠 것 —
+   * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게(DOM 순서 = 읽기·Tab 순서도 같음).
+   */
   private diagList(f: FailRecord): HTMLElement | null {
-    const lines = this.diag(f);
-    if (!lines.length) return null;
+    const all = this.diag(f);
+    if (!all.length) return null;
+    const lines = diagDisplayOrder(all.map((d) => d.kind)).map((i) => all[i]!);
+    const lead = all.find((d) => d.kind === 'fix') ?? null;
     return h(
       'ul',
       { class: 'diag-list', 'data-testid': 'diag-list' },
       lines.map((d) => {
-        const li = h('li', { class: `diag ${d.kind}` }, h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'), h('span', { class: 'dtext' }, d.text));
+        const li = h(
+          'li',
+          { class: `diag ${d.kind}${d === lead ? ' lead' : ''}` },
+          h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'),
+          h('span', { class: 'dtext' }, d.text),
+        );
         if (d.beat !== null && d.beat >= 1 && d.beat <= this.level.totalBeats) {
           const b = h('button', { class: 'chip go', type: 'button', 'data-testid': `diag-go-${d.beat}` }, `${d.beat}박 보기`);
           b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId));
@@ -3112,8 +3218,11 @@ export class PlayScreen {
     ];
     items.unshift(btn('📋 목표·할 일', 'menu-briefing', () => this.openBriefing(false)));
     if (L.tutorial?.length) items.push(btn('? 안내 다시 보기', 'menu-tutorial', () => {
-      this.closeOverlay();
+      // 메뉴를 닫고 안내를 다시 띄운 뒤 초점은 안내 주 버튼('다음')으로(7단계 E3-3) — 메뉴 버튼에 남아 Shift+Tab 으로 찾지 않게
+      this.closeOverlay(false);
       this.startTutorial();
+      const t = this.tutorial?.mainButton() ?? null;
+      (t && this.focusUsable(t) ? t : this.skipLink).focus({ preventScroll: true });
     }));
     const sols = this.host.solutions(L.id).filter((x) => x.expect === 'pass');
     for (const sol of sols) {
@@ -3135,12 +3244,7 @@ export class PlayScreen {
         'div',
         { class: 'card menu-card', role: 'dialog', 'aria-label': '메뉴', 'data-testid': 'menu' },
         h('h2', null, '메뉴'),
-        h(
-          'p',
-          { class: 'muted small', 'data-testid': 'menu-keys' },
-          `키보드: 1·2·3 배우 · 화살표 대상(무대 뒤 후보) · Enter 확정 · ${STEP_KEY_TEXT} · P 재생 · Backspace 되감기 · Esc 취소·창 닫기 · `,
-          '첫 Tab = ‘행동 바로 건너뛰기’ · 타임라인은 Tab 한 번에 들어가 화살표로 박·배우, Home·End 처음·끝 박, Enter 고르기 · 창이 떠 있으면 Tab 은 창 안에서만',
-        ),
+        h('p', { class: 'muted small', 'data-testid': 'menu-keys' }, menuKeysText()),
         h('div', { class: 'col' }, items),
       ),
     );
@@ -3231,10 +3335,9 @@ export class PlayScreen {
       cellName: (c) => cellLabel(this.level, c),
       // 박 진행 단계('▶ 한 박' 강조·N박까지 진행)로 넘어가면 키보드 사용자의 초점을 '한 박'으로(6단계 D3)
       onStep: (st) => {
-        if (this.lastKb && (st.focus === 'controls' || st.until.kind === 'beat')) {
-          this.focusStepNext = true;
-          this.invalidate(true);
-        }
+        if (this.lastKb && (st.focus === 'controls' || st.until.kind === 'beat')) this.focusStepNext = true;
+        // 다시 그리기: 위 초점 이동과, 진행 버튼의 보류 표시(aria-disabled·title, E3-8)를 단계에 맞추기
+        this.invalidate(true);
       },
       onDone: (_skipped, hadFocus) => {
         this.host.store.setTutorialDone(this.level.id);

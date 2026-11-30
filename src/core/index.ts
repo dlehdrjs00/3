@@ -62,3 +62,15 @@ export { clockSec, formatClock, clockLabel, parseClock } from './clock';
 export { checkLevel } from './levelCheck';
 export { describeAction, rejectMessage, boundExitMessage, cellLabel, josa } from './messages';
 export { stableStringify, hashString } from './stable';
+export {
+  blameRoleCue,
+  probeRelink,
+  type BlameActionKind,
+  type BlameBefore,
+  type BlameCandidate,
+  type BlameDevices,
+  type BlameOptions,
+  type BlameResult,
+  type BlameSim,
+  type RelinkProbe,
+} from './blame';

@@ -1549,6 +1549,28 @@ kbd {
   overflow: visible;
   word-break: keep-all;
 }
+/* 7단계 E3-8: 안내 단계('다음'·직접 예약) 중 박을 넘기려 하면 힌트 자리에 이유(보류) */
+.tut-hold .tut-head {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow: visible;
+  row-gap: 2px;
+}
+.tut-hold .tut-hint {
+  flex-basis: 100%;
+  color: #3b2a06;
+  background: #ffe9a8;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 700;
+  white-space: normal;
+  overflow: visible;
+  word-break: keep-all;
+}
+/* 보류 중인 진행 버튼(‘▶ 한 박’·‘재생’): 보이고 눌리되(누르면 이유 안내) 흐리게 */
+.controls .btn.ctl.held {
+  opacity: 0.62;
+}
 .tut-focus {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -2500,4 +2522,9 @@ html.land-phone .play.m-land .overlay:not(.modal) .card {
 h1[tabindex='-1']:focus,
 h2[tabindex='-1']:focus {
   outline: none;
+}
+
+/* 7단계 E3-9(O-16): 실패 원인 패널의 첫 '고칠 것'(맨 앞으로 옮김)을 조금 더 또렷하게 */
+.diag.fix.lead .dtext {
+  font-weight: 600;
 }

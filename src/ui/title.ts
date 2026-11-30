@@ -1,7 +1,7 @@
 /** 첫 화면: 제목·소개, '첫 리허설' / '계속하기' / 무대 선택 */
 import { clockLabel } from '../core';
 import type { LevelData } from '../core/types';
-import { STEP_KEY_TEXT } from './a11y';
+import { titleKeysText } from './a11y';
 import { h } from './dom';
 import type { SaveStore } from './save';
 
@@ -100,6 +100,6 @@ export function buildTitle(host: TitleHost): HTMLElement {
     h('h2', { class: 'sec' }, '무대 선택'),
     list,
     store.available ? null : h('p', { class: 'warn-box', role: 'status' }, '이 브라우저에서는 저장할 수 없습니다 — 새로고침하면 진행이 사라집니다.'),
-    h('footer', { class: 'title-foot muted small' }, `조작: 탭·드래그 · 키보드 1/2/3 배우 · 화살표 대상 · Enter 확정 · ${STEP_KEY_TEXT} · P 재생 · Backspace 되감기 · 무대 첫 Tab = 행동 바로 건너뛰기`),
+    h('footer', { class: 'title-foot muted small' }, titleKeysText()),
   );
 }

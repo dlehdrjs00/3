@@ -2,6 +2,7 @@
  * 키보드 접근성 도우미(5단계): 타임라인 로빙 tabindex 이동, 겹침 창(role=dialog) Tab 가두기, 다시 그린 DOM 의 초점 되살리기.
  * 계산은 순수 함수로 두어 단위 테스트(ux.test.ts)가 화면 없이 확인한다.
  */
+import { josa } from '../core/messages';
 
 /** 타임라인 격자(0 줄 = 박 머리 칸, 1..rows-1 = 배우 줄)에서 키 하나로 옮겨 갈 칸. 해당 없는 키는 null. */
 export function gridMove(key: string, row: number, beat: number, rows: number, total: number): { row: number; beat: number } | null {
@@ -204,3 +205,119 @@ export function spaceSteps(el: FocusLike | null, stepButton: FocusLike | null): 
 
 /** 키 안내 문구(메뉴·첫 화면 바닥글·안내가 같은 말을 쓴다) */
 export const STEP_KEY_TEXT = 'N 한 박(Space 는 버튼 밖에서)';
+
+// ───────────────────────────── 7단계 E3: 접근성·키 잔여 ─────────────────────────────
+
+/**
+ * 진행 키(N·Space·P·Backspace, 한글 ㅜ·ㅔ·조합 중 KeyN·KeyP 포함)와 배우 숫자 키(1~9)의 자동 반복(keydown e.repeat)인가(E3-1).
+ * true 면 기본 동작만 막고 무시한다 — 키를 누르고 있어도 박이 연달아 넘어가거나 배우 선택·해제가 되풀이되지 않게.
+ */
+export function repeatBlocked(key: string, code: string | undefined, repeat: boolean): boolean {
+  if (!repeat) return false;
+  return shortcutOf(key, code) !== null || key === ' ' || key === 'Spacebar' || key === 'Backspace' || /^[1-9]$/.test(key);
+}
+
+/** 숫자 키 배우 선택·해제 알림(#sr-live, E3-4): '막내 선택 — 3박'(계획 박) / '배우 선택 해제' */
+export function actorSelectText(name: string | null, planBeat: number): string {
+  return name ? `${name} 선택 — ${planBeat}박` : '배우 선택 해제';
+}
+
+/** 키 안내 문구(E3-7): 첫 화면 바닥글과 메뉴(menu-keys)가 같은 말을 쓴다 */
+export const ACTOR_KEY_TEXT = '1·2·3 배우(다시 누르면 해제)';
+export const ENTRY_KEY_TEXT = '무대에 들어오면 초점은 ‘행동 바로 건너뛰기’(안내가 있으면 ‘다음’) — Enter 로 행동 바';
+/** 겹침 창 Tab 규칙(E3-2): 모달 창만 가두고 실패 원인 패널은 비모달 */
+export const OVERLAY_TAB_TEXT = '소개·메뉴·결과 같은 창이 떠 있으면 Tab 은 창 안에서만(실패 원인 패널은 밖으로 나갈 수 있음, Esc 로 닫기)';
+
+/** 첫 화면 바닥글 전문 */
+export function titleKeysText(): string {
+  return `조작: 탭·드래그 · 키보드 ${ACTOR_KEY_TEXT} · 화살표 대상 · Enter 확정 · ${STEP_KEY_TEXT} · P 재생 · Backspace 되감기 · ${ENTRY_KEY_TEXT}`;
+}
+
+/** 메뉴 키 안내(menu-keys) 전문 */
+export function menuKeysText(): string {
+  return (
+    `키보드: ${ACTOR_KEY_TEXT} · 화살표 대상(무대 뒤 후보) · Enter 확정 · ${STEP_KEY_TEXT} · P 재생 · Backspace 되감기 · Esc 취소·창 닫기 · ` +
+    `${ENTRY_KEY_TEXT} · 타임라인은 Tab 한 번에 들어가 화살표로 박·배우, Home·End 처음·끝 박, Enter 고르기 · ${OVERLAY_TAB_TEXT}`
+  );
+}
+
+/** 안내 단계의 최소 모양(core TutorialStep 과 같은 until) */
+export interface TutStepLike {
+  until: { kind: 'tap' } | { kind: 'planned'; actionType: string; cell?: { r: number; c: number } } | { kind: 'beat'; beat: number };
+}
+
+/**
+ * 안내 박 진행 보류(E3-8): 안내가 켜져 있고 지금 단계가 '다음'(tap)·직접 예약(planned) 단계면 사용자의 박 진행
+ * (‘▶ 한 박’·N·Space·P/‘재생’)을 막는다. 박 진행 단계(beat)·안내 없음·끝난 안내는 막지 않는다. 검수 훅(__game.step·play)은 이 판정을 쓰지 않는다.
+ */
+export function tutorialHoldsBeat(active: boolean, step: TutStepLike | null | undefined): boolean {
+  return active && !!step && step.until.kind !== 'beat';
+}
+
+/** 낱말 뒤 '을/를'만(core josa 와 같은 규칙) — 괄호 묶음을 사이에 끼울 때 쓴다 */
+function eulReul(word: string): string {
+  return josa(word, '을/를').slice(word.length);
+}
+
+const HOLD_ACTION: Record<string, string> = {
+  shift: '장치 옮기기',
+  install: '장치 설치',
+  attach: '못·캠 연결',
+  tune: '바퀴 주기·위상 조정',
+  start: '바퀴 가동',
+  stop: '바퀴 정지',
+  move: '이동',
+  handover: '교대',
+  perform: '수동 연기',
+  wait: '대기',
+};
+
+/**
+ * 보류 안내 문구(E3-8): '먼저 안내를 따라 해 주세요 — ‘다음’을 누르세요. 안내를 끄려면 ‘건너뛰기’'
+ * / '… — 장치 옮기기(2레일·1열)를 예약하세요. …'. tapLabel = 그 단계의 주 버튼 글자('다음'·마지막 단계 '시작').
+ */
+export function tutorialHoldText(step: TutStepLike, opts: { tapLabel?: string; cellName?: string } = {}): string {
+  let what: string;
+  if (step.until.kind === 'planned') {
+    const noun = HOLD_ACTION[step.until.actionType] ?? '안내한 행동';
+    what = `${noun}${opts.cellName ? `(${opts.cellName})` : ''}${eulReul(noun)} 예약하세요`;
+  } else {
+    const t = opts.tapLabel ?? '다음';
+    what = `‘${t}’${eulReul(t)} 누르세요`;
+  }
+  return `먼저 안내를 따라 해 주세요 — ${what}. 안내를 끄려면 ‘건너뛰기’`;
+}
+
+/** 보류 중인 진행 버튼의 title(이유) */
+export const HOLD_BUTTON_TITLE = '안내 단계를 먼저 따라 하세요(‘건너뛰기’로 안내를 끄면 바로 진행할 수 있음)';
+
+/** 타임라인 배우 칸의 오차 표시(E3-5): 오차 박이면 '△ 오차 +4(꼬리 큐 0.63)', 까닭이 없으면 '△ 오차 +4(윤곽·큐)' */
+export function cellErrorText(errorAdded: number, causes: string[]): string {
+  if (!errorAdded) return '';
+  return `△ 오차 +4(${causes.length ? causes.join(' · ') : '윤곽·큐'})`;
+}
+
+/**
+ * 퇴장 칸 설명(E3-6): 행동 설명이 이미 '출구'로 끝나면(예: '퇴장 출구') '출구'를 되풀이하지 않는다.
+ * '퇴장 출구' + 탑승 → '퇴장 출구 통과·탑승', '걷기 1칸' + 놓침 → '걷기 1칸 · 출구 통과·막차 놓침'.
+ */
+export function exitDesc(desc: string, boarded: boolean): string {
+  const tail = boarded ? '통과·탑승' : '통과·막차 놓침';
+  const d = desc.trim();
+  if (!d) return `출구 ${tail}`;
+  if (/출구$/.test(d)) return `${d} ${tail}`;
+  return `${d} · 출구 ${tail}`;
+}
+
+/**
+ * 실패 원인 줄의 표시 순서(E3-9, O-16): 첫 '고칠 것'을 맨 앞에, 그다음 원인들, 나머지 고칠 것.
+ * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게. 원인끼리·고칠 것끼리의 상대 순서는 그대로.
+ * 반환: 원래 줄 번호의 새 순서.
+ */
+export function diagDisplayOrder(kinds: ReadonlyArray<'cause' | 'fix'>): number[] {
+  const firstFix = kinds.indexOf('fix');
+  if (firstFix < 0) return kinds.map((_, i) => i);
+  const causes = kinds.map((k, i) => (k === 'cause' ? i : -1)).filter((i) => i >= 0);
+  const fixes = kinds.map((k, i) => (k === 'fix' && i !== firstFix ? i : -1)).filter((i) => i >= 0);
+  return [firstFix, ...causes, ...fixes];
+}

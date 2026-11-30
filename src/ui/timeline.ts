@@ -1,7 +1,7 @@
 /** 박자 타임라인 — 가로 스크롤, 배우별 트랙. DOM 버튼 격자(탭·키보드·스크린리더). */
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
-import { gridMove } from './a11y';
+import { cellErrorText, exitDesc, gridMove } from './a11y';
 import { h } from './dom';
 import { errorCauses, stillBoundText } from './diagnose';
 import { actorShape, failLabel, shortActionLabel } from './labels';
@@ -214,6 +214,8 @@ export class Timeline {
           r.errorAdded ? `오차 +4(${errorCauses(L, r).join(' · ') || '윤곽·부위 큐'}), ` : ''
         }${r.exposureAdded ? '노출 +10, ' : ''}의심 ${r.suspicionAfter}`;
       }
+      // 배우 칸 aria 에도 그 박의 오차(△)를 — 줄(배우)을 따라 읽는 스크린리더 사용자가 머리 칸까지 가지 않아도 알게(7단계 E3-5)
+      const errText = r ? cellErrorText(r.errorAdded, r.errorAdded ? errorCauses(L, r) : []) : '';
       hc.className = cls;
       hc.textContent = '';
       hc.appendChild(h('span', { class: 'n' }, String(n)));
@@ -279,7 +281,7 @@ export class Timeline {
           }
           cell.appendChild(h('span', { class: 'l1' }, l1));
           if (l2) cell.appendChild(h('span', { class: `l2${bad2 ? ' bad' : ''}` }, l2));
-          desc = `${l1} ${sb ? sb.text : l2}`;
+          desc = `${l1} ${sb ? sb.text : l2}`.trim();
         } else if (req && res && res.ok && !res.auto && res.action.type === 'wait' && !gone) {
           cell.appendChild(h('span', { class: 'l1 bad' }, '자리'));
           cell.appendChild(h('span', { class: 'l2 bad' }, '비움'));
@@ -295,7 +297,8 @@ export class Timeline {
         }
         if (exitHere) {
           cell.appendChild(h('span', { class: 'exit-tag' }, exitHere.boarded ? '탑승' : '늦음'));
-          desc += exitHere.boarded ? ' 출구 통과·탑승' : ' 출구 통과·막차 놓침';
+          // '퇴장 출구 출구 통과…' 처럼 '출구'가 겹치지 않게(E3-6)
+          desc = exitDesc(desc, exitHere.boarded);
         }
         cell.className = c;
         if (issues.length) cell.appendChild(h('span', { class: 'warn' }, '⚠'));
@@ -309,7 +312,7 @@ export class Timeline {
           'aria-label',
           `${a.name} ${n}박${req ? ' 필수 박' : bound ? ' 빈 박' : ''}${n === ts.cursor ? ' (현재 박)' : ''}${sel ? ' (고른 칸)' : ''}: ${desc || '예약 없음'}${
             myFails.length ? `, ✕ 실패: ${myFails.map((f) => failLabel(L, f.reason)).join(', ')}` : ''
-          }${exposed ? ', ◉ 노출 +10(몸이 드러남)' : ''}${issues.length ? ', 충돌: ' + issueText.join(', ') : ''}${a.deadlineBeat === n ? ', 마감 박' : ''}`,
+          }${errText ? `, ${errText}` : ''}${exposed ? ', ◉ 노출 +10(몸이 드러남)' : ''}${issues.length ? ', 충돌: ' + issueText.join(', ') : ''}${a.deadlineBeat === n ? ', 마감 박' : ''}`,
         );
       }
     }
