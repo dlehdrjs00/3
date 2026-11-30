@@ -83,7 +83,7 @@ export function stepBeat(level: LevelData, prev: SimState, actions: BeatActions,
 export function simulate(level: LevelData, plan: Plan, opts?: SimOptions): SimResult;
 export function actionsForBeat(plan: Plan, beat: number): BeatActions;
 export function planIssues(level: LevelData, plan: Plan): PlanIssue[];       // 구조 시뮬레이션으로 거부될 행동 + 필수 박 충돌
-export function legalActions(level: LevelData, state: SimState, actorId: ActorId, beat: number): Action[]; // UI 메뉴용 전수
+export function legalActions(level: LevelData, state: SimState, actorId: ActorId, beat: number): Action[]; // UI 메뉴용: validate 통과 행동 전부, 단 이동은 (걸음, 도착점)별 대표 경로 1개(제자리 왕복 제외)
 export function cloneState(s: SimState): SimState;
 export function stateHash(s: SimState): string;                              // 결정성 검사용(정렬된 JSON 해시)
 export function maskHash(m: Mask): string;
@@ -103,6 +103,9 @@ export function clockLabel(level: LevelData, beat: number): string;
 
 // engine.ts (추가 공개)
 export function computeOutcome(level: LevelData, states: SimState[], reports: BeatReport[], judge?: boolean): Outcome; // UI 판정 캐시 → 결과
+
+// judge.ts (추가 공개)
+export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number; // R-7.4b 걸쇠 유지 IoU
 
 // levelCheck.ts
 export function checkLevel(level: LevelData): string[];           // 문제 목록(빈 배열 = 정상)

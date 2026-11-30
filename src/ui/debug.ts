@@ -6,6 +6,9 @@ import { parsePlan, simulate } from '../core';
 import type { Action, ActorId, BeatReport, Outcome, Plan, SimState } from '../core/types';
 import { SOLUTIONS } from '../levels';
 import type { App } from './app';
+import { BackstageLayout } from './backstage';
+import { diagnoseFailure } from './diagnose';
+import { planGoals } from './goals';
 import type { Target } from './labels';
 
 export interface GameDebug {
@@ -35,6 +38,12 @@ export interface GameDebug {
   targets(): Target[];
   /** 현재 레벨의 저장된 해법(참조·대조군) */
   solutions(): Array<{ id: string; name: string; expect: 'pass' | 'fail'; plan: Plan }>;
+  /** (추가) 할 일 점검표 — 화면 도크·소개 카드와 같은 내용 */
+  goals(): Array<{ key: string; text: string; done: boolean; bad: boolean }>;
+  /** (추가) 첫 실패(또는 n번째)의 원인·고칠 것 줄 — 실패 패널과 같은 내용. 판정은 그 실패 박까지 계산한다 */
+  diagnose(index?: number): Array<{ kind: 'cause' | 'fix'; text: string; beat: number | null; actorId: string | null }>;
+  /** (추가) 무대 뒤 상세 줄·숨긴 이름표 수 */
+  backstage(): { detail: string; cellW: number; cellH: number } | null;
 }
 
 function copy<T>(x: T): T {
@@ -54,7 +63,7 @@ export function installDebug(app: App): void {
       if (!ps) return false;
       const pl = typeof plan === 'string' ? parsePlan(plan) : parsePlan(JSON.stringify(plan));
       if (pl.levelId !== ps.level.id) {
-        app.startLevel(pl.levelId, { plan: pl, tutorial: false });
+        app.startLevel(pl.levelId, { plan: pl, tutorial: false, briefing: false });
         return !!app.play;
       }
       ps.pause();
@@ -84,7 +93,7 @@ export function installDebug(app: App): void {
     pause: () => p()?.pause(),
     load: (levelId) => {
       if (!app.level(levelId)) return false;
-      app.startLevel(levelId, { tutorial: false, resume: false });
+      app.startLevel(levelId, { tutorial: false, resume: false, briefing: false });
       return true;
     },
     outcome: () => {
@@ -124,6 +133,35 @@ export function installDebug(app: App): void {
       const ps = p();
       if (!ps) return [];
       return copy(SOLUTIONS.filter((x) => x.levelId === ps.level.id).map((x) => ({ id: x.id, name: x.name, expect: x.expect, plan: x.plan })));
+    },
+    goals: () => {
+      const ps = p();
+      if (!ps) return [];
+      return copy(planGoals(ps.level, ps.session.struct).map((g) => ({ key: g.key, text: g.text, done: g.done, bad: g.bad })));
+    },
+    diagnose: (index = 0) => {
+      const ps = p();
+      if (!ps) return [];
+      const full = simulate(ps.level, ps.session.plan);
+      const f = full.outcome.failures[index];
+      if (!f) return [];
+      return copy(
+        diagnoseFailure(ps.level, f, { reports: full.reports, struct: ps.session.struct, plan: ps.session.plan, issues: ps.session.issues }).map((d) => ({
+          kind: d.kind,
+          text: d.text,
+          beat: d.beat,
+          actorId: d.actorId,
+        })),
+      );
+    },
+    backstage: () => {
+      const ps = p();
+      if (!ps) return null;
+      const detail = document.querySelector('[data-testid=bs-detail]')?.textContent ?? '';
+      const r = document.querySelector<HTMLCanvasElement>('[data-testid=backstage]')?.getBoundingClientRect();
+      if (!r) return null;
+      const L = new BackstageLayout(ps.level, Math.round(r.width), Math.round(r.height));
+      return { detail, cellW: Math.round(L.cellW), cellH: Math.round(L.cellH) };
     },
     planBeat: (n) => {
       const ps = p();

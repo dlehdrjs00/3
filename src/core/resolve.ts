@@ -28,7 +28,7 @@ import type {
 import { REACH, RUN_STEPS, SNAP_PROFILE, WALK_STEPS } from './constants';
 import { cellAnchor, cellIn, chebyshev, inGrid, lerp3, sameCell, type Vec3 } from './geom';
 import { partTargetP, roleRequired } from './choreo';
-import { cellLabel, describeAction, josa, rejectMessage } from './messages';
+import { boundExitMessage, cellLabel, describeAction, josa, rejectMessage } from './messages';
 
 // ───────────────────────────── 레벨 색인 ─────────────────────────────
 
@@ -235,6 +235,10 @@ export function validateActionCore(
       if (!Array.isArray(path) || path.length === 0) return rej('BAD_PATH', '경로가 비어 있음');
       if (gait === 'walk' && path.length !== WALK_STEPS) return rej('BAD_PATH', '걷기는 정확히 한 칸');
       if (path.length > RUN_STEPS) return rej('BAD_PATH', `달리기는 ${RUN_STEPS}칸까지`);
+      // R-5.8·R-5.10: 손은 교대(원자적)로만 뗀다 — 역할 소품을 쥔 채로는 출구로 나갈 수 없다.
+      if (st.boundRole != null && isExitRef(path[path.length - 1])) {
+        return rej('STILL_BOUND', boundExitMessage(bound?.name ?? st.boundRole));
+      }
       let cur: CellRef = cell;
       for (let k = 0; k < path.length; k++) {
         const s = path[k];

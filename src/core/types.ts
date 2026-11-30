@@ -217,7 +217,7 @@ export interface TutorialStep {
   focus?: 'screen' | 'backstage' | 'timeline' | 'portraits' | 'controls' | 'workbench';
   until:
     | { kind: 'tap' }
-    | { kind: 'planned'; actionType: Action['type'] }
+    | { kind: 'planned'; actionType: Action['type']; cell?: CellRef } // cell: 이 칸을 대상으로 한 예약만 인정(install·shift·move 도착)
     | { kind: 'beat'; beat: number };
 }
 
@@ -393,7 +393,9 @@ export interface CueCheck {
   roleId: RoleId;
   partId: PartId;
   ok: boolean;
-  ious: number[]; // 지정 서브포즈별
+  ious: number[]; // 지정 서브포즈별 (kind 'hold' 면 q0~q3)
+  /** 'required' = 필수 박 부위 큐(R-7.4), 'hold' = 잠금 뒤 빈 박 걸쇠 유지 검사(R-7.4b). 생략 = 'required' */
+  kind?: 'required' | 'hold';
 }
 
 export interface HandoverCheck {
@@ -430,6 +432,7 @@ export type RejectReason =
   | 'FIXED_DEVICE'
   | 'BAD_SHIFT'
   | 'BAD_PATH'
+  | 'STILL_BOUND'
   | 'UNKNOWN_ACTOR'
   | 'BAD_ACTION';
 

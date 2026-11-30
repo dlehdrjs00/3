@@ -57,6 +57,30 @@ export function toast(msg: string, ms = 2600): void {
   toastTimer = window.setTimeout(() => el.classList.remove('show'), ms);
 }
 
+export function hideToast(): void {
+  const el = document.getElementById('toast');
+  if (el) el.classList.remove('show');
+  if (toastTimer !== undefined) window.clearTimeout(toastTimer);
+}
+
+/** 화면에는 보이지 않는 스크린리더 알림(aria-live polite) */
+export function announce(msg: string): void {
+  let el = document.getElementById('sr-live');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'sr-live';
+    el.className = 'sr-only';
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = '';
+  const target = el;
+  window.setTimeout(() => {
+    target.textContent = msg;
+  }, 30);
+}
+
 export function prefersReducedMotion(): boolean {
   try {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;

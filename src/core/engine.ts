@@ -35,7 +35,7 @@ import {
 import { chebyshev, inGrid, sameCell, cellIn } from './geom';
 import { roleRequired } from './choreo';
 import { clockLabel, clockSec } from './clock';
-import { cellLabel, describeAction } from './messages';
+import { cellLabel, describeAction, josa } from './messages';
 import { indexPlan } from './plan';
 import { Fnv64, hashString, stableStringify } from './stable';
 import type { Mask } from './mask';
@@ -51,7 +51,7 @@ import {
   type ResolvedBeat,
 } from './resolve';
 import { sceneFromResolved } from './scene';
-import { evaluateScene, handoverIoU } from './judge';
+import { evaluateScene, handoverIoU, holdIoU } from './judge';
 
 export { actionsForBeat } from './plan';
 
@@ -233,11 +233,15 @@ export function stepBeat(
   const hvDev: number[][] = rb.handovers.map(() => []);
   const hvRole: number[][] = rb.handovers.map(() => []);
   const hDes = rb.handovers.map((h) => designatedOf(ix.role.get(h.roleId)!));
+  // R-7.4b 잠금 뒤 비필수 박: 역할마다 4개 서브포즈 걸쇠 유지 IoU
+  const holdRoles = judge && prev.locked ? level.roles.filter((r) => !roleRequired(r, n)) : [];
+  const holdIoUs: number[][] = holdRoles.map(() => []);
   for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) {
     const needH = hDes.some((d) => d.includes(q));
     if (!judge && !needH) continue;
     const scene = sceneFromResolved(level, rb, q);
     if (judge) subposes.push(evaluateScene(level, scene, false).judge);
+    holdRoles.forEach((r, k) => holdIoUs[k]!.push(holdIoU(level, scene, r.id)));
     for (let h = 0; h < rb.handovers.length; h++) {
       if (!hDes[h]!.includes(q)) continue;
       const v = handoverIoU(level, scene, rb.handovers[h]!.roleId);
@@ -271,8 +275,12 @@ export function stepBeat(
     for (const role of level.roles) {
       if (!roleRequired(role, n)) continue;
       const ious = designatedOf(role).map((q) => subposes[q]!.partIoU[role.partId] ?? subposes[q]!.iou);
-      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious });
+      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'required' });
     }
+    holdRoles.forEach((role, k) => {
+      const ious = holdIoUs[k]!;
+      cueChecks.push({ roleId: role.id, partId: role.partId, ok: ious.every((x) => x >= CUE_IOU_MIN), ious, kind: 'hold' });
+    });
   }
 
   let minIoU = 1;
@@ -428,7 +436,9 @@ export function stepBeat(
         beat: n,
         reason: 'MISSED_BUS',
         actorId: actor.id,
-        message: `${actor.name}: ${n}박(${clockLabel(level, n)})까지 출구에 도달하지 못해 막차를 놓침`,
+        message: level.busBeat != null
+          ? `${actor.name}: ${n}박(${clockLabel(level, n)})까지 출구에 도달하지 못해 막차를 놓침`
+          : `${actor.name}: ${n}박(${clockLabel(level, n)})까지 출구에 도달하지 못함 — 퇴장 마감 놓침`,
       });
     }
   }
@@ -440,7 +450,9 @@ export function stepBeat(
         beat: n,
         reason: 'POST_EXIT_CUE',
         roleId: c.roleId,
-        message: `마지막 퇴장 뒤 ${n}박 ${role.name} 큐 실패 — ${role.name} 장치의 모양·위상·주기를 확인하세요`,
+        message: roleRequired(role, n)
+          ? `마지막 퇴장 뒤 ${n}박 ${role.name} 큐 실패 — ${role.name} 장치의 모양·위상·주기를 확인하세요`
+          : `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — 엉뚱한 박에 움직이는 ${role.name} 장치의 주기·위상·못을 확인하세요`,
       });
     }
   }
@@ -607,7 +619,10 @@ const DIRS: ReadonlyArray<[number, number]> = [
   [1, 1],
 ];
 
-/** UI 메뉴용 전수: validateAction 을 통과하는 행동만 */
+/**
+ * UI 메뉴용 전수: validateAction 을 통과하는 행동만. 이동은 (걸음 방식, 도착점)별 대표 경로 하나씩
+ * (walk 1걸음, run 1걸음·2걸음 — 위 주석). 이동 외 행동은 손 닿는 대상 전부.
+ */
 export function legalActions(level: LevelData, state: SimState, actorId: ActorId, beat: number): Action[] {
   const ix = levelIndex(level);
   const st = state.actors[actorId];
@@ -622,45 +637,42 @@ export function legalActions(level: LevelData, state: SimState, actorId: ActorId
   push({ type: 'perform' });
   push({ type: 'handover' });
 
-  // walk: 8방향 + 출구
+  // 이동 (R-5.3): (걸음 방식, 도착점)마다 대표 경로 하나.
+  //  - walk: 정확히 1걸음 — 이웃 칸 8방향 + 지금 칸에서 나갈 수 있는 출구.
+  //  - run: 1~2걸음 — 1걸음으로 닿는 도착점(이웃 칸·출구)은 1걸음 경로가 대표, 그 밖(체비셰프 2 칸, 한 칸 건너 출구)은
+  //    배열 순(8방향 순) 첫 2걸음 경로가 대표. 제자리로 돌아오는 2걸음(도착 = 출발)은 메뉴에 넣지 않는다.
   const nbrs: CellRef[] = [];
   for (const [dr, dc] of DIRS) {
     const c = { r: here.r + dr, c: here.c + dc };
     if (inGrid(level, c)) nbrs.push(c);
   }
-  const walkExits = new Set<string>();
   for (const c of nbrs) push({ type: 'move', path: [c], gait: 'walk' });
   for (const ex of level.exits) {
-    if (cellIn(ex.from, here)) {
-      const a: Action = { type: 'move', path: [{ exit: ex.id }], gait: 'walk' };
-      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
-        out.push(a);
-        walkExits.add(ex.id);
-      }
-    }
+    if (cellIn(ex.from, here)) push({ type: 'move', path: [{ exit: ex.id }], gait: 'walk' });
   }
-  // run: 2걸음, 도착점당 하나 (체비셰프 2 칸 + 걷기로 못 가는 출구)
-  const seen = new Set<string>();
+  const runSeen = new Set<string>();
+  const pushRun = (a: Action, key: string): void => {
+    if (runSeen.has(key)) return;
+    if (validateActionCore(level, state, actorId, a, beat, null).ok) {
+      out.push(a);
+      runSeen.add(key);
+    }
+  };
+  // run 1걸음
+  for (const c of nbrs) pushRun({ type: 'move', path: [c], gait: 'run' }, `${c.r},${c.c}`);
+  for (const ex of level.exits) {
+    if (cellIn(ex.from, here)) pushRun({ type: 'move', path: [{ exit: ex.id }], gait: 'run' }, `exit:${ex.id}`);
+  }
+  // run 2걸음
   for (const m of nbrs) {
     if (cellIn(level.blocked, m)) continue;
     for (const [dr, dc] of DIRS) {
       const d = { r: m.r + dr, c: m.c + dc };
-      if (!inGrid(level, d) || chebyshev(here, d) !== 2) continue;
-      const key = `${d.r},${d.c}`;
-      if (seen.has(key)) continue;
-      const a: Action = { type: 'move', path: [m, d], gait: 'run' };
-      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
-        out.push(a);
-        seen.add(key);
-      }
+      if (!inGrid(level, d) || sameCell(d, here)) continue;
+      pushRun({ type: 'move', path: [m, d], gait: 'run' }, `${d.r},${d.c}`);
     }
     for (const ex of level.exits) {
-      if (walkExits.has(ex.id) || seen.has(`exit:${ex.id}`) || !cellIn(ex.from, m)) continue;
-      const a: Action = { type: 'move', path: [m, { exit: ex.id } as ExitRef], gait: 'run' };
-      if (validateActionCore(level, state, actorId, a, beat, null).ok) {
-        out.push(a);
-        seen.add(`exit:${ex.id}`);
-      }
+      if (cellIn(ex.from, m)) pushRun({ type: 'move', path: [m, { exit: ex.id } as ExitRef], gait: 'run' }, `exit:${ex.id}`);
     }
   }
 
@@ -712,6 +724,5 @@ export function legalActions(level: LevelData, state: SimState, actorId: ActorId
       push({ type: 'shift', actuator: aid, cell: d });
     }
   }
-  void sameCell;
   return out;
 }

@@ -48,10 +48,10 @@ function dedupeByTarget(list: Action[]): Action[] {
 
 export function moveCandidates(legal: Action[], gait: Gait): Action[] {
   const moves = legal.filter((a) => a.type === 'move') as Extract<Action, { type: 'move' }>[];
+  // 고른 걸음의 도착 칸만(걷기 = 이웃 칸). 달리기로만 갈 수 있는 2칸 도착은 '달리기'를 골라야 보인다 —
+  // 첫 화면에 파란 후보가 너무 많아지지 않게.
   const primary = moves.filter((m) => m.gait === gait);
-  // 걷기를 골랐어도 달리기로만 갈 수 있는 곳은 뒤에 붙인다(2칸)
-  const rest = gait === 'walk' ? moves.filter((m) => m.gait !== gait && m.path.length >= 2) : [];
-  return dedupeByTarget([...primary, ...rest]);
+  return dedupeByTarget(primary.length ? primary : moves);
 }
 
 export interface SubOption {

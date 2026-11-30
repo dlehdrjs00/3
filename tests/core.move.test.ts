@@ -43,8 +43,11 @@ describe('이동 검증 (R-5.3)', () => {
   });
 
   it('출구: exit.from 칸에서만, 경로의 마지막이어야 한다', () => {
-    expect(v('a', exitWalk).reason).toBe('NOT_ADJACENT');
-    const s = structuredClone(s0);
+    // 출구 경로 구조 검사는 교대를 마친(역할 소품을 놓은) 배우로 본다 — 쥔 채로는 아예 못 나간다(아래 테스트)
+    const free = structuredClone(s0);
+    free.actors.a!.boundRole = null;
+    expect(validateAction(lv, free, 'a', exitWalk, 2).reason).toBe('NOT_ADJACENT');
+    const s = structuredClone(free);
     s.actors.a!.cell = { r: 2, c: 2 };
     expect(validateAction(lv, s, 'a', exitWalk, 2).ok).toBe(true);
     expect(
@@ -52,7 +55,7 @@ describe('이동 검증 (R-5.3)', () => {
     ).toBe('BAD_PATH');
     expect(validateAction(lv, s, 'a', { type: 'move', path: [{ exit: 'nope' }], gait: 'walk' }, 2).reason).toBe('BAD_PATH');
     // 달려서 직전 걸음 칸이 exit.from 이면 출구 가능
-    const s2 = structuredClone(s0);
+    const s2 = structuredClone(free);
     s2.actors.a!.cell = { r: 2, c: 3 };
     expect(validateAction(lv, s2, 'a', { type: 'move', path: [{ r: 2, c: 2 }, { exit: 'exit' }], gait: 'run' }, 2).ok).toBe(true);
   });
@@ -99,6 +102,7 @@ describe('이동 보간과 실루엣 (R-5.3)', () => {
   it('출구로 끝나는 이동은 q3 에서 무대에서 사라진다', () => {
     const s = structuredClone(s0);
     s.actors.a!.cell = { r: 2, c: 2 };
+    s.actors.a!.boundRole = null; // 교대를 마친 배우
     for (const q of [0, 1, 2] as const) {
       expect(sceneAt(lv, s, { a: exitWalk }, 1, q).casters.some((c) => c.id === 'body:a')).toBe(true);
     }

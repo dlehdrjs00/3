@@ -2,13 +2,25 @@
  * 튜토리얼 실행기: level.tutorial(TutorialStep[]) 을 순서대로 보여 준다.
  * until: tap(‘다음’ 버튼) / planned(그 종류 행동을 예약) / beat(커서가 그 박에 도달).
  */
-import type { ActionType, TutorialStep } from '../core/types';
+import type { Action, CellRef, TutorialStep } from '../core/types';
 import { h } from './dom';
 
 export interface TutorialHost {
   focusEl(focus: TutorialStep['focus']): HTMLElement | null;
   onDone(skipped: boolean): void;
   cursor(): number;
+  /** 칸 이름(예: '2레일·1열') — 틀린 칸 안내용 */
+  cellName?(c: CellRef): string;
+}
+
+/** 예약 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음) */
+function targetCell(a: Action): CellRef | null {
+  if (a.type === 'install' || a.type === 'shift') return a.cell;
+  if (a.type === 'move') {
+    const last = a.path[a.path.length - 1];
+    return last && 'r' in last ? last : null;
+  }
+  return null;
 }
 
 export class TutorialRunner {
@@ -33,12 +45,17 @@ export class TutorialRunner {
     this.nextBtn.addEventListener('click', () => this.advance());
     const skip = h('button', { class: 'btn ghost small', type: 'button', 'data-testid': 'btn-tut-skip' }, '건너뛰기');
     skip.addEventListener('click', () => this.finish(true));
+    // 왼쪽: 머리줄(안내·단계·조건) + 본문, 오른쪽: 건너뛰기/다음 — 휴대폰 도크 높이를 아끼려고 두 칸으로 놓는다
     this.el = h(
       'div',
       { class: 'tutorial', role: 'dialog', 'aria-live': 'polite', 'aria-label': '안내', 'data-testid': 'tutorial' },
-      h('div', { class: 'tut-head' }, h('span', { class: 'tut-badge' }, '안내'), this.countEl),
-      this.textEl,
-      h('div', { class: 'tut-actions' }, this.hintEl, h('span', { class: 'spacer' }), skip, this.nextBtn),
+      h(
+        'div',
+        { class: 'tut-main' },
+        h('div', { class: 'tut-head' }, h('span', { class: 'tut-badge' }, '안내'), this.countEl, this.hintEl),
+        this.textEl,
+      ),
+      h('div', { class: 'tut-actions' }, skip, this.nextBtn),
     );
     this.show();
   }
@@ -53,11 +70,12 @@ export class TutorialRunner {
     this.textEl.textContent = st.text;
     this.countEl.textContent = `${this.idx + 1} / ${this.steps.length}`;
     this.nextBtn.hidden = st.until.kind !== 'tap';
+    this.nextBtn.textContent = this.idx === this.steps.length - 1 ? '시작' : '다음';
     this.hintEl.textContent =
       st.until.kind === 'planned'
-        ? '👉 직접 예약하면 다음으로'
+        ? '· 직접 예약하면 넘어가요'
         : st.until.kind === 'beat'
-          ? `👉 ${st.until.beat}박까지 진행하면 다음으로`
+          ? `· ${st.until.beat}박까지 진행하면 넘어가요`
           : '';
     this.setFocus(st.focus);
     if (st.until.kind === 'beat' && this.host.cursor() >= st.until.beat) {
@@ -78,10 +96,12 @@ export class TutorialRunner {
     if (!f || !f.isConnected || f.closest('.dock')) return;
     const r = f.getBoundingClientRect();
     const dockTop = this.el.closest('.dock')?.getBoundingClientRect().top ?? window.innerHeight;
-    if (r.top < 0 || r.top > dockTop - 40) {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      window.scrollBy({ top: r.top - 8, behavior: reduce ? 'auto' : 'smooth' });
-    }
+    const reduce = document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // 강조 패널이 도크에 가려지면 아래가 보이도록(위가 화면 밖으로 나가지 않는 만큼) 올리고, 위로 벗어났으면 내린다
+    let dy = 0;
+    if (r.top < 0) dy = r.top - 8;
+    else if (r.bottom > dockTop - 4) dy = Math.min(r.bottom - dockTop + 8, Math.max(0, r.top - 8));
+    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: reduce ? 'auto' : 'smooth' });
   }
 
   advance(): void {
@@ -89,9 +109,22 @@ export class TutorialRunner {
     this.show();
   }
 
-  onPlanned(t: ActionType): void {
+  /** 예약 통지. until.cell 이 있으면 그 칸을 겨냥한 예약만 인정하고, 아니면 다시 해 보라고 안내한다. */
+  onPlanned(action: Action): void {
     const st = this.step;
-    if (this.active && st && st.until.kind === 'planned' && st.until.actionType === t) this.advance();
+    if (!this.active || !st || st.until.kind !== 'planned' || st.until.actionType !== action.type) return;
+    const want = st.until.cell;
+    if (want) {
+      const got = targetCell(action);
+      if (!got || got.r !== want.r || got.c !== want.c) {
+        const name = this.host.cellName ? this.host.cellName(want) : `${want.r + 1}레일·${want.c + 1}열`;
+        this.hintEl.textContent = `· ✕ 그 칸이 아니에요 — ${name} 칸으로 다시 예약해 보세요`;
+        this.el.classList.add('tut-retry');
+        return;
+      }
+    }
+    this.el.classList.remove('tut-retry');
+    this.advance();
   }
 
   onBeat(cursor: number): void {

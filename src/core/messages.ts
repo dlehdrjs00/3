@@ -144,10 +144,16 @@ const REJECT_TEXT: Record<RejectReason, string> = {
   FIXED_DEVICE: '무대 고정물은 옮길 수 없음',
   BAD_SHIFT: '같은 열의 다른 레일이나 같은 레일의 이웃 열로만 옮길 수 있음',
   BAD_PATH: '잘못된 이동 경로',
+  STILL_BOUND: '역할 소품을 쥔 채로는 나갈 수 없음 — 먼저 교대',
   UNKNOWN_ACTOR: '알 수 없는 배우',
   BAD_ACTION: '할 수 없는 행동',
 };
 
 export function rejectMessage(reason: RejectReason): string {
   return REJECT_TEXT[reason] ?? '할 수 없는 행동';
+}
+
+/** 역할 소품을 쥔 배우의 퇴장 거부 문구 (R-5.10; 사유 코드 STILL_BOUND) */
+export function boundExitMessage(roleName: string): string {
+  return `${roleName} 역할 소품을 쥔 채로는 나갈 수 없음 — 먼저 ${roleName} 필수 박에 자리에서 교대해 손을 떼야 함`;
 }

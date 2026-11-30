@@ -247,6 +247,7 @@ export class Session {
   }
 
   goto(n: number): void {
+    if (!Number.isFinite(n)) return;
     n = clamp(Math.floor(n), 0, this.total);
     this.ensure(n);
     this.cursor = n;

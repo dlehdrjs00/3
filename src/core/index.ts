@@ -60,5 +60,5 @@ export {
 } from './plan';
 export { clockSec, formatClock, clockLabel, parseClock } from './clock';
 export { checkLevel } from './levelCheck';
-export { describeAction, rejectMessage, cellLabel, josa } from './messages';
+export { describeAction, rejectMessage, boundExitMessage, cellLabel, josa } from './messages';
 export { stableStringify, hashString } from './stable';

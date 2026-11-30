@@ -4,7 +4,7 @@
  */
 import {
   actionsForBeat,
-  cellAnchor,
+  cellLabel,
   clockLabel,
   describeAction,
   getAction,
@@ -23,6 +23,8 @@ import type {
   ActionCategory,
   ActorId,
   BeatReport,
+  CellRef,
+  FailRecord,
   LevelData,
   Plan,
   Scene,
@@ -32,7 +34,17 @@ import type {
   ToolId,
 } from '../core/types';
 import { click } from './audio';
-import { BackstageLayout, dropTarget, drawBackstage, hitTest, targetCenter } from './backstage';
+import {
+  BackstageLayout,
+  describeCell,
+  dropTarget,
+  drawBackstage,
+  hasTarget,
+  hitTest,
+  snapCandidate,
+  targetCenter,
+  type Pt,
+} from './backstage';
 import {
   adjustSubs,
   byCategory,
@@ -45,7 +57,7 @@ import {
   visibleCandidates,
   type Pick,
 } from './candidates';
-import { clear, fitCanvas, h, prefersReducedMotion, replaceChildren, toast } from './dom';
+import { announce, clear, fitCanvas, h, hideToast, prefersReducedMotion, replaceChildren, toast } from './dom';
 import {
   actionTargets,
   actorShape,
@@ -55,7 +67,7 @@ import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
   categoryOf,
-  FAIL_LABEL,
+  failLabel,
   fix2,
   isExitRef,
   pct,
@@ -66,7 +78,10 @@ import {
   type Target,
 } from './labels';
 import type { SaveStore } from './save';
+type DisplayOutcomeLike = { boarded: Record<string, boolean | null>; exitBeats: Record<string, number | null> };
 import { drawScreen, type FrameKind, type ScreenFrame } from './screenRender';
+import { diagnoseFailure, type DiagLine } from './diagnose';
+import { planGoals, type GoalItem } from './goals';
 import { Session } from './session';
 import { Timeline } from './timeline';
 import { TutorialRunner } from './tutorial';
@@ -74,7 +89,7 @@ import { TutorialRunner } from './tutorial';
 export interface PlayHost {
   store: SaveStore;
   goTitle(): void;
-  startLevel(id: string, opts?: { resume?: boolean; tutorial?: boolean; plan?: Plan }): void;
+  startLevel(id: string, opts?: { resume?: boolean; tutorial?: boolean; plan?: Plan; briefing?: boolean }): void;
   nextLevelId(id: string): string | null;
   solutions(levelId: string): SolutionSpec[];
   levelExists(id: string): boolean;
@@ -145,6 +160,11 @@ export class PlayScreen {
   private elFrameLabel!: HTMLElement;
   private elJudge!: HTMLElement;
   private elBsHint!: HTMLElement;
+  private elBsDetail!: HTMLElement;
+  /** 마지막으로 탭·가리킨 칸(상세 줄) */
+  private detailCell: { r: number; c: number } | null = null;
+  /** 드래그 중 놓을 수 있는 대상(스냅용) */
+  private dragValid: Target[] = [];
   private elAction!: HTMLElement;
   private elControls!: HTMLElement;
   private elOverlay!: HTMLElement;
@@ -162,9 +182,17 @@ export class PlayScreen {
   private elBsPanel!: HTMLElement;
   private wideMq: MediaQueryList | null = null;
   private listOpen = false;
+  /** 예약 확인 문구(도크 머리줄에 잠깐 표시 — 화면을 가리는 알림 대신) */
+  private flash: { text: string; until: number; kind: 'ok' | 'info' } | null = null;
+  private goalsMemo: { v: number; items: GoalItem[] } | null = null;
+  /** 마지막으로 실패 패널을 띄운 박(검사 막대에서 '실패 원인' 다시 열기) */
+  private lastFailBeat: number | null = null;
+  private flashTimer = 0;
   private ghostInfo = new WeakMap<object, string>();
 
-  constructor(host: PlayHost, level: LevelData, opts: { plan?: Plan | null; cursor?: number; tutorial?: boolean }) {
+  private showBriefingOnMount = false;
+
+  constructor(host: PlayHost, level: LevelData, opts: { plan?: Plan | null; cursor?: number; tutorial?: boolean; briefing?: boolean }) {
     this.host = host;
     this.level = level;
     this.session = new Session(level, opts.plan ?? null);
@@ -172,12 +200,14 @@ export class PlayScreen {
     this.guides = st.showGuides;
     this.speed = st.speed;
     this.reduceMotion = st.reduceMotion || prefersReducedMotion();
+    document.documentElement.classList.toggle('reduce-motion', this.reduceMotion);
     this.root = this.build();
     this.unsub.push(
       this.session.on((c) => {
         if (c.plan) {
           this.failAck.clear();
           this.resultShown = false;
+          if (this.lastFailBeat !== null && this.lastFailBeat > this.session.computedUntil) this.lastFailBeat = null;
         }
         this.persist();
         this.invalidate(true);
@@ -199,6 +229,7 @@ export class PlayScreen {
     }
     const tut = level.tutorial;
     if (opts.tutorial && tut && tut.length) this.startTutorial();
+    else if (opts.briefing) this.showBriefingOnMount = true;
     this.invalidate(true);
   }
 
@@ -260,11 +291,13 @@ export class PlayScreen {
       'data-testid': 'backstage',
     });
     this.elBsHint = h('span', { class: 'bs-hint' });
+    this.elBsDetail = h('div', { class: 'bs-detail', 'data-testid': 'bs-detail', 'aria-live': 'polite' });
     const bsPanel = h(
       'section',
       { class: 'panel backstage-panel', 'aria-label': '무대 뒤', 'data-focus': 'backstage' },
       h('div', { class: 'panel-title slim' }, h('span', null, '무대 뒤 · 위에서 본 도면'), h('span', { class: 'spacer' }), this.elBsHint),
       h('div', { class: 'bs-wrap' }, this.bsCanvas),
+      this.elBsDetail,
     );
     this.bindCanvas();
 
@@ -339,7 +372,10 @@ export class PlayScreen {
     this.unsub.push(() => window.removeEventListener('resize', onResize));
     // 넓은 화면: 행동 바를 타임라인 옆 칸으로, 좁은 화면: 아래 도크로
     try {
-      this.wideMq = window.matchMedia('(min-width: 760px) and (orientation: landscape), (min-width: 980px)');
+      // 키 낮은 가로(휴대폰 가로)는 행동 바를 아래 도크에 둔다 — 타임라인 옆 칸은 화면 밖으로 밀려나기 때문
+      this.wideMq = window.matchMedia(
+        '(min-width: 760px) and (orientation: landscape) and (min-height: 521px), (min-width: 980px) and (min-height: 521px)',
+      );
     } catch {
       this.wideMq = null;
     }
@@ -361,6 +397,10 @@ export class PlayScreen {
       this.unsub.push(() => mq.removeEventListener?.('change', place));
     }
     if (this.tutorial) this.elDock.prepend(this.tutorial.el);
+    if (this.showBriefingOnMount) {
+      this.showBriefingOnMount = false;
+      this.openBriefing(true);
+    }
     this.invalidate(true);
   }
 
@@ -431,10 +471,10 @@ export class PlayScreen {
   /** 화면에 그릴 상태(무대 뒤) */
   private viewState(): { state: SimState; banner: string | null } {
     const s = this.session;
-    if (this.anim) return { state: s.stateAt(this.anim.beat - 1), banner: `${this.anim.beat}박 진행 중 (${this.anim.q + 1}/4)` };
-    if (this.inspect) return { state: s.stateAt(this.inspect.beat - 1), banner: `${this.inspect.beat}박 검사 (${this.inspect.q + 1}/4)` };
+    if (this.anim) return { state: s.stateAt(this.anim.beat - 1), banner: `▶ ${this.anim.beat}박 진행 ${this.anim.q + 1}/4` };
+    if (this.inspect) return { state: s.stateAt(this.inspect.beat - 1), banner: `🔍 ${this.inspect.beat}박 세부 ${this.inspect.q + 1}/4` };
     if (!this.playing && s.planBeat - 1 > s.cursor && this.selectedActor) {
-      return { state: s.predState(s.planBeat - 1), banner: `${s.planBeat}박 시작 예측(계획대로라면)` };
+      return { state: s.predState(s.planBeat - 1), banner: `▷ ${s.planBeat}박 시작 예측` };
     }
     return { state: s.state, banner: null };
   }
@@ -444,7 +484,7 @@ export class PlayScreen {
     const shown = this.anim ? this.anim.beat : this.session.cursor;
     if (L.busBeat !== null && shown >= L.busBeat) return 'bus';
     const st = this.anim ? this.session.stateAt(this.anim.beat - 1) : this.session.state;
-    if (st.locked) return 'platform';
+    if (st.locked && L.busBeat !== null) return 'platform';
     return 'stage';
   }
 
@@ -598,11 +638,15 @@ export class PlayScreen {
     if (this.planningBlocked()) return null;
     if (beat <= s.cursor) return null; // 지난 박은 지금 장면과 비교할 수 없다
     let pv = null as ReturnType<Session['preview']>;
+    let shownBeat = beat;
     if (actor && action) pv = s.preview(actor, action, beat);
     else {
-      const acts = actionsForBeat(s.plan, beat);
-      if (!Object.values(acts).some(Boolean)) return null;
-      pv = s.preview(this.level.actors[0].id, null, beat);
+      // 계획 박까지(지금 박 이후) 가장 늦게 예약된 박의 끝을 보여 준다 — 예약 뒤 다음 박으로 넘어가도 효과가 보이게
+      let b = beat;
+      while (b > s.cursor && !Object.values(actionsForBeat(s.plan, b)).some(Boolean)) b--;
+      if (b <= s.cursor) return null;
+      shownBeat = b;
+      pv = s.preview(this.level.actors[0].id, null, b);
     }
     if (!pv) return null;
     let info = this.ghostInfo.get(pv) ?? '';
@@ -618,7 +662,7 @@ export class PlayScreen {
     }
     return {
       scene: pv.scene,
-      label: `미리보기 ${beat}박 끝`,
+      label: `미리보기 ${shownBeat}박 끝`,
       bad: !pv.accepted,
       info: pv.accepted ? info : `거부: ${pv.message ?? ''}`,
     };
@@ -635,17 +679,32 @@ export class PlayScreen {
       .map((a) => ({ glyph: a.glyph, color: a.color, shape: actorShape(L, a.id), label: a.name }));
     if (kind === 'bus') {
       const missed = L.actors.filter((a) => st.actors[a.id]?.boarded === false || (a.deadlineBeat !== null && st.actors[a.id]?.cell));
+      const bow = L.bow;
+      const inBow = !!bow && shown >= bow.windowStart && shown <= bow.windowEnd;
+      const bowing = inBow && bow ? this.headBowing(shown) : false;
+      const who = riders.length ? `${riders.map((r) => r.label).join('·')} 탑승` : '탑승한 배우 없음';
       return {
         kind,
         tick,
         riders,
-        caption: `🚌 차창 — ${clockLabel(L, L.totalBeats)}까지 장치가 공연${missed.length ? ` · 놓침: ${missed.map((a) => a.name).join('·')}` : ''}`,
+        caption: inBow
+          ? `🚌 ${bowing ? '🙇 용이 인사합니다' : '커튼콜 — 용의 인사를 지켜보세요'} (${bow!.windowStart}~${bow!.windowEnd}박)`
+          : `🚌 차창 — ${who}${missed.length ? ` · 놓침: ${missed.map((a) => a.name).join('·')}` : ''} · ${clockLabel(L, L.totalBeats)}까지 장치가 공연`,
       };
     }
     if (kind === 'platform') {
       return { kind, tick, riders, caption: `승강장 · 막차 ${L.busBeat !== null ? clockLabel(L, L.busBeat) : ''} 대기${L.busBeat !== null ? ` (${Math.max(0, L.busBeat - shown)}박 뒤)` : ''}` };
     }
     return { kind, tick };
+  }
+
+  /** 그 박에 머리가 숙인 자세(B)로 판정된 서브포즈가 있는지(인사 장면 안내용) */
+  private headBowing(beat: number): boolean {
+    const r = this.session.report(beat);
+    if (!r) return false;
+    const q = this.anim?.beat === beat ? this.anim.q : null;
+    if (q !== null) return r.subposes[q]?.bowClass === 'B';
+    return r.subposes.some((sp) => sp.bowClass === 'B');
   }
 
   private renderScreen(): void {
@@ -680,12 +739,13 @@ export class PlayScreen {
     c.setAttribute('aria-label', desc);
   }
 
-  private actorPositions(beat: number, q: Subpose): Record<ActorId, { x: number; z: number } | null> {
-    const L = this.level;
+  /** 애니메이션 중 배우 위치(무대 뒤 캔버스 좌표): 칸 중심 → 칸/출구를 같은 간격 매개변수로 보간(R-5.3 과 같은 f) */
+  private actorPositions(beat: number, q: Subpose, L: BackstageLayout): Record<ActorId, Pt | null> {
+    const Lv = this.level;
     const prev = this.session.stateAt(beat - 1);
     const rep = this.session.report(beat);
-    const out: Record<ActorId, { x: number; z: number } | null> = {};
-    for (const a of L.actors) {
+    const out: Record<ActorId, Pt | null> = {};
+    for (const a of Lv.actors) {
       const st = prev.actors[a.id];
       if (!st || !st.cell) {
         out[a.id] = null;
@@ -693,21 +753,13 @@ export class PlayScreen {
       }
       const res = rep?.actions.find((x) => x.actorId === a.id);
       const act = res?.ok ? res.action : null;
-      const start = cellAnchor(L, st.cell);
+      const start = L.actorAt(st.cell);
       if (!act || act.type !== 'move') {
-        out[a.id] = { x: start.x, z: start.z };
+        out[a.id] = start;
         continue;
       }
-      const pts: Array<{ x: number; z: number } | null> = [{ x: start.x, z: start.z }];
-      for (const p of act.path) {
-        if (isExitRef(p)) {
-          const e = L.exits.find((x) => x.id === p.exit);
-          pts.push(e ? { x: e.pos.x, z: e.pos.z } : null);
-        } else {
-          const an = cellAnchor(L, p);
-          pts.push({ x: an.x, z: an.z });
-        }
-      }
+      const pts: Array<Pt | null> = [start];
+      for (const p of act.path) pts.push(isExitRef(p) ? L.exit(p.exit) : L.actorAt(p));
       const last = act.path[act.path.length - 1];
       if (q === 3 && last && isExitRef(last)) {
         out[a.id] = null;
@@ -720,7 +772,7 @@ export class PlayScreen {
       const A = pts[seg];
       const B = pts[seg + 1] ?? A;
       if (!A || !B) out[a.id] = A ?? B;
-      else out[a.id] = { x: A.x + (B.x - A.x) * f, z: A.z + (B.z - A.z) * f };
+      else out[a.id] = { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f };
     }
     return out;
   }
@@ -774,15 +826,29 @@ export class PlayScreen {
     const cands = this.selectedActor && !this.anim ? canvasTargets(this.level, legal, this.pick, visible) : [];
     const pendingT = this.pending ? actionTargets(this.pending)[0] ?? null : null;
     const sub = this.anim ?? this.inspect;
-    drawBackstage(ctx, L, {
+    const related: Target[] = [];
+    if (this.pick.sub?.startsWith('act:')) related.push({ kind: 'actuator', toolId: this.pick.sub.slice(4) });
+    if (this.pick.sub?.startsWith('src:')) related.push({ kind: 'source', id: this.pick.sub.slice(4) });
+    const d = this.drag?.active ? this.drag : null;
+    let callout: { target: Target; text: string; bad?: boolean } | null = null;
+    if (d && d.over) {
+      callout = d.action
+        ? { target: d.over, text: `놓기: ${this.shortAction(d.action.action)}` }
+        : { target: d.over, text: `✕ ${this.clip(d.reason || '여기에는 놓을 수 없음', 26)}`, bad: true };
+    } else if (this.pending && pendingT && !this.anim) {
+      callout = { target: pendingT, text: this.shortAction(this.pending) };
+    }
+    const info = drawBackstage(ctx, L, {
       state,
-      actorPos: sub ? this.actorPositions(sub.beat, sub.q) : undefined,
+      actorPos: sub ? this.actorPositions(sub.beat, sub.q, L) : undefined,
       selectedActor: this.selectedActor,
       candidates: cands,
       pending: pendingT,
       focus: this.canvasFocus >= 0 && cands[this.canvasFocus] ? cands[this.canvasFocus] : null,
-      dragOver: this.drag?.active ? this.drag.over : null,
-      dragOverOk: !!this.drag?.action,
+      dragOver: d ? d.over : null,
+      dragOverOk: !!d?.action,
+      related,
+      callout,
       actorNotes: this.actorNotes(),
       banner: this.loading ?? banner,
       locked: !this.anim && !this.inspect && this.session.state.locked,
@@ -790,9 +856,30 @@ export class PlayScreen {
     });
     this.elBsHint.textContent = this.selectedActor
       ? cands.length
-        ? `파란 ＋ 대상 ${cands.length}곳 — 탭하거나 끌어 놓기`
+        ? `파란 ＋ ${cands.length}곳 — 탭·끌어 놓기`
         : ''
-      : '배우를 탭해 고르세요';
+      : '배우·장치를 탭하세요';
+    // 상세 줄: 드래그 > 미리 고른 후보 > 마지막 탭한 칸 > 생략된 라벨 안내
+    let detail = '';
+    if (d && d.over) {
+      const where = d.over.kind === 'cell' ? describeCell(this.level, state, d.over.cell) : d.over.kind === 'exit' ? '출구' : '';
+      detail = d.action ? `놓으면 ${describeAction(this.level, d.action.action)} · ${where}` : `놓을 수 없음: ${d.reason ?? ''} · ${where}`;
+    } else if (this.pending) {
+      detail = `${describeAction(this.level, this.pending)}${pendingT?.kind === 'cell' ? ' · ' + describeCell(this.level, state, pendingT.cell) : ''}`;
+    } else if (this.detailCell) {
+      detail = describeCell(this.level, state, this.detailCell);
+    } else if (info.hidden > 0) {
+      detail = `겹치지 않게 이름표 ${info.hidden}개를 줄였습니다 — 칸을 탭하면 그 칸 내용이 여기에 나옵니다`;
+    } else detail = '칸을 탭하면 그 칸의 배우·장치·바퀴가 여기에 나옵니다';
+    if (this.elBsDetail.textContent !== detail) this.elBsDetail.textContent = detail;
+  }
+
+  private shortAction(a: Action): string {
+    return this.clip(candidateLabel(this.level, a), 28);
+  }
+
+  private clip(s: string, n: number): string {
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
   }
 
   private renderJudgeLine(): void {
@@ -819,6 +906,14 @@ export class PlayScreen {
           });
           return b;
         }),
+        this.lastFailBeat !== null && this.session.report(this.lastFailBeat)
+          ? (() => {
+              const fb = this.lastFailBeat;
+              const b = h('button', { class: 'btn small danger', type: 'button', 'data-testid': 'btn-fail-reopen' }, `✕ ${fb}박 실패 원인`);
+              b.addEventListener('click', () => this.showFailure(fb));
+              return b;
+            })()
+          : null,
         (() => {
           const b = h('button', { class: 'btn ghost small', type: 'button', 'data-testid': 'btn-inspect-close' }, '닫기');
           b.addEventListener('click', () => {
@@ -869,7 +964,7 @@ export class PlayScreen {
     }
     const add = rep.errorAdded + rep.exposureAdded;
     items.push(h('span', { class: `j-item ${add ? 'bad' : ''}` }, `의심 ${add ? '+' + add : '+0'} → ${rep.suspicionAfter}`));
-    for (const f of rep.failures) items.push(h('span', { class: 'j-item bad strong' }, `✕ ${FAIL_LABEL[f.reason]}: ${f.message}`));
+    for (const f of rep.failures) items.push(h('span', { class: 'j-item bad strong' }, `✕ ${failLabel(L, f.reason)}: ${f.message}`));
     void iouOk;
     for (const it of items) this.elJudge.appendChild(it);
     const ev = rep.events.slice(0, 4);
@@ -886,15 +981,23 @@ export class PlayScreen {
     const actorId = this.selectedActor;
     el.classList.toggle('open', !!actorId);
     if (!actorId) {
+      if (s.state.locked) {
+        el.appendChild(h('div', { class: 'ap-hint lock' }, h('strong', null, '🔒 무대 입력 잠김 — 장치가 공연을 이어갑니다 (관람 속도만 바꿀 수 있음)')));
+        return;
+      }
+      if (!this.isWide()) {
+        // 안내 말풍선이 떠 있는 동안은 도크 높이를 아끼려고 할 일 줄을 숨긴다
+        if (!this.tutorial) el.appendChild(this.goalsRow());
+        return;
+      }
       el.appendChild(
         h(
           'div',
-          { class: `ap-hint ${s.state.locked ? 'lock' : 'idle'}` },
-          s.state.locked
-            ? h('strong', null, '🔒 무대 입력 잠김 — 장치가 공연을 이어갑니다 (관람 속도만 바꿀 수 있음)')
-            : h('span', null, '배우를 고르세요 — 초상이나 무대 뒤 배우를 탭, 또는 키 ', h('kbd', null, '1'), h('kbd', null, '2'), h('kbd', null, '3')),
+          { class: 'ap-hint idle' },
+          h('span', null, '배우를 고르세요 — 초상이나 무대 뒤 배우·장치를 탭, 또는 키 ', h('kbd', null, '1'), h('kbd', null, '2'), h('kbd', null, '3')),
         ),
       );
+      el.appendChild(this.goalsList());
       return;
     }
     const spec = L.actors.find((a) => a.id === actorId);
@@ -914,62 +1017,60 @@ export class PlayScreen {
     const close = h('button', { class: 'btn icon small', type: 'button', 'aria-label': '선택 취소 (Esc)', 'data-testid': 'btn-ap-close' }, '✕');
     close.addEventListener('click', () => this.selectActor(null));
     const req = s.requiredConflict(actorId, beat);
+    const blocked = this.planningBlocked();
+    const gone = !ast || ast.cell === null;
+
+    // 현재 예약(머리줄 둘째 줄에 한 줄로)
+    const entry = blocked || gone ? undefined : getAction(s.plan, beat, actorId);
+    const issues = blocked || gone ? [] : s.issuesAt(beat, actorId);
+    const sr = s.structReport(beat)?.actions.find((r) => r.actorId === actorId);
+    let entryText = '';
+    let entryCls = 'muted';
+    if (this.flash && this.flash.until > performance.now()) {
+      entryText = this.flash.text;
+      entryCls = this.flash.kind === 'ok' ? 'flash' : 'flash info';
+    } else if (entry) {
+      entryText = `${issues.length ? '⚠ 거부될 예약: ' : '✓ 예약: '}${describeAction(L, entry)}`;
+      entryCls = issues.length ? 'warn' : 'ok';
+    } else if (!blocked && !gone) {
+      entryText = sr?.auto ? `예약 없음 → 자리에서 ${roleName(L, ast?.boundRole ?? null)} 자동 연기` : '예약 없음 → 대기(걸쇠가 직전 자세 유지)';
+    }
+    const del = entry
+      ? h('button', { class: 'btn icon small danger', type: 'button', 'data-testid': 'btn-delete-entry', 'aria-label': `${beat}박 예약 삭제`, title: '이 박 예약 삭제' }, '🗑')
+      : null;
+    del?.addEventListener('click', () => this.schedule(actorId, null));
     el.appendChild(
       h(
         'div',
         { class: 'ap-head' },
         h('span', { class: `glyph shape-${actorShape(L, actorId)}`, style: { background: spec.color } }, spec.glyph),
-        h('strong', null, spec.name),
-        h('span', { class: `badge b-${status.key}` }, `${status.symbol} ${status.text}`),
-        h('span', { class: 'spacer' }),
+        h(
+          'span',
+          { class: 'ap-who' },
+          h('span', { class: 'ap-who-top' }, h('strong', null, spec.name), h('span', { class: `badge b-${status.key}` }, `${status.symbol} ${status.short}`)),
+          entryText ? h('span', { class: `ap-entry-line ${entryCls}`, 'data-testid': 'entry-line', title: entryText }, entryText) : null,
+        ),
         prevB,
         h(
           'span',
           { class: `ap-beat${req ? ' req' : ''}`, 'data-testid': 'plan-beat' },
           h('b', null, `${beat}박`),
-          h('small', null, ` ${req ? '● 필수' : '○ 빈 박'} · ${clockLabel(L, beat)}`),
+          h('small', null, `${req ? '● 필수' : '○ 빈 박'} · ${clockLabel(L, beat).slice(3)}`),
         ),
         nextB,
+        del,
         close,
       ),
     );
 
-    const blocked = this.planningBlocked();
     if (blocked) {
       el.appendChild(h('div', { class: 'ap-reason lock' }, blocked.startsWith('무대') ? '🔒 ' + blocked : blocked));
       return;
     }
-    if (!ast || ast.cell === null) {
+    if (gone) {
       el.appendChild(h('div', { class: 'ap-reason' }, `${spec.name}은(는) 이미 퇴장했습니다.`));
       return;
     }
-
-    // 현재 예약
-    const entry = getAction(s.plan, beat, actorId);
-    const issues = s.issuesAt(beat, actorId);
-    const sr = s.structReport(beat)?.actions.find((r) => r.actorId === actorId);
-    const entryRow = h('div', { class: 'ap-entry' });
-    if (entry) {
-      const del = h('button', { class: 'btn small danger', type: 'button', 'data-testid': 'btn-delete-entry' }, '삭제');
-      del.addEventListener('click', () => this.schedule(actorId, null));
-      const edit = h('button', { class: 'btn small', type: 'button', 'data-testid': 'btn-edit-entry' }, '수정');
-      edit.addEventListener('click', () => {
-        this.pick = { ...emptyPick(), category: categoryOf(entry), sub: this.subFor(entry) };
-        this.invalidate(true);
-      });
-      entryRow.append(
-        h('span', { class: issues.length ? 'warn' : 'ok' }, issues.length ? '⚠ 예약(거부될 행동):' : '✓ 예약:'),
-        h('span', { class: 'ap-entry-text' }, describeAction(L, entry)),
-        edit,
-        del,
-      );
-    } else {
-      const auto = sr?.auto;
-      entryRow.append(
-        h('span', { class: 'muted' }, auto ? `예약 없음 → 자리에 있어 ${roleName(L, ast.boundRole)} 자동 연기` : '예약 없음 → 대기(걸쇠가 직전 자세 유지)'),
-      );
-    }
-    el.appendChild(entryRow);
     for (const i of issues) el.appendChild(h('div', { class: 'ap-reason' }, `⚠ ${i.message}`));
 
     // 분류 탭
@@ -1013,7 +1114,8 @@ export class PlayScreen {
 
     // 작업대(드래그 원천)
     const benchTools = start.workbench[actorId] ?? [];
-    const showBench = this.isWide() || this.pick.category === null || this.pick.category === 'install' || this.pick.category === 'move';
+    // '설치'를 고를 때만 작업대를 펼친다 — 도크·행동 칸 높이를 줄여 걸음·후보 줄이 화면 안에 남게
+    const showBench = this.pick.category === 'install';
     if (benchTools.length && showBench) {
       const bench = h('div', { class: 'ap-bench', 'data-focus': 'workbench' }, h('span', { class: 'ap-label' }, '작업대'));
       for (const sub of installSubs(L, start, actorId, legal)) {
@@ -1064,8 +1166,15 @@ export class PlayScreen {
         const b = h(
           'button',
           { class: `chip${this.pick.gait === gait ? ' on' : ''}${n ? '' : ' off'}`, type: 'button', 'aria-pressed': this.pick.gait === gait ? 'true' : 'false', 'data-testid': `gait-${gait}` },
-          gait === 'walk' ? '🚶 걷기 1칸(수그림)' : '🏃 달리기 1~2칸(곧게 섬)',
+          gait === 'walk'
+            ? this.isWide()
+              ? '🚶 걷기 1칸(수그림)'
+              : '🚶 걷기 1칸'
+            : this.isWide()
+              ? '🏃 달리기 1~2칸(곧게 섬)'
+              : '🏃 달리기 2칸',
         );
+        b.title = gait === 'walk' ? '허리를 굽혀 한 칸 걷기(몸이 낮음)' : '곧게 서서 1~2칸 달리기(머리가 드러나기 쉬움)';
         b.addEventListener('click', () => {
           if (!n) return toast('그 걸음으로 갈 수 있는 칸이 없음');
           this.pick = { ...this.pick, category: 'move', gait };
@@ -1111,13 +1220,17 @@ export class PlayScreen {
       const tg = h(
         'button',
         { class: 'chip list-toggle', type: 'button', 'aria-expanded': 'false', 'data-testid': 'btn-list' },
-        `☰ 목록으로 고르기 (${visible.length})`,
+        `☰ 목록 ${visible.length}`,
       );
       tg.addEventListener('click', () => {
         this.listOpen = true;
         this.invalidate(true);
       });
-      el.appendChild(h('div', { class: 'ap-sub' }, h('span', { class: 'ap-tip inline' }, '무대 뒤 파란 ＋ 를 탭'), tg));
+      // 같은 줄(걸음·대상·작업대)에 붙여 도크 높이를 아낀다
+      const rowsHere = el.querySelectorAll('.ap-sub, .ap-bench');
+      const lastRow = rowsHere[rowsHere.length - 1] as HTMLElement | undefined;
+      if (lastRow) lastRow.appendChild(tg);
+      else el.appendChild(h('div', { class: 'ap-sub' }, h('span', { class: 'ap-tip inline' }, '무대 뒤 파란 ＋ 를 탭'), tg));
     } else if (visible.length) {
       const list = h('div', { class: 'ap-cands', role: 'listbox', 'aria-label': '후보 행동' });
       visible.forEach((a, i) => {
@@ -1135,7 +1248,7 @@ export class PlayScreen {
           },
           label,
         );
-        b.addEventListener('click', () => this.schedule(actorId, a));
+        b.addEventListener('click', () => this.schedule(actorId, a, beat, true));
         b.addEventListener('focus', () => this.setPending(a));
         b.addEventListener('pointerenter', (ev) => {
           if ((ev as PointerEvent).pointerType === 'mouse') this.setPending(a);
@@ -1155,6 +1268,51 @@ export class PlayScreen {
     // 미리보기 문구
     const g = this.ghost();
     if (g) el.appendChild(h('div', { class: `ap-preview${g.bad ? ' bad' : ''}`, 'data-testid': 'preview-line' }, `👁 ${g.label}: ${g.info}`));
+  }
+
+  private goals(): GoalItem[] {
+    const key = this.session.version;
+    if (this.goalsMemo && this.goalsMemo.v === key) return this.goalsMemo.items;
+    let items: GoalItem[] = [];
+    try {
+      items = planGoals(this.level, this.session.struct);
+    } catch {
+      items = [];
+    }
+    this.goalsMemo = { v: key, items };
+    return items;
+  }
+
+  /** 좁은 화면 도크: 남은 할 일 한 줄(탭하면 목표 카드) */
+  private goalsRow(): HTMLElement {
+    const items = this.goals();
+    const done = items.filter((g) => g.done).length;
+    const next = items.find((g) => g.bad) ?? items.find((g) => !g.done) ?? null;
+    const b = h(
+      'button',
+      { class: `goals-row${next?.bad ? ' bad' : ''}`, type: 'button', 'data-testid': 'goals-row', 'aria-label': `할 일 ${done}/${items.length}. ${next ? next.text : '모두 계획됨'} — 눌러서 목표 보기` },
+      h('span', { class: 'goals-count' }, `할 일 ${done}/${items.length}`),
+      h('span', { class: 'goals-next' }, next ? `${next.bad ? '⚠ ' : '▸ '}${next.text}` : '✓ 모두 계획됨 — ‘재생’으로 확인하세요'),
+      h('span', { class: 'goals-more', 'aria-hidden': 'true' }, '📋'),
+    );
+    b.addEventListener('click', () => this.openBriefing(false));
+    return b;
+  }
+
+  private goalsList(): HTMLElement {
+    const items = this.goals();
+    return h(
+      'ul',
+      { class: 'goals-list', 'aria-label': '할 일', 'data-testid': 'goals-list' },
+      items.map((g) =>
+        h(
+          'li',
+          { class: g.done ? 'done' : g.bad ? 'bad' : 'todo' },
+          h('span', { class: 'gmark', 'aria-hidden': 'true' }, g.done ? '✓' : g.bad ? '⚠' : '○'),
+          h('span', null, g.text),
+        ),
+      ),
+    );
   }
 
   private emptyReason(cat: ActionCategory, st: SimState, actorId: ActorId, beat: number): string {
@@ -1205,7 +1363,7 @@ export class PlayScreen {
     this.listOpen = false;
     if (id && this.session.planBeat <= this.session.cursor) this.session.setPlanBeat(this.session.cursor + 1);
     this.invalidate(true);
-    if (id) this.ensureBackstageVisible();
+    if (id && !this.drag?.active) this.ensureBackstageVisible();
   }
 
   setCategory(cat: ActionCategory): void {
@@ -1248,8 +1406,12 @@ export class PlayScreen {
     }
   }
 
-  /** 계획 박에 배우 행동 예약 (null = 삭제) */
-  schedule(actorId: ActorId, action: Action | null, beat = this.session.planBeat): void {
+  /**
+   * 계획 박에 배우 행동 예약 (null = 삭제).
+   * advance: 사용자가 탭·끌기·목록·Enter 로 예약했으면 문제없을 때 계획 박을 다음 박으로 넘긴다
+   * (같은 박에 두 번째 행동을 예약해 앞 행동을 덮어쓰는 실수를 막고, 1박→2박→3박 순서로 이어 계획하게).
+   */
+  schedule(actorId: ActorId, action: Action | null, beat = this.session.planBeat, advance = false): void {
     if (this.planningBlocked()) {
       toast(this.planningBlocked() ?? '');
       return;
@@ -1261,19 +1423,41 @@ export class PlayScreen {
     }
     const wasCursor = s.cursor;
     s.schedule(beat, actorId, action);
-    if (s.cursor < wasCursor) toast(`${beat}박을 고쳐 ${s.cursor}박으로 되감았습니다`);
+    const rewound = s.cursor < wasCursor;
     s.setPlanBeat(beat);
     this.pending = null;
     this.canvasFocus = -1;
+    this.listOpen = false;
     if (action) {
       const issues = s.issuesAt(beat, actorId);
+      const name = this.level.actors.find((a) => a.id === actorId)?.name ?? '';
+      const desc = `${beat}박 ${name}: ${describeAction(this.level, action)}`;
       if (issues.length) toast(`⚠ ${issues[0].message}`);
-      else toast(`${beat}박 ${this.level.actors.find((a) => a.id === actorId)?.name ?? ''}: ${describeAction(this.level, action)}`);
-      this.tutorial?.onPlanned(action.type);
-      // 같은 분류는 유지하되 하위 좁힘은 푼다
-      this.pick = { ...this.pick, narrow: null };
-    } else toast(`${beat}박 예약 삭제`);
+      else if (advance && beat < s.total && !s.lockedAt(beat + 1)) {
+        s.setPlanBeat(beat + 1);
+        this.pick = { ...emptyPick(), gait: this.pick.gait };
+        this.showFlash(`✓ ${desc} → 이제 ${beat + 1}박`);
+        if (rewound) toast(`${beat}박을 고쳐 ${s.cursor}박으로 되감았습니다`);
+        this.ensureBackstageVisible();
+      } else {
+        this.showFlash(`✓ ${desc}`);
+        if (rewound) toast(`${beat}박을 고쳐 ${s.cursor}박으로 되감았습니다`);
+        this.pick = { ...this.pick, narrow: null };
+      }
+      this.tutorial?.onPlanned(action);
+    } else toast(`${beat}박 예약 삭제${rewound ? ` — ${s.cursor}박으로 되감았습니다` : ''}`);
     this.invalidate(true);
+  }
+
+  private showFlash(text: string, ms = 3200, kind: 'ok' | 'info' = 'ok'): void {
+    this.flash = { text, until: performance.now() + ms, kind };
+    hideToast();
+    announce(text);
+    window.clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => {
+      this.flash = null;
+      this.invalidate(true);
+    }, ms);
   }
 
   setGuides(on: boolean): void {
@@ -1475,6 +1659,7 @@ export class PlayScreen {
       d.ghost = h('div', { class: 'drag-ghost', 'aria-hidden': 'true' }, label);
       document.body.appendChild(d.ghost);
       if (d.kind === 'actor' && d.id !== this.selectedActor) this.selectActor(d.id);
+      this.dragValid = this.dragTargets(d);
     }
     if (d.ghost) {
       d.ghost.style.left = `${ev.clientX}px`;
@@ -1484,8 +1669,12 @@ export class PlayScreen {
     const L = this.layout;
     let over: Target | null = null;
     if (inside && L) {
-      if (d.kind === 'tool' && this.toolType(d.id) !== 'actuator') {
-        over = hitTest(L, this.viewState().state, x, y).find((t) => t.kind === 'actuator' || t.kind === 'source') ?? null;
+      const st = this.viewState().state;
+      // 놓을 수 있는 대상 중 가까운 곳으로 스냅(칸이 작은 휴대폰에서 손가락이 조금 빗나가도 된다)
+      const snap = snapCandidate(L, st, x, y, this.dragValid, Math.max(24, L.cellSize * 0.7));
+      if (snap) over = snap.target;
+      else if (d.kind === 'tool' && this.toolType(d.id) !== 'actuator') {
+        over = hitTest(L, st, x, y).find((t) => t.kind === 'actuator' || t.kind === 'source') ?? null;
       } else over = dropTarget(L, x, y);
     }
     if (!sameTarget(over, d.over)) {
@@ -1513,9 +1702,32 @@ export class PlayScreen {
       this.invalidate(true);
       return;
     }
-    if (d.action) this.schedule(d.action.actorId, d.action.action);
+    if (d.action) this.schedule(d.action.actorId, d.action.action, this.session.planBeat, true);
     else if (d.over) toast(`놓을 수 없음: ${d.reason ?? '할 수 없는 행동'}`);
     this.invalidate(true);
+  }
+
+  /** 드래그로 놓을 수 있는 대상(지금 계획 박 기준) */
+  private dragTargets(d: DragState): Target[] {
+    const s = this.session;
+    const beat = s.planBeat;
+    if (this.planningBlocked()) return [];
+    const out: Target[] = [];
+    const push = (t: Target | undefined) => {
+      if (t && !hasTarget(out, t)) out.push(t);
+    };
+    if (d.kind === 'actor') {
+      for (const a of s.legal(d.id, beat)) if (a.type === 'move') push(actionTargets(a)[0]);
+    } else if (d.kind === 'tool') {
+      const owner = d.owner ?? this.selectedActor;
+      if (owner)
+        for (const a of s.legal(owner, beat))
+          if ((a.type === 'install' || a.type === 'attach') && a.tool === d.id) for (const t of actionTargets(a)) push(t);
+    } else if (d.kind === 'actuator') {
+      for (const actor of this.level.actors)
+        for (const a of s.legal(actor.id, beat)) if (a.type === 'shift' && a.actuator === d.id) push({ kind: 'cell', cell: a.cell });
+    }
+    return out;
   }
 
   private toolType(toolId: ToolId): string | null {
@@ -1573,77 +1785,155 @@ export class PlayScreen {
     const { x, y } = this.canvasXY(ev);
     const st = this.viewState().state;
     const hits = hitTest(L, st, x, y);
-    if (!hits.length) {
-      if (this.selectedActor) this.selectActor(null);
-      return;
-    }
+    const cellUnder = L.cellAtPoint(x, y, 4);
+    if (cellUnder) this.detailCell = cellUnder;
+    const icon = hits.find((t) => t.kind !== 'cell') ?? null;
     const blocked = this.planningBlocked();
     if (!blocked && this.selectedActor) {
       const legal = this.legalNow();
       const visible = this.visibleNow(legal);
-      // 1) 지금 보이는 후보 대상
-      for (const t of hits) {
-        const m = matchTarget(visible, t);
-        if (m.length === 1 || (m.length > 1 && m.every((a) => JSON.stringify(a) === JSON.stringify(m[0])))) {
-          this.schedule(this.selectedActor, m[0]);
+      const cands = canvasTargets(this.level, legal, this.pick, visible);
+      // 1) 아이콘(장치·바퀴·출구)을 직접 탭: 후보면 그 후보, 아니면 그 장치를 조정 대상으로
+      if (icon && icon.kind !== 'actor') {
+        if (hasTarget(cands, icon) && this.chooseTarget(icon, visible, legal)) return;
+        if ((icon.kind === 'source' || icon.kind === 'actuator') && this.pickAdjustTarget(icon)) return;
+      }
+      // 2) 다른 배우를 탭 → 그 배우 선택(자기 자신이면 선택 해제)
+      if (icon && icon.kind === 'actor') {
+        const onCand = cellUnder && hasTarget(cands, { kind: 'cell', cell: cellUnder });
+        if (!onCand) {
+          this.selectActor(icon.actorId, true);
           return;
         }
-        if (m.length > 1) {
-          this.pick = { ...this.pick, narrow: t };
-          this.pending = null;
+      }
+      // 3) 가장 가까운 후보로 스냅(칸이 작아 빗나가도)
+      const snap = snapCandidate(L, st, x, y, cands);
+      if (snap) {
+        if (snap.ambiguous.length && snap.d > 0) {
           this.listOpen = true;
-          if (this.pick.category !== 'adjust') toast('후보가 여러 개 — 아래 목록에서 고르세요');
+          toast('가까운 후보가 여럿 — 조금 더 정확히 탭하거나 아래 목록에서 고르세요');
           this.invalidate(true);
           return;
         }
+        if (this.chooseTarget(snap.target, visible, legal)) return;
       }
-      // 2) 조정 대상(바퀴·작동기) 고르기
-      for (const t of hits) {
-        if (t.kind === 'source' || (t.kind === 'actuator' && !hits.some((x) => x.kind === 'actor'))) {
-          const key = t.kind === 'source' ? `src:${t.id}` : `act:${t.toolId}`;
-          if (adjustSubs(this.level, legal).some((s) => s.key === key)) {
-            this.pick = { ...emptyPick(), category: 'adjust', sub: key, gait: this.pick.gait };
-            this.pending = null;
-            this.invalidate(true);
-            return;
-          }
-        }
-      }
+    } else if (!blocked && icon && (icon.kind === 'source' || icon.kind === 'actuator')) {
+      // 배우를 고르지 않고 장치·바퀴를 탭 → 손이 닿는 배우를 골라 그 장치를 조정
+      if (this.pickAdjustTarget(icon)) return;
     }
-    // 3) 배우 선택
+    // 배우 선택
     const actorHit = hits.find((t) => t.kind === 'actor');
     if (actorHit && actorHit.kind === 'actor') {
       this.selectActor(actorHit.actorId, true);
       return;
     }
+    if (!this.selectedActor && cellUnder) {
+      // 배우 칸의 빈 곳을 탭해도 그 배우를 고른다
+      const who = this.level.actors.find((a) => {
+        const c = st.actors[a.id]?.cell;
+        return c && c.r === cellUnder.r && c.c === cellUnder.c;
+      });
+      if (who && !blocked) {
+        this.selectActor(who.id);
+        return;
+      }
+    }
     if (blocked) {
       toast(blocked);
+      this.invalidate(false);
       return;
     }
-    // 4) 불가 사유 설명
+    if (!hits.length && !cellUnder) {
+      if (this.selectedActor) this.selectActor(null);
+      return;
+    }
+    // 불가 사유 설명
     if (this.selectedActor) {
       const cellHit = hits.find((t) => t.kind === 'cell' || t.kind === 'exit');
-      if (cellHit && (this.pick.category === null || this.pick.category === 'move')) {
-        const probe: Action =
-          cellHit.kind === 'exit' ? { type: 'move', path: [{ exit: cellHit.exitId }], gait: 'walk' } : { type: 'move', path: [(cellHit as { cell: { r: number; c: number } }).cell], gait: 'walk' };
+      const start = this.session.planStartState();
+      const probe = (a: Action, prefix: string) => {
         try {
-          const r = validateAction(this.level, this.session.planStartState(), this.selectedActor, probe, this.session.planBeat);
-          if (!r.ok) toast(`갈 수 없음: ${r.message ?? (r.reason ? rejectMessage(r.reason) : '')}`);
+          const r = validateAction(this.level, start, this.selectedActor!, a, this.session.planBeat);
+          if (!r.ok) toast(`${prefix}: ${r.message ?? (r.reason ? rejectMessage(r.reason) : '')}`);
         } catch {
           /* 무시 */
         }
-      } else if (cellHit && this.pick.category === 'install' && this.pick.sub) {
-        const toolId = this.pick.sub.slice(5);
-        if (cellHit.kind === 'cell') {
-          try {
-            const r = validateAction(this.level, this.session.planStartState(), this.selectedActor, { type: 'install', tool: toolId, cell: cellHit.cell }, this.session.planBeat);
-            if (!r.ok) toast(`놓을 수 없음: ${r.message ?? (r.reason ? rejectMessage(r.reason) : '')}`);
-          } catch {
-            /* 무시 */
-          }
-        }
+      };
+      if (cellHit && (this.pick.category === null || this.pick.category === 'move')) {
+        probe(
+          cellHit.kind === 'exit' ? { type: 'move', path: [{ exit: cellHit.exitId }], gait: 'walk' } : { type: 'move', path: [(cellHit as { cell: CellRef }).cell], gait: 'walk' },
+          '갈 수 없음',
+        );
+      } else if (cellHit && cellHit.kind === 'cell' && this.pick.category === 'install' && this.pick.sub) {
+        probe({ type: 'install', tool: this.pick.sub.slice(5), cell: cellHit.cell }, '놓을 수 없음');
+      } else if (cellHit && cellHit.kind === 'cell' && this.pick.sub?.startsWith('act:')) {
+        probe({ type: 'shift', actuator: this.pick.sub.slice(4), cell: cellHit.cell }, '옮길 수 없음');
       }
     }
+    this.invalidate(false);
+  }
+
+  /** 후보 대상 하나를 고름: 후보가 하나면 예약, 여럿이면 목록을 좁혀 연다 */
+  private chooseTarget(t: Target, visible: Action[], legal: Action[]): boolean {
+    if (!this.selectedActor) return false;
+    const m = matchTarget(visible, t);
+    if (m.length === 1 || (m.length > 1 && m.every((a) => JSON.stringify(a) === JSON.stringify(m[0])))) {
+      this.schedule(this.selectedActor, m[0], this.session.planBeat, true);
+      return true;
+    }
+    if (m.length > 1) {
+      this.pick = { ...this.pick, narrow: t };
+      this.pending = null;
+      this.listOpen = true;
+      if (this.pick.category !== 'adjust') toast('후보가 여러 개 — 아래 목록에서 고르세요');
+      this.invalidate(true);
+      return true;
+    }
+    if ((t.kind === 'source' || t.kind === 'actuator') && adjustSubs(this.level, legal).length) return this.pickAdjustTarget(t);
+    return false;
+  }
+
+  /**
+   * 장치·바퀴를 조정 대상으로 고른다(옮기기·주기·위상·가동). 고른 배우의 손이 안 닿으면
+   * 이번 계획 박에 손이 닿는 다른 배우를 대신 고른다. 성공하면 true.
+   */
+  private pickAdjustTarget(t: Target): boolean {
+    if (t.kind !== 'source' && t.kind !== 'actuator') return false;
+    const key = t.kind === 'source' ? `src:${t.id}` : `act:${t.toolId}`;
+    const beat = this.session.planBeat;
+    const order = [this.selectedActor, ...this.level.actors.map((a) => a.id)].filter(
+      (x, i, arr): x is string => !!x && arr.indexOf(x) === i,
+    );
+    const name =
+      t.kind === 'source'
+        ? this.level.wheels.find((w) => w.id === t.id)?.name ?? this.level.cues.find((c) => c.id === t.id)?.name ?? t.id
+        : this.level.tools.find((x) => x.id === t.toolId)?.name ?? t.toolId;
+    for (const actorId of order) {
+      const legal = this.session.legal(actorId, beat);
+      const sub = adjustSubs(this.level, legal).find((x) => x.key === key);
+      if (!sub) continue;
+      if (actorId !== this.selectedActor) {
+        this.selectActor(actorId);
+      }
+      this.pick = { ...emptyPick(), category: 'adjust', sub: key, gait: this.pick.gait };
+      this.pending = null;
+      this.canvasFocus = -1;
+      this.listOpen = t.kind === 'source';
+      this.showFlash(
+        t.kind === 'actuator' ? `${name} 옮기기 — 파란 ＋ 칸을 탭하거나 끌어 놓기` : `${name} — 아래 목록에서 주기·위상 또는 가동`,
+        4000,
+        'info',
+      );
+      this.invalidate(true);
+      return true;
+    }
+    if (t.kind === 'source' && this.level.cues.some((c) => c.id === t.id)) {
+      toast(`${name}: 래치를 작업대에서 골라 연결합니다(설치 → 인사 래치)`);
+      return true;
+    }
+    const sel = this.selectedActor ? this.level.actors.find((a) => a.id === this.selectedActor)?.name : null;
+    toast(`${name}: ${beat}박에 ${sel ? sel + '의' : '배우'} 손이 닿지 않거나(1칸 안) 지금 바꿀 수 없음`);
+    return true;
   }
 
   private onCanvasKey(ev: KeyboardEvent): void {
@@ -1674,7 +1964,7 @@ export class PlayScreen {
       ev.stopPropagation();
       const t = cands[this.canvasFocus];
       const m = matchTarget(visible, t);
-      if (m.length && this.selectedActor) this.schedule(this.selectedActor, m[0]);
+      if (m.length && this.selectedActor) this.schedule(this.selectedActor, m[0], this.session.planBeat, true);
       else if (t.kind === 'source' || t.kind === 'actuator') {
         this.pick = { ...emptyPick(), category: 'adjust', sub: t.kind === 'source' ? `src:${t.id}` : `act:${t.toolId}` };
         this.canvasFocus = -1;
@@ -1758,7 +2048,7 @@ export class PlayScreen {
     }
     if (k === 'Enter' && this.pending && this.selectedActor && document.activeElement === document.body) {
       e.preventDefault();
-      this.schedule(this.selectedActor, this.pending);
+      this.schedule(this.selectedActor, this.pending, this.session.planBeat, true);
     }
   }
 
@@ -1799,6 +2089,29 @@ export class PlayScreen {
   }
 
   private worstQ(rep: BeatReport): Subpose {
+    // 실패한 교대·부위 큐가 있으면 그 지정 서브포즈 중 가장 나쁜 자세를 먼저 보여 준다
+    for (const ho of rep.handovers) {
+      if (ho.ok) continue;
+      const role = this.level.roles.find((r) => r.id === ho.roleId);
+      if (!role || !role.designatedSubposes.length) continue;
+      let k = 0;
+      ho.deviceIoU.forEach((v, i) => {
+        if (v < (ho.deviceIoU[k] ?? Infinity)) k = i;
+      });
+      const q = role.designatedSubposes[k];
+      if (q !== undefined) return q;
+    }
+    for (const cc of rep.cueChecks) {
+      if (cc.ok) continue;
+      const role = this.level.roles.find((r) => r.id === cc.roleId);
+      if (!role || !role.designatedSubposes.length) continue;
+      let k = 0;
+      cc.ious.forEach((v, i) => {
+        if (v < (cc.ious[k] ?? Infinity)) k = i;
+      });
+      const q = role.designatedSubposes[k];
+      if (q !== undefined) return q;
+    }
     let best: Subpose = 3;
     let score = Infinity;
     for (const sj of rep.subposes) {
@@ -1838,19 +2151,26 @@ export class PlayScreen {
     const rep = s.report(beat);
     if (!rep) return;
     this.failPanelBeat = beat;
+    this.lastFailBeat = beat;
     this.guides = true;
     this.inspect = { beat, q: this.worstQ(rep) };
     const items = rep.failures.map((f) => {
-      const an = f.actorId ? L.actors.find((a) => a.id === f.actorId)?.name : null;
+      const an = f.actorId ? L.actors.find((a) => a.id === f.actorId) : null;
       return h(
         'li',
         null,
-        h('strong', null, `✕ ${FAIL_LABEL[f.reason]}`),
-        h('span', null, ` · ${f.beat}박 ${clockLabel(L, f.beat)}${an ? ` · ${an}` : ''}${f.roleId ? ` · ${roleName(L, f.roleId)}` : ''}`),
+        h(
+          'div',
+          { class: 'fail-head' },
+          an ? h('span', { class: `glyph shape-${actorShape(L, an.id)}`, style: { background: an.color } }, an.glyph) : null,
+          h('strong', null, `✕ ${failLabel(L, f.reason)}`),
+          h('span', null, ` · ${an ? an.name + ' · ' : ''}${f.roleId ? roleName(L, f.roleId) + ' · ' : ''}${f.beat}박 ${clockLabel(L, f.beat)}`),
+        ),
         h('div', { class: 'msg' }, f.message),
+        this.diagList(f),
       );
     });
-    const rw = h('button', { class: 'btn', type: 'button', 'data-testid': 'btn-fail-rewind' }, '⏮ 직전 박 되감기');
+    const rw = h('button', { class: 'btn', type: 'button', 'data-testid': 'btn-fail-rewind' }, '⏮ 직전 박');
     rw.addEventListener('click', () => {
       this.closeOverlay();
       this.inspect = null;
@@ -1867,14 +2187,12 @@ export class PlayScreen {
       if (s.cursor < s.total) this.play();
       else this.showResult();
     });
-    const hint = this.fixHint(rep);
     const card = h(
       'div',
       { class: 'card fail-card', role: 'alertdialog', 'aria-label': '실패 원인', 'data-testid': 'fail-panel' },
       h('h2', null, `${beat}박에서 멈춤 — 실패`),
       h('ul', { class: 'fail-list' }, items),
-      hint ? h('p', { class: 'hint' }, hint) : null,
-      h('p', { class: 'muted small' }, '관객 스크린에 그 박의 가장 나쁜 세부 자세와 누락·돌출·노출 표시가 켜졌습니다. 타임라인 ✕ 칸도 확인하세요.'),
+      h('p', { class: 'muted small' }, '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.'),
       h('div', { class: 'row' }, rw, rs, cont),
     );
     this.overlay(card, false);
@@ -1882,21 +2200,62 @@ export class PlayScreen {
     this.invalidate(true);
   }
 
-  private fixHint(rep: BeatReport): string {
-    const L = this.level;
-    const f = rep.failures[0];
-    if (!f) return '';
-    const an = f.actorId ? L.actors.find((a) => a.id === f.actorId) : null;
-    switch (f.reason) {
-      case 'MISSED_BUS':
-        return `고칠 곳: ${an?.name ?? '배우'}이(가) ${an?.deadlineBeat ?? ''}박(${an?.deadlineBeat ? clockLabel(L, an.deadlineBeat) : ''})까지 출구에 닿도록 더 일찍 교대하고 이동하세요.`;
-      case 'SUSPICION':
-        return '고칠 곳: 타임라인 판정 줄의 △(+4 오차)·◉(+10 노출) 박을 탭해 어느 배우가 튀어나왔는지 보세요.';
-      case 'POST_EXIT_CUE':
-        return '고칠 곳: 마지막 퇴장 뒤에는 장치만 남습니다. 그 부위 장치의 위상·연결을 확인하세요.';
-      case 'BOW':
-        return '고칠 곳: 마지막 인사는 기계식 큐에 연결한 1회 래치가 해야 합니다.';
+  private diag(f: FailRecord): DiagLine[] {
+    try {
+      const s = this.session;
+      return diagnoseFailure(this.level, f, { reports: s.reports(), struct: s.struct, plan: s.plan, issues: s.issues });
+    } catch {
+      return [];
     }
+  }
+
+  /** 원인·고칠 것 줄(박 보기 버튼 포함) */
+  private diagList(f: FailRecord): HTMLElement | null {
+    const lines = this.diag(f);
+    if (!lines.length) return null;
+    return h(
+      'ul',
+      { class: 'diag-list', 'data-testid': 'diag-list' },
+      lines.map((d) => {
+        const li = h('li', { class: `diag ${d.kind}` }, h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'), h('span', { class: 'dtext' }, d.text));
+        if (d.beat !== null && d.beat >= 1 && d.beat <= this.level.totalBeats) {
+          const b = h('button', { class: 'chip go', type: 'button', 'data-testid': `diag-go-${d.beat}` }, `${d.beat}박 보기`);
+          b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId));
+          li.appendChild(b);
+        }
+        return li;
+      }),
+    );
+  }
+
+  /** 원인 박으로 가기: 진행한 박이면 세부 자세 검사, 그 배우를 골라 그 박 계획을 연다 */
+  jumpTo(beat: number, actorId: ActorId | null): void {
+    const s = this.session;
+    this.pause();
+    clear(this.elOverlay);
+    this.failPanelBeat = null;
+    s.ensure(Math.min(beat, s.total));
+    const rep = s.report(beat);
+    this.inspect = rep && beat <= s.cursor ? { beat, q: this.worstQ(rep) } : null;
+    if (rep && (rep.errorAdded || rep.exposureAdded || rep.failures.length)) this.guides = true;
+    if (actorId) {
+      this.selectedActor = actorId;
+      this.pick = { ...emptyPick(), gait: this.pick.gait };
+      const entry = getAction(s.plan, beat, actorId);
+      if (entry) this.pick = { ...emptyPick(), category: categoryOf(entry), sub: this.subFor(entry) };
+      this.pending = null;
+      this.canvasFocus = -1;
+      this.listOpen = false;
+    }
+    s.setPlanBeat(beat);
+    const nm = actorId ? this.level.actors.find((a) => a.id === actorId)?.name ?? '' : '';
+    if (actorId) this.showFlash(`${beat}박 ${nm}: 이 박 계획을 고친 뒤 ‘한 박’으로 다시 확인`, 5000, 'info');
+    else toast(`${beat}박 — 세부 자세(누락·돌출·노출)를 확인하세요`, 3000);
+    if (!this.isWide()) {
+      const r = this.panels.screen.getBoundingClientRect();
+      if (r.top < 0) window.scrollBy({ top: r.top - 6, behavior: this.reduceMotion ? 'auto' : 'smooth' });
+    }
+    this.invalidate(true);
   }
 
   openRestore(defaultBeat?: number): void {
@@ -1958,6 +2317,7 @@ export class PlayScreen {
     const L = this.level;
     this.resultShown = true;
     const o = s.outcome();
+    const bus = L.busBeat !== null;
     if (o.success) this.host.store.markCleared(L.id);
     const rows = L.actors.map((a) => {
       const eb = o.exitBeats[a.id];
@@ -1968,7 +2328,7 @@ export class PlayScreen {
         h('th', { scope: 'row' }, h('span', { class: `glyph shape-${actorShape(L, a.id)}`, style: { background: a.color } }, a.glyph), ` ${a.name}`),
         h('td', null, eb !== null ? `${eb}박` : '—'),
         h('td', null, eb !== null ? clockLabel(L, eb) : '—'),
-        h('td', null, a.deadlineBeat === null ? '의무 없음' : b === true ? '✓ 탑승' : '✕ 놓침'),
+        h('td', null, a.deadlineBeat === null ? '의무 없음' : b === true ? (bus ? '✓ 탑승' : '✓ 제때') : bus ? '✕ 놓침' : '✕ 늦음'),
       );
     });
     const replay = h('button', { class: 'btn', type: 'button', 'data-testid': 'btn-result-replay' }, '⏵ 처음부터 관람');
@@ -1989,18 +2349,18 @@ export class PlayScreen {
       : null;
     const title = h('button', { class: 'btn ghost', type: 'button', 'data-testid': 'btn-result-title' }, '처음 화면');
     title.addEventListener('click', () => this.host.goTitle());
-    const fails = o.failures.slice(0, 6).map((f) => h('li', null, `✕ ${f.beat}박 ${FAIL_LABEL[f.reason]} — ${f.message}`));
+    const fails = o.failures.slice(0, 6).map((f, i) =>
+      h('li', null, h('div', null, `✕ ${f.beat}박 ${failLabel(L, f.reason)} — ${f.message}`), i === 0 ? this.diagList(f) : null),
+    );
     const card = h(
       'div',
       { class: `card result-card ${o.success ? 'win' : 'lose'}`, role: 'dialog', 'aria-label': '결과', 'data-testid': 'result' },
-      h('h2', null, o.success ? '🎉 성공 — 용은 막차를 탔다' : '✕ 실패'),
-      o.success
-        ? h('p', null, '세 배우가 같은 차창 밖으로, 자기 없이 인사하는 용을 봅니다.')
-        : h('p', null, '어느 배우·어느 박을 고칠지 아래 기록과 타임라인 ✕ 칸을 보세요.'),
+      h('h2', null, o.success ? (bus ? '🎉 성공 — 용은 막차를 탔다' : `🎉 리허설 통과 — ${L.title}`) : '✕ 실패'),
+      o.success ? h('p', null, this.successText(o)) : h('p', null, '어느 배우·어느 박을 고칠지 아래 기록과 타임라인 ✕ 칸을 보세요.'),
       h(
         'table',
         { class: 'result-table' },
-        h('thead', null, h('tr', null, h('th', null, '배우'), h('th', null, '퇴장 박'), h('th', null, '시각'), h('th', null, '탑승'))),
+        h('thead', null, h('tr', null, h('th', null, '배우'), h('th', null, '퇴장 박'), h('th', null, '시각'), h('th', null, bus ? '탑승' : '마감'))),
         h('tbody', null, rows),
       ),
       h(
@@ -2014,6 +2374,55 @@ export class PlayScreen {
     );
     this.overlay(card);
     this.invalidate(true);
+  }
+
+  /** 성공 문구: 종합 무대는 차창 장면, 리허설은 배운 것 */
+  private successText(o: DisplayOutcomeLike): string {
+    const L = this.level;
+    const riders = L.actors.filter((a) => o.boarded[a.id] === true).map((a) => a.name);
+    if (L.busBeat !== null) {
+      const who = riders.length === L.actors.length ? `${riders.join('·')} 세 배우가` : `${riders.join('·')}이(가)`;
+      return `${who} 같은 차창 밖으로, 자기 없이 인사하는 용을 봅니다. 장치만으로 ${L.totalBeats}박까지 공연이 이어졌습니다.`;
+    }
+    const exited = L.actors.filter((a) => o.exitBeats[a.id] !== null).map((a) => `${a.name}(${o.exitBeats[a.id]}박)`);
+    return `${exited.length ? exited.join('·') + ' 퇴장 — ' : ''}남은 ${L.totalBeats}박까지 장치가 공연을 이어갔습니다.`;
+  }
+
+  /** 무대 소개·할 일 카드(처음 들어올 때 한 번, 메뉴에서 다시) */
+  openBriefing(first: boolean): void {
+    const L = this.level;
+    const rows = L.actors.map((a) =>
+      h(
+        'tr',
+        null,
+        h('th', { scope: 'row' }, h('span', { class: `glyph shape-${actorShape(L, a.id)}`, style: { background: a.color } }, a.glyph), ` ${a.name}`),
+        h('td', null, a.roleId ? `${roleName(L, a.roleId)} 역` : '역할 없음'),
+        h('td', null, a.deadlineBeat !== null ? `${a.deadlineBeat}박 ${clockLabel(L, a.deadlineBeat)}` : '퇴장 의무 없음'),
+        h('td', { class: 'muted wide-only' }, a.afterExit ? `${a.afterExit.label} ${a.afterExit.seconds}초` : '—'),
+      ),
+    );
+    const start = h('button', { class: 'btn primary', type: 'button', 'data-testid': 'btn-briefing-start' }, first ? '시작' : '닫기');
+    start.addEventListener('click', () => this.closeOverlay());
+    this.overlay(
+      h(
+        'div',
+        { class: 'card briefing-card', role: 'dialog', 'aria-label': `${L.title} 소개`, 'data-testid': 'briefing' },
+        h('h2', null, L.kind === 'main' && L.title === '종합 무대' ? '종합 무대' : `${L.kind === 'main' ? '종합 무대' : `리허설 ${L.order}`} · ${L.title}`),
+        L.subtitle ? h('p', { class: 'muted small' }, L.subtitle) : null,
+        h('ol', { class: 'briefing-list' }, L.briefing.map((t) => h('li', null, t))),
+        h(
+          'table',
+          { class: 'result-table' },
+          h('thead', null, h('tr', null, h('th', null, '배우'), h('th', null, '역'), h('th', null, '출구 마감'), h('th', { class: 'wide-only' }, '출구 뒤'))),
+          h('tbody', null, rows),
+        ),
+        h('h3', { class: 'sec small' }, '할 일 (지금 계획 기준)'),
+        this.goalsList(),
+        h('p', { class: 'muted small' }, '게임은 계획하는 동안 멈춰 있습니다. 배우나 장치를 탭해 박마다 행동을 예약하고 ‘한 박’·‘재생’으로 확인하세요.'),
+        h('div', { class: 'row sticky-foot' }, start),
+      ),
+    );
+    if (first) this.host.store.setTutorialDone(L.id);
   }
 
   openMenu(): void {
@@ -2033,13 +2442,16 @@ export class PlayScreen {
         if (!sound) click('accent');
         this.closeOverlay();
       }),
-      btn(this.reduceMotion ? '움직임 줄이기 끄기' : '움직임 줄이기 켜기', 'menu-motion', () => {
+      btn(this.reduceMotion ? '◉ 움직임 줄이기 켬 — 끄기' : '○ 움직임 줄이기 켜기', 'menu-motion', () => {
         this.reduceMotion = !this.reduceMotion;
         this.host.store.setSettings({ reduceMotion: this.reduceMotion });
+        document.documentElement.classList.toggle('reduce-motion', this.reduceMotion);
+        toast(this.reduceMotion ? '움직임 줄이기 켬 — 박 애니메이션·깜빡임·부드러운 스크롤을 끕니다' : '움직임 줄이기 끔');
         this.closeOverlay();
         this.invalidate(true);
       }),
     ];
+    items.unshift(btn('📋 목표·할 일', 'menu-briefing', () => this.openBriefing(false)));
     if (L.tutorial?.length) items.push(btn('? 안내 다시 보기', 'menu-tutorial', () => {
       this.closeOverlay();
       this.startTutorial();
@@ -2139,9 +2551,11 @@ export class PlayScreen {
     this.tutorial = new TutorialRunner(steps, {
       focusEl: (f) => (f ? this.panels[f] ?? null : null),
       cursor: () => this.session.cursor,
+      cellName: (c) => cellLabel(this.level, c),
       onDone: () => {
         this.host.store.setTutorialDone(this.level.id);
         this.tutorial = null;
+        this.invalidate(true);
       },
     });
     if (this.root.isConnected) this.elDock.prepend(this.tutorial.el);

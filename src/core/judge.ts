@@ -313,6 +313,40 @@ export function handoverIoU(level: LevelData, scene: Scene, roleId: RoleId): { d
   return { device: iouWinCount(D, Tp, W, pw), role: iouWinCount(R, Tp, W, pw) };
 }
 
+/**
+ * R-7.4b 걸쇠 유지 IoU (창 안): 역할을 맡는 그림자 H = (고정물 아닌 작동기 ∪ 역할 소품) 을
+ * 그 부위 목표 폴리곤 Tp 와 비교. 몸통 세트·머리 경첩(고정물)·배우 몸은 빼므로 인사 같은 다른 부위의 움직임이
+ * 섞이지 않는다. 둘 다 창 안에 없으면 1.
+ */
+export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number {
+  const ix = levelIndex(level);
+  const role = ix.role.get(roleId);
+  const part = role ? ix.part.get(role.partId) : undefined;
+  if (!role || !part) return 0;
+  const B = buffers(level);
+  const g = B.g;
+  const W = g.W;
+  const pw = gridWindow(g, part.window);
+  const Hm = B.X;
+  const Tp = B.Z;
+  clearWin(Hm, W, pw);
+  clearWin(Tp, W, pw);
+  const sp = B.spans;
+  for (const c of scene.casters) {
+    if (c.kind !== 'device' && c.kind !== 'rolePiece') continue;
+    sp.reset();
+    scanPolygon(c.screen, g, pw, sp);
+    paint(sp, Hm, W);
+  }
+  const tpoly = scene.target[part.id];
+  if (tpoly) {
+    sp.reset();
+    scanPolygon(tpoly, g, pw, sp);
+    paint(sp, Tp, W);
+  }
+  return iouWinCount(Hm, Tp, W, pw);
+}
+
 /** 장면의 캐스터 일부만 래스터한 마스크 (UI 표시·디버그용) */
 export function castersMask(level: LevelData, scene: Scene, pick: (kind: string, id: string) => boolean): Mask {
   const g = levelGrid(level);

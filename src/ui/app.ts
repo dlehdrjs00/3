@@ -49,7 +49,7 @@ export class App {
     window.scrollTo(0, 0);
   }
 
-  startLevel(id: string, opts: { resume?: boolean; tutorial?: boolean; plan?: Plan; fresh?: boolean } = {}): void {
+  startLevel(id: string, opts: { resume?: boolean; tutorial?: boolean; plan?: Plan; fresh?: boolean; briefing?: boolean } = {}): void {
     const lv = this.level(id);
     if (!lv) return;
     this.play?.dispose();
@@ -65,6 +65,9 @@ export class App {
       cursor = opts.resume ? slot.cursorBeat : 0;
     }
     const tutorial = opts.tutorial ?? !this.store.data.tutorialDone[id];
+    const hasTut = !!lv.tutorial?.length;
+    // 안내 단계가 없는 무대(리허설 2·종합 무대)는 처음 들어올 때 소개 카드를 띄운다(QA 훅의 load 는 briefing:false)
+    const briefing = opts.briefing ?? (!hasTut && !this.store.data.tutorialDone[id]);
     this.play = new PlayScreen(
       {
         store: this.store,
@@ -78,7 +81,7 @@ export class App {
         levelExists: (lid) => !!this.level(lid),
       },
       lv,
-      { plan, cursor, tutorial: tutorial && !!lv.tutorial?.length },
+      { plan, cursor, tutorial: tutorial && hasTut, briefing },
     );
     this.play.mount(this.root);
     this.store.saveSlot(id, this.play.session.plan, cursor);

@@ -101,7 +101,8 @@ function frameInsets(kind: FrameKind, w: number, h: number): { t: number; r: num
   if (kind === 'platform') return { t: Math.max(20, h * 0.11), r: 6, b: Math.max(22, h * 0.13), l: 6 };
   if (kind === 'bus') {
     const s = Math.max(10, Math.min(w, h) * 0.06);
-    return { t: Math.max(22, h * 0.12), r: s, b: s, l: s };
+    // 아래 창턱: 창가에 앉은 배우들의 뒷모습이 들어갈 자리
+    return { t: Math.max(22, h * 0.12), r: s, b: Math.max(30, h * 0.17), l: s };
   }
   return { t: 0, r: 0, b: 0, l: 0 };
 }
@@ -221,6 +222,17 @@ function tag(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, 
   ctx.restore();
 }
 
+/** 최대 폭에 맞춰 말줄임 */
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t + '…';
+}
+
+/** 오른쪽 위 '목표 윤곽' 버튼 자리 */
+const GUIDE_BTN_W = 124;
+
 function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, inn: Inner, view: ScreenView): void {
   const f = view.frame;
   if (f.kind === 'stage') return;
@@ -264,7 +276,45 @@ function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, inn: Inn
     ctx.lineWidth = 3;
     ctx.stroke(hole);
     ctx.fillStyle = '#dfe8f2';
-    ctx.fillText(f.caption ?? '🚌 차창 밖 공연', 10, inn.oy * 0.5 + 0.5);
+    ctx.fillText(fitText(ctx, f.caption ?? '🚌 차창 밖 공연', w - 10 - GUIDE_BTN_W), 10, inn.oy * 0.5 + 0.5);
+    // 창가에 나란히 앉은 탑승 배우(뒷모습: 머리·어깨 + 글자·형상). 놓친 배우는 그리지 않는다.
+    const riders = f.riders ?? [];
+    const sill = inn.oy + inn.ih;
+    const bh = h - sill;
+    const headR = Math.max(7, Math.min(16, bh * 0.36, inn.iw / Math.max(6, riders.length * 4.2)));
+    const gap = headR * 3.4;
+    let x = inn.ox + inn.iw * 0.5 - ((riders.length - 1) * gap) / 2;
+    for (const rd of riders) {
+      const cy = sill + bh * 0.05;
+      // 어깨
+      ctx.fillStyle = '#1b2430';
+      ctx.beginPath();
+      ctx.ellipse(x, sill + bh * 0.78, headR * 1.55, headR * 1.05, 0, Math.PI, 0);
+      ctx.lineTo(x + headR * 1.55, h);
+      ctx.lineTo(x - headR * 1.55, h);
+      ctx.closePath();
+      ctx.fill();
+      // 머리(배우색 + 형상)
+      ctx.fillStyle = rd.color;
+      drawShape(ctx, rd.shape, x, cy + headR * 0.2, headR);
+      ctx.strokeStyle = '#0d1117';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#111';
+      ctx.font = `800 ${Math.round(headR * 0.95)}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(rd.glyph, x, cy + headR * 0.25);
+      ctx.fillStyle = '#dfe8f2';
+      ctx.font = '700 10.5px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+      ctx.fillText(rd.label, x, Math.min(h - 6, sill + bh * 0.8));
+      ctx.textAlign = 'left';
+      x += gap;
+    }
+    if (!riders.length) {
+      ctx.fillStyle = '#9fb0c4';
+      ctx.font = '600 11px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+      ctx.fillText('창가에 아무도 없음', inn.ox + 8, sill + bh / 2);
+    }
   } else {
     // 승강장: 표지판 + 탑승한 배우
     ctx.fillStyle = '#f2b544';
@@ -274,7 +324,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, inn: Inn
     ctx.fillText('정류', 9, inn.oy / 2);
     ctx.font = '700 12px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
     ctx.fillStyle = '#f4ead8';
-    ctx.fillText(f.caption ?? '승강장 — 막차 대기', 40, inn.oy / 2 + 0.5);
+    ctx.fillText(fitText(ctx, f.caption ?? '승강장 — 막차 대기', w - 40 - GUIDE_BTN_W), 40, inn.oy / 2 + 0.5);
     const riders = f.riders ?? [];
     let x = 12;
     const y = inn.oy + inn.ih + (h - inn.oy - inn.ih) / 2;

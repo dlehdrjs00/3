@@ -2,7 +2,7 @@
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
 import { h } from './dom';
-import { actorShape, FAIL_LABEL, shortActionLabel } from './labels';
+import { actorShape, failLabel, shortActionLabel } from './labels';
 import type { Session } from './session';
 
 export interface TimelineState {
@@ -137,7 +137,7 @@ export class Timeline {
           parts.push('✓');
         }
         judge = parts.join('');
-        jl = `판정: ${r.failures.length ? '실패 ' + r.failures.map((f) => FAIL_LABEL[f.reason]).join(', ') + ', ' : ''}${
+        jl = `판정: ${r.failures.length ? '실패 ' + r.failures.map((f) => failLabel(L, f.reason)).join(', ') + ', ' : ''}${
           r.errorAdded ? '오차 +4, ' : ''
         }${r.exposureAdded ? '노출 +10, ' : ''}의심 ${r.suspicionAfter}`;
       }

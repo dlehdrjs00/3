@@ -93,7 +93,7 @@ describe('한국어 메시지', () => {
       'LOCKED', 'EXITED', 'REQUIRED_BEAT_CONFLICT', 'NOT_AT_POST', 'NOT_BOUND', 'NOT_REQUIRED_BEAT', 'OUT_OF_REACH',
       'NOT_ADJACENT', 'BLOCKED', 'CELL_OCCUPIED', 'OUT_OF_GRID', 'NO_TOOL', 'WRONG_TOOL_TYPE', 'CELL_HAS_DEVICE',
       'NO_SUCH_SOURCE', 'NO_SUCH_ACTUATOR', 'ACTUATOR_ALREADY_LINKED', 'CAM_PERIOD_MISMATCH', 'CUE_NEEDS_LATCH',
-      'BAD_PERIOD', 'BAD_PHASE', 'FIXED_DEVICE', 'BAD_SHIFT', 'BAD_PATH', 'UNKNOWN_ACTOR', 'BAD_ACTION',
+      'BAD_PERIOD', 'BAD_PHASE', 'FIXED_DEVICE', 'BAD_SHIFT', 'BAD_PATH', 'STILL_BOUND', 'UNKNOWN_ACTOR', 'BAD_ACTION',
     ];
     for (const r of reasons) expect(rejectMessage(r)).toMatch(/[가-힣]/);
     expect(rejectMessage('REQUIRED_BEAT_CONFLICT')).toBe('필수 박 — 작업과 연기를 동시에 예약할 수 없음');
@@ -139,8 +139,9 @@ describe('legalActions (UI 메뉴)', () => {
     expect([...types].sort()).toEqual(['handover', 'perform', 'wait']);
   });
 
-  it('출구 옆 칸에서는 퇴장이 메뉴에 있다', () => {
+  it('출구 옆 칸에서는 퇴장이 메뉴에 있다(교대를 마친 배우)', () => {
     const s = structuredClone(s0);
+    s.actors.a!.boundRole = null;
     s.actors.a!.cell = { r: 2, c: 3 };
     const acts = legalActions(lv, s, 'a', 2);
     expect(acts.some((a) => a.type === 'move' && a.gait === 'run' && 'exit' in a.path[a.path.length - 1]!)).toBe(true);

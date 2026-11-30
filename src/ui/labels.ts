@@ -59,6 +59,12 @@ export const FAIL_LABEL: Record<FailReason, string> = {
   BOW: '마지막 인사 실패',
 };
 
+/** 레벨에 맞는 실패 이름(리허설에는 막차가 없으므로 '퇴장 마감 놓침') */
+export function failLabel(level: LevelData, reason: FailReason): string {
+  if (reason === 'MISSED_BUS' && level.busBeat === null) return '퇴장 마감 놓침';
+  return FAIL_LABEL[reason];
+}
+
 export type ActorShape = 'circle' | 'square' | 'triangle' | 'diamond' | 'hex';
 const SHAPES: ActorShape[] = ['circle', 'square', 'triangle', 'diamond', 'hex'];
 export function actorShape(level: LevelData, actorId: ActorId): ActorShape {

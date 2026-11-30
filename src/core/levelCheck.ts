@@ -121,6 +121,11 @@ export function checkLevel(level: LevelData): string[] {
     if (cellOk(a.start, `배우 ${a.id} 시작`) && cellIn(level.blocked, a.start)) bad(`배우 ${a.id}: 시작 칸이 막힘`);
     if (a.roleId != null && !roleIds.has(a.roleId)) bad(`배우 ${a.id}: 없는 역할 ${a.roleId}`);
     if (a.deadlineBeat != null && !(a.deadlineBeat >= 1 && a.deadlineBeat <= level.totalBeats)) bad(`배우 ${a.id}: deadlineBeat 범위 오류`);
+    // SPEC: 개별 마감은 출구에서 버스까지 남은 동선으로 정한다 → 마감 박 = ⌊(버스 박·박 길이 − 소요)/박 길이⌋
+    if (level.busBeat != null && a.afterExit != null && a.deadlineBeat != null) {
+      const expect = Math.floor((level.busBeat * level.clock.beatSec - a.afterExit.seconds) / level.clock.beatSec);
+      if (a.deadlineBeat !== expect) bad(`배우 ${a.id}: deadlineBeat ${a.deadlineBeat} ≠ 버스 ${level.busBeat}박 − 소요 ${a.afterExit.seconds}초 = ${expect}박`);
+    }
     for (const tid of a.workbench) {
       if (!toolById.has(tid)) bad(`배우 ${a.id}: 작업대에 없는 도구 ${tid}`);
       if (owner.has(tid)) bad(`도구 ${tid}: ${owner.get(tid)} 와 ${a.id} 작업대에 중복`);

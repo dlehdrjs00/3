@@ -16,3 +16,4 @@ export function getLevel(id: string): LevelData {
 }
 
 export const SOLUTIONS: SolutionSpec[] = ALL_SOLUTIONS;
+export { SOLUTION_PROBES, type SolutionProbe } from './solutions';

@@ -175,7 +175,47 @@ export const VARIANTS = {
       [46, 'mat', walkOut],
     ],
   ),
+  /** 엉뚱한 박의 하품: 턱 바퀴를 주기 2·위상 0 으로 → 못이 짝수 박마다 발화해 집게가 2박마다 하품(필수 박은 4의 배수뿐) */
+  doubleYawn: editItems(MAIN_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 2, phase: 0 }]]),
+  /** 교대 생략: A 에서 막내의 8박 '교대'만 뺌(8박은 자동 하품) → 턱 역할 소품을 쥔 채라 11박 트랩 거부 */
+  noHandover: editItems(MAIN_A_ITEMS, [[8, 'maknae']]),
+  /**
+   * 벌린 채 얼린 턱(정답 모양만 맞는 장치): 못 대신 둘째가 2박에 꼬리 캠을 턱 바퀴→빨래집게에 걸고,
+   * 막내가 2박 위상 1, 3박 가동, 5박 정지 → 4박 c=1 [.25,.5,.75,1]·5박 c=2 [1,1,1,1] 뒤 집게가 p=1(활짝)로 멈춘다.
+   * 둘째의 꼬리 바퀴 조정·가동은 10·12박으로 미룸.
+   */
+  frozenJaw: editItems(
+    MAIN_A_ITEMS,
+    [
+      [2, 'maknae'],
+      [3, 'maknae'],
+      [5, 'maknae'],
+      [2, 'dul'],
+      [8, 'dul'],
+    ],
+    [
+      [2, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 1 }],
+      [3, 'maknae', { type: 'start', wheel: 'jawWheel' }],
+      [5, 'maknae', { type: 'stop', wheel: 'jawWheel' }],
+      [2, 'dul', { type: 'attach', tool: 'tailCam', source: 'jawWheel', actuator: 'clamp' }],
+      [10, 'dul', { type: 'tune', wheel: 'tailWheel', period: 2, phase: 0 }],
+      [12, 'dul', { type: 'start', wheel: 'tailWheel' }],
+    ],
+  ),
 };
+
+/**
+ * 검증기 추가 관측 (scripts/verify.ts) — 통과/실패만으로는 안 보이는 것을 고정한다.
+ * 지정한 항목만 비교한다: 박별 노출(+10)·오차(+4)와 노출된 배우, 교대 결과, 거부돼야 하는 계획 행동, 최종 의심.
+ */
+export interface SolutionProbe {
+  suspicionFinal?: number;
+  beats?: Array<{ beat: number; exposure?: boolean; error?: boolean; exposedActors?: string[] }>;
+  handovers?: Array<{ beat: number; roleId: string; ok: boolean }>;
+  rejected?: Array<{ beat: number; actor: string; messageIncludes?: string }>;
+}
+
+const BOUND_EXIT = '역할 소품을 쥔 채로는 나갈 수 없음';
 
 /** 리허설 1 기준 해법: 1 옮기기 → 2 못 → 3 위상 → 4 자동 하품 → 5 가동 → 8 교대 → 9 자리 옆 트랩 */
 export const REH1_A_ITEMS: Item[] = [
@@ -229,9 +269,11 @@ export const SOLUTIONS: SolutionSpec[] = [
     id: 'reh1-small-clamp',
     levelId: 'rehearsal1',
     name: '집게를 안 옮김(대조)',
-    description: '집게를 3레일에 둔 채 연결·가동 → 그림자가 작아 8박 교대 실패, 막내가 턱을 쥔 채 나가 마지막 퇴장 뒤 턱 큐 실패.',
+    description:
+      '집게를 3레일에 둔 채 연결·가동 → 그림자가 작아 8박 교대 실패(장치 IoU < 0.80). 막내는 턱 역할 소품을 놓지 못해 ' +
+      '9박 트랩 거부(쥔 채로는 나갈 수 없음) → 자리에서 계속 손으로 하품하다 16박 마감을 넘겨 MISSED_BUS.',
     expect: 'fail',
-    expectFailReasons: ['POST_EXIT_CUE'],
+    expectFailReasons: ['MISSED_BUS'],
     plan: planOf('rehearsal1', REH1_A_ITEMS.filter(([b]) => b !== 1)),
   },
   {
@@ -245,22 +287,35 @@ export const SOLUTIONS: SolutionSpec[] = [
   {
     id: 'reh2-run',
     levelId: 'rehearsal2',
-    name: '서서 달리기(대조)',
-    description: '6박에 통로를 거쳐 트랩까지 서서 달림 — q1(통로 칸, 날개 반쯤)에서 머리·어깨가 날개 위로 드러나 노출 +10 → 의심 10 = 한도.',
-    expect: 'fail',
-    expectFailReasons: ['SUSPICION'],
+    name: '서서 달리기(손떨림 1회)',
+    description:
+      '6박에 통로를 거쳐 트랩까지 서서 달림 — q1(통로 칸, 날개 반쯤)에서 머리·어깨가 날개 위로 드러나 노출 +10, 선 몸이 윤곽을 벗어나 오차 +4. ' +
+      '의심 14 < 한도 20 이라 통과하지만 돌출 위치와 의심 증가가 기록된다(D3, R-7.5 실수 한 번은 허용).',
+    expect: 'pass',
     plan: planOf('rehearsal2', [[6, 'maknae', runOut]]),
   },
   {
     id: 'reh2-rest-walk',
     levelId: 'rehearsal2',
-    name: '날개 쉬는 박에 걷기(대조)',
-    description: '4·5박(날개 쉼)에 같은 길을 걸음 — 통로 칸에서 머리·어깨 노출 +10 → 실패.',
+    name: '날개 쉬는 박에 걷기(손떨림 1회)',
+    description: '4·5박(날개 쉼)에 같은 길을 걸음 — 4박 통로 칸(q2·q3)에서 머리·어깨 노출 +10 → 의심 10, 한 번이라 통과(6·7박에 걸으면 0).',
+    expect: 'pass',
+    plan: planOf('rehearsal2', [
+      [4, 'maknae', walk(CELLS.pass)],
+      [5, 'maknae', walkOut],
+    ]),
+  },
+  {
+    id: 'reh2-twice',
+    levelId: 'rehearsal2',
+    name: '두 번 들킴(대조)',
+    description:
+      '4박(날개 쉼)에 통로로 걸어 들어가 노출 +10, 5박(날개 쉼)에 통로에서 서서 트랩으로 뛰어내려 노출 +10 → 의심 20 = 한도 → 5박 SUSPICION.',
     expect: 'fail',
     expectFailReasons: ['SUSPICION'],
     plan: planOf('rehearsal2', [
       [4, 'maknae', walk(CELLS.pass)],
-      [5, 'maknae', walkOut],
+      [5, 'maknae', { type: 'move', path: [{ exit: 'trap' }], gait: 'run' }],
     ]),
   },
   {
@@ -277,10 +332,11 @@ export const SOLUTIONS: SolutionSpec[] = [
     levelId: 'main',
     name: '광원 가리기',
     description:
-      '맏이가 1박에 큰 우산을 1레일·3열(광원 바로 앞)에 펴고, 2박 막내·둘째, 4박 맏이가 서서 달려 나감. 노출은 없지만 스크린 전체가 검어져 ' +
-      '매 박 전체 IoU≈0.22 로 +4, 부위 큐 전부 실패 → 4박 잠금 뒤 POST_EXIT_CUE, 26박 의심 100.',
+      '맏이가 1박에 큰 우산을 1레일·3열(광원 바로 앞)에 펴고, 2박 막내·둘째, 4박 맏이가 서서 달려 나가려 함 — 셋 다 역할 소품을 쥔 채라 트랩 거부. ' +
+      '스크린 전체가 검어져 매 박 전체 IoU≈0.22 로 +4, 부위 큐 전부 실패 → 26박 의심 100(SUSPICION). 우산도 장치 마스크에 들어가 ' +
+      '어느 교대도 성립하지 않으므로 아무도 손을 떼지 못하고 막차를 놓침(MISSED_BUS).',
     expect: 'fail',
-    expectFailReasons: ['SUSPICION', 'POST_EXIT_CUE'],
+    expectFailReasons: ['SUSPICION', 'MISSED_BUS'],
     plan: planOf('main', VARIANTS.umbrella),
   },
   {
@@ -288,11 +344,44 @@ export const SOLUTIONS: SolutionSpec[] = [
     levelId: 'main',
     name: '잘못된 위상',
     description:
-      'A 와 같되 턱 바퀴 위상을 1 로(한 칸 틀림). 집게가 7·11·15…박에 하품 → 8박 교대 실패(장치 IoU 0.14), 막내는 턱을 쥔 채 나감. ' +
-      '12박부터 턱 큐 실패(창 IoU 0.57) +4 누적, 43박 잠금 뒤 POST_EXIT_CUE.',
+      'A 와 같되 턱 바퀴 위상을 1 로(한 칸 틀림). 집게가 7·11·15…박에 하품 → 8박 교대 실패(장치 IoU 0.14), 12박부터 턱 큐 실패 +4 누적. ' +
+      '막내는 턱 역할 소품을 놓지 못해 11박 트랩 거부 → 통로에 남아 20박 막차를 놓치고, 통로가 막혀 둘째·맏이도 못 나감(MISSED_BUS).',
+    expect: 'fail',
+    expectFailReasons: ['MISSED_BUS'],
+    plan: planOf('main', VARIANTS.wrongPhase),
+  },
+  {
+    id: 'main-no-handover',
+    levelId: 'main',
+    name: '교대 없이 나가기',
+    description:
+      'A 에서 막내의 8박 교대만 뺌. 집게가 완벽히 하품해도 손을 떼는 순간(교대)이 없으면 막내는 턱 역할 소품을 쥔 채라 11박 트랩 거부 ' +
+      '→ 통로에 남아 20박 막차를 놓침(R-5.8 원자적 교대). 둘째·맏이도 통로가 막혀 못 나감.',
+    expect: 'fail',
+    expectFailReasons: ['MISSED_BUS'],
+    plan: planOf('main', VARIANTS.noHandover),
+  },
+  {
+    id: 'main-frozen-jaw',
+    levelId: 'main',
+    name: '벌린 채 얼린 턱',
+    description:
+      '집게를 캠으로 한 번 벌린 뒤 바퀴를 세워 p=1(활짝)로 고정 — 활짝(q1)만 보면 맞는 "정답 모양만 맞는 장치". 턱 지정 자세 닫힘(q3) 창 IoU 0.58 로 ' +
+      '4·8·12…박 턱 큐 실패 +4, 8박 교대 실패(장치 q3 IoU 0.14) → 막내가 손을 떼지 못해 트랩 거부, 막차를 놓치고 의심 100 넘김.',
+    expect: 'fail',
+    expectFailReasons: ['MISSED_BUS', 'SUSPICION'],
+    plan: planOf('main', VARIANTS.frozenJaw),
+  },
+  {
+    id: 'main-double-yawn',
+    levelId: 'main',
+    name: '엉뚱한 박의 하품',
+    description:
+      'A 와 같되 턱 바퀴를 주기 2·위상 0 으로 → 집게가 4의 배수 박(필수)뿐 아니라 짝수 박마다 하품. 필수 박 큐·교대는 모두 맞고 전체 IoU 도 0.97 이상이지만, ' +
+      '잠금(43박) 뒤 46·50·54…박(턱 빈 박)에 턱 걸쇠 유지 IoU 0.14 → POST_EXIT_CUE(제안 R-7.4b).',
     expect: 'fail',
     expectFailReasons: ['POST_EXIT_CUE'],
-    plan: planOf('main', VARIANTS.wrongPhase),
+    plan: planOf('main', VARIANTS.doubleYawn),
   },
   {
     id: 'main-no-latch',
@@ -351,3 +440,89 @@ export const SOLUTIONS: SolutionSpec[] = [
     plan: planOf('main', VARIANTS.lateMat),
   },
 ];
+
+/** 해법 id → 검증기 추가 관측 (verify.ts 가 SOLUTIONS 재생 뒤 함께 비교) */
+export const SOLUTION_PROBES: Record<string, SolutionProbe> = {
+  'main-A': {
+    suspicionFinal: 8,
+    handovers: [
+      { beat: 8, roleId: 'jaw', ok: true },
+      { beat: 19, roleId: 'tail', ok: true },
+      { beat: 39, roleId: 'wing', ok: true },
+    ],
+    beats: [
+      { beat: 10, exposure: false },
+      { beat: 11, exposure: false },
+      { beat: 42, exposure: false },
+      { beat: 43, exposure: false },
+    ],
+  },
+  'main-B': {
+    suspicionFinal: 12,
+    handovers: [
+      { beat: 8, roleId: 'jaw', ok: true },
+      { beat: 15, roleId: 'tail', ok: true },
+      { beat: 31, roleId: 'wing', ok: true },
+    ],
+  },
+  'reh1-A': { suspicionFinal: 0, handovers: [{ beat: 8, roleId: 'jaw', ok: true }] },
+  'reh1-small-clamp': {
+    handovers: [{ beat: 8, roleId: 'jaw', ok: false }],
+    rejected: [{ beat: 9, actor: 'maknae', messageIncludes: BOUND_EXIT }],
+  },
+  'reh2-A': { suspicionFinal: 0, beats: [{ beat: 6, exposure: false }, { beat: 7, exposure: false }] },
+  // D3: 곧바로 세우면 돌출(노출)과 의심 증가, 날개 아래 걷기는 가려짐. 한 번은 즉사하지 않음.
+  'reh2-run': { suspicionFinal: 14, beats: [{ beat: 6, exposure: true, error: true, exposedActors: ['maknae'] }] },
+  'reh2-rest-walk': { suspicionFinal: 10, beats: [{ beat: 4, exposure: true, error: false, exposedActors: ['maknae'] }] },
+  'reh2-twice': {
+    suspicionFinal: 20,
+    beats: [
+      { beat: 4, exposure: true, exposedActors: ['maknae'] },
+      { beat: 5, exposure: true, exposedActors: ['maknae'] },
+    ],
+  },
+  'main-umbrella': {
+    rejected: [
+      { beat: 2, actor: 'maknae', messageIncludes: BOUND_EXIT },
+      { beat: 2, actor: 'dul', messageIncludes: BOUND_EXIT },
+      { beat: 4, actor: 'mat', messageIncludes: BOUND_EXIT },
+    ],
+    beats: [
+      { beat: 2, error: true, exposure: false },
+      { beat: 60, error: true, exposure: false },
+    ],
+  },
+  'main-wrong-phase': {
+    handovers: [{ beat: 8, roleId: 'jaw', ok: false }],
+    rejected: [{ beat: 11, actor: 'maknae', messageIncludes: BOUND_EXIT }],
+    beats: [{ beat: 12, error: true }],
+  },
+  'main-no-handover': {
+    suspicionFinal: 8,
+    rejected: [{ beat: 11, actor: 'maknae', messageIncludes: BOUND_EXIT }],
+  },
+  'main-frozen-jaw': {
+    handovers: [{ beat: 8, roleId: 'jaw', ok: false }],
+    rejected: [{ beat: 11, actor: 'maknae', messageIncludes: BOUND_EXIT }],
+    beats: [
+      { beat: 4, error: true },
+      { beat: 12, error: true },
+    ],
+  },
+  'main-double-yawn': {
+    handovers: [{ beat: 8, roleId: 'jaw', ok: true }],
+    beats: [
+      { beat: 10, error: false },
+      { beat: 46, error: true },
+    ],
+  },
+  'main-run-straight': { suspicionFinal: 18, beats: [{ beat: 9, exposure: true, exposedActors: ['maknae'] }] },
+  'main-rest-walk': { suspicionFinal: 18, beats: [{ beat: 12, exposure: true, exposedActors: ['maknae'] }] },
+  'main-deadline-exact': {
+    suspicionFinal: 28,
+    beats: [
+      { beat: 19, exposure: true, exposedActors: ['maknae'] },
+      { beat: 44, exposure: true, exposedActors: ['mat'] },
+    ],
+  },
+};

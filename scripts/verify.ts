@@ -8,7 +8,8 @@
  *                                                    UI 가 내보낸 Plan JSON 재생(기대값 없음, 결과만 출력)
  *   npm run verify -- --json                         기계용 JSON 출력
  *
- * 종료 코드: 레벨 점검 문제가 있거나, 해법 결과가 expect / expectFailReasons 와 다르면 1.
+ * 종료 코드: 레벨 점검 문제가 있거나, 해법 결과가 expect / expectFailReasons 또는 추가 관측(SOLUTION_PROBES:
+ * 박별 노출·오차, 교대 성패, 거부돼야 할 행동, 최종 의심)과 다르면 1.
  */
 import { readFileSync } from 'node:fs';
 import {
@@ -24,7 +25,7 @@ import {
   type SimResult,
   type SolutionSpec,
 } from '../src/core/index';
-import { LEVELS, SOLUTIONS, getLevel } from '../src/levels/index';
+import { LEVELS, SOLUTIONS, SOLUTION_PROBES, getLevel, type SolutionProbe } from '../src/levels/index';
 
 interface Row {
   id: string;
@@ -44,6 +45,8 @@ interface Row {
   failReasons: FailReason[];
   firstFailure: string | null;
   rejected: number;
+  /** 추가 관측(SOLUTION_PROBES) 항목 수 */
+  probes: number;
   finalHash: string;
   ms: number;
 }
@@ -80,6 +83,9 @@ function run(level: LevelData, plan: Plan, spec: Pick<SolutionSpec, 'id' | 'name
       }
     }
   }
+  const probe = spec ? SOLUTION_PROBES[spec.id] : undefined;
+  const probeCount = probe ? checkProbe(res, probe, why) : 0;
+  if (why.length) ok = false;
   const final = res.states[res.states.length - 1]!;
   const row: Row = {
     id: spec?.id ?? '(plan)',
@@ -106,10 +112,53 @@ function run(level: LevelData, plan: Plan, spec: Pick<SolutionSpec, 'id' | 'name
     failReasons: reasons,
     firstFailure: o.failures[0] ? `${o.failures[0].beat}박 ${o.failures[0].reason}: ${o.failures[0].message}` : null,
     rejected: planIssues(level, plan).length,
+    probes: probeCount,
     finalHash: stateHash(final),
     ms,
   };
   return { row, res };
+}
+
+/** SOLUTION_PROBES 비교. 어긋나면 why 에 한국어 사유를 넣는다. 반환: 비교한 항목 수 */
+function checkProbe(res: SimResult, p: SolutionProbe, why: string[]): number {
+  let n = 0;
+  const rep = (beat: number) => res.reports[beat - 1];
+  if (p.suspicionFinal !== undefined) {
+    n++;
+    if (res.outcome.suspicionFinal !== p.suspicionFinal) why.push(`관측: 최종 의심 ${res.outcome.suspicionFinal} ≠ 기대 ${p.suspicionFinal}`);
+  }
+  for (const b of p.beats ?? []) {
+    n++;
+    const r = rep(b.beat);
+    if (!r) {
+      why.push(`관측: ${b.beat}박 보고서 없음`);
+      continue;
+    }
+    if (b.exposure !== undefined && (r.exposureAdded > 0) !== b.exposure) {
+      why.push(`관측: ${b.beat}박 노출 +10 ${r.exposureAdded > 0 ? '있음' : '없음'} (기대 ${b.exposure ? '있음' : '없음'}, 최대 ${r.maxExposure.toFixed(2)})`);
+    }
+    if (b.error !== undefined && (r.errorAdded > 0) !== b.error) {
+      why.push(`관측: ${b.beat}박 오차 +4 ${r.errorAdded > 0 ? '있음' : '없음'} (기대 ${b.error ? '있음' : '없음'}, 최소 IoU ${r.minIoU.toFixed(3)})`);
+    }
+    if (b.exposedActors && b.exposedActors.join(',') !== r.exposedActors.join(',')) {
+      why.push(`관측: ${b.beat}박 노출 배우 [${r.exposedActors.join(',')}] ≠ 기대 [${b.exposedActors.join(',')}]`);
+    }
+  }
+  for (const h of p.handovers ?? []) {
+    n++;
+    const hc = rep(h.beat)?.handovers.find((x) => x.roleId === h.roleId);
+    if (!hc) why.push(`관측: ${h.beat}박 ${h.roleId} 교대 시도 없음`);
+    else if (hc.ok !== h.ok) why.push(`관측: ${h.beat}박 ${h.roleId} 교대 ${hc.ok ? '성공' : '실패'} (기대 ${h.ok ? '성공' : '실패'})`);
+  }
+  for (const x of p.rejected ?? []) {
+    n++;
+    const a = rep(x.beat)?.actions.find((y) => y.actorId === x.actor && !y.ok);
+    if (!a) why.push(`관측: ${x.beat}박 ${x.actor} 행동이 거부되지 않음`);
+    else if (x.messageIncludes && !(a.message ?? '').includes(x.messageIncludes)) {
+      why.push(`관측: ${x.beat}박 ${x.actor} 거부 사유 '${a.message ?? ''}' 에 '${x.messageIncludes}' 없음`);
+    }
+  }
+  return n;
 }
 
 function pad(s: string, n: number): string {
@@ -134,7 +183,7 @@ function printRow(level: LevelData, r: Row): void {
     .join(' · ');
   console.log(`     배우: ${actors}`);
   console.log(
-    `     의심 최종 ${r.suspicionFinal} / 최고 ${r.suspicionPeak} (한도 ${level.suspicionLimit}) · 인사 ${level.bow ? `${r.bowCount}회${r.earlyBows ? ` (이른 인사 ${r.earlyBows})` : ''}` : '해당 없음'} · 잠금 ${r.lastExitBeat ?? '-'}박 · 계획 거부 ${r.rejected}건`,
+    `     의심 최종 ${r.suspicionFinal} / 최고 ${r.suspicionPeak} (한도 ${level.suspicionLimit}) · 인사 ${level.bow ? `${r.bowCount}회${r.earlyBows ? ` (이른 인사 ${r.earlyBows})` : ''}` : '해당 없음'} · 잠금 ${r.lastExitBeat ?? '-'}박 · 계획 거부 ${r.rejected}건${r.probes ? ` · 관측 ${r.probes}개` : ''}`,
   );
   if (r.firstFailure) console.log(`     첫 실패: ${r.firstFailure}`);
   for (const w of r.why) console.log(`     !! ${w}`);
