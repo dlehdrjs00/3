@@ -1,0 +1,304 @@
+/*
+ * 기본 토큰 (팀장 고정). 역할 테마:
+ *  - 과거(.role-past / .theme-past): 따뜻한 점광원 — 어두운 갈색 바탕, 등잔 빛 호박색
+ *  - 미래(.role-future / .theme-future): 차가운 지면 — 회청색 석판, 돋보기
+ * 상태는 색만으로 구별하지 않는다 → .badge 는 항상 기호 + 글자.
+ */
+:root {
+  --font: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-serif: 'Noto Serif KR', 'Nanum Myeongjo', 'AppleMyungjo', serif;
+  --radius: 10px;
+  --gap: 12px;
+  --tap: 44px; /* 최소 터치 크기 */
+
+  --bg: #f4f1ec;
+  --fg: #1d1a16;
+  --muted: #6b6359;
+  --line: #d6cfc4;
+  --panel: #ffffff;
+  --accent: #b3561a;
+  --accent-fg: #ffffff;
+  --focus: #1f6feb;
+
+  --good: #1d7a43;
+  --warn: #a35f00;
+  --bad: #b3261e;
+  --info: #2c5d8f;
+
+  /* 과거 테마 */
+  --past-bg: #14100c;
+  --past-bg2: #221a12;
+  --past-fg: #f3e6d0;
+  --past-muted: #b8a68a;
+  --past-line: #4a3a28;
+  --past-panel: #1d1610;
+  --past-lamp: #ffb547;
+  --past-glow: rgba(255, 181, 71, 0.32);
+
+  /* 미래 테마 */
+  --future-bg: #dfe6ea;
+  --future-bg2: #c9d3d9;
+  --future-fg: #14202a;
+  --future-muted: #4d5d69;
+  --future-line: #a9b7c1;
+  --future-panel: #f4f7f9;
+  --future-accent: #2c5d8f;
+  --future-glass: rgba(255, 255, 255, 0.55);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+body {
+  font-family: var(--font);
+  color: var(--fg);
+  background: var(--bg);
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* 접근성 */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 버튼 */
+.btn {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.btn-sm {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.92em;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.btn-ghost {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
+.btn-danger {
+  background: var(--bad);
+  color: #fff;
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 배지: 기호 + 글자 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-sym {
+  font-weight: 800;
+}
+.tone-good {
+  color: var(--good);
+}
+.tone-warn {
+  color: var(--warn);
+}
+.tone-bad {
+  color: var(--bad);
+}
+.tone-info {
+  color: var(--info);
+}
+.tone-muted {
+  color: var(--muted);
+}
+
+/* 패널 */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.panel-title {
+  margin: 0 0 8px;
+  font-size: 1.02rem;
+}
+
+/* 상단 막대 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.topbar-left,
+.topbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.brand {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+}
+.room-code b {
+  letter-spacing: 0.12em;
+  font-family: ui-monospace, monospace;
+}
+.seat-switch {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.role-past {
+  --bg: var(--past-bg);
+  --fg: var(--past-fg);
+  --muted: var(--past-muted);
+  --line: var(--past-line);
+  --panel: var(--past-panel);
+  --accent: var(--past-lamp);
+  --accent-fg: #1a1208;
+  --good: #7ed49a;
+  --warn: #ffc764;
+  --bad: #ff8a80;
+  --info: #9cc8ff;
+  --focus: #ffe08a;
+  background: var(--past-bg);
+  color: var(--past-fg);
+  min-height: 100dvh;
+}
+.role-future {
+  --bg: var(--future-bg);
+  --fg: var(--future-fg);
+  --muted: var(--future-muted);
+  --line: var(--future-line);
+  --panel: var(--future-panel);
+  --accent: var(--future-accent);
+  --accent-fg: #ffffff;
+  background: var(--future-bg);
+  color: var(--future-fg);
+  min-height: 100dvh;
+}
+
+.loading {
+  padding: 40px 16px;
+  text-align: center;
+}
+
+/* 토스트 */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(560px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.toast {
+  background: #1f2328;
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  border-left: 6px solid currentColor;
+}
+.toast.tone-good {
+  color: #7ed49a;
+}
+.toast.tone-warn {
+  color: #ffc764;
+}
+.toast.tone-bad {
+  color: #ff8a80;
+}
+.toast.tone-info {
+  color: #9cc8ff;
+}
+
+.catalog-reopen {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+}
+
+@media print {
+  .topbar,
+  .toasts,
+  .catalog-reopen,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  .app {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
