@@ -1419,7 +1419,7 @@ async function E12({ s, srv }) {
   await dlg.locator('#bp-moving input[type="search"]').fill('기다');
   const found = await dlg.locator('#bp-moving .lex-name').allInnerTexts();
   s.ok(found.includes('기다리다') && found.length >= 1 && found.length < total, `서랍 검색 "기다" → ${found.length}개(${found.join(', ')}) / 전체 ${total}개`);
-  await press(A, dlg.getByRole('button', { name: '닫기' }));
+  await press(A, dlg.locator('.dlg-close'));
   await pollUntil(async () => (await A.locator('dialog[open]').count()) === 0, 2000);
 
   // (3) 받은 낱말 칩: B가 "응 사과 먹자"(사과=과일) → A의 받은 낱말 [사과(과일)] [먹다]
@@ -1582,6 +1582,7 @@ async function E13({ s, srv }) {
     const el = document.querySelector('.pchip.changed');
     return el ? getComputedStyle(el).animationName : 'no-changed-chip';
   });
+  s.note(`보낸 직후 강조된 칩: ${await A.locator('.pchip.changed').count()}개`);
   s.ok(m1.animate === 0 && m1.fly === 0 && m1.ghosts === 0, `켜짐: 받기·보내기 모두 Element.animate 0회, 날아가는 칩 0개`, JSON.stringify(m1));
   s.ok(d1 === '방금 받음 · 내 주머니 먹다 0→1' && d2 === '방금 보냄 · 내 주머니 고맙다 1→0', `애니메이션 대신 숫자: "${d1}" / "${d2}"`);
   s.ok(anim === 'none', `바뀐 칩의 CSS 깜박임(animation)도 꺼짐: animation-name ${anim}`);
@@ -1706,6 +1707,15 @@ async function E13({ s, srv }) {
   await dlg.waitFor();
   await press(A, dlg.getByRole('button', { name: '지금 끝내기' }));
   await A.locator('.receipt-table').waitFor();
+  // 종료 화면 문구에 평가 문구가 없는가(표제어 이름 칸은 사전 낱말이라 뺀다: 예 [용서]는 이동어)
+  const endedText = await A.evaluate(() => {
+    const main = document.querySelector('main')?.cloneNode(true);
+    if (!main) return '';
+    for (const el of main.querySelectorAll('.receipt-table tbody th, .totals dd')) el.remove();
+    return main.textContent || '';
+  });
+  const EVAL = ['화해', '용서', '점수', '승패', '승리', '패배', '이겼', '잘했', '사랑 점수'];
+  s.ok(endedText.length > 50 && EVAL.every((w) => !endedText.includes(w)), `종료 화면 문구에 평가 문구(${EVAL.join('·')}) 없음`, EVAL.filter((w) => endedText.includes(w)).join(','));
   const saveBtn = A.getByRole('button', { name: '낱말 카드 저장' });
   const [dl] = await Promise.all([A.waitForEvent('download'), press(A, saveBtn)]);
   const name = dl.suggestedFilename();

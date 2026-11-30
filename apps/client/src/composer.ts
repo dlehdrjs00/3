@@ -409,6 +409,8 @@ export class Composer {
       applied.push({ start: slot.start, end: slot.end, surface: slot.surface, lexemeId: sel.lexemeId });
     }
     this.selections = kept;
+    // 보내는 뜻 선택은 문장 순서(구간 시작 순)로
+    applied.sort((a, b) => a.start - b.start);
     this.applied = applied;
     this.base = base;
     this.final = applied.length ? analyze(text, dict, { choices: applied }) : base;

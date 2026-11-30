@@ -11,6 +11,9 @@ import { shortName } from './lex.ts';
 
 export type Side = 'mine' | 'theirs';
 
+/** 움직인 칩을 강조해 두는 시간 */
+const RECENT_MS = 2500;
+
 export function countGlyph(n: number): string {
   if (n <= 0) return '✕';
   return '●'.repeat(Math.min(n, 4));
@@ -46,6 +49,9 @@ export class PocketPanel {
   private theirs: Pocket = {};
   private attention: string[] = [];
   private deltaTimer = 0;
+  /** 방금 움직인 칩(side|id → 표시 끝 시각). 줄을 다시 그려도(초안이 바뀌는 등) 강조가 남게 한다 */
+  private readonly recent = new Map<string, number>();
+  private recentTimer = 0;
 
   constructor(private readonly opts: PocketPanelOptions) {
     const { dict } = opts;
@@ -105,10 +111,11 @@ export class PocketPanel {
   private chip(side: Side, id: string): HTMLElement {
     const n = (side === 'mine' ? this.mine : this.theirs)[id] ?? 0;
     const name = shortName(this.opts.dict, id);
+    const changed = (this.recent.get(`${side}|${id}`) ?? 0) > Date.now();
     return h(
       'span',
       {
-        class: `chip pchip${n === 0 ? ' empty' : ''}`,
+        class: `chip pchip${n === 0 ? ' empty' : ''}${changed ? ' changed' : ''}`,
         role: 'listitem',
         dataset: { pocket: side, lex: id },
         'aria-label': `${name} ${n}개`,
@@ -160,6 +167,7 @@ export class PocketPanel {
   /** 화면을 떠날 때: 날아가던 칩을 모두 치운다 */
   destroy(): void {
     window.clearTimeout(this.deltaTimer);
+    window.clearTimeout(this.recentTimer);
     for (const g of this.ghosts) {
       for (const a of g.getAnimations()) a.cancel();
       g.remove();
@@ -204,7 +212,11 @@ export class PocketPanel {
     }, 6000);
 
     const to: Side = from === 'mine' ? 'theirs' : 'mine';
+    // 움직인 칩 강조(테두리 + 움직임 줄이기가 아니면 한 번 깜박임). 2.5초 뒤 강조를 걷는다
+    const until = Date.now() + RECENT_MS;
     for (const m of moves) {
+      this.recent.set(`mine|${m.lexemeId}`, until);
+      this.recent.set(`theirs|${m.lexemeId}`, until);
       const dst = (to === 'mine' ? this.mineRow : this.theirsRow).querySelector<HTMLElement>(`[data-lex="${CSS.escape(m.lexemeId)}"]`);
       const src = (from === 'mine' ? this.mineRow : this.theirsRow).querySelector<HTMLElement>(`[data-lex="${CSS.escape(m.lexemeId)}"]`);
       for (const el of [src, dst]) {
@@ -214,6 +226,11 @@ export class PocketPanel {
         el.classList.add('changed');
       }
     }
+    window.clearTimeout(this.recentTimer);
+    this.recentTimer = window.setTimeout(() => {
+      this.recent.clear();
+      this.renderRows();
+    }, RECENT_MS + 50);
     if (reduced || typeof Element.prototype.animate !== 'function') return;
 
     moves.slice(0, 8).forEach((m, i) => {

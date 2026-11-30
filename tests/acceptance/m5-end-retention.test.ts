@@ -372,6 +372,17 @@ describe('M5 시간: 20분 만료·남은 1분·24시간 삭제·6시간 로비 
     };
   });
 
+  it('20분이 지난 뒤 tick 전에 누가 end를 보내도 만료(expired)로 닫힌다(누가 끝냈는지 기록하지 않음)', () => {
+    const h = makeRealHarness();
+    const r = activeRoom(h);
+    const endsAt = viewOf(h, r, 'A').endsAt as number;
+    h.clock.t = endsAt + 500;
+    const end = command(h, r, 'B', 'end', {});
+    expect(end.outcome.receipt).toEqual({ kind: 'end', at: endsAt + 500, reason: 'expired' });
+    expect(viewOf(h, r, 'A').ended).toMatchObject({ reason: 'expired', by: null });
+    expect(h.core.tick().changed).toEqual([]);
+  });
+
   it('종료 뒤 24시간: 직전까지는 집계가 남고, 24시간 tick → 방·집계·좌석·명령 기록 삭제(resume·명령도 ROOM_NOT_FOUND)', () => {
     const h = makeRealHarness();
     const r = activeRoom(h);

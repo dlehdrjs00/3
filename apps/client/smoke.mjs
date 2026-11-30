@@ -6,7 +6,7 @@
  *   node apps/client/smoke.mjs --no-build # 이미 빌드했으면
  *
  * 1) npm run build
- * 2) 서버: PORT=8791 WM_DB=:memory: npx tsx apps/server/src/main.ts (child_process)
+ * 2) 서버: PORT=8812(SMOKE_PORT로 바꿈) WM_DB=:memory: npx tsx apps/server/src/main.ts (child_process)
  * 3) 전역 playwright(chromium)로 두 컨텍스트: A = devices['Pixel 7'](휴대폰 세로), B = 데스크톱 1280x800
  *    방 만들기 → 코드 입장 → 둘 다 시작 → A "저녁 먹었어?"(● 1개 사용 칩 2개) → 보내기
  *    → B 화면에 메시지·영수증, 주머니 저녁 2 → B "응, 방금 먹었어" → A "사랑해, 진짜 사랑해"(✕ 부족 칩, 버튼 비활성)
@@ -28,7 +28,8 @@ const { chromium, devices } = require(PW_PATH);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 const OUT = resolve(HERE, '.smoke-out');
-const PORT = Number(process.env.SMOKE_PORT || 8791);
+// 다른 개발 서버(8787)·팀 작업 포트와 겹치지 않게 8811~8819 범위의 8812를 기본으로 쓴다
+const PORT = Number(process.env.SMOKE_PORT || 8812);
 const BASE = `http://127.0.0.1:${PORT}`;
 const noBuild = process.argv.includes('--no-build');
 
