@@ -146,21 +146,25 @@ describe('판 시작 · 역할 배정 (SPEC 1.1)', () => {
     expect(walletDishes.variants[0]!.values.receipt_A).toBe(false);
   });
 
-  it('N=3: 세 판 동안 모두가 A·B·배심원을 한 번씩', () => {
+  it('N=3: 세 판 동안 모두가 배역 두 번·배심원 한 번, 첫 발언은 사람마다 한 번씩', () => {
     let s = ok(ok(makeLobby(3), 's0', 'setRounds', { rounds: 3 }, T0), 's0', 'start', {}, T0 + 10);
     const seen: { A: string; B: string; J: string[] }[] = [];
+    const firsts: string[] = [];
     for (let r = 0; r < 3; r++) {
       seen.push({ A: s.round!.roles.A, B: s.round!.roles.B, J: s.round!.jurors });
+      firsts.push(s.round!.roles[s.round!.firstSpeaker]);
       expect(s.round!.firstSpeaker).toBe(r % 2 === 0 ? 'A' : 'B');
       expect(s.round!.briefing.tutorial).toBe(r === 0);
       expect(s.round!.briefing.deadline - s.round!.briefing.startedAt).toBe(BRIEFING_MS + (r === 0 ? TUTORIAL_EXTRA_MS : 0));
       if (r < 2) s = advanceRound(s, s.round!.briefing.startedAt + 1);
     }
+    // 첫 발언 배역은 A, B, A로 교대하고, 그 배역은 첫 발언 횟수가 적은 사람에게 간다(SPEC 1.1)
     expect(seen).toEqual([
       { A: 's0', B: 's1', J: ['s2'] },
-      { A: 's2', B: 's0', J: ['s1'] },
+      { A: 's0', B: 's2', J: ['s1'] },
       { A: 's1', B: 's2', J: ['s0'] },
     ]);
+    expect(firsts).toEqual(['s0', 's2', 's1']);
   });
 
   it('N=4, N=8 회전', () => {

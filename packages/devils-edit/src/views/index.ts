@@ -122,10 +122,12 @@ function roleDebateView(
       answer: q ? answerFor(card, truth(), item.questionId) : '',
     };
   });
-  // 기준 턴: 내 턴이면 현재 턴, 아니면 나의 다음 턴(초안 사전 검증용). 남은 내 턴이 없으면 현재 턴.
+  // 기준 턴: 내 턴이고 아직 제출 전이면 현재 턴, 아니면(상대 턴이거나 이미 제출함) 나의 다음 턴(초안 사전 검증용).
+  // 남은 내 턴이 없으면 현재 턴.
   let planTurn = d.turnIndex;
-  if (!isMyTurn && live) {
-    for (let t = Math.max(d.turnIndex, 0); t < TURN_COUNT; t++) {
+  const submittedNow = isMyTurn && d.submitted === true;
+  if ((!isMyTurn || submittedNow) && live) {
+    for (let t = Math.max(d.turnIndex, 0) + (submittedNow ? 1 : 0); t < TURN_COUNT; t++) {
       if (speakerOf(t, d.firstSpeaker) === me) {
         planTurn = t;
         break;
@@ -310,7 +312,10 @@ function roundView(round: RoundState, seatId: SeatId): RoundView {
     firstSpeaker: round.firstSpeaker,
     stage,
     status: round.status,
-    unrankedReason: round.unrankedReason ?? null,
+    // '수동 줄 없음'은 공방 내용(자동 확정 여부)에서 나온 정보라 공개 전 배심원에게는 숨긴다.
+    // ('absence'는 접속 상태에서 나온 공개 정보라 그대로 둔다.)
+    unrankedReason:
+      round.unrankedReason === 'no-manual-line' && myRole === 'juror' && round.stage !== 'reveal' ? null : (round.unrankedReason ?? null),
     turnCount: TURN_COUNT,
     briefing: stage === 'briefing' ? briefingView(round) : null,
     // 배역에게만: 비밀 사실표와 질문 카드 (배심원은 항상 null)

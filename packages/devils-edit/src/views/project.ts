@@ -87,8 +87,13 @@ export function roleLine(l: Line): RoleLineView {
 }
 
 /** 배심원·내보내기용 줄: 줄 번호·화자·종류·원문·선서 여부만 */
+/**
+ * 배심원·내보내기용 줄: 허용 필드(줄 번호·화자·선서 여부·종류·원문)만.
+ * 자동 침묵('silence')은 손으로 쓴 '…'(자유 줄)과 구별되지 않도록 'free'로 보낸다
+ * — 자동 확정 여부(auto)는 공개 전에는 숨기는 정보다.
+ */
 export function cutLine(l: Line): CutLineView {
-  return { seq: l.seq, speaker: l.speaker, kind: l.kind, text: l.text, sworn: l.sworn === true };
+  return { seq: l.seq, speaker: l.speaker, kind: l.kind === 'silence' ? 'free' : l.kind, text: l.text, sworn: l.sworn === true };
 }
 
 /** 공개 후 줄: 연결키 포함 */

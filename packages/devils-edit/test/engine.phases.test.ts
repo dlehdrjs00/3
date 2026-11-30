@@ -84,7 +84,7 @@ describe('발췌 잠금', () => {
     expect(r.reveal).toEqual({ at: c0.deadline + GRACE_MS, apologyFirst: {}, apologyRevised: {}, score: null });
     expect(s.totals).toEqual({});
     expect(s.history).toEqual([
-      { index: 0, caseId: 'wallet-dishes', caseTitle: '지갑과 설거지', roles: { A: 's0', B: 's1' }, status: 'incomplete', incompleteReason: 'cut-missing', score: null, ranked: false },
+      { index: 0, caseId: 'wallet-dishes', caseTitle: '지갑과 설거지', roles: { A: 's0', B: 's1' }, status: 'incomplete', incompleteReason: 'cut-missing', score: null, ranked: false, firstSpeaker: 'A' },
     ]);
   });
 

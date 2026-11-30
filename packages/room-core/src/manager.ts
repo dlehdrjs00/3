@@ -97,6 +97,8 @@ export interface RoomSnapshot {
 
 class SessionImpl implements Session {
   active = true;
+  /** 이 세션에 마지막으로 보낸 뷰의 키(serverNow 제외). 같으면 다시 보내지 않는다(부수 채널 차단). */
+  lastViewKey: string | null = null;
   constructor(
     readonly id: number,
     readonly gameId: GameId,
@@ -104,6 +106,16 @@ class SessionImpl implements Session {
     readonly seatId: SeatId,
     readonly sink: MessageSink,
   ) {}
+}
+
+/** 발행 중복 판정용 키: 뷰 최상위의 serverNow(매번 바뀌는 시계 값)는 무시한다 */
+function viewKey(view: unknown): string {
+  if (view && typeof view === 'object' && !Array.isArray(view) && 'serverNow' in (view as object)) {
+    const { serverNow: _clock, ...rest } = view as Record<string, unknown>;
+    void _clock;
+    return JSON.stringify(rest);
+  }
+  return JSON.stringify(view);
 }
 
 interface SeatRecord {
@@ -711,6 +723,10 @@ export class RoomManager {
 
   /* ───────────────────────── 발행 ───────────────────────── */
 
+  /**
+   * 커밋 후 각 좌석에 "그 좌석의" 뷰를 발행한다. 그 좌석의 뷰가 직전에 보낸 것과 같으면(serverNow 제외) 보내지 않는다.
+   * → 다른 좌석의 행동(예: 공방 중 배역의 수동 제출)이 배심원 소켓의 메시지 수·시각으로 새어 나가지 않는다.
+   */
   private publish(room: RoomEntry, now: number): void {
     for (const [seatId, s] of room.sessions) {
       const view = this.safeView(room, seatId, now);
@@ -718,6 +734,9 @@ export class RoomManager {
         this.enqueue(s.sink, { t: 'error', code: 'internal', message: '화면 정보를 만들지 못했어요.' });
         continue;
       }
+      const key = viewKey(view);
+      if (s.lastViewKey === key) continue;
+      s.lastViewKey = key;
       this.enqueue(s.sink, { t: 'state', version: room.version, view, serverNow: now });
     }
   }
@@ -733,6 +752,8 @@ export class RoomManager {
 
   private joinResult(room: RoomEntry, seatId: SeatId, reconnectKey: string, now: number): JoinResult {
     const view = this.safeView(room, seatId, now);
+    const session = room.sessions.get(seatId);
+    if (session && view !== VIEW_FAILED) session.lastViewKey = viewKey(view);
     return {
       gameId: room.gameId,
       roomId: room.roomId,

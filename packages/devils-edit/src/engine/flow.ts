@@ -187,6 +187,7 @@ export function enterReveal(s: GameState, at: number): void {
     incompleteReason: status === 'incomplete' ? r.incompleteReason : status === 'practice' ? 'no-manual-line' : null,
     score: score ? structuredClone(score) : null,
     ranked: status === 'ranked',
+    firstSpeaker: r.firstSpeaker,
   });
 }
 

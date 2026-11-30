@@ -4,22 +4,50 @@
 import { BRIEFING_MS, TUTORIAL_EXTRA_MS } from '../config';
 import { DEFAULT_CASE_ORDER, getCase } from '../content/index';
 import { pick, rngFor } from '../rng';
-import type { CaseCard, GameState, Player, SeatId, TruthVariant } from '../types';
+import type { CaseCard, GameState, Player, Role, RoundSummary, SeatId, TruthVariant } from '../types';
 import { firstSpeakerForRound } from './rules';
 
 /**
  * SPEC 1.1 역할 배정.
- * 후보 순서 p[(2r)%N], p[(2r+1)%N], … 에서 접속 중인 사람을 우선해 앞의 두 명이 A, B.
+ * 후보 순서 p[(2r)%N], p[(2r+1)%N], … 에서 접속 중인 사람을 우선해 앞의 두 명(x, y)이 배역.
  * 접속자가 2명 미만이면 접속 여부를 무시하고 후보 순서대로. 나머지는 모두 배심원(입장 순서 유지, 끊겨 있어도 배심원).
+ *
+ * A/B 라벨(= 누가 먼저 말하는가): 첫 발언 "배역"은 판마다 교대(firstSpeakerForRound)하고,
+ * 그 배역은 두 사람 중 지금까지 첫 발언 횟수가 적은 사람에게 준다. 동률이면 직전 판에 먼저 말하지 않은 사람,
+ * 그래도 같으면 x가 A. → 배역 기준 교대와 사람 기준 교대를 함께 만족한다(N=3, 3판이면 세 사람이 한 번씩 먼저 말함).
  */
-export function assignRoles(players: readonly Player[], roundIndex: number): { A: SeatId; B: SeatId; jurors: SeatId[] } {
+export function assignRoles(
+  players: readonly Player[],
+  roundIndex: number,
+  history: readonly Pick<RoundSummary, 'roles' | 'firstSpeaker'>[] = [],
+): { A: SeatId; B: SeatId; jurors: SeatId[] } {
   const n = players.length;
   if (n < 2) throw new Error('역할 배정에는 최소 2명이 필요해요.');
   const order = Array.from({ length: n }, (_, i) => players[(2 * roundIndex + i) % n]!);
   const online = order.filter((p) => p.connected);
   const pool = online.length >= 2 ? online : order;
-  const A = pool[0]!.seatId;
-  const B = pool[1]!.seatId;
+  const x = pool[0]!.seatId;
+  const y = pool[1]!.seatId;
+
+  const counts = new Map<SeatId, number>();
+  let prevFirst: SeatId | null = null;
+  for (const h of history) {
+    if (!h.firstSpeaker) continue;
+    const seat = h.roles[h.firstSpeaker];
+    counts.set(seat, (counts.get(seat) ?? 0) + 1);
+    prevFirst = seat;
+  }
+  const firstRole: Role = firstSpeakerForRound(roundIndex);
+  const cx = counts.get(x) ?? 0;
+  const cy = counts.get(y) ?? 0;
+  let firstSeat: SeatId;
+  if (cx !== cy) firstSeat = cx < cy ? x : y;
+  else if (prevFirst === x) firstSeat = y;
+  else if (prevFirst === y) firstSeat = x;
+  else firstSeat = firstRole === 'A' ? x : y; // 기본: x가 A
+  const secondSeat = firstSeat === x ? y : x;
+  const A = firstRole === 'A' ? firstSeat : secondSeat;
+  const B = firstRole === 'A' ? secondSeat : firstSeat;
   const jurors = players.filter((p) => p.seatId !== A && p.seatId !== B).map((p) => p.seatId);
   return { A, B, jurors };
 }
@@ -69,7 +97,7 @@ export function beginRound(s: GameState, roundIndex: number, now: number): void 
   const card = getCase(caseIdForRound(s, roundIndex));
   const override = s.options.variantOverride ? s.options.variantOverride[roundIndex] : undefined;
   const variant = chooseVariant(card, s.seed, s.match, roundIndex, override);
-  const { A, B, jurors } = assignRoles(s.players, roundIndex);
+  const { A, B, jurors } = assignRoles(s.players, roundIndex, s.history);
   const tutorial = roundIndex === 0;
   s.phase = 'round';
   s.roundIndex = roundIndex;

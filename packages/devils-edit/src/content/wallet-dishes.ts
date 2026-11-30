@@ -21,7 +21,7 @@ export const walletDishes: CaseCard = {
     { id: 'receipt_A', trueText: '민지는 정산할 마트 영수증을 직접 버렸다.', falseText: '민지는 영수증을 버리지 않았다.' },
     { id: 'wallet_B', trueText: '준호는 어젯밤 민지의 지갑에 손을 댔다.', falseText: '준호는 민지의 지갑에 손대지 않았다.' },
     { id: 'dishes_B', trueText: '준호가 어제 설거지를 했다.', falseText: '준호는 어제 설거지를 하지 않았다.' },
-    { id: 'home_B', trueText: '준호는 어젯밤 내내 집에 있었다.', falseText: '준호는 어젯밤 늦게까지 밖에 있었다.' },
+    { id: 'home_B', trueText: '준호는 어젯밤 대부분 집에 있었다.', falseText: '준호는 어젯밤 늦게까지 밖에 있었다.' },
     { id: 'store_B', trueText: '준호는 어젯밤 편의점에 다녀왔다.', falseText: '준호는 어젯밤 편의점에 가지 않았다.' },
     { id: 'shopping_A', trueText: '민지는 어제 마트에서 장을 봤다.', falseText: '민지는 어제 장을 보지 않았다.' },
     { id: 'recycle_A', trueText: '민지가 어젯밤 분리수거를 했다.', falseText: '민지는 어젯밤 분리수거를 하지 않았다.' },

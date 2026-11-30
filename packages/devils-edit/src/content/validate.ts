@@ -58,6 +58,7 @@ const TEXT_PROBLEM: Record<Exclude<TextError, 'too-long'>, string> = {
   empty: '비어 있습니다',
   newline: '줄바꿈이 들어 있습니다',
   'control-char': '숨은 제어문자가 들어 있습니다',
+  malformed: '한 글자에 자모·기호를 비정상적으로 겹쳐 썼습니다',
 };
 
 /** 표시 문장 검사: 문제 있으면 한국어 설명, 없으면 null */

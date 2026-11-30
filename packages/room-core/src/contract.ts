@@ -11,6 +11,9 @@
  *  - expectedVersion !== 현재 version → status 'stale' 영수증 + 그 좌석에 허용된 최신 뷰.
  *    (stale 영수증도 저장되므로 같은 commandId 재전송은 같은 stale 영수증을 받는다. 재시도는 새 commandId로.)
  *  - 승인된 변경은 한 번만 커밋(version += 1, SQLite 저장)하고, 연결된 모든 좌석에 "그 좌석의" 뷰를 발행한다.
+ *    단, 그 좌석의 뷰가 직전에 보낸 것과 같으면(최상위 serverNow 제외) 보내지 않는다 — 다른 좌석의 행동이
+ *    메시지 수·시각으로 새어 나가는 부수 채널을 막는다. 그래서 클라이언트의 version은 뒤처질 수 있고,
+ *    그때 보낸 명령은 stale 영수증(최신 뷰·currentVersion 포함)을 받아 새 commandId로 재시도한다.
  *  - 다른 좌석의 숨은 정보를 내려보낸 뒤 화면에서 가리는 방식은 금지. view(state, seatId)가 반환한 것만 보낸다.
  *  - 방 코드는 좌석 소유권이 아니다. 코드로는 "새 좌석"만 만들 수 있고, 기존 좌석 복귀는 reconnectKey로만 한다.
  *  - 게임별 네임스페이스: 모든 키는 (gameId, roomId)로 분리된다. 방 코드는 gameId 안에서만 유일하다.

@@ -253,6 +253,8 @@ export interface RoundSummary {
   score: RoundScore | null;
   /** 순위 점수에 반영되었는지 */
   ranked: boolean;
+  /** 그 판의 첫 발언 배역 (첫 발언자 공정 배정에 사용) */
+  firstSpeaker?: Role;
 }
 
 export type GamePhase = 'lobby' | 'round' | 'ended';
@@ -345,6 +347,7 @@ export type ErrorCode =
   | 'text-too-long'
   | 'text-newline'
   | 'text-control-char'
+  | 'text-malformed'
   | 'bad-window'
   | 'already-sealed'
   | 'already-voted'

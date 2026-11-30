@@ -192,7 +192,9 @@ export function evaluateBundle(ctx: BundleContext, inputs: unknown): BundleResul
               ? 'text-too-long'
               : chk.error === 'newline'
                 ? 'text-newline'
-                : 'text-control-char';
+                : chk.error === 'malformed'
+                  ? 'text-malformed'
+                  : 'text-control-char';
         return fail(code, i, TEXT_ERROR_MESSAGES[chk.error]);
       }
       out.push({
@@ -393,6 +395,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   'text-too-long': TEXT_ERROR_MESSAGES['too-long'],
   'text-newline': TEXT_ERROR_MESSAGES.newline,
   'text-control-char': TEXT_ERROR_MESSAGES['control-char'],
+  'text-malformed': TEXT_ERROR_MESSAGES.malformed,
   'bad-window': '연속 3줄이고 두 사람의 말이 모두 들어간 창만 고를 수 있어요.',
   'already-sealed': '이미 봉인했어요.',
   'already-voted': '이미 투표했어요.',
