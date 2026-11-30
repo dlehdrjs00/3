@@ -9,7 +9,7 @@
  *  - 교대 IoU: 장치 마스크·역할 마스크 vs 부위 목표 (창 안, R-5.8)
  * 버퍼는 모듈 안에서 재사용한다(캐스터별 임시 마스크 할당 없음).
  */
-import type { ActorId, LevelData, PartId, PartSpec, Polygon, RoleId, Scene, SubposeJudge, Subpose } from './types';
+import type { ActorId, LevelData, PartId, PartSpec, Polygon, RoleId, Scene, SubposeJudge, Subpose, ToolId } from './types';
 import { MASK_H, MASK_W } from './constants';
 import { Mask, SpanBuf, gridWindow, levelGrid, scanPolygon, type PixWin, type PixelGrid } from './mask';
 import { cellAnchor, placeShape } from './geom';
@@ -345,6 +345,26 @@ export function holdIoU(level: LevelData, scene: Scene, roleId: RoleId): number 
     paint(sp, Tp, W);
   }
   return iouWinCount(Hm, Tp, W, pw);
+}
+
+/**
+ * 부위 창 W 안에 그림자가 한 픽셀이라도 닿는 비고정 작동기(kind 'device')의 toolId — 캐스터 순(레벨 도구 순).
+ * 교대 실패 안내용: R-5.8 장치 마스크 D 에 섞여 IoU 를 떨어뜨린 장치를 찾는다. 판정 값은 바꾸지 않는다.
+ */
+export function devicesInWindow(level: LevelData, scene: Scene, partId: PartId): ToolId[] {
+  const part = levelIndex(level).part.get(partId);
+  if (!part) return [];
+  const B = buffers(level);
+  const pw = gridWindow(B.g, part.window);
+  const sp = B.spans;
+  const out: ToolId[] = [];
+  for (const c of scene.casters) {
+    if (c.kind !== 'device' || c.toolId === undefined) continue;
+    sp.reset();
+    scanPolygon(c.screen, B.g, pw, sp);
+    if (sp.n > 0) out.push(c.toolId);
+  }
+  return out;
 }
 
 /** 장면의 캐스터 일부만 래스터한 마스크 (UI 표시·디버그용) */

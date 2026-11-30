@@ -4,11 +4,16 @@
  *  F4 실수 한 번은 실패가 아니다(R-7.5)              F5 legalActions: run 1걸음·(걸음, 도착점)별 대표
  *  F6 1걸음 달리기 엄폐(문서화한 기하 성질)            F7 결정적 삼각함수만(R-1.4)
  *  F9 날개 n≡2 q0 의 목표∩창 = 0 (문서화한 기하 성질)
+ * 재감사(3단계):
+ *  RA3 교대 실패 안내 — 창 안의 신호 없는 장치(연결 없음·바퀴 정지)를 이름·칸으로 알린다(판정 불변, R-5.8·R-12.6)
+ *  RA4 걸쇠 유지 큐(kind 'hold')의 ious 는 q0~q3 순, 필수 큐(kind 'required')는 지정 서브포즈 순 — UI 가 최악 자세를 고를 때의 계약
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  devicesInWindow,
+  holdIoU,
   initialState,
   legalActions,
   maskCount,
@@ -22,9 +27,10 @@ import {
   type CellRef,
   type LevelData,
 } from '../src/core/index';
+import { actionsForBeat } from '../src/core/plan';
 import { SUSPICION_ERROR, SUSPICION_EXPOSURE } from '../src/core/constants';
 import { LEVELS, SOLUTIONS, getLevel } from '../src/levels/index';
-import { MAIN_A_ITEMS, VARIANTS, editItems, planOf } from '../src/levels/solutions';
+import { MAIN_A_ITEMS, MAIN_B_ITEMS, VARIANTS, editItems, planOf } from '../src/levels/solutions';
 import { CELLS, ROLES } from '../src/levels/stage';
 import { makeMiniLevel } from './fixtures/miniLevel';
 
@@ -307,5 +313,110 @@ describe('F7 결정적 삼각함수만 쓴다 (R-1.4)', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+});
+
+describe('RA3 교대 실패 안내: 창 안의 신호 없는 장치 (R-5.8 장치 마스크 = 고정물 아닌 모든 작동기, R-12.6)', () => {
+  const lv = getLevel('main');
+  const ho8 = (items: Parameters<typeof planOf>[1]) => {
+    const r = simulate(lv, planOf('main', items));
+    return { r, ho: r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')! };
+  };
+
+  it('못을 안 건 집게: 8박 교대 실패 사유에 "연결 안 된 빨래집게(2레일·1열)" + 처방', () => {
+    const { ho } = ho8(editItems(MAIN_A_ITEMS, [[2, 'maknae']]));
+    expect(ho.ok).toBe(false);
+    expect(ho.reason).toContain('장치 그림자 q1');
+    expect(ho.reason).toContain('연결 안 된 빨래집게(2레일·1열)');
+    expect(ho.reason).toContain('못·캠 연결 또는 창 밖으로 옮기기');
+  });
+
+  it('가동하지 않은 바퀴: "바퀴가 멈춘 빨래집게" + 가동 처방 / 벌린 채 얼린 턱도 같은 안내', () => {
+    const { ho } = ho8(editItems(MAIN_A_ITEMS, [[5, 'maknae']]));
+    expect(ho.ok).toBe(false);
+    expect(ho.reason).toContain('바퀴가 멈춘 빨래집게(2레일·1열)');
+    expect(ho.reason).toContain('바퀴 가동');
+    const frozen = ho8(VARIANTS.frozenJaw).ho;
+    expect(frozen.ok).toBe(false);
+    expect(frozen.reason).toContain('바퀴가 멈춘 빨래집게');
+  });
+
+  it('감사 S1·S2(예비 장치가 머리 그림자 속에 숨음): 판정은 R-12.6 문자 그대로 실패, 사유가 숨은 장치를 지목한다', () => {
+    // 관객 화면 전체 IoU 0.99 로 정상이지만 장치 마스크에는 예비 장치가 섞인다(R-12.6). 계약 변경 요청(재감사 R3) 채택 시 기대가 바뀐다.
+    const s1 = ho8(editItems(MAIN_A_ITEMS, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]));
+    expect(s1.r.reports[7]!.minIoU).toBeGreaterThan(0.95);
+    expect(s1.ho.ok).toBe(false);
+    expect(s1.ho.reason).toContain('연결 안 된 턱 부채(3레일·1열)');
+    expect(s1.ho.reason).not.toContain('빨래집게'); // 연결·가동된 집게는 지목하지 않는다
+    const s2r = simulate(lv, planOf('main', editItems(MAIN_B_ITEMS, [], [[6, 'maknae', { type: 'install', tool: 'clamp', cell: CELLS.clampRight }]])));
+    const s2 = s2r.reports[7]!.handovers.find((h) => h.roleId === 'jaw')!;
+    expect(s2.ok).toBe(false);
+    expect(s2.reason).toContain('연결 안 된 빨래집게(2레일·1열)');
+    expect(s2.reason).not.toContain('턱 부채');
+  });
+
+  it('신호가 살아 있는 장치의 실패(잘못된 위상·작은 집게)에는 안내를 붙이지 않고, 성공한 교대에는 사유가 없다', () => {
+    const wp = ho8(VARIANTS.wrongPhase).ho;
+    expect(wp.ok).toBe(false);
+    expect(wp.reason).not.toContain('신호 없는');
+    const small = sol('reh1-small-clamp');
+    const sr = simulate(getLevel('rehearsal1'), small.plan).reports[7]!.handovers[0]!;
+    expect(sr.ok).toBe(false);
+    expect(sr.reason).not.toContain('신호 없는');
+    for (const id of ['main-A', 'main-B']) {
+      const r = simulate(lv, sol(id).plan);
+      for (const rep of r.reports) for (const h of rep.handovers) expect(h.reason, `${id} ${rep.beat}박`).toBeUndefined();
+    }
+  });
+
+  it('devicesInWindow: 8박 턱 창에 A 는 집게만, S1 은 집게·턱 부채(도구 순), 고정물(머리 경첩)은 빠진다', () => {
+    const scene = (items: Parameters<typeof planOf>[1], q: 0 | 1 | 2 | 3) => {
+      const plan = planOf('main', items);
+      const st = simulate(lv, plan, { judge: false, untilBeat: 7 }).states[7]!;
+      return sceneAt(lv, st, actionsForBeat(plan, 8), 8, q);
+    };
+    expect(devicesInWindow(lv, scene(MAIN_A_ITEMS, 1), 'jaw')).toEqual(['clamp']);
+    const s1 = editItems(MAIN_A_ITEMS, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]);
+    expect(devicesInWindow(lv, scene(s1, 1), 'jaw')).toEqual(['clamp', 'jawFan']);
+    expect(devicesInWindow(lv, scene(MAIN_A_ITEMS, 1), 'head')).not.toContain('headHinge');
+  });
+});
+
+describe('RA4 큐 기록의 서브포즈 순서 계약 (R-7.4 필수 큐 / R-7.4b 걸쇠 유지)', () => {
+  const lv = getLevel('main');
+  const plan = sol('main-double-yawn').plan;
+  const r = simulate(lv, plan);
+
+  it('46박 턱 걸쇠 유지: kind hold, ious 4개 = q0~q3, 최악은 q1(0.14), q3 는 0.94(겉보기 정상)', () => {
+    const rep = r.reports[45]!;
+    const hold = rep.cueChecks.find((c) => c.roleId === 'jaw' && c.kind === 'hold')!;
+    expect(hold.ok).toBe(false);
+    expect(hold.ious.length).toBe(4);
+    const worst = hold.ious.indexOf(Math.min(...hold.ious));
+    expect(worst).toBe(1);
+    expect(hold.ious[1]!).toBeLessThan(0.2);
+    expect(hold.ious[3]!).toBeGreaterThan(0.9);
+    // 지정 서브포즈([1,3])로 다시 매기면 q3 가 '최악'처럼 보이는 함정 — ious 인덱스가 곧 q 다
+    expect(lv.roles.find((x) => x.id === 'jaw')!.designatedSubposes).toEqual([1, 3]);
+    // 공개 API holdIoU 로 같은 값을 다시 계산할 수 있다(q 순)
+    const again = ([0, 1, 2, 3] as const).map((q) => holdIoU(lv, sceneAt(lv, r.states[45]!, actionsForBeat(plan, 46), 46, q), 'jaw'));
+    expect(again).toEqual(hold.ious);
+    const f = r.outcome.failures.find((x) => x.reason === 'POST_EXIT_CUE' && x.beat === 46)!;
+    expect(f.message).toContain('46박(턱 빈 박)');
+    expect(f.message).toContain('제자리를 지키지 못함');
+  });
+
+  it('필수 큐(kind required)의 ious 길이 = 지정 서브포즈 수, 잠금 전에는 hold 기록이 없다', () => {
+    for (const rep of r.reports) {
+      for (const c of rep.cueChecks) {
+        if (c.kind === 'hold') {
+          expect(rep.beat, `${rep.beat}박 hold`).toBeGreaterThan(r.outcome.lastExitBeat!);
+          expect(c.ious.length).toBe(4);
+        } else {
+          expect(c.kind).toBe('required');
+          expect(c.ious.length).toBe(lv.roles.find((x) => x.id === c.roleId)!.designatedSubposes.length);
+        }
+      }
+    }
   });
 });

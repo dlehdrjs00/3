@@ -44,6 +44,8 @@ export interface GameDebug {
   diagnose(index?: number): Array<{ kind: 'cause' | 'fix'; text: string; beat: number | null; actorId: string | null }>;
   /** (추가) 무대 뒤 상세 줄·숨긴 이름표 수 */
   backstage(): { detail: string; cellW: number; cellH: number } | null;
+  /** (추가) 세 패널의 지금 화면 가시 비율 0~1(스크롤 없이, 고정 도크에 가린 부분 제외). timeline = max(전체, 미니) */
+  panelsVisible(): { screen: number; backstage: number; timeline: number; timelineFull: number; timelineMini: number; mode: string } | null;
 }
 
 function copy<T>(x: T): T {
@@ -124,6 +126,8 @@ export function installDebug(app: App): void {
         computedUntil: ps.session.computedUntil,
         pick: copy(ps.pick),
         failBeat: ps.session.firstFailureBeat(),
+        /** (추가) 배치 모드: wide · land(휴대폰 가로) · narrow(세로) */
+        mode: ps.mode,
       };
     },
     select: (actorId) => p()?.selectActor(actorId),
@@ -163,6 +167,7 @@ export function installDebug(app: App): void {
       const L = new BackstageLayout(ps.level, Math.round(r.width), Math.round(r.height));
       return { detail, cellW: Math.round(L.cellW), cellH: Math.round(L.cellH) };
     },
+    panelsVisible: () => p()?.panelsVisible() ?? null,
     planBeat: (n) => {
       const ps = p();
       if (!ps) return null;

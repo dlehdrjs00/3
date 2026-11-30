@@ -2,6 +2,7 @@
 import { clockLabel, getAction, isRequiredBeat } from '../core';
 import type { ActorId, LevelData } from '../core/types';
 import { h } from './dom';
+import { stillBoundText } from './diagnose';
 import { actorShape, failLabel, shortActionLabel } from './labels';
 import type { Session } from './session';
 
@@ -185,15 +186,24 @@ export class Timeline {
         if (mark) cell.appendChild(h('span', { class: 'mk' }, mark));
         let desc = '';
         const ho = sr?.handovers.find((x) => x.actorId === a.id);
+        // R-5.10: 역할을 쥔 채 퇴장 예약 → 거부(STILL_BOUND). 교대할 필수 박을 칸 안에 제안
+        const bound2 = issues.find((i) => i.reason === 'STILL_BOUND');
+        const sb = bound2 ? stillBoundText(L, bound, n, ts.cursor + 1) : null;
         if (entry) {
           let [l1, l2] = shortActionLabel(L, entry);
+          let bad2 = entry.type === 'handover' && !!ho && !ho.ok;
           if (entry.type === 'handover' && ho) {
             l2 = ho.ok ? '✓성공' : '✕실패';
             if (!ho.ok) c += ' ho-fail';
           }
+          if (sb) {
+            l2 = sb.beat !== null && sb.beat !== n ? `🔒${sb.beat}박교대` : '🔒교대먼저';
+            bad2 = true;
+            c += ' bound-exit';
+          }
           cell.appendChild(h('span', { class: 'l1' }, l1));
-          if (l2) cell.appendChild(h('span', { class: `l2${entry.type === 'handover' && ho && !ho.ok ? ' bad' : ''}` }, l2));
-          desc = `${l1} ${l2}`;
+          if (l2) cell.appendChild(h('span', { class: `l2${bad2 ? ' bad' : ''}` }, l2));
+          desc = `${l1} ${sb ? sb.text : l2}`;
         } else if (req && res && res.ok && !res.auto && res.action.type === 'wait' && !gone) {
           cell.appendChild(h('span', { class: 'l1 bad' }, '자리'));
           cell.appendChild(h('span', { class: 'l2 bad' }, '비움'));
@@ -214,11 +224,12 @@ export class Timeline {
         cell.className = c;
         if (issues.length) cell.appendChild(h('span', { class: 'warn' }, '⚠'));
         if (a.deadlineBeat === n) cell.appendChild(h('span', { class: 'dl-tag' }, '마감'));
-        cell.title = issues.map((i) => i.message).join('\n');
+        const issueText = issues.map((i) => (i.reason === 'STILL_BOUND' && sb ? sb.text : i.message));
+        cell.title = issueText.join('\n');
         cell.setAttribute(
           'aria-label',
           `${a.name} ${n}박${req ? ' 필수 박' : bound ? ' 빈 박' : ''}: ${desc || '예약 없음'}${
-            issues.length ? ' 충돌: ' + issues.map((i) => i.message).join(', ') : ''
+            issues.length ? ' 충돌: ' + issueText.join(', ') : ''
           }${a.deadlineBeat === n ? ' 마감 박' : ''}`,
         );
       }

@@ -6,7 +6,8 @@ import { simulate, planIssues } from '../core';
 import type { Plan, SimState } from '../core/types';
 import { getLevel, SOLUTIONS } from '../levels';
 import { BackstageLayout, backstageLabels, describeCell, hitTest, snapCandidate } from './backstage';
-import { diagnoseFailure } from './diagnose';
+import { cueLabel, diagnoseFailure, handoverBeatFor, stillBoundText, worstCueSubpose } from './diagnose';
+import { miniHit, miniWindow } from './miniTimeline';
 import { planGoals } from './goals';
 import { boxesOverlap, estimateWidth, placeLabels, type LabelReq } from './labelPlacer';
 
@@ -195,5 +196,64 @@ describe('실패 원인 추적', () => {
     );
     expect(lines[0].text).toContain('래치');
     expect(lines.some((l) => l.kind === 'fix')).toBe(true);
+  });
+});
+
+describe('3단계: 새 규칙 표시', () => {
+  it('R-7.4b 걸쇠 유지 실패(main-double-yawn): 누가·몇 박·무엇을 말하고, 가장 나쁜 자세는 q 그대로', () => {
+    const p = solPlan('main-double-yawn');
+    const res = simulate(MAIN, p, { untilBeat: 50 });
+    const f = res.outcome.failures.find((x) => x.reason === 'POST_EXIT_CUE');
+    expect(f?.beat).toBe(46);
+    const rep = res.reports[45]!;
+    const hold = rep.cueChecks.find((c) => c.kind === 'hold' && !c.ok)!;
+    expect(hold.ious).toHaveLength(4);
+    expect(cueLabel(MAIN, hold)).toBe('턱 제자리');
+    const w = worstCueSubpose(MAIN, hold)!;
+    // hold 는 ious 인덱스 = 서브포즈 q (지정 서브포즈로 바꾸면 안 된다)
+    expect(w.q).toBe(hold.ious.indexOf(Math.min(...hold.ious)));
+    const lines = diagnoseFailure(MAIN, f!, { reports: res.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    const text = lines.map((l) => l.text).join('\n');
+    expect(text).toContain('46박(턱 빈 박)에 턱 장치가 제자리를 지키지 못함');
+    expect(text).toMatch(/3박 막내: 턱 바퀴 주기 2·위상 0/);
+    const fixLine = lines.find((l) => l.kind === 'fix');
+    expect(fixLine?.beat).toBe(3);
+    expect(fixLine?.actorId).toBe('maknae');
+  });
+
+  it('필수 큐 라벨·서브포즈는 지정 서브포즈 순', () => {
+    const jaw = MAIN.roles.find((r) => r.id === 'jaw')!;
+    const cc = { roleId: 'jaw', partId: 'jaw', ok: false, ious: [0.9, 0.5], kind: 'required' as const };
+    expect(cueLabel(MAIN, cc)).toBe('턱 큐');
+    expect(worstCueSubpose(MAIN, cc)?.q).toBe(jaw.designatedSubposes[1]);
+  });
+
+  it('R-5.10 STILL_BOUND: 퇴장 박 전 마지막 필수 박에 교대를 제안', () => {
+    expect(handoverBeatFor(MAIN, 'jaw', 11)).toBe(8);
+    expect(handoverBeatFor(MAIN, 'jaw', 11, 9)).toBe(12); // 이미 지난 박이면 그 뒤 첫 필수 박
+    expect(stillBoundText(MAIN, 'jaw', 11).text).toBe('턱 역할을 쥔 채 퇴장 불가 — 먼저 8박(●)에 교대');
+    const p = solPlan('main-no-handover');
+    const res = simulate(MAIN, p, { untilBeat: 21 });
+    const f = res.outcome.failures.find((x) => x.reason === 'MISSED_BUS' && x.actorId === 'maknae')!;
+    const lines = diagnoseFailure(MAIN, f, { reports: res.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
+    expect(lines.some((l) => l.kind === 'cause' && /11박 막내 퇴장 거부: 턱 역할을 쥔 채 퇴장 불가 — 먼저 8박/.test(l.text))).toBe(true);
+    expect(lines.some((l) => l.kind === 'fix' && l.beat === 8)).toBe(true);
+  });
+
+  it('미니 타임라인: 구간은 초점 박을 포함하고 1..total 안, 탭 좌표 → 박·배우 줄', () => {
+    expect(miniWindow(110, 9, 1)).toEqual({ start: 1, end: 9 });
+    expect(miniWindow(110, 9, 50)).toEqual({ start: 48, end: 56 });
+    expect(miniWindow(110, 9, 110)).toEqual({ start: 102, end: 110 });
+    expect(miniWindow(22, 40, 5)).toEqual({ start: 1, end: 22 });
+    for (let f = 1; f <= 110; f += 7) {
+      const w = miniWindow(110, 8, f);
+      expect(f).toBeGreaterThanOrEqual(w.start);
+      expect(f).toBeLessThanOrEqual(w.end);
+    }
+    const geo = { width: 24 + 9 * 30, labelW: 24, headH: 13, rowH: 12, k: 9, start: 10, rows: 3 };
+    expect(miniHit(24 + 30 * 2 + 5, 5, geo)).toEqual({ beat: 12, row: -1 });
+    expect(miniHit(24 + 30 * 4 + 5, 13 + 12 * 1 + 3, geo)).toEqual({ beat: 14, row: 1 });
+    expect(miniHit(10, 13 + 12 * 2 + 3, geo)).toEqual({ beat: null, row: 2 });
+    expect(miniHit(9999, 9999, geo)).toEqual({ beat: 18, row: 2 });
   });
 });

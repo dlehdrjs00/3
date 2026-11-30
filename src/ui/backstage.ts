@@ -255,6 +255,8 @@ export interface BackstageView {
   banner?: string | null;
   locked: boolean;
   showReach: boolean;
+  /** 출구 옆 잠김 표시(R-5.10: 역할 소품을 쥔 배우는 교대 전까지 못 나감). null/생략 = 표시 안 함 */
+  exitLock?: string | null;
 }
 
 export interface BackstageDrawInfo {
@@ -467,16 +469,18 @@ export function backstageLabels(
     const box = targetBox(L, st, t);
     if (!box) continue;
     obstacles.push({ id: `exit:${e.id}`, ...box });
+    const lock = view.exitLock ?? null;
     reqs.push({
       id: `exit:${e.id}`,
       ownerId: `exit:${e.id}`,
-      texts: [`${e.name}(출구)`, e.name],
+      texts: lock ? [`${e.name}(출구) 🔒${lock}`, `🔒${lock}`, `🔒교대 전`] : [`${e.name}(출구)`, e.name],
       anchor: box,
       priority: 90 + boost(t),
       size: fs,
       weight: 700,
-      color: '#9fe3ae',
+      color: lock ? '#ffc857' : '#9fe3ae',
       bg: 'rgba(26,21,18,0.88)',
+      border: lock ? 'rgba(255,200,87,0.7)' : undefined,
       sides: ['right', 'left', 'below', 'above'],
       must: true,
     });
@@ -844,6 +848,18 @@ export function drawBackstage(ctx: CanvasRenderingContext2D, L: BackstageLayout,
     ctx.beginPath();
     ctx.arc(p.x + 4, p.y + 1, 1.6, 0, Math.PI * 2);
     ctx.fill();
+    if (view.exitLock) {
+      // 자물쇠(형상으로도 구별): 고리 + 몸통
+      ctx.save();
+      ctx.strokeStyle = '#ffc857';
+      ctx.fillStyle = '#ffc857';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.x + 9, p.y - 10, 3, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillRect(p.x + 5, p.y - 10, 8, 6);
+      ctx.restore();
+    }
   }
 
   // 후보·대상 강조

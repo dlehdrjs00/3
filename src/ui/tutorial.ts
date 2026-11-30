@@ -11,6 +11,8 @@ export interface TutorialHost {
   cursor(): number;
   /** 칸 이름(예: '2레일·1열') — 틀린 칸 안내용 */
   cellName?(c: CellRef): string;
+  /** 그 상자의 아래쪽이 보이는 한계 y(고정 도크와 가로로 겹칠 때만 도크 윗변). 없으면 도크 윗변 */
+  visibleBottom?(r: DOMRect): number;
 }
 
 /** 예약 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음) */
@@ -68,6 +70,8 @@ export class TutorialRunner {
     const st = this.step;
     if (!st) return this.finish(false);
     this.textEl.textContent = st.text;
+    this.el.classList.remove('tut-retry');
+    this.hintEl.removeAttribute('role');
     this.countEl.textContent = `${this.idx + 1} / ${this.steps.length}`;
     this.nextBtn.hidden = st.until.kind !== 'tap';
     this.nextBtn.textContent = this.idx === this.steps.length - 1 ? '시작' : '다음';
@@ -95,7 +99,7 @@ export class TutorialRunner {
     const f = this.focused;
     if (!f || !f.isConnected || f.closest('.dock')) return;
     const r = f.getBoundingClientRect();
-    const dockTop = this.el.closest('.dock')?.getBoundingClientRect().top ?? window.innerHeight;
+    const dockTop = this.host.visibleBottom ? this.host.visibleBottom(r) : this.el.closest('.dock')?.getBoundingClientRect().top ?? window.innerHeight;
     const reduce = document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // 강조 패널이 도크에 가려지면 아래가 보이도록(위가 화면 밖으로 나가지 않는 만큼) 올리고, 위로 벗어났으면 내린다
     let dy = 0;
@@ -109,22 +113,30 @@ export class TutorialRunner {
     this.show();
   }
 
-  /** 예약 통지. until.cell 이 있으면 그 칸을 겨냥한 예약만 인정하고, 아니면 다시 해 보라고 안내한다. */
-  onPlanned(action: Action): void {
+  /**
+   * 예약 통지. until.cell 이 있으면 그 칸을 겨냥한 예약만 인정하고, 아니면 다시 해 보라고 안내한다(R-12.12).
+   * 반환: false = 틀린 칸이라 이 단계에 머묾(화면은 같은 박을 다시 고치게 계획 박을 되돌린다).
+   */
+  onPlanned(action: Action): boolean {
     const st = this.step;
-    if (!this.active || !st || st.until.kind !== 'planned' || st.until.actionType !== action.type) return;
+    if (!this.active || !st || st.until.kind !== 'planned' || st.until.actionType !== action.type) return true;
     const want = st.until.cell;
     if (want) {
       const got = targetCell(action);
       if (!got || got.r !== want.r || got.c !== want.c) {
         const name = this.host.cellName ? this.host.cellName(want) : `${want.r + 1}레일·${want.c + 1}열`;
-        this.hintEl.textContent = `· ✕ 그 칸이 아니에요 — ${name} 칸으로 다시 예약해 보세요`;
+        const gotName = got ? (this.host.cellName ? this.host.cellName(got) : `${got.r + 1}레일·${got.c + 1}열`) : '';
+        this.hintEl.textContent = `✕ 그 칸이 아니에요${gotName ? `(${gotName})` : ''} — ${name} 칸으로 다시 예약해 보세요`;
         this.el.classList.add('tut-retry');
-        return;
+        this.hintEl.setAttribute('role', 'alert');
+        this.position();
+        return false;
       }
     }
     this.el.classList.remove('tut-retry');
+    this.hintEl.removeAttribute('role');
     this.advance();
+    return true;
   }
 
   onBeat(cursor: number): void {

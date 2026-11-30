@@ -33,7 +33,7 @@ export {
 } from './mask';
 export { isRequiredBeat, requiredBeats, targetP, roleOfActor, findRole, findPart } from './choreo';
 export { sceneAt, sceneOfState } from './scene';
-export { judgeScene, handoverIoU, castersMask, type SceneMasks } from './judge';
+export { judgeScene, handoverIoU, holdIoU, devicesInWindow, castersMask, type SceneMasks } from './judge';
 export {
   initialState,
   validateAction,

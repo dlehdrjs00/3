@@ -5,8 +5,8 @@
  * 기준 입력열 = 해법 main-A(RULES R-11 기준 진행표). 판정 시뮬레이션(judge=true)으로 0→110박.
  */
 import { describe, expect, it } from 'vitest';
-import { clockLabel, simulate, type Action, type CellRef, type SimResult } from '../src/core/index';
-import { getLevel } from '../src/levels/index';
+import { checkLevel, clockLabel, simulate, type Action, type CellRef, type LevelData, type SimResult } from '../src/core/index';
+import { SOLUTIONS, getLevel } from '../src/levels/index';
 import { MAIN_A_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
 import { CELLS } from '../src/levels/stage';
 
@@ -197,5 +197,48 @@ describe('D1 마감 박 정각 퇴장은 탑승, 한 박 초과는 막차를 놓
     expect(r.outcome.exitBeats).toEqual({ maknae: 20, dul: 35, mat: 45 });
     for (const id of ACTORS) expect(r.outcome.boarded[id]).toBe(true);
     expect(r.outcome.success).toBe(true);
+  });
+});
+
+describe('D1 마감 공식은 레벨 점검기가 지킨다 (R-12.13) · 막차 없는 리허설의 마감 문구', () => {
+  /** 레벨 데이터 깊은 복사 후 배우 하나의 마감 박만 바꾼다 */
+  const withDeadline = (lv: LevelData, actorId: string, beat: number): LevelData => {
+    const copy = JSON.parse(JSON.stringify(lv)) as LevelData;
+    copy.actors.find((a) => a.id === actorId)!.deadlineBeat = beat;
+    return copy;
+  };
+
+  it('D1 checkLevel: 종합 무대 마감 20/35/45 는 공식 ⌊(50×3 − 소요)/3⌋ 과 같아 문제 0, 한 박이라도 다르면 그 배우를 지목해 거부', () => {
+    expect(checkLevel(level)).toEqual([]);
+    for (const [id, good] of [
+      ['maknae', 20],
+      ['dul', 35],
+      ['mat', 45],
+    ] as const) {
+      for (const bad of [good - 1, good + 1]) {
+        const issues = checkLevel(withDeadline(level, id, bad));
+        expect(issues.length, `${id} ${bad}`).toBeGreaterThan(0);
+        expect(issues.join(' '), `${id} ${bad}`).toContain(id);
+        expect(issues.join(' '), `${id} ${bad}`).toContain(String(good)); // 공식이 낸 기대값을 함께 알려 준다
+      }
+    }
+  });
+
+  it('D1 막차가 없는 리허설(busBeat null)은 공식 검사 대상이 아니고, 놓치면 "퇴장 마감 놓침"(막차 문구 아님)', () => {
+    for (const id of ['rehearsal1', 'rehearsal2']) {
+      const lv = getLevel(id);
+      expect(lv.busBeat).toBeNull();
+      expect(checkLevel(lv)).toEqual([]);
+    }
+    const sol = SOLUTIONS.find((s) => s.id === 'reh1-small-clamp')!;
+    const r = simulate(getLevel('rehearsal1'), sol.plan);
+    const missed = r.outcome.failures.filter((f) => f.reason === 'MISSED_BUS');
+    expect(missed.length).toBe(1);
+    expect(missed[0]!.beat).toBe(16);
+    expect(missed[0]!.message).toContain('퇴장 마감 놓침');
+    expect(missed[0]!.message).not.toContain('막차');
+    // 종합 무대(막차 있음)는 '막차를 놓침'
+    const late = run(VARIANTS.lateMaknae).outcome.failures.find((f) => f.reason === 'MISSED_BUS')!;
+    expect(late.message).toContain('막차를 놓침');
   });
 });

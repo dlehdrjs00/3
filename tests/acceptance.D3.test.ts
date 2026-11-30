@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPOSURE_MAX,
+  SUSPICION_ERROR,
   SUSPICION_EXPOSURE,
   actionsForBeat,
   isRequiredBeat,
@@ -19,7 +20,7 @@ import {
   simulate,
   type Subpose,
 } from '../src/core/index';
-import { SOLUTIONS, getLevel } from '../src/levels/index';
+import { LEVELS, SOLUTIONS, getLevel } from '../src/levels/index';
 import { MAIN_A_ITEMS, VARIANTS, planOf } from '../src/levels/solutions';
 
 const level = getLevel('main');
@@ -138,5 +139,49 @@ describe('D3 작은 손떨림이 즉사시키지 않음', () => {
     expect(rep.exposureAdded).toBe(SUSPICION_EXPOSURE);
     expect(r.outcome.suspicionFinal).toBeLessThan(lv2.suspicionLimit); // 관측 14 < 20
     expect(r.outcome.success).toBe(true);
+  });
+});
+
+/**
+ * R-7.5(팀장 결정): 리허설 2 의심 한도 20. "실수 한 번은 허용, 두 번 들키면 실패".
+ * 실수 한 번의 최대 증가 = 오차 +4 와 노출 +10 이 같은 박에 겹친 +14(서서 달리기).
+ */
+describe('D3 리허설 2 한도 20 — 한 번 노출은 통과, 두 번 들키면 실패 (R-7.5)', () => {
+  const lv2 = getLevel('rehearsal2');
+  const runSol = (id: string) => simulate(getLevel(SOLUTIONS.find((s) => s.id === id)!.levelId), SOLUTIONS.find((s) => s.id === id)!.plan);
+
+  it('D3 한도 값: 리허설 2 = 20, 종합 무대 = 100, 모든 레벨에서 한 박 최대 증가(+4 +10 = 14) < 한도', () => {
+    expect(lv2.suspicionLimit).toBe(20);
+    expect(getLevel('main').suspicionLimit).toBe(100);
+    for (const lv of LEVELS) expect(lv.suspicionLimit, lv.id).toBeGreaterThan(SUSPICION_ERROR + SUSPICION_EXPOSURE);
+  });
+
+  it('D3 한 번 노출(쉬는 박 걷기 reh2-rest-walk) → 의심 10, 통과 / 한 번 서서 달리기(reh2-run) → 14, 통과 / 날개 아래 걷기(reh2-A) → 0', () => {
+    const rest = runSol('reh2-rest-walk');
+    expect(rest.outcome.suspicionFinal).toBe(10);
+    expect(rest.reports.filter((r) => r.exposureAdded > 0).length).toBe(1);
+    expect(rest.outcome.success).toBe(true);
+    const run1 = runSol('reh2-run');
+    expect(run1.outcome.suspicionFinal).toBe(14);
+    expect(run1.outcome.success).toBe(true);
+    const a = runSol('reh2-A');
+    expect(a.outcome.suspicionFinal).toBe(0);
+    expect(a.outcome.success).toBe(true);
+  });
+
+  it('D3 두 번 들킴(reh2-twice: 4박 +10, 5박 +10) → 의심 20 = 한도 → 5박 SUSPICION 실패(첫 번째에는 멀쩡)', () => {
+    const r = runSol('reh2-twice');
+    const added = r.reports.filter((x) => x.exposureAdded > 0).map((x) => x.beat);
+    expect(added).toEqual([4, 5]);
+    expect(r.states[4]!.suspicion).toBe(10);
+    expect(r.reports[3]!.failures).toEqual([]); // 첫 번째로는 실패하지 않음
+    expect(r.outcome.suspicionFinal).toBe(20);
+    const sus = r.outcome.failures.filter((f) => f.reason === 'SUSPICION');
+    expect(sus.length).toBe(1);
+    expect(sus[0]!.beat).toBe(5);
+    expect(sus[0]!.message).toContain('20');
+    expect(r.outcome.success).toBe(false);
+    // 같은 두 번이라도 종합 무대 한도(100)였다면 통과했을 값 — 리허설 2 만 엄격하다
+    expect(r.outcome.suspicionFinal).toBeLessThan(getLevel('main').suspicionLimit);
   });
 });
