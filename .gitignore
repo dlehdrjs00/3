@@ -1,0 +1,10 @@
+node_modules/
+dist/
+apps/client/dist/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+data/
+e2e/out/
+.DS_Store

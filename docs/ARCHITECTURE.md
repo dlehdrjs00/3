@@ -1,0 +1,261 @@
+# 설계·계약·소유권 (팀 공용 브리프)
+
+이 문서는 팀장(통합 책임자)이 고정한다. 모든 작업자는 이 문서와 두 계약 파일을 기준으로 일한다.
+
+- `packages/room-core/src/contracts.ts` — 방 생성·입장·복귀·명령 중복 방지 계약, WebSocket 프로토콜
+- `packages/word-mass/src/contracts.ts` — 사전 구조, 분석 결과, 명령, 영수증, 좌석별 뷰
+- `packages/word-mass/src/ledger/pure.ts` — 순수 원장 계산(팀장 작성, 서버·클라이언트 공유)
+
+계약을 바꿔야 하면 **고치지 말고** 보고서의 "계약 변경 요청"에 적는다. 팀장만 계약을 바꾼다.
+
+## 0. 실행 환경
+
+- Node 22(내장 `node:sqlite`의 `DatabaseSync` 사용, 네이티브 모듈 없음), TypeScript 5.9, `tsx`로 서버 실행
+- 클라이언트: 바닐라 TypeScript + Vite 6 (프레임워크 없음), `apps/client`
+- 테스트: Vitest 3 (`npm test`), E2E: 전역 설치된 `playwright`(Chromium만 있음, WebKit 없음)
+- 단일 루트 package.json(작업공간 없음). 패키지 간에는 **상대 경로 + `.ts` 확장자**로 import 한다.
+  예: `import { analyze } from '../../word-mass/src/analyzer/index.ts'`
+- 새 npm 의존성 추가 금지(필요하면 보고). 이미 설치: ws, vite, vitest, tsx, typescript, concurrently
+
+## 1. 디렉터리와 소유권
+
+| 경로 | 소유 | 내용 |
+|---|---|---|
+| `packages/room-core/src/contracts.ts` | 팀장 | 계약 |
+| `packages/room-core/src/*.ts` (그 외) | 방·원장 서버 담당 | SQLite 저장소, 코드 발급, 재접속 키, 중복 방지, 버전 검사, 뷰 발행 |
+| `packages/word-mass/src/contracts.ts`, `ledger/pure.ts` | 팀장 | 계약, 순수 원장 |
+| `packages/word-mass/src/analyzer/**` | 언어 엔진 담당 | 정규화, 한글 유틸, 활용 생성, 색인, 분석, 빌더 선택지 |
+| `packages/word-mass/src/analyzer/rules/**` | 언어 엔진 담당 | 버전 있는 문법 표(조사·어미·보조용언·계사) |
+| `packages/word-mass/src/dict/**` | 언어 엔진(1단계 핵심 어휘) → 사전·콘텐츠 담당(2단계 확장) | 이동·무료 어휘, 카드, 연습, 공개 무료 정책, 버전 등록부 |
+| `packages/word-mass/src/adapter/**` | 방·원장 서버 담당 | 이 게임의 GameAdapter(SQLite 원장 트랜잭션, 타이머, 종료·삭제) |
+| `apps/server/**` | 방·원장 서버 담당 | HTTP 정적 제공 + WebSocket 전송 + tick |
+| `apps/client/**` | 클라이언트 UI 담당 | 화면 전체, 연습 모드 |
+| `tests/**` | 검수 담당 (각 담당은 자기 모듈 단위 테스트를 `packages/**/X.test.ts`에 둔다) | M1~M6 |
+| `e2e/**` | E2E·모바일 검수 담당 | Playwright 두 기기 시나리오 |
+| `docs/ACCEPTANCE.md` | 검수 담당들 | 검수 ID별 실행 환경·입력·관측 결과 |
+| `README.md` | 팀장 | 설치·실행·한 판 재현·테스트 명령 |
+
+## 2. 규칙 요약
+
+- 닫힌 입장 사전의 이동 표제어(뜻 단위 id)는 모두 A=1, B=1로 시작, 총량 2. 무료어는 잔액이 없다.
+- 보낸 메시지의 이동어는 **쓴 횟수만큼** 보낸 사람 → 받는 사람으로 옮겨 간다. 부정·인용도 센다.
+- 하나라도 부족하면 문장 전체 거절, 채팅도 움직이지 않고 초안은 남는다. 음수 잔액은 없다.
+- 희소어 선점·일상어 4개 같은 변형은 넣지 않는다. 가입·현금·승패·사랑 점수 없음.
+- 방은 참가 시점의 사전 버전·분석 규칙 버전·총량으로 고정된다.
+- 서버 기준 20분. 남은 1분에 마지막 답장을 권하되 강제하지 않는다. 누구나 즉시 종료 가능. 만료 시 서버가 닫는다.
+- 종료 즉시: 채팅 읽기·전송 닫음, 원문·원장 행 삭제, 집계 영수증만 남김. 24시간 뒤 방·영수증·중복 처리용 메타데이터까지 삭제.
+- 원문을 로그·분석 기록으로 복제하지 않는다(서버 로그에 본문 금지).
+
+## 3. 분석기 명세 (언어 엔진 담당)
+
+### 3.1 공개 API — `packages/word-mass/src/analyzer/index.ts`
+
+```ts
+export const ANALYZER_RULES_VERSION: string;               // 'wm-rules-1'
+export function compileDict(def: DictDef): CompiledDict;   // 결정론적, 브라우저에서도 동작(Node 모듈 금지)
+export function analyze(text: string, dict: CompiledDict, opts?: AnalyzeOptions): Analysis;
+export function formOptions(dict: CompiledDict, lexemeId: string): FormOption[]; // 빌더: 대표 활용형·조사 결합형
+export function freePalette(dict: CompiledDict): Array<{ cat: FreeCategoryId; label: string; items: string[] }>;
+export function lexemeLabel(dict: CompiledDict, lexemeId: string): string;       // '[사랑]', '사과(과일)'
+```
+
+`packages/word-mass/src/dict/registry.ts`:
+
+```ts
+export const CURRENT_DICT_VERSION: string;          // 새 방에 쓰는 버전
+export function listDictVersions(): string[];
+export function getDictDef(version: string): DictDef;      // 없으면 throw
+export function getCompiledDict(version: string): CompiledDict; // 캐시
+```
+
+분석기는 순수 함수다. 같은 입력·같은 사전·같은 선택이면 서버와 브라우저에서 같은 결과가 나와야 한다.
+`Intl.Segmenter` 등 환경 따라 달라질 수 있는 API를 쓰지 않는다(정규식 유니코드 속성 `\p{...}`는 허용).
+
+### 3.2 정규화 → canonical
+
+1. NFC 정규화(분해형 정상 한글 → 완성형). 바뀌면 notice `NFC_COMPOSED`.
+2. 보이지 않는 문자 제거 → `INVISIBLE_REMOVED`: U+200B–200F, U+202A–202E, U+2060–2064, U+2066–2069, U+FEFF, U+00AD,
+   U+034F, U+180E, U+FE00–FE0F, U+E0000–E007F, 한글 채움 문자 U+115F, U+1160, U+3164, U+FFA0.
+   제거 뒤 이어 붙은 글자는 그대로 분석된다("사​랑해" → "사랑해" → [사랑] 1개). 우회 불가.
+3. 공백류(탭·줄바꿈·NBSP 등) 연속 → 공백 하나, 앞뒤 공백 제거 → `WHITESPACE_COLLAPSED`.
+4. 그 밖의 제어문자 → 오류 `CONTROL`. 빈 결과 → `EMPTY`. `MAX_TEXT_LEN` 초과 → `TOO_LONG`.
+
+NFKC는 쓰지 않는다(호환 자모가 반쯤 조합되는 우회 경로가 생김). 오프셋은 모두 canonical 기준.
+
+### 3.3 문자 부류
+
+- 한글 음절 U+AC00–D7A3: 분석 대상
+- NFC 뒤에 남은 조합용 자모(U+1100–11FF, A960–A97F, D7B0–D7FF), 호환 자모(U+3131–318E), 반각 한글(U+FFA0–FFDC): `JAMO` 오류.
+  단, 단독 토큰 `ㅋㅋ`, `ㅎㅎ`, `ㅠㅠ`(정확히 이 두 글자)는 무료 응답칩(`chip`). `ㅋㅋㅋ`, `ㅇㅇ`, `ㅅㄹㅎ` 등은 `JAMO` 오류 +
+  제안(ㅋㅋ 칩, `ㅇㅇ`→'응', 초성이 일치하는 등록어 등)
+- 숫자 `0-9`: 정해진 형식만(3.7)
+- 허용 문장부호(무료 `punct`): `. , ? ! ~ … ' " ‘ ’ “ ” ( )` — 따옴표·괄호는 어절 안에서 **투명**하다
+  (`'사랑'이라고` → 따옴표를 건너뛰고 `사랑이라고`로 분석, [사랑] 1개). 나머지 부호는 어절 경계.
+- 로마자·키릴·한자·가나·전각 영문 등: `FOREIGN`. 이모지·그 밖의 기호(^, ♡, ㅡ 제외 기호 등): `EMOJI`.
+
+### 3.4 어절 분석 (형태 결합 + 동적 계획법)
+
+어절 = 공백·경계 부호로 나뉜 한글 덩어리(투명 부호 제외). 어절은 **단어 1개 이상의 연속**이다(띄어쓰기 생략 허용:
+`저녁먹었어` = [저녁] + [먹다]). 단어 = 아래 중 하나:
+
+1. 체언류(이동 명사, 무료 대명사·지시어·의문어·진행어, 배역명) + 조사 사슬(0개 이상, 음운 조건 검사) 또는 + 계사(이다) 활용형
+2. 하다 어근(`hada`) + 하다 활용형 → 그 어근의 표제어 1개(하다 부분은 무료 `ending/functional` 설명)
+   형용사 어근 + `eoHada` → `해하다` 활용형(미안해하지 → [미안] 1개)
+3. 용언 활용형(이동 동사·형용사, 무료 기능 용언) → 이어서 보조용언 사슬(허가된 꼬리 뒤에서만)
+4. 부사·감탄사(조사 제한), 무료 응답·접속·부정 낱말, 응답칩, 숫자 토큰
+
+모든 표면형은 **표(테이블)로 미리 생성**한다(compileDict 시점): 어간 이형태(어/아형, 과거형, 으-삽입형, ㄹ탈락형, 불규칙형)
+× 버전 있는 어미 표. 어절 분석은 trie/해시 조회 + 동적 계획법이다.
+
+**결정 규칙(순서대로 적용, 문서화된 결정론):**
+
+- R1 완전 덮기: 어절의 모든 글자가 단어로 덮여야 한다. 일부만 인식하고 나머지를 무료로 흘려보내지 않는다.
+  덮이지 않으면 그 어절 전체가 `error`(`UNREGISTERED`) 형태 하나가 된다. 오류 어절의 이동은 세지 않는다(어차피 전송 불가).
+- R2 긴 표현 우선: 단어 수가 가장 적은 분해를 고른다. 같으면 앞 단어가 더 긴 분해를 고른다.
+- R3 보조용언 자리: 앞 형태의 꼬리(TailTag)가 허가 조건이면(같은 어절 또는 바로 앞 어절의 마지막 형태) 보조용언 읽기(무료)를 고른다.
+  `기다려 줘` → [기다리다] + 보조 주다(무료). `그거 줘` → [주다](이동). 보조 전용 항목(`auxOnly`)은 허가 자리 밖에서 분석되지 않는다.
+- R4 동형어: 같은 구간·같은 구조에서 이동 표제어가 둘 이상이면 `ambiguous` + `pendingSenses`. 선택(`choices`)이 구간·표면형과
+  일치하고 후보에 있으면 그 표제어로 `move` 확정. 아니면 `invalidChoices`.
+- R5 무료/이동 동형 충돌은 **명시한 예외 표**로만 해결한다(`analyzer/rules/<버전>.ts`의 `exceptions`, 문서 `docs/EXCEPTIONS.md`).
+  예: 단독 `안` = 부정 부사(무료), `알다`의 관형형 `안`은 생성하지 않음. 단독 `아니` = 응답(무료), `알다+니`는 생성하지 않음.
+  compileDict는 예외 표에 없는 무료/이동 표면형 충돌을 발견하면 개발 중 오류로 알린다(테스트로 고정).
+- R6 대명사의 조사 결합형은 명시 목록으로만 만든다(`나`+`가`는 없음 → `나가`는 [나가다]).
+- R7 호격 조사 `아/야`는 배역명 뒤에서만.
+
+### 3.5 핵심 분석 기대값 (반드시 테스트로 고정)
+
+| 입력 | 이동(표제어 id × 개수) | 비고 |
+|---|---|---|
+| 저녁 먹었어? | 저녁×1, 먹다×1 | `?` 무료 |
+| 응, 방금 먹었어 | 먹다×1 | 응·방금 무료 |
+| 조금만 더 기다려 | 조금×1, 기다리다×1 | 만(조사)·더 무료 |
+| 내가 얼마나 더 기다려야 해? | 기다리다×1 | 내가·얼마나·해 무료 |
+| 미안해 | 미안×1 | |
+| 아직도 뭐가 미안한지 몰라? | 아직×1, 미안×1, 모르다×1 | 아직은 이동어, 뭐 무료 |
+| 다 알아. 이리 와 | 다×1, 알다×1, 오다×1 | 다(부사)는 이동어, 이리 무료 |
+| 사랑해 | 사랑×1 | |
+| 사랑해, 진짜 사랑해 | 사랑×2 | 진짜 무료 |
+| 더 기다려 | 기다리다×1 | |
+| 기다려 / 기다려야 / 기다렸어 | 기다리다×1 각각 | |
+| 미안해 / 미안했어 / 미안해하지 마 / 미안한지 | 미안×1 각각 | |
+| 사랑하지 마 / 사랑 안 해 / '사랑'이라고 했어 | 사랑×1 각각 | 부정·인용도 센다 |
+| 사과 먹자 | 사과(뜻 선택 필요) + 먹다×1 | 과일/사과 행위 |
+| 사과할게 | 사과하다×1 | 하다 결합은 사과 행위만 |
+| 나가 | 나가다×1 | |
+| 꺼져 | 꺼지다(뜻 선택: 사람에게/불·전등이) | |
+| 불이 꺼졌어 | 불×1 + 꺼지다(뜻 선택) | |
+| 고마워 / 싫어 | 고맙다×1 / 싫다×1 | |
+| 기다려 줘 | 기다리다×1 | 줘는 보조용언(무료) |
+| 그거 줘 | 주다×1 | 본동사 |
+| 사​랑해(제로폭 포함) | 사랑×1 | 제거 후 분석 |
+| ㅅㄹㅎ | 오류 JAMO | 우회 불가 |
+| saranghae / 사랑해♡ | 오류 FOREIGN / EMOJI | |
+| 사랑햏 | 오류 UNREGISTERED | |
+
+### 3.6 무료 범주(공개 표, 작게 유지)
+
+조사·어미·보조용언 / 대명사·지시어·의문어 / 기능적 하다·되다·있다·없다 / 응·아니 등 응답 / 부정(안·못·않다·말다·아니다)·접속
+(그리고·근데·그래서·그러니까·하지만·그래도·그럼·아니면·또) / 진행 표현 **오늘·지금·방금·더·정말·진짜**(이 여섯 개만) /
+응답칩 ㅋㅋ·ㅎㅎ·ㅠㅠ / 숫자·시각·날짜(정해진 형식) / 배역명 / 문장부호.
+이 밖의 낱말(예: 아직, 다, 내일, 빨리, 잠깐)은 등록된 이동어이거나 미등록이다.
+
+### 3.7 숫자·시각·날짜 형식
+
+- 정수 1~4자리 + 선택 단위(시, 분, 초, 시간, 일, 월, 년, 개, 번, 명, 살, 주, 층, 원, 정거장) + 선택 조사: `3`, `10시`, `5분만`, `2번이나`
+- 시각 `H:MM`/`HH:MM`(0:00~23:59): `11:40`
+- 날짜는 `12월 25일`처럼 단위로 쓴다. 5자리 이상, `3.14.15`처럼 이어 붙이기 등 형식 밖 → `NUMBER_FORMAT`
+
+### 3.8 배역명
+
+`DictDef.roleNames`(1단계: A=서진, B=하람). 이름 + 호격(서진아, 하람아) + 받침 뒤 접사 이(서진이, 서진이가, 서진이랑) + 조사.
+그 밖의 이름은 미등록(`UNREGISTERED`, 안내 문구에 "이름은 배역명 서진·하람만 쓸 수 있어요").
+
+### 3.9 오류 안내
+
+모든 오류는 구간·한국어 안내·제안(최대 3개)을 준다. 미등록 한글은 자모 편집거리로 가까운 등록 표면형 제안.
+초성 문자열은 초성이 같은 등록 표면형을 제안. 로마자·이모지는 "등록어 고르기"를 안내.
+
+## 4. 방·원장 서버 명세 (방·원장 서버 담당)
+
+### 4.1 room-core (`packages/room-core/src/roomCore.ts` 등)
+
+`createRoomCore({ db: DatabaseSync, clock: Clock, codeAlphabet?, random? }) : RoomCoreApi`
+
+- 테이블(접두사 `core_`): `core_rooms(room_id PK, game_id, code, version, created_at, UNIQUE(game_id, code))`,
+  `core_seats(room_id, seat_id, key_hash, joined_at, PK(room_id, seat_id))`,
+  `core_commands(room_id, seat_id, command_id, type, outcome_json, created_at, PK(room_id, seat_id, command_id))`
+- 코드: 혼동 문자 없는 대문자·숫자 6자(예 `K7QX2M`), 게임별 네임스페이스에서 유일. roomId는 무작위 128비트 이상.
+- reconnectKey: 무작위 256비트 base64url, 저장은 sha256 해시. 비교는 상수 시간.
+- 명령 처리 순서는 계약 주석 그대로. 중복 → 저장된 outcome 반환(`duplicate: true`) + 최신 뷰.
+  어댑터 예외 → 전체 롤백, 저장 안 함, `error`(INTERNAL) 응답.
+- `node:sqlite`는 동기식이므로 단일 프로세스에서 트랜잭션이 자연히 직렬화된다. 이 순서가 "서버 커밋 순서"다.
+
+### 4.2 word-mass 어댑터 (`packages/word-mass/src/adapter/`)
+
+`createWordMassAdapter({ getDict(version): CompiledDict, analyze: (text, dict, opts) => Analysis, currentDictVersion: string,
+allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameAdapter<WMView, WMReceipt>`
+
+- 분석기는 주입받는다(테스트에서 가짜 주입 가능). 실제 서버는 `analyzer/index.ts`의 `analyze`와 `dict/registry.ts`를 연결.
+- 테이블(접두사 `wm_`):
+  - `wm_rooms(room_id PK, dict_version, rules_version, card_id, phase, ready_a, ready_b, created_at, started_at, ends_at, ended_at, end_reason, ended_by, purge_at, next_seq, aggregate_json, rematch_code)`
+  - `wm_balances(room_id, lexeme_id, a, b, PK(room_id, lexeme_id), CHECK(a>=0 AND b>=0 AND a+b=2))` — DB 수준 불변식
+  - `wm_messages(room_id, seq, sender, text, moves_json, at, command_id, acked, PK(room_id, seq))`
+  - `wm_ledger(room_id, seq, command_id, dict_version, lexeme_id, count, from_seat, to_seat, PK(room_id, seq, lexeme_id))`
+    (채팅 ID·명령 ID·사전 버전·표제어/뜻 ID·개수·송수신자·순번)
+  - `wm_signals(room_id, seat, lexeme_id, at, hidden, PK(room_id, seat))`
+- `send` 처리: phase active & now < ends_at 확인 → 길이·빈 문장 → **서버가 원문을 다시 분석**(방의 사전 버전) →
+  오류/뜻 미선택/잘못된 선택 거절 → `preview.moves`와 서버 moves 비교(다르면 `PREVIEW_MISMATCH`, detail에 서버 moves)
+  → `checkMoves` 전부 충분할 때만 잔액 갱신·원장 행·메시지·영수증을 한 트랜잭션에서 기록. 메시지 본문은 canonical.
+- `end`(누구나, 로비 포함, 버전 검사 없음)와 만료(tick): 집계 영수증 계산·저장 → 같은 트랜잭션에서 `wm_messages`, `wm_ledger`,
+  `wm_signals`, `wm_balances` 행 삭제 → phase ended, purge_at = ended_at + 24h. 이미 ended면 `ROOM_CLOSED`.
+- tick: active & ends_at ≤ now → expired 종료. ended & purge_at ≤ now → purge. 시작하지 않은 로비는 생성 6시간 뒤 purge.
+- `bumpVersion:false`: ack, signal, withdrawSignal, hideSignal.
+- 뷰: 상대 주머니는 수량만. 상대가 숨긴 정보(상대의 숨김 여부 등)는 내 뷰에 없다. 종료 뒤 messages는 항상 빈 배열.
+- 새 판: `create` 옵션 `rematchOf`(요청 연결이 그 방 좌석이고 방이 ended일 때) → 새 방 생성 + 옛 방 `rematch_code` 기록(뷰 재발행).
+  새 방은 빈 이력·새 지급(1:1).
+
+### 4.3 서버 (`apps/server/src/main.ts`)
+
+- 환경변수: `PORT`(기본 8787), `HOST`(기본 0.0.0.0), `WM_DB`(기본 `data/word-mass.sqlite`, `:memory:` 허용),
+  `WM_ALLOW_DICT_OVERRIDE`(테스트용).
+- HTTP: `apps/client/dist` 정적 제공(SPA 폴백), `GET /healthz`. WebSocket 경로 `/ws`(프로토콜은 room-core 계약).
+- tick 1초 간격. 접속 상태 변화 시 같은 버전으로 뷰 재발행. 로그에 메시지 본문을 남기지 않는다.
+- `startServer({ port, dbPath, clock? }) => Promise<{ port, close() }>`를 export 해서 E2E·테스트가 쓸 수 있게 한다.
+
+## 5. 클라이언트 명세 (클라이언트 UI 담당)
+
+- 화면: 홈(방 만들기·코드 입장·60초 연습·무료/이동 예시·종료/삭제 시점) → 로비(초대 코드, 좌석, 시작 카드 3종, 무료 정책 표,
+  이동어 예시, 세션 종료·삭제 시점, 둘 다 "시작" 누르면 서버 기준 20분) → 대화 → 종료 영수증.
+- 작성기: 원문 밑에 형태별 칩 `○ 무료` `● 1개 사용` `✕ 부족` `? 뜻 선택` `! 수정 필요`(색 + 글자 + 기호). `ledger/pure.ts`의 `annotate` 사용.
+  IME 조합 중(`compositionstart`~`compositionend`, `isComposing`, keyCode 229) 분석은 "입력 중·참고용"으로 표시하고 Enter로 발송하지 않는다.
+- 발송 버튼 앞에 정확한 이동 내역("저녁 1개 · 먹다 1개 → 하람")을 보인다. 서버 수락 뒤에만 칩이 내 주머니→상대 주머니로 날아간다.
+  움직임 줄이기(`prefers-reduced-motion` 또는 설정 토글)에서는 잔량 변동 숫자("저녁 1→0")로 대체.
+- 받은 낱말 칩: 한 번 누르면 그 낱말의 기본형을 답장 초안에 넣는다(잔액 불변).
+- 빌더: 등록어 + 활용·조사 선택(`formOptions`), 무료 팔레트(`freePalette`)로 타이핑 없이 문장 완성.
+- 손 내밀기: 낱말 하나 요청(무음), 내가 거두기, 상대 것은 숨기기.
+- 남은 1분 안내(강제 없음), 즉시 종료 버튼(확인 한 번), 종료 영수증(표제어별 송신·반대 방향 반환·한 방향만 이동), 원문 없는 낱말/숫자 카드 로컬 저장,
+  "새 판". 평가 문구(화해·용서·승패) 금지.
+- 60초 1인 연습: `DictDef.practice`의 미리 쓴 답장. 상대는 "연습용 미리 쓴 답장(사람 아님)"으로 표시. 본편에서는 봇을 쓰지 않는다.
+- 재접속: reconnectKey를 localStorage에 방별 저장, 끊기면 지수 백오프로 resume, 보내던 명령은 **같은 commandId**로 재전송.
+  중복 탭은 대기 중 버튼 비활성 + 같은 commandId. commandId는 `crypto.getRandomValues` 기반(비보안 컨텍스트 대비).
+- 터치·키보드 모두 조작 가능, 터치 대상 44px 이상, 세로/가로 레이아웃(태블릿 가로는 대화 | 주머니 2열).
+
+## 6. 인수 테스트(M1~M6) 요약 — `tests/`
+
+| ID | 실행 | 합격 기준 |
+|---|---|---|
+| M1 | 3.5표 여섯 단계와 대안 문장을 독립 초기 상태에서 재생 | 표 잔액과 표제어별 합계 2 일치. `미안해하지 마`도 [미안] 1개 반환 |
+| M2 | [사랑] 하나로 두 번 / 두 개 수령 후 두 번 / 일부 단어만 부족 | 거절 시 전체 무변경, 성공 시 정확히 2개, 음수 없음 |
+| M3 | IME, 동음이의어, 하다 결합, 초성, 분해형 정상 한글, 제로폭 | 표시한 분석 = 실제, 조합 중 오발송 없음, 미등록 우회 불가 |
+| M4 | 동시 송신, 두 탭, 응답 유실 후 같은 명령 재전송, 종료 직전 재접속 | 단일 영수증, 고정 시드 1만 건 원자성·합계 |
+| M5 | 반환 요청 무시·거부, 몰아서 반환, 한쪽 즉시 종료 | 강제 양도 없음, 종료 뒤 전송 거절, 영수증=기록, 테스트 시계로 보관 만료·삭제 |
+| M6 | 카드별 8왕복 골든 대화, 처음 온 두 사람의 2회차 | 예문이 입력부터 전송까지 끝까지 감. 의미를 바꿔 쓴 순간·부족해서 포기한 순간을 따로 기록 |
+
+기준 대화 잔액(초기 1:1, "거래 뒤 A:B"):
+
+1. A "저녁 먹었어?" → 저녁 0:2, 먹다 0:2
+2. B "응, 방금 먹었어" → 저녁 0:2, 먹다 1:1
+3. A "조금만 더 기다려" → 조금 0:2, 기다리다 0:2
+4. B "내가 얼마나 더 기다려야 해?" → 기다리다 1:1, 조금 0:2 (이제 A는 "더 기다려" 가능)
+5. A "미안해" → 미안 0:2, 이어 B "아직도 뭐가 미안한지 몰라?" → 미안 1:1 (대안: B "다 알아. 이리 와" → 미안 0:2 유지)
+6. B "사랑해" → 사랑 2:0, 이어 A "사랑해, 진짜 사랑해" → 사랑 0:2. (A가 1개일 때 두 번 쓰면 문장 전체 거절)

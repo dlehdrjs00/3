@@ -1,0 +1,208 @@
+/**
+ * room-core 계약 v1 — 게임과 무관한 방 생성·입장·복귀·명령 중복 방지.
+ *
+ * 소유: 팀장(통합 책임자). 구현자는 이 파일의 타입을 바꾸지 않는다.
+ * 바꿔야 한다면 구현을 멈추고 보고서에 "계약 변경 요청"으로 남긴다.
+ *
+ * 핵심 규칙
+ *  1. 방 코드(code)는 빈 좌석에 앉을 권리일 뿐 좌석 소유권이 아니다.
+ *     좌석으로 돌아오는 유일한 수단은 서버가 발급한 좌석별 reconnectKey다(서버는 해시만 저장).
+ *  2. 명령 처리 순서: (봉투 검증) → BEGIN IMMEDIATE → **중복 확인** → 방 존재 확인
+ *     → (필요 시) 버전 검사 → 어댑터 처리(SAVEPOINT) → 버전+1 → 결과 저장 → COMMIT → 좌석별 뷰 발행.
+ *     중복 여부는 버전 검사보다 먼저 확인한다.
+ *  3. 같은 좌석·같은 commandId 재전송에는 처음 처리한 CommandOutcome을 그대로(duplicate=true) 돌려준다.
+ *     수락·거절 모두 최종 결과로 저장한다. 거절된 명령을 다시 시도하려면 클라이언트가 새 commandId를 쓴다.
+ *  4. 발신 좌석은 접속 세션에서 확인한다. 봉투(payload)에 적힌 좌석은 믿지 않는다.
+ *  5. 뷰는 좌석(역할)별로 서버에서 만든다. 상대의 숨은 정보를 내려보낸 뒤 화면에서 가리지 않는다.
+ *  6. 게임별 비밀 상태·타이머·보관 기한은 어댑터가 소유한다. 게임 테이블은 gameId 기반 접두사로 분리한다.
+ */
+import type { DatabaseSync } from 'node:sqlite';
+
+export type SeatId = string;
+
+export interface Clock {
+  now(): number;
+}
+
+/** 공통 명령 봉투 */
+export interface CommandEnvelope<P = unknown> {
+  gameId: string;
+  roomId: string;
+  /** 클라이언트가 만든 고유 ID(좌석 안에서 유일). 재전송 시 같은 값을 쓴다. 1~64자 [A-Za-z0-9_-] */
+  commandId: string;
+  /** 클라이언트가 마지막으로 본 방 버전 */
+  expectedVersion: number;
+  type: string;
+  payload: P;
+}
+
+/** 입장/복귀 결과 */
+export interface JoinResult<V = unknown> {
+  gameId: string;
+  roomId: string;
+  seatId: SeatId;
+  /** 원문 키. 서버는 sha256 해시만 저장한다. 복귀(resume)에서는 같은 키를 그대로 돌려준다. */
+  reconnectKey: string;
+  version: number;
+  view: V;
+}
+
+export type CommandStatus = 'accepted' | 'rejected';
+
+/**
+ * 한 명령의 최종 결과. 저장되어 중복 재전송 때 그대로 반환된다.
+ * 원문(메시지 본문)을 절대 담지 않는다 — 종료 뒤 삭제된 본문이 중복 응답으로 새지 않게 하기 위함.
+ */
+export interface CommandOutcome<R = unknown> {
+  commandId: string;
+  type: string;
+  status: CommandStatus;
+  /** 거절 사유 코드. 예: 'STALE_VERSION', 'ROOM_CLOSED', 'INSUFFICIENT' */
+  code?: string;
+  /** 사람이 읽는 한국어 설명 */
+  message?: string;
+  /** 수락 시 게임별 영수증(원문 없음) */
+  receipt?: R;
+  /** 거절 시 게임별 상세(원문 없음) */
+  detail?: unknown;
+  /** 처리 직후의 방 버전 (거절이면 처리 시점 버전 그대로) */
+  versionAfter: number;
+  /** 처리 시각(서버 시계) */
+  at: number;
+}
+
+export interface CommandResponse<V = unknown, R = unknown> {
+  outcome: CommandOutcome<R>;
+  duplicate: boolean;
+  /** 응답 시점 방 버전 */
+  version: number;
+  /** 발신 좌석 기준 최신 뷰. 방이 완전히 삭제되었으면 null */
+  view: V | null;
+}
+
+/** 어댑터가 받는 트랜잭션 핸들. 이미 BEGIN IMMEDIATE 안이다. 어댑터는 BEGIN/COMMIT을 직접 호출하지 않는다. */
+export interface Tx {
+  db: DatabaseSync;
+}
+
+export interface RoomMeta {
+  roomId: string;
+  gameId: string;
+  code: string;
+  version: number;
+  createdAt: number;
+}
+
+export interface Requester {
+  gameId: string;
+  roomId: string;
+  seatId: SeatId;
+}
+
+export interface CommandContext {
+  meta: RoomMeta;
+  seatId: SeatId;
+  now: number;
+  commandId: string;
+}
+
+export type AdapterResult<R = unknown> =
+  | {
+      kind: 'commit';
+      receipt: R;
+      /**
+       * 기본 true. false면 커밋·결과 저장·뷰 발행은 하되 방 버전을 올리지 않는다.
+       * 상대가 다시 검토할 필요가 없는 변경(영수증 확인, 손 내밀기 표시·숨김)에 쓴다.
+       * 그래야 그런 변경 때문에 상대의 유효한 전송이 STALE_VERSION으로 튕기지 않는다.
+       */
+      bumpVersion?: boolean;
+    }
+  | { kind: 'reject'; code: string; message: string; detail?: unknown };
+
+export type JoinCheck = { ok: true } | { ok: false; code: string; message: string };
+
+export interface GameAdapter<V = unknown, R = unknown> {
+  readonly gameId: string;
+  /** 입장 순서대로 배정되는 좌석 */
+  readonly seatIds: readonly SeatId[];
+  /** 게임 전용 테이블 생성(멱등). 테이블명은 게임 접두사로 시작한다(예: wm_). */
+  migrate(db: DatabaseSync): void;
+  /**
+   * 방 생성 직후(같은 트랜잭션) 호출. options는 클라이언트가 보낸 값이므로 검증한다.
+   * requester: 생성 요청을 보낸 연결이 이미 다른 방 좌석에 앉아 있으면 그 정보(예: 새 판 연결용).
+   * 반환한 changedRooms의 뷰는 커밋 뒤 다시 발행된다.
+   */
+  initRoom(
+    tx: Tx,
+    meta: RoomMeta,
+    options: unknown,
+    now: number,
+    requester: Requester | null,
+  ): { ok: true; changedRooms?: string[] } | { ok: false; code: string; message: string };
+  canJoin(tx: Tx, meta: RoomMeta, now: number): JoinCheck;
+  onSeatJoined(tx: Tx, meta: RoomMeta, seatId: SeatId, now: number): void;
+  /** true면 expectedVersion이 현재 방 버전과 같아야 처리한다 */
+  requiresFreshVersion(type: string): boolean;
+  /** 결정만 하고 쓰기는 commit일 때만 하는 것이 원칙이다. 그래도 core는 reject 시 SAVEPOINT로 되돌린다. */
+  handle(tx: Tx, ctx: CommandContext, type: string, payload: unknown): AdapterResult<R>;
+  /** 좌석별 뷰. 그 좌석에 허용된 정보만 담는다. */
+  view(db: DatabaseSync, meta: RoomMeta, seatId: SeatId, now: number): V;
+  /**
+   * 주기 호출(트랜잭션 안). 만료 등으로 상태가 바뀐 방(changed: core가 버전+1 후 뷰 발행)과
+   * 완전 삭제할 방(purge: core가 purgeRoom 호출 후 core 행 삭제)을 돌려준다.
+   */
+  tick(tx: Tx, now: number): { changed: string[]; purge: string[] };
+  /** 게임 테이블에서 방의 모든 행 삭제 */
+  purgeRoom(tx: Tx, roomId: string): void;
+}
+
+/** room-core 공개 API (구현: packages/room-core/src/roomCore.ts) */
+export interface RoomCoreApi {
+  register(adapter: GameAdapter<any, any>): void;
+  create(gameId: string, options: unknown, requester: Requester | null): JoinResult;
+  join(gameId: string, code: string): JoinResult;
+  resume(gameId: string, roomId: string, reconnectKey: string): JoinResult;
+  /** 인증된 좌석에서 온 명령 처리 */
+  command(seat: Requester, env: CommandEnvelope): CommandResponse;
+  view(gameId: string, roomId: string, seatId: SeatId): unknown | null;
+  /** 만료·삭제 처리. 테스트는 가짜 시계를 움직인 뒤 직접 호출한다. */
+  tick(): { changed: Requester[]; purged: Array<{ gameId: string; roomId: string }> };
+  /** 뷰가 바뀐 방 알림(전송 계층이 좌석별 뷰를 다시 보낸다) */
+  onRoomChanged(listener: (gameId: string, roomId: string) => void): () => void;
+  close(): void;
+}
+
+/** room-core 오류(입장·복귀 등 명령 외 요청). code 예: ROOM_NOT_FOUND, ROOM_FULL, BAD_KEY, BAD_REQUEST, UNKNOWN_GAME */
+export class RoomError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'RoomError';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// WebSocket 전송 프로토콜 v1 (JSON 텍스트 프레임)
+// 한 연결은 joined/resumed 이후 정확히 하나의 (gameId, roomId, seatId)에 묶인다.
+// 다시 create/join/resume 하면 새 좌석으로 다시 묶인다(예: 새 판).
+// ---------------------------------------------------------------------------
+
+export type ClientMessage =
+  | { t: 'create'; reqId: string; gameId: string; options?: unknown }
+  | { t: 'join'; reqId: string; gameId: string; code: string }
+  | { t: 'resume'; reqId: string; gameId: string; roomId: string; reconnectKey: string }
+  | { t: 'cmd'; reqId: string; env: CommandEnvelope }
+  | { t: 'ping'; reqId: string };
+
+export type ServerMessage =
+  | { t: 'joined'; reqId: string; result: JoinResult }
+  | { t: 'cmdResult'; reqId: string; response: CommandResponse }
+  /** 서버 발행: 묶인 좌석 기준 최신 뷰 */
+  | { t: 'view'; gameId: string; roomId: string; version: number; view: unknown }
+  /** 클라이언트는 version이 지금 가진 것 이상이면 뷰를 교체한다(같은 버전의 갱신도 있다: bumpVersion=false 커밋, 접속 상태 변화) */
+  /** 방이 완전히 삭제됨(보관 기한 만료) */
+  | { t: 'gone'; gameId: string; roomId: string }
+  | { t: 'error'; reqId?: string; code: string; message: string }
+  | { t: 'pong'; reqId: string; serverNow: number };

@@ -1,0 +1,31 @@
+{
+  "name": "word-mass-messenger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "말의 질량 보존 메신저 — 두 사람이 20분 동안 낱말을 주고받는 한국어 대화 놀이",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch apps/server/src/main.ts",
+    "dev:client": "vite --config apps/client/vite.config.ts",
+    "build": "vite build --config apps/client/vite.config.ts",
+    "start": "tsx apps/server/src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/ws": "8.18.1",
+    "concurrently": "9.2.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}
