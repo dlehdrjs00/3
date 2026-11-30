@@ -104,3 +104,13 @@ cd /home/user/3 && node tests/e2e/layouts.mjs --no-build      # full-round와 �
 - 재접속 시간(로컬 서버): Pixel 새로고침 → resume 응답 31ms, 작성기 표시 82ms · iPad 세로 148ms · 방장 151ms · 다른 기기로 넘겨받기 181ms, 되찾기 154ms.
 - 관찰(합격 조건 아님): F1 측정값은 `report.json`의 `metrics`, F2는 `observations` O1, F3은 `layouts-report.json`의 `observations` O2.
 - 이 문서의 '에뮬레이션' 판정은 위 실행 기준이다. 실기기 판정은 2절의 사람 검증으로만 채운다.
+
+## 최종 재실행 (통합 책임자, 검수 반영 후 최종 빌드)
+
+| 스크립트 | 명령 | 결과 | 비고 |
+|---|---|---|---|
+| 3인 2판 실시간 완주 | `node tests/e2e/full-round.mjs --no-build` | **87/87 통과**, 381초, 스크린샷 70장 → `artifacts/e2e/` | 데스크톱(키보드)·Pixel 7 세로(터치)·iPad gen 7 가로(터치), 회전 촬영 포함 |
+| 회전·새로고침·좌석 넘겨받기 | `node tests/e2e/layouts.mjs --no-build` | **12/12 통과**, 189초, 스크린샷 30장 | Pixel 7 가로·iPad 세로 |
+| 화면 17종 × 기기 4종 | `node apps/client/scripts/shots.mjs` | 스크린샷 68장 실패 0, 키보드 스모크 통과, UX 점검 46/46 | 하단 제출 막대·회전·카운트다운 터치 통과·화면 키보드(에뮬레이션) |
+
+모든 모바일 결과는 **Chromium 기기 에뮬레이션**이다(Playwright 1.63.0, Chromium 158). iPad Safari(WebKit)와 Android 실제 IME·화면 키보드는 위 2절 항목대로 **실기기 미검증 — 사람 검증 인계**.
