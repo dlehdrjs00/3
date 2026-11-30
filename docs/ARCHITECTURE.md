@@ -155,6 +155,7 @@ UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-b
 ### 성능 목표
 - 종합 무대 110박 전체 판정 시뮬레이션: Node 에서 1.5초 이하, 판정 끈 구조 시뮬레이션 50ms 이하.
 - UI 는 계획을 고칠 때마다 구조 시뮬레이션(`planIssues`)을 돌리고, 판정 시뮬레이션은 진행·재생 시 한 박씩 계산해 캐시한다.
+- 실패 패널 반사실 지목: `blameRoleCue` 사례별 300ms 미만(테스트 고정, 실측 2~25ms), 패널 첫 열기 200ms 미만(실측 8~64ms, Chromium 에뮬레이션), 같은 계획·실패는 캐시.
 
 ## 레벨 (`src/levels/index.ts`)
 
@@ -179,11 +180,13 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   - Enter 확정. 키보드로 고르면 초점이 다음 단계로 간다(배우 → 분류 → 도구 → 후보 → 다음 박 분류).
   - N(ㅜ, 한글 조합 중 KeyN) = 한 박. 초점과 무관하고, 창·글 입력 칸에서는 무시한다.
   - Space 는 조작 요소 밖(본문·캔버스)과 '한 박' 버튼에서만 한 박이다(다른 버튼 위에서는 그 버튼).
-  - P(ㅔ) 재생, Backspace 되감기, Esc 취소·창 닫기. 박을 움직이는 키는 자동 반복(`e.repeat`)을 무시한다.
+  - P(ㅔ) 재생, Backspace 되감기, Esc 취소·창 닫기.
+  - N·Space·P·Backspace·숫자 1~9 와 '한 박'·'재생'·'되감기' 버튼 위 Enter 의 자동 반복(`e.repeat`)을 무시한다(`a11y.ts` `repeatBlocked`).
 - 초점 흐름:
   - 화면 전환 직후 초점은 소개 창 안 → 안내 주 버튼('다음') → '행동 바로 건너뛰기'(`skip-action`) 순이다. 첫 화면으로 돌아오면 제목 h1(`title-heading`)으로 간다.
   - 안내가 박 진행 단계(focus `controls` 또는 until beat)로 넘어갈 때 마지막 입력이 키보드면 초점을 '▶ 한 박'으로 옮긴다.
-  - 리허설 1 안내가 tap·planned 단계면 박 진행(버튼·N·Space·P)을 보류하고 힌트를 띄운다. 검수 훅은 막지 않는다.
+  - 리허설 1 안내가 tap·planned 단계면 박 진행(버튼·N·Space·P)을 보류하고 힌트를 띄운다(`a11y.ts` `tutorialHoldsBeat`). 검수 훅(`__game.step`·`play`)은 막지 않는다.
+    보류 중 '▶ 한 박'·'재생'은 `aria-disabled="true"`·title·흐림(`.held`)이고, 힌트는 안내 카드의 `[data-testid=tut-hold][role=status]` 다. 건너뛰기·마치면 즉시 푼다.
   - 타임라인은 로빙 tabindex(←→↑↓·Home/End·PageUp/Down 10박)다.
   - 모달 창(소개·메뉴·결과·복원·내보내기)은 aria-modal, Tab 가두기, Esc, 연 요소로 초점 복원을 한다. 초점 요소가 비활성·숨김이 되면 `a11y.ts` `rescueOrder`·`controlFallback` 순서로 옮긴다.
 - 접근성 구조:
@@ -192,7 +195,9 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   - 분류 버튼: role=group(행동 분류) 안의 button[aria-pressed].
   - 박 진행 알림: 하나뿐인 polite 영역 `#sr-live`(role=status, aria-atomic, `.play` 밖).
   - 모달이 열리면 `.play` 의 자식 중 겹침 창 호스트를 뺀 나머지에 inert 를 걸고, 닫으면 푼다.
-  - 실패 패널은 비모달이라 inert·Tab 가두기가 없다(터치로 뒤 화면을 볼 수 있음). 열릴 때 초점은 패널 안 첫 버튼, Esc 로 닫고 초점을 돌려준다.
+  - 실패 패널은 비모달(`role=alertdialog`, aria-modal 없음)이라 inert·Tab 가두기가 없다(터치로 뒤 화면을 볼 수 있음).
+    열릴 때 초점은 패널 안 첫 버튼(첫 고칠 것의 [N박 보기])이다. Esc 로 닫을 때 초점이 패널 안이면 연 요소로 돌려주고, Tab 으로 뒤 화면에 나가 있으면 그 자리에 둔다.
+    패널이 떠 있는 동안 단축키는 Esc 만 받는다(뒤 화면에 초점이 있어도).
 - 50박 전 마지막 퇴장 뒤에는 승강장, 50박부터 차창 화면. 같은 엔진이 공연을 계속한다.
 - 배치 모드 세 가지(`.play` 의 `m-wide`/`m-land`/`m-narrow`, 훅 `__game.ui().mode`):
   - **wide** — 태블릿 가로·데스크톱. 세 패널을 나란히/위아래로 둔다.
@@ -206,15 +211,22 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
 - 실패 패널(`diagnose.ts` `diagnoseFailure`):
   - 교대 실패 꼬리에 c 와 a 가 함께 있으면(R-12.6 장치 IoU < 0.05), 엉뚱한 못·캠 연결 예약 박을 원인 줄과 첫 고칠 것으로 가리킨다.
     '맞는 자리의 장치'라는 표현은 `probeRelink` 로 그 장치에 다시 걸어 교대가 성공할 때만 쓴다.
+    다시 걸어도 실패하면 '창 안의 연결 안 된 장치(…)도 지금 자리로는 맞지 않음(N박 …을 옮겨 걸어도 장치 IoU a/b < 0.80) — 목표 윤곽과 겹치는 칸에 장치를 두고 못·캠 연결'(T2: 0.52/0.51).
+    연결 예약을 못 찾거나 계산할 수 없으면 중립 표현 '창 안의 연결 안 된 장치(…)로 옮겨 걸어 보기'.
   - 교대 뒤 장치가 박자를 놓친 실패에는 `blameRoleCue` 의 culprit 을 첫 지목으로 쓴다(R-12.14). 대상은 잠금 뒤 걸쇠 유지 moved=false, 잠금 뒤 필수 박 큐 실패, 교대 뒤 큐 실패로 오른 의심이다.
-    - 원인 줄: '{b}박 {배우}: {행동} — 이 행동을 빼면 {F}박 {부위} 큐가 통과함'
-    - 첫 고칠 것: 행동 종류별 처방 + [b박 보기]
-    - culprit 이 없으면 F 직전 마지막 장치·바퀴 행동을 가리키고 '여러 행동이 겹쳤을 수 있음'을 덧붙인다. 그런 행동도 없으면 설치·연결 박을 가리킨다.
-    - 같은 계획·같은 실패는 캐시한다.
+    - 원인 줄: '{b}박 {배우}: {행동} — 이 행동을 빼면 {F}박(●) {부위} 큐가 통과함(다시 계산해 확인)'. F 가 걸쇠 유지면 '{F}박(○) {부위} 제자리가 통과함'. culprit 이 정지면 짝 재가동 줄을 둘째로 둔다.
+    - 첫 고칠 것: '{부위} 장치는 필수 박(●)마다 움직이고 빈 박(○)엔 그 자세를 지켜야 함 — ' + 행동 종류별 처방 + [b박 보기].
+      정지는 다음 박이 그 역할 필수 박(●)이면 '정지(·짝 재가동)를 빼기', 빈 박이면 '정지를 빼거나 바로 다음 박에 재가동'(짝 재가동이 더 늦으면 '…재가동을 다음 박으로 당기기').
+      조정의 '그 전 값'은 후보의 `before` 값이고, 지금 값과 같으면 생략한다. 옮기기는 '원래 자리(…)로 되돌리기'.
+    - culprit 이 없으면 같은 값 재조정(noop)을 뺀 'F 직전 마지막 장치·바퀴 행동' 첫 줄 끝에 '(이 행동 하나만 빼서는 고쳐지지 않음 — 여러 행동이 겹쳤을 수 있음)'을 붙인다.
+      한도(`DIAG_BLAME_LIMITS` 8회·160박) 때문에 시험하지 못했으면 '(다시 계산 한도를 넘어 확인하지 못함 — …)'.
+      같은 값 재진술과 함께 빼면 통과하면(`culpritGroup`, M7) 묶음 줄 '…둘 다 빼면 … 통과함'[재진술 박 보기]과 '함께 빼기' 처방을 더한다. 그런 행동도 없으면 설치·연결 박.
+    - 표시 순서는 첫 고칠 것(`.diag.fix.lead`) → 원인들 → 나머지 고칠 것(`a11y.ts` `diagDisplayOrder`). 휴대폰에서 첫 고칠 것과 [N박 보기]가 스크롤 없이 보인다(O-16).
+    - 같은 계획·같은 실패는 `play.ts` diag 캐시와 `diagnose.ts` `blameFor`(LRU 24)로 한 번만 계산한다.
   교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.
 - 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()`, `setPlan()`, `select()`, `planBeat()`, `diagnose()`(실패 패널 줄),
   `backstage()`, `solutions()`, `step()`·`play()`·`pause()`·`rewind()`, `state()`·`report()`·`outcome()`, `inertCount()`(모달 배경 inert 수 — 닫히면 0) 등.
-  e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다. 주요 testid: `title-heading`·`play-heading`·`sr-live`·`skip-action`·`judge-preview`·`menu-keys`·`inspect-q-0~3`·`fail-panel`·`diag-go-N`.
+  e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다. 주요 testid: `title-heading`·`play-heading`·`sr-live`·`skip-action`·`judge-preview`·`menu-keys`·`inspect-q-0~3`·`fail-panel`·`diag-go-N`·`btn-fail-rewind`·`btn-fail-restore`·`btn-fail-continue`·`tutorial`·`btn-tut-next`·`btn-tut-skip`·`tut-hold`(보류 중), 클래스 `.diag.fix.lead`·`.held`.
 - 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
 
 ## 테스트·검증 명령
