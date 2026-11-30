@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { BURST_TOKENS, MAX_QUESTIONS, TURN_COUNT } from '@de/devils-edit/client-safe';
 import type { GameView, JurorWaitDebateView, Role, RoleDebateView, RoundView } from '@de/devils-edit/client-safe';
 import { ROLE_SHAPE, nicknameOf } from '../lib/format';
 import { Countdown, LineRow, Panel, RoleBadge, ScreenTitle, TokenMeter } from '../ui/common';
-import { useClient, useServerNow } from '../ui/hooks';
+import { useClient, useOnChange, useServerNow } from '../ui/hooks';
 import { SecretFacts } from './Briefing';
 import { Composer } from './Composer';
 
@@ -33,32 +33,66 @@ export function PulseTimeline({ schedule, current, me, characters }: { schedule:
   );
 }
 
-function LeadOverlay({ startedAt, now }: { startedAt: number; now: number }) {
+/**
+ * 공방 시작 3초 카운트다운. 화면을 덮지 않는 배너라서(pointer-events: none)
+ * 카운트다운 동안에도 터치·키보드로 첫 턴 초안(연타·카드 선택·자유 줄)을 쓸 수 있다.
+ */
+function LeadOverlay({ startedAt, now, hint }: { startedAt: number; now: number; hint?: string }) {
   if (now >= startedAt) return null;
   const s = Math.max(1, Math.ceil((startedAt - now) / 1000));
   return (
-    <div class="lead-overlay" role="status" aria-live="assertive">
+    <div class="lead-overlay" role="status" aria-live="polite" aria-atomic="true">
       <span class="lead-label">공방 시작까지</span>
       <span class="lead-num">{s}</span>
+      {hint ? <span class="lead-hint">{hint}</span> : null}
     </div>
   );
 }
 
+/** 바닥(최신 줄)에서 이 거리 안이면 '맨 아래를 보는 중'으로 본다 */
+const STICK_PX = 24;
+
 function Transcript({ lines, characters, me, turnIndex }: { lines: RoleDebateView['lines']; characters: { A: string; B: string }; me: Role; turnIndex: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  /** 사용자가 맨 아래(최신 줄)를 보고 있는가 — 스크롤할 때마다 갱신. 처음엔 맨 아래. */
+  const stuck = useRef(true);
   const count = lines.length;
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // 맨 아래 근처에 있을 때만 따라 내려간다
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
-  }, [count]);
+    const onScroll = () => {
+      stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
+    };
+    // 상자 크기가 바뀌면(회전·창 크기·키보드) 맨 아래를 보던 사람은 계속 맨 아래에 붙여 둔다
+    const reflow = () => {
+      if (stuck.current) el.scrollTop = el.scrollHeight;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(reflow) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', reflow);
+    window.addEventListener('orientationchange', reflow);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      ro?.disconnect();
+      window.removeEventListener('resize', reflow);
+      window.removeEventListener('orientationchange', reflow);
+    };
+  }, []);
+
+  // 새 줄이 오거나 턴이 바뀌어 줄 높이가 달라져도, 맨 아래를 보던 사람만 따라 내려간다
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && stuck.current) el.scrollTop = el.scrollHeight;
+  }, [count, turnIndex]);
+
   return (
     <Panel title={`원문 (${count}줄)`} id="transcript" className="transcript-panel">
       <div class="lines transcript" ref={ref} tabIndex={0} aria-label="공방 원문" role="log" aria-live="off">
         {count === 0 ? <p class="muted">아직 줄이 없어요. 첫 턴에 첫 줄이 올라와요.</p> : null}
         {lines.map((l) => (
-          <LineRow key={l.seq} line={l} characters={characters} myRole={me} className={l.turn === turnIndex - 1 ? 'fresh' : ''} />
+          <LineRow key={l.seq} line={l} characters={characters} myRole={me} fresh={l.turn === turnIndex - 1} />
         ))}
       </div>
     </Panel>
@@ -73,7 +107,7 @@ function Resources({ d, me, r }: { d: RoleDebateView; me: Role; r: RoundView }) 
         <RoleBadge role={me} name={r.characters[me]} me small />
         <TokenMeter left={d.tokens[me]} total={BURST_TOKENS} label="연타 토큰" />
         <div class="meter">
-          <span class="meter-label">남은 질문</span>
+          <span class="meter-label">남은 선서 질문</span>
           <span class="meter-num">
             {MAX_QUESTIONS - d.questionsAsked[me]}/{MAX_QUESTIONS}
           </span>
@@ -83,7 +117,7 @@ function Resources({ d, me, r }: { d: RoleDebateView; me: Role; r: RoundView }) 
         <RoleBadge role={opp} name={r.characters[opp]} small />
         <TokenMeter left={d.tokens[opp]} total={BURST_TOKENS} label="연타 토큰" />
         <div class="meter">
-          <span class="meter-label">남은 질문</span>
+          <span class="meter-label">남은 선서 질문</span>
           <span class="meter-num">
             {MAX_QUESTIONS - d.questionsAsked[opp]}/{MAX_QUESTIONS}
           </span>
@@ -156,12 +190,18 @@ export function DebateRole({ view }: { view: GameView }) {
     if (parts.length) client.announce(parts.join('. '));
   }, [d.lines.length, d.turnIndex]);
 
+  // 내 턴 마감 5초 전 한 번 알림 (화면의 '곧 마감' 꼬리표와 같은 시점)
+  const urgentMine = mine && started && !d.composer.submitted && d.turnDeadline - now > 0 && d.turnDeadline - now <= 5000;
+  useOnChange(urgentMine, (v) => {
+    if (v) client.announce('내 턴 5초 남았어요.');
+  });
+
   return (
     <div class="screen debate">
       <ScreenTitle sub={`${r.caseTitle} · 공방${d.accessible ? ' · 접근성 모드 25초/턴' : ''}`}>
         턴 {turnShown}/{d.schedule.length}
       </ScreenTitle>
-      <LeadOverlay startedAt={d.startedAt} now={now} />
+      <LeadOverlay startedAt={d.startedAt} now={now} hint="지금 첫 턴 초안을 써 둘 수 있어요" />
       <div class="turnbar" role="group" aria-label="턴 상태">
         <div class={`turn-who ${mine ? 'mine' : 'theirs'}`}>
           {speaker ? (
@@ -187,17 +227,17 @@ export function DebateRole({ view }: { view: GameView }) {
         </div>
         <div class="col">
           <Composer d={d} now={now} cards={r.secret?.myQuestions ?? []} />
-          <Panel title="자원" id="res">
+          <Panel title="자원" id="res" className="res-panel">
             <Resources d={d} me={me} r={r} />
           </Panel>
           {r.secret ? (
-            <details class="panel details">
+            <details class="panel details facts-details">
               <summary>내 비밀 사실표 보기</summary>
               <SecretFacts r={r} facts={r.secret.facts} />
             </details>
           ) : null}
-          <p class="muted small">
-            배역: <RoleBadge role="A" name={`${r.characters.A}`} small /> {nicknameOf(view, r.roles.A)} · <RoleBadge role="B" name={r.characters.B} small />{' '}
+          <p class="muted small roles-note">
+            배역: <RoleBadge role="A" name={`${r.characters.A} 역`} small /> {nicknameOf(view, r.roles.A)} · <RoleBadge role="B" name={`${r.characters.B} 역`} small />{' '}
             {nicknameOf(view, r.roles.B)}
           </p>
         </div>

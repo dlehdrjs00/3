@@ -843,11 +843,19 @@ async function round2(prev) {
   const cast = castOf(desk);
   const { A, B, J, r } = cast;
   const p1 = prev.cast;
-  check('R2-1', '2판 역할 교대 (SPEC 1.1: A=입장 3번, B=1번, 배심원=2번) — 이전 배심원이 배역 A가 됨', A === ipad && B === desk && J.length === 1 && J[0] === pixel && p1.J[0] === A, {
-    prev: { A: p1.A.name, B: p1.B.name, J: p1.J.map((x) => x.name) },
-    now: { A: A?.name, B: B?.name, J: J.map((x) => x?.name) },
+  // SPEC 1.1: 후보 순서 p[2], p[0] → 두 배역, p[1] 배심원. A/B 라벨은 사람 기준 첫 발언 공정성(첫 발언 횟수가 적은 사람이 첫 발언 배역)
+  const firstPerson0 = findBySeat(p1.r.roles[p1.r.firstSpeaker]);
+  const firstPerson1 = findBySeat(r.roles[r.firstSpeaker]);
+  check('R2-1', '2판 역할 교대 (SPEC 1.1: 배역 = 입장 3번·1번, 배심원 = 입장 2번) — 이전 배심원이 배역이 됨', new Set([A, B]).size === 2 && [A, B].includes(ipad) && [A, B].includes(desk) && J.length === 1 && J[0] === pixel && [A, B].includes(p1.J[0]), {
+    prev: { A: p1.A.name, B: p1.B.name, J: p1.J.map((x) => x.name), first: firstPerson0?.name },
+    now: { A: A?.name, B: B?.name, J: J.map((x) => x?.name), first: firstPerson1?.name },
   });
-  check('R2-2', '2판 첫 발언자 B(판마다 교대), 튜토리얼 없음', r.firstSpeaker === 'B' && r.briefing?.tutorial === false && (await countOf(desk, '.tutorial')) === 0, { firstSpeaker: r.firstSpeaker, tutorial: r.briefing?.tutorial });
+  check('R2-2', `2판 첫 발언 배역 ${r.firstSpeaker}(배역 기준 교대) · 첫 발언자는 1판과 다른 사람(${firstPerson1?.name}, 사람 기준 공정) · 튜토리얼 없음`, r.firstSpeaker === 'B' && firstPerson1 !== firstPerson0 && firstPerson1 === ipad && r.briefing?.tutorial === false && (await countOf(desk, '.tutorial')) === 0, {
+    firstSpeaker: r.firstSpeaker,
+    firstPerson0: firstPerson0?.name,
+    firstPerson1: firstPerson1?.name,
+    tutorial: r.briefing?.tutorial,
+  });
   await briefingChecks(cast, 1);
   const factTexts1 = A.view.round.secret.facts.map((f) => f.text);
   await shotAll('11-r2-briefing', { rotate: true });
@@ -857,24 +865,35 @@ async function round2(prev) {
   await waitStage(players, 'debate', { roundIndex: 1, timeout: 10_000 });
   const F = findBySeat(r.roles[r.firstSpeaker]);
   const S = F === A ? B : A;
-  // 턴 1 (F): 강제 질문 1개 (최소 제출)
-  await pickQuestion(F, 1, 0);
+  // 턴 1 (F): 강제 질문 1개 (최소 제출). 키보드는 카운트다운 중 초안, 터치는 카운트다운 오버레이(F3) 때문에 턴이 열린 뒤 선택
+  if (F.input === 'keyboard') await pickQuestion(F, 1, 0);
   await waitTurnOpen(F, 0);
+  if (F.input !== 'keyboard') await pickQuestion(F, 1, 0);
   await submitNow(F, { enterInPlace: true });
   await waitLines(F, 1);
   // 턴 2 (S): 선서 답
   await waitTurnOpen(S, 1);
   await submitNow(S);
   const lines = await waitLines(S, 2);
-  check('R2-3', '2판 최소 제출: 턴 1 질문(키보드) · 턴 2 선서 답(tap) (턴 6 한글 IME 시험 외 나머지는 시간 초과 자동 확정)', lines[0].kind === 'question' && lines[1].kind === 'answer' && !lines[0].auto && !lines[1].auto, lines.map((l) => `${l.seq}${l.speaker}:${l.kind}:${l.text}`));
+  check('R2-3', `2판 최소 제출: 턴 1 질문(${F.name}) · 턴 2 선서 답(${S.name}) (터치 배역의 한글 IME 시험 1줄 외 나머지는 시간 초과 자동 확정)`, lines[0].kind === 'question' && lines[1].kind === 'answer' && !lines[0].auto && !lines[1].auto, lines.map((l) => `${l.seq}${l.speaker}:${l.kind}:${l.text}`));
   await sleep(500);
   await shotAll('12-r2-debate', { rotate: true });
-  // 턴 6 (S, iPad 터치): 한글 조합 시험 (턴 3은 강제 질문 시간 초과 → 중립 질문 자동, 턴 5는 밀린 답 자동)
-  await waitTurnOpen(S, 5);
-  await imeFreeLine(S, { id: 'E4-6', prefix: '난 영수증 안 버', steps: ['\u{3139}', '렬', '렸'], commit: '렸', suffix: '어' });
+  // 터치 배역(iPad)의 첫 '자유 줄 가능' 턴에 한글 조합 시험 (밀린 답·강제 질문 턴은 건너뜀 → 시간 초과 자동)
+  const T = [A, B].find((p) => p.input === 'touch');
+  const myRole = T === A ? 'A' : 'B';
+  let imeDone = false;
+  for (let t = 2; t < 11 && !imeDone; t++) {
+    if (debateOf(T).schedule[t] !== myRole) continue;
+    await waitTurnOpen(T, t);
+    const c = debateOf(T).composer;
+    if (c.mustAnswerFirst || c.mustAskQuestion) continue;
+    await imeFreeLine(T, { id: 'E4-6', prefix: '난 영수증 안 버', steps: ['\u{3139}', '렬', '렸'], commit: '렸', suffix: '어' });
+    imeDone = true;
+  }
+  if (!imeDone) check('E4-6', '터치 배역의 자유 줄 턴을 찾지 못함', false, null, T.name);
   await waitStage(players, 'cut', { roundIndex: 1, timeout: 170_000 });
   const all = A.view.round.cut.lines;
-  check('R2-4', `2판 공방 종료 ${all.length}줄 (자동 ${all.filter((l) => l.auto).length}줄, 턴 4 강제 질문 시간 초과 → 중립 질문 자동), 독점 창 없음`, all.length === 12 && noMonopoly(all).ok && all.filter((l) => l.auto).length === 9 && all[3].auto && all[3].kind === 'question', all.map((l) => `${l.seq}${l.speaker}${l.auto ? '*' : ''}:${l.kind}`).join(' '));
+  check('R2-4', `2판 공방 종료 ${all.length}줄 (자동 ${all.filter((l) => l.auto).length}줄, 턴 4 강제 질문 시간 초과 → 중립 질문 자동), 독점 창 없음`, all.length === 12 && noMonopoly(all).ok && all.filter((l) => l.auto).length === 12 - 3 && all[3].auto && all[3].kind === 'question', all.map((l) => `${l.seq}${l.speaker}${l.auto ? '*' : ''}:${l.kind}`).join(' '));
 
   const vs = A.view.round.cut.validStarts;
   const kb = F.input === 'keyboard' ? F : S;

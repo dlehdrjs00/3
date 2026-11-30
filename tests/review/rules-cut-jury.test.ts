@@ -256,8 +256,8 @@ describe('원문 공개: 투표 잠김 후 두 창·연결선(answersSeq)·두 �
     for (const j of s.round!.jurors) x = ok(x, j, 'submitBallot', { issueA: 'false', issueB: 'true', apology: 'B' }, s.round!.jury!.startedAt + 1);
     const views = x.players.map((p) => viewOf(x, p.seatId).round!.reveal!);
     for (const v of views) {
-      const { myRevisedApology: _m, ...rest } = v;
-      const { myRevisedApology: _n, ...base } = views[0]!;
+      const { myRevisedApology: _m, myFirstApology: _f, ...rest } = v;
+      const { myRevisedApology: _n, myFirstApology: _g, ...base } = views[0]!;
       expect(rest).toEqual(base);
     }
     const rv = views[0]!;

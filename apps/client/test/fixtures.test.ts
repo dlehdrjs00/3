@@ -5,8 +5,8 @@ import { FIXTURE_NAMES, buildFixture } from '../src/fixtures/index';
 const NOW = 1_800_000_000_000;
 
 describe('개발용 픽스처', () => {
-  it('16개 이름이 모두 있다', () => {
-    expect(FIXTURE_NAMES).toHaveLength(16);
+  it('17개 이름이 모두 있다', () => {
+    expect(FIXTURE_NAMES).toHaveLength(17);
   });
 
   for (const name of FIXTURE_NAMES) {

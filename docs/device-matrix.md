@@ -33,8 +33,8 @@ cd /home/user/3 && node tests/e2e/layouts.mjs --no-build      # full-round와 �
 | Android Chrome 세로 | full-round (주 기기) | `devices['Pixel 7']` 412×839, Android Chrome UA, isMobile·hasTouch | `locator.tap()`, 글자는 `keyboard.type` | 1판 배역 B, 2판 배심원 |
 | Android Chrome 가로 | layouts (새 컨텍스트) + full-round (같은 페이지 회전) | `devices['Pixel 7 landscape']` 863×360 | tap | layouts 배심원 / full-round 1판 배역·2판 배심원 화면 회전 촬영 |
 | iPad Safari 세로 | layouts (새 컨텍스트) + full-round (회전) | `devices['iPad (gen 7)']` 810×1080, iPad Safari UA — **엔진은 Chromium** | tap | layouts 배역 B / full-round 1판 배심원·2판 배역 화면 회전 촬영 |
-| iPad Safari 가로 | full-round (주 기기) | `devices['iPad (gen 7) landscape']` 1080×810 — **엔진은 Chromium** | tap | 1판 배심원, 2판 배역 A |
-| 데스크톱 | full-round (방장) + layouts (방장) | 1280×800 | full-round: **키보드만**(Tab/Shift+Tab/Enter/Space/화살표, 마우스 없음) · layouts: 마우스 | 1판 배역 A, 2판 배역 B, 방장 |
+| iPad Safari 가로 | full-round (주 기기) | `devices['iPad (gen 7) landscape']` 1080×810 — **엔진은 Chromium** | tap | 1판 배심원, 2판 배역 B(첫 발언) |
+| 데스크톱 | full-round (방장) + layouts (방장) | 1280×800 | full-round: **키보드만**(Tab/Shift+Tab/Enter/Space/화살표, 마우스 없음) · layouts: 마우스 | 1판 배역 A(첫 발언), 2판 배역 A, 방장 |
 
 '회전'은 같은 페이지에서 `setViewportSize`로 뷰포트를 바꿔 다시 그린 것(회전 이벤트·`screen.orientation`은 흉내 내지 않음).
 
@@ -93,14 +93,14 @@ cd /home/user/3 && node tests/e2e/layouts.mjs --no-build      # full-round와 �
 8. **iPad + 외장 키보드(Magic Keyboard)**, **Android + 블루투스 키보드**로 Tab/Enter 조작.
 9. **데스크톱 실브라우저**: Safari(WebKit)·Firefox에서 `<dialog>` 포커스 가두기, `:focus-visible` 테두리, `:has()` 선택자 스타일(모드 알약·라디오 알약 포커스 표시가 `:has(input:focus-visible)`에 의존).
 
-## 3. 이번 실행 결과 요약 (2026-11-30)
+## 3. 이번 실행 결과 요약 (2026-11-30, HEAD `008af5f` + 작업 트리 변경 기준)
 
 | 스크립트 | 검사 | 스크린샷 | 소요 | 콘솔·페이지 오류 | 가로 넘침 |
 |---|---|---|---|---|---|
-| `node tests/e2e/full-round.mjs` | 87개 전부 통과 | 70장 (세 기기 + 회전 두 방향) | 382초 | 0 | 0 |
-| `node tests/e2e/layouts.mjs --no-build` (동시 실행) | 12개 전부 통과 | 30장 | 190초 | 0 | 0 |
+| `node tests/e2e/full-round.mjs` | 87개 전부 통과 | 70장 (세 기기 + 회전 두 방향) | 381초 | 0 | 0 |
+| `node tests/e2e/layouts.mjs --no-build` | 12개 전부 통과 | 30장 | 190초 | 0 | 0 |
 
-- 완주 내용: 3명(데스크톱 키보드 방장 · Pixel 7 세로 터치 · iPad 가로 터치)이 2판 완주. 1판 '지갑과 설거지'(A=데스크톱, B=Pixel, 배심원=iPad), 2판 '단체 과제 파일'(A=iPad, B=데스크톱, 배심원=Pixel — 이전 배심원이 배역이 됨), 두 판 모두 순위 반영, 종료 순위표가 판 점수 합계와 일치.
-- 재접속 시간(로컬 서버): Pixel 새로고침 → resume 응답 47ms, 작성기 표시 123ms · iPad 세로 158ms · 방장 168ms · 다른 기기로 넘겨받기 169ms, 되찾기 152ms.
+- 완주 내용: 3명(데스크톱 키보드 방장 · Pixel 7 세로 터치 · iPad 가로 터치)이 2판 완주. 1판 '지갑과 설거지'(A=데스크톱, B=Pixel, 배심원=iPad), 2판 '단체 과제 파일'(A=데스크톱, B=iPad, 배심원=Pixel — 이전 배심원 iPad가 배역이 되고, SPEC 1.1 사람 기준 공정 규칙대로 1판에 먼저 말하지 않은 iPad가 첫 발언), 두 판 모두 순위 반영, 종료 순위표(동점 공동 1위 표시 포함)가 판 점수 합계와 일치.
+- 재접속 시간(로컬 서버): Pixel 새로고침 → resume 응답 31ms, 작성기 표시 82ms · iPad 세로 148ms · 방장 151ms · 다른 기기로 넘겨받기 181ms, 되찾기 154ms.
 - 관찰(합격 조건 아님): F1 측정값은 `report.json`의 `metrics`, F2는 `observations` O1, F3은 `layouts-report.json`의 `observations` O2.
 - 이 문서의 '에뮬레이션' 판정은 위 실행 기준이다. 실기기 판정은 2절의 사람 검증으로만 채운다.

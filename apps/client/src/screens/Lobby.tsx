@@ -49,9 +49,11 @@ export function Lobby({ view }: { view: GameView }) {
       <ScreenTitle sub="친구들이 모이면 시작해요">로비</ScreenTitle>
       <div class="lobby-grid">
         <Panel title="방 코드" id="code" className="room-code-panel">
-          <p class="room-code mono" aria-label={`방 코드 ${view.roomCode.split('').join(' ')}`}>
+          {/* 낭독기는 한 글자씩 읽도록 따로 (p에 aria-label은 무시되는 경우가 많다) */}
+          <p class="room-code mono" aria-hidden="true">
             {view.roomCode}
           </p>
+          <p class="sr-only">{`방 코드 ${view.roomCode.split('').join(' ')}`}</p>
           <button
             type="button"
             class="btn"

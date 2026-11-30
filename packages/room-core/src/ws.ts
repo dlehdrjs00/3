@@ -34,6 +34,29 @@ export interface AttachOptions {
   maxBufferedBytes?: number;
   /** 종료 시 1001로 닫은 뒤 강제 종료까지 기다리는 시간(ms, 기본 500) */
   closeGraceMs?: number;
+  /** IP당 방 만들기 속도 제한 (기본 버스트 10, 6초에 1개 = 분당 10개) */
+  createRateLimit?: RateLimitOptions;
+  /** IP당 동시 연결 상한 (기본 64) */
+  maxConnectionsPerIp?: number;
+  /**
+   * 루프백(127.0.0.1, ::1)에도 IP 한도(연결 수·방 만들기)를 적용할지 (기본 false: 같은 컴퓨터의 개발·테스트는 면제).
+   * LAN 파티에서는 기기마다 IP가 달라 기기 단위로 제한된다.
+   */
+  limitLoopback?: boolean;
+  /**
+   * 허용할 Origin 판정. 기본: Origin 헤더가 없거나(브라우저 외 클라이언트), Origin의 host가 요청 Host 헤더와 같을 때만.
+   * 개발 서버(Vite 프록시)는 Host를 바꿔 전달하므로 그대로 통과한다.
+   */
+  allowOrigin?: (origin: string | undefined, host: string | undefined) => boolean;
+}
+
+function defaultAllowOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === (host ?? '');
+  } catch {
+    return false;
+  }
 }
 
 export interface WebSocketAttachment {
@@ -44,6 +67,7 @@ export interface WebSocketAttachment {
 }
 
 const DEFAULT_RATE: RateLimitOptions = { perSecond: 20, burst: 20 };
+const DEFAULT_CREATE_RATE: RateLimitOptions = { perSecond: 1 / 6, burst: 10 };
 /** 실제 프레임 상한. 이보다 작은 초과분은 error 응답, 더 큰 것은 ws가 연결을 끊는다. */
 const HARD_MAX_PAYLOAD = MAX_MESSAGE_BYTES * 4;
 const REQ_ID_MAX = 128;
@@ -83,6 +107,7 @@ class TokenBucket {
 
 interface Conn {
   ws: WebSocket;
+  ip: string;
   session: Session | null;
   alive: boolean;
   bucket: TokenBucket;
@@ -97,6 +122,14 @@ export function attachWebSocket(server: HttpServer, manager: RoomManager, option
   const maxBuffered = options.maxBufferedBytes ?? 4 * 1024 * 1024;
   /** 좌석별 버킷: 재접속해도 초기화되지 않게 좌석 기준으로 둔다 */
   const seatBuckets = new Map<string, TokenBucket>();
+  const createRate = options.createRateLimit ?? DEFAULT_CREATE_RATE;
+  const maxPerIp = options.maxConnectionsPerIp ?? 64;
+  const limitLoopback = options.limitLoopback ?? false;
+  const allowOrigin = options.allowOrigin ?? defaultAllowOrigin;
+  const isLimitedIp = (ip: string) => limitLoopback || !/^(127\.|::1$|::ffff:127\.)/.test(ip);
+  /** IP별 방 만들기 버킷, IP별 연결 수 */
+  const createBuckets = new Map<string, TokenBucket>();
+  const ipConns = new Map<string, number>();
   const conns = new Set<Conn>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: HARD_MAX_PAYLOAD, clientTracking: false });
   const realNow = () => Date.now();
@@ -110,8 +143,29 @@ export function attachWebSocket(server: HttpServer, manager: RoomManager, option
       socket.destroy();
       return;
     }
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (!allowOrigin(origin, req.headers.host)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const ip = req.socket.remoteAddress ?? '?';
+    if (isLimitedIp(ip) && (ipConns.get(ip) ?? 0) >= maxPerIp) {
+      socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   };
+
+  function keyedBucket(map: Map<string, TokenBucket>, key: string, rate: RateLimitOptions): TokenBucket {
+    let b = map.get(key);
+    if (!b) {
+      b = new TokenBucket(rate, realNow());
+      map.set(key, b);
+    }
+    return b;
+  }
   server.on('upgrade', onUpgrade);
 
   function send(conn: Conn, msg: ServerMessage): void {
@@ -195,24 +249,33 @@ export function attachWebSocket(server: HttpServer, manager: RoomManager, option
         if (typeof m.gameId !== 'string') {
           return send(conn, { t: 'join-error', reqId, code: 'bad-request', message: ERR.badRequest });
         }
-        // 한 연결에는 세션이 하나뿐: 새로 들어가기 전에 기존 세션을 정리한다.
-        const previous = activeSession(conn);
-        if (previous) {
-          conn.session = null;
-          manager.disconnect(previous);
+        if (m.t === 'create' && isLimitedIp(conn.ip) && !keyedBucket(createBuckets, conn.ip, createRate).take(now)) {
+          return send(conn, { t: 'join-error', reqId, code: 'rate-limited', message: ERR.rateLimited });
         }
-        if (m.t === 'create') return finishJoin(conn, reqId, manager.create(m.gameId, m.nickname, conn.sink));
-        if (m.t === 'join') return finishJoin(conn, reqId, manager.join(m.gameId, m.roomCode, m.nickname, conn.sink));
-        return finishJoin(conn, reqId, manager.resume(m.gameId, m.roomId, m.seatId, m.reconnectKey, conn.sink));
+        // 복귀 반복에 따른 커밋 증폭은 RoomManager의 presenceGraceMs(끊김 커밋 지연)가 막는다.
+        // 좌석 기준 복귀 제한은 두지 않는다: 좌석 id는 모두에게 보이므로, 틀린 키 연타로 남의 정상 복귀를 막는 수단이 된다.
+        // 한 연결에는 세션이 하나뿐: 새 입장이 "성공했을 때만" 기존 세션을 정리한다(잘못된 요청으로 내 좌석이 끊기지 않게).
+        const previous = activeSession(conn);
+        const res =
+          m.t === 'create'
+            ? manager.create(m.gameId, m.nickname, conn.sink)
+            : m.t === 'join'
+              ? manager.join(m.gameId, m.roomCode, m.nickname, conn.sink)
+              : manager.resume(m.gameId, m.roomId, m.seatId, m.reconnectKey, conn.sink);
+        if (res.ok && previous && previous !== res.session) manager.disconnect(previous);
+        return finishJoin(conn, reqId, res);
       }
       default:
         return send(conn, { t: 'error', code: 'bad-message', message: ERR.badMessage });
     }
   }
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, req?: IncomingMessage) => {
+    const ip = req?.socket.remoteAddress ?? '?';
+    ipConns.set(ip, (ipConns.get(ip) ?? 0) + 1);
     const conn: Conn = {
       ws,
+      ip,
       session: null,
       alive: true,
       bucket: new TokenBucket(connRate, realNow()),
@@ -242,6 +305,9 @@ export function attachWebSocket(server: HttpServer, manager: RoomManager, option
     });
     ws.on('close', () => {
       conns.delete(conn);
+      const left = (ipConns.get(conn.ip) ?? 1) - 1;
+      if (left <= 0) ipConns.delete(conn.ip);
+      else ipConns.set(conn.ip, left);
       const session = conn.session;
       conn.session = null;
       if (session) manager.disconnect(session);

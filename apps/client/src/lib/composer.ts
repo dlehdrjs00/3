@@ -264,10 +264,11 @@ export function submitGate(
   return { enabled: true, label: ev.burst ? '연타 제출 (2줄 · 토큰 1개)' : '제출 (1줄)', reason: null, locked: false };
 }
 
+/** 작성기의 줄 종류 이름 — 게임 용어(선서 답 / 선서 질문 / 자유 줄)와 같게 */
 export const MODE_LABEL: Record<LineMode, string> = {
   answer: '선서 답',
-  question: '질문 카드',
-  free: '자유 입력',
+  question: '선서 질문',
+  free: '자유 줄',
 };
 
 export { MODE_ORDER };

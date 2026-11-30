@@ -46,6 +46,17 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Tab·scrollIntoView로 옮겨 간 요소가 하단 조작 막대(.dock) 뒤에 숨지 않게 */
+  scroll-padding-bottom: calc(var(--dock-h, 0px) + 12px);
+}
+/* 공방 화면: 위에 붙는 턴 막대 뒤로 포커스가 숨지 않게 */
+html:has(.debate .turnbar) {
+  scroll-padding-top: 150px;
+}
+@media (max-height: 520px) {
+  html:has(.debate .turnbar) {
+    scroll-padding-top: 8px;
+  }
 }
 
 body {
@@ -241,7 +252,7 @@ ol {
   max-width: 1240px;
   margin: 0 auto;
   flex: 1;
-  padding: 12px max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: 12px max(16px, env(safe-area-inset-right)) calc(88px + var(--dock-h, 0px) + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .screen {
@@ -387,7 +398,8 @@ details.panel > summary::-webkit-details-marker {
   width: var(--tap);
   font-size: 1.4rem;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   background: #ebe6de;
   border-color: #d5cdc0;
   color: #645d53;
@@ -721,6 +733,28 @@ details.panel > summary::-webkit-details-marker {
   border: 2px dashed var(--b);
   white-space: normal;
 }
+/* 공개 원문: 캡처에 든 줄마다 붙는 짧은 표시 (A = 실선, B = 점선) */
+.cap-marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tag-cap-mark-A {
+  color: var(--a);
+  background: var(--a-soft);
+  border: 2px solid var(--a);
+}
+.tag-cap-mark-B {
+  color: var(--b);
+  background: var(--b-soft);
+  border: 2px dashed var(--b);
+}
+/* 직전 턴에 올라온 줄 */
+.tag-fresh {
+  color: var(--ink-2);
+  background: #fff;
+  border-style: dotted;
+}
 
 /* ───────── 원문 줄 ───────── */
 
@@ -942,7 +976,8 @@ details.panel > summary::-webkit-details-marker {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  /* 하단 조작 막대·화면 키보드 위에 뜬다 */
+  bottom: calc(12px + var(--dock-h, 0px) + var(--kb, 0px) + env(safe-area-inset-bottom));
   z-index: 60;
   pointer-events: none;
   display: flex;
@@ -1447,6 +1482,10 @@ details.panel > summary::-webkit-details-marker {
     position: static;
   }
 }
+/* 화면 키보드가 떠 있으면 남는 높이가 적으니 턴 막대를 풀어 입력란 자리를 만든다 (시간은 하단 막대에 보임) */
+html[data-kb] .turnbar {
+  position: static;
+}
 .turn-who {
   display: flex;
   flex-wrap: wrap;
@@ -1483,9 +1522,29 @@ details.panel > summary::-webkit-details-marker {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 4px;
 }
+/* 좁은 폰: 12칸을 한 줄로 유지하되 칸을 낮게 (A/B 글자 + 상태 글자는 남기고 모양 기호만 뺀다) */
 @media (max-width: 520px) {
+  .turnbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .turn-who {
+    font-size: 1rem;
+  }
   .pulse {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .pulse-cell {
+    min-height: 34px;
+    border-width: 1.5px;
+    border-radius: 6px;
+  }
+  .pulse-cell .pulse-shape {
+    display: none;
+  }
+  .pulse-cell .pulse-state {
+    font-size: 0.62rem;
+    letter-spacing: -0.02em;
   }
 }
 .pulse-cell {
@@ -1556,26 +1615,43 @@ details.panel > summary::-webkit-details-marker {
     box-shadow: 0 0 0 5px rgba(143, 29, 23, 0);
   }
 }
+/* 공방 시작 카운트다운: 화면을 덮지 않는 배너. 터치가 그대로 아래로 통과해 초안을 쓸 수 있다. */
 .lead-overlay {
   position: fixed;
-  inset: 0;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 50;
-  background: rgba(27, 25, 21, 0.82);
-  color: #fff;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0 12px;
+  padding: 8px 20px;
+  border-radius: 16px;
+  background: rgba(27, 25, 21, 0.92);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
 .lead-label {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   font-weight: 700;
 }
 .lead-num {
-  font-size: 6rem;
+  font-size: 3rem;
   font-weight: 900;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lead-hint {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffd27a;
 }
 .debate-grid {
   display: grid;
@@ -1598,6 +1674,36 @@ details.panel > summary::-webkit-details-marker {
 @media (max-height: 520px) {
   .transcript {
     max-height: 70vh;
+  }
+}
+/*
+ * 한 단(좁은 화면): 원문 → 작성기 → 내 대기열 → 자원 → 사실표 순.
+ * 제출 버튼은 하단 막대(.dock)에 있어 스크롤 없이 누를 수 있고, 원문 상자는 낮춰 작성기가 빨리 나오게 한다.
+ */
+@media (max-width: 759px) {
+  .debate-grid > .col {
+    display: contents;
+  }
+  .debate-grid .transcript-panel {
+    order: 1;
+  }
+  .debate-grid .composer {
+    order: 2;
+  }
+  .debate-grid .queue-panel {
+    order: 3;
+  }
+  .debate-grid .res-panel {
+    order: 4;
+  }
+  .debate-grid .facts-details {
+    order: 5;
+  }
+  .debate-grid .roles-note {
+    order: 6;
+  }
+  .transcript {
+    max-height: min(42vh, 520px);
   }
 }
 .resources {
@@ -1786,8 +1892,113 @@ details.panel > summary::-webkit-details-marker {
 .counter.over::before {
   content: '\26A0 ';
 }
-.submit-row .field-help {
-  margin-top: 6px;
+/* ───────── 핵심 조작 막대 (.dock: 제출·봉인·투표 제출) ───────── */
+.dock {
+  position: sticky;
+  bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom));
+  z-index: 15;
+  background: var(--surface);
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.dock-main {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.dock-main .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dock-reason {
+  margin: 4px 0 0;
+}
+/* 남은 시간 칩: 넓은 화면에서는 위의 큰 시계로 충분해서 숨긴다 */
+.dock-time {
+  display: none;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.6rem;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 2px solid var(--line-strong);
+  background: var(--surface-2);
+  line-height: 1.15;
+}
+.dock-time-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dock-time-num {
+  font-size: 1.2rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.dock-time.mine {
+  border-color: var(--accent);
+}
+.dock-time.urgent {
+  border-color: var(--danger);
+  border-style: dashed;
+  background: var(--danger-soft);
+}
+.dock-time.urgent .dock-time-label,
+.dock-time.urgent .dock-time-num {
+  color: var(--danger);
+}
+/* 하단 고정 (.dock-fixed: Dock이 matchMedia로 붙인다 — 기본은 폰 세로·가로). 화면 키보드가 뜨면 그 위로(--kb). */
+.dock.dock-fixed {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  z-index: 40;
+  margin: 0;
+  padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border-top: 2px solid var(--ink);
+  box-shadow: 0 -6px 18px rgba(40, 30, 20, 0.16);
+}
+.dock.dock-fixed > * {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.dock-fixed .dock-time {
+  display: flex;
+}
+/* 폰 가로: 높이가 귀하니 한 줄로 (시간 · 버튼 · 이유) */
+@media (max-height: 520px) and (min-width: 600px) {
+  .dock.dock-fixed {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .dock.dock-fixed > * {
+    margin: 0;
+  }
+  .dock-fixed .dock-main {
+    flex: 1 1 60%;
+  }
+  .dock-fixed .dock-main .btn-large {
+    min-height: var(--tap);
+    font-size: 1rem;
+  }
+  .dock-fixed .dock-reason {
+    flex: 1 1 40%;
+  }
+}
+/* 화면 키보드가 떠 있을 때는 막대를 최소로 */
+html[data-kb] .dock-reason {
+  display: none;
+}
+html[data-kb] .dock-main .btn-large {
+  min-height: var(--tap);
 }
 
 .wait-panel {
@@ -1870,6 +2081,16 @@ details.panel > summary::-webkit-details-marker {
   border-radius: 50%;
   background: currentColor;
 }
+.cut-mark.in::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -5px;
+  bottom: -5px;
+  border-radius: 3px;
+  background: currentColor;
+}
 .cut-mark.none::after {
   content: '';
   position: absolute;
@@ -1925,7 +2146,8 @@ details.panel > summary::-webkit-details-marker {
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
-@media (min-width: 1100px) {
+/* iPad 가로(1024~1180px)부터 두 장 | 투표를 나란히 */
+@media (min-width: 1000px) {
   .jury-grid {
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
     align-items: start;
@@ -2000,8 +2222,31 @@ details.panel > summary::-webkit-details-marker {
 .cut-card-head.col-1 .card-label {
   color: var(--c2);
 }
+/* 두 장 사이 가려진 구간 띠. 좁은 화면(위아래 배치)에서는 ㉠ 장과 ㉡ 장 사이에 놓는다. */
 .gap-band {
-  display: none;
+  margin: 4px 0;
+  text-align: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 800;
+  color: var(--ink-2);
+  background: repeating-linear-gradient(135deg, #ece7df, #ece7df 8px, #ddd6ca 8px, #ddd6ca 16px);
+  border: 2px dashed #b9af9f;
+}
+.jury-cards .cut-card-head.col-0 {
+  order: 1;
+}
+.jury-cards .cut-card.col-0 {
+  order: 2;
+}
+.jury-cards .gap-band {
+  order: 3;
+}
+.jury-cards .cut-card-head.col-1 {
+  order: 4;
+}
+.jury-cards .cut-card.col-1 {
+  order: 5;
 }
 .line.overlap {
   background: #fff7d9;
@@ -2036,14 +2281,7 @@ details.panel > summary::-webkit-details-marker {
   }
   .gap-band {
     margin: 6px 0;
-    display: block;
-    text-align: center;
     padding: 10px;
-    border-radius: 8px;
-    font-weight: 800;
-    color: var(--ink-2);
-    background: repeating-linear-gradient(135deg, #ece7df, #ece7df 8px, #ddd6ca 8px, #ddd6ca 16px);
-    border: 2px dashed #b9af9f;
   }
 }
 .ballot .radio-group {
@@ -2346,7 +2584,16 @@ details.panel > summary::-webkit-details-marker {
 
 /* 좁은 폰 */
 @media (max-width: 480px) {
+  /* 좁은 폰: 상표 글자는 숨기되 낭독기에는 남긴다. 단계는 화면 제목에 있으니 상태 바에서 뺀다. */
   .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .status-items .status-item:nth-child(3) {
     display: none;
   }
   .room-code {
@@ -2354,6 +2601,43 @@ details.panel > summary::-webkit-details-marker {
   }
   .countdown.big .countdown-value {
     font-size: 1.7rem;
+  }
+}
+
+/* 낮은 화면(폰 가로, 높이 ≤ 520px): 머리글·턴 막대를 줄여 본문이 첫 화면에 더 들어오게 */
+@media (max-height: 520px) {
+  .statusbar-inner {
+    min-height: 44px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .main {
+    padding-top: 8px;
+  }
+  .screen {
+    gap: 8px;
+  }
+  .screen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+  }
+  .screen-head h1 {
+    font-size: 1.3rem;
+  }
+  .turnbar {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .turnbar .countdown.big .countdown-value {
+    font-size: 1.6rem;
+  }
+  .pulse-cell {
+    min-height: 30px;
+  }
+  .pulse-cell .pulse-shape {
+    display: none;
   }
 }
 
@@ -2403,4 +2687,13 @@ details.panel > summary::-webkit-details-marker {
 .question-list li {
   padding: 0.25rem 0;
   border-bottom: 1px dashed var(--line, #d7d2c8);
+}
+
+/* 결합 문자 등으로 높이 쌓인 글리프가 자기 줄 상자 밖(다른 카드·제목)으로 그려지지 않게 */
+.line-text {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.line {
+  contain: paint;
 }

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-11-30T07:30:14.970Z",
+  "generatedAt": "2026-11-30T09:16:53.855Z",
   "environment": {
     "tool": "Playwright (Chromium 에뮬레이션)",
     "note": "실기기 아님 — 뷰포트·터치·모바일 플래그 에뮬레이션",
     "deviceScaleFactor": 1
   },
-  "base": "http://127.0.0.1:38287",
+  "base": "http://127.0.0.1:42787",
   "devices": [
     {
       "name": "pixel7-portrait",
@@ -50,6 +50,7 @@
     "briefing-role-tutorial",
     "briefing-juror",
     "debate-role-myturn",
+    "debate-role-lead",
     "debate-role-waiting",
     "debate-role-burst",
     "debate-juror",
@@ -62,12 +63,13 @@
     "reveal-incomplete",
     "ended"
   ],
-  "durationMs": 69818,
+  "durationMs": 110201,
   "summary": {
-    "screenshots": 64,
+    "screenshots": 68,
     "failed": 0,
     "keyboardSmoke": true,
-    "interactionShots": "3/3"
+    "interactionShots": "3/3",
+    "uxChecks": "46/46"
   },
   "results": [
     {
@@ -147,6 +149,22 @@
       },
       "overflowingElements": [],
       "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-lead",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/debate-role-lead-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -290,7 +308,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 14,
+      "touchTargetsChecked": 15,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -306,7 +324,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 11,
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -403,6 +421,22 @@
       },
       "overflowingElements": [],
       "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-lead",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/debate-role-lead-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -546,7 +580,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 14,
+      "touchTargetsChecked": 15,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -562,7 +596,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 11,
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -659,6 +693,22 @@
       },
       "overflowingElements": [],
       "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-lead",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/debate-role-lead-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -802,7 +852,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 14,
+      "touchTargetsChecked": 15,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -818,7 +868,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 11,
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -915,6 +965,22 @@
       },
       "overflowingElements": [],
       "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-lead",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/debate-role-lead-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -1058,7 +1124,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 14,
+      "touchTargetsChecked": 15,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -1074,7 +1140,7 @@
         "ok": true
       },
       "overflowingElements": [],
-      "touchTargetsChecked": 11,
+      "touchTargetsChecked": 12,
       "smallTargets": [],
       "overlappingLines": []
     },
@@ -1175,5 +1241,765 @@
         "ok": true
       }
     }
-  ]
+  ],
+  "uxChecks": {
+    "ok": true,
+    "checks": [
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ pixel7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 829,
+          "bottom": 881,
+          "innerHeight": 915,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 731,
+            "dockTop": 819,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ pixel7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 829,
+          "bottom": 881,
+          "innerHeight": 915,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 731,
+            "dockTop": 819,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ pixel7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 829,
+          "bottom": 881,
+          "innerHeight": 915,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 731,
+            "dockTop": 819,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ pixel7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 855,
+          "bottom": 907,
+          "innerHeight": 915,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 757,
+            "dockTop": 845,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ pixel7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 829,
+          "bottom": 881,
+          "innerHeight": 915,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 710,
+            "dockTop": 819,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ pixel7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 359,
+          "bottom": 406,
+          "innerHeight": 412,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 263,
+            "dockTop": 351,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ pixel7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 359,
+          "bottom": 406,
+          "innerHeight": 412,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 263,
+            "dockTop": 351,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ pixel7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 359,
+          "bottom": 406,
+          "innerHeight": 412,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 263,
+            "dockTop": 351,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ pixel7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 359,
+          "bottom": 406,
+          "innerHeight": 412,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 263,
+            "dockTop": 351,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ pixel7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 359,
+          "bottom": 406,
+          "innerHeight": 412,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 242,
+            "dockTop": 351,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ ipad-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 772,
+          "bottom": 824,
+          "innerHeight": 1180,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 1092,
+            "dockTop": 570,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ ipad-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 634,
+          "bottom": 686,
+          "innerHeight": 1180,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 1092,
+            "dockTop": 549,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ ipad-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 964,
+          "bottom": 1016,
+          "innerHeight": 1180,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 1092,
+            "dockTop": 571,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ ipad-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 452,
+          "bottom": 504,
+          "innerHeight": 1180,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 1092,
+            "dockTop": 204,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ ipad-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 1094,
+          "bottom": 1146,
+          "innerHeight": 1180,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 975,
+            "dockTop": 1084,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ ipad-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 681,
+          "bottom": 733,
+          "innerHeight": 820,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 732,
+            "dockTop": 210,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ ipad-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 609,
+          "bottom": 661,
+          "innerHeight": 820,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 732,
+            "dockTop": 211,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ ipad-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 738,
+          "bottom": 790,
+          "innerHeight": 820,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 732,
+            "dockTop": 211,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ ipad-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 452,
+          "bottom": 504,
+          "innerHeight": 820,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 732,
+            "dockTop": 204,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ ipad-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 709,
+          "bottom": 761,
+          "innerHeight": 820,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 709,
+            "dockTop": 616,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ ipad7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 772,
+          "bottom": 824,
+          "innerHeight": 1080,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 992,
+            "dockTop": 470,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ ipad7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 634,
+          "bottom": 686,
+          "innerHeight": 1080,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 992,
+            "dockTop": 449,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ ipad7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 964,
+          "bottom": 1016,
+          "innerHeight": 1080,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 992,
+            "dockTop": 471,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ ipad7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 452,
+          "bottom": 504,
+          "innerHeight": 1080,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 992,
+            "dockTop": 204,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ ipad7-portrait: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 994,
+          "bottom": 1046,
+          "innerHeight": 1080,
+          "position": "fixed",
+          "end": {
+            "fixed": true,
+            "lastBottom": 875,
+            "dockTop": 984,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ ipad7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 706,
+          "bottom": 758,
+          "innerHeight": 810,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 722,
+            "dockTop": 201,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ ipad7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 609,
+          "bottom": 661,
+          "innerHeight": 810,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 722,
+            "dockTop": 201,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ ipad7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 728,
+          "bottom": 780,
+          "innerHeight": 810,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 722,
+            "dockTop": 201,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ ipad7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 452,
+          "bottom": 504,
+          "innerHeight": 810,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 722,
+            "dockTop": 204,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ ipad7-landscape: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 728,
+          "bottom": 780,
+          "innerHeight": 810,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 610,
+            "dockTop": 616,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-myturn @ desktop: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 681,
+          "bottom": 733,
+          "innerHeight": 800,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 712,
+            "dockTop": 190,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-waiting @ desktop: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 609,
+          "bottom": 661,
+          "innerHeight": 800,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 712,
+            "dockTop": 191,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "debate-role-burst @ desktop: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 718,
+          "bottom": 770,
+          "innerHeight": 800,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 712,
+            "dockTop": 191,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "cut-role @ desktop: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 431,
+          "bottom": 483,
+          "innerHeight": 800,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 712,
+            "dockTop": 182,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U1",
+        "name": "jury-juror-overlap @ desktop: 조작 버튼이 첫 화면 안 + 맨 아래 내용이 막대에 안 가림",
+        "ok": true,
+        "detail": {
+          "top": 709,
+          "bottom": 761,
+          "innerHeight": 800,
+          "position": "sticky",
+          "end": {
+            "fixed": false,
+            "lastBottom": 689,
+            "dockTop": 596,
+            "clear": true
+          }
+        }
+      },
+      {
+        "id": "U2",
+        "name": "카운트다운 중 터치로 초안 작성 @ pixel7-portrait",
+        "ok": true,
+        "detail": {
+          "hit": {
+            "burst": {
+              "blocked": false,
+              "hit": "span.switch-text"
+            },
+            "card": {
+              "blocked": false,
+              "hit": null
+            },
+            "overlay": true
+          },
+          "after": {
+            "burst": true,
+            "q": "fx-a1",
+            "overlay": true
+          }
+        }
+      },
+      {
+        "id": "U2",
+        "name": "카운트다운 중 터치로 초안 작성 @ ipad-portrait",
+        "ok": true,
+        "detail": {
+          "hit": {
+            "burst": {
+              "blocked": false,
+              "hit": "span.switch-text"
+            },
+            "card": {
+              "blocked": false,
+              "hit": "input."
+            },
+            "overlay": true
+          },
+          "after": {
+            "burst": true,
+            "q": "fx-a1",
+            "overlay": true
+          }
+        }
+      },
+      {
+        "id": "U3a",
+        "name": "원문 상자: 세로 → 가로 → 세로 회전 뒤에도 최신 줄이 보임",
+        "ok": true,
+        "detail": {
+          "s0": {
+            "visible": true,
+            "scrollTop": 58,
+            "max": 58,
+            "clientHeight": 384
+          },
+          "s1": {
+            "visible": true,
+            "scrollTop": 154,
+            "max": 154,
+            "clientHeight": 288
+          },
+          "s2": {
+            "visible": true,
+            "scrollTop": 58,
+            "max": 58,
+            "clientHeight": 384
+          }
+        }
+      },
+      {
+        "id": "U3b",
+        "name": "원문 상자: 위로 올려 읽던 중이면 회전해도 끌어내리지 않음",
+        "ok": true,
+        "detail": {
+          "visible": false,
+          "scrollTop": 0,
+          "max": 154,
+          "clientHeight": 288
+        }
+      },
+      {
+        "id": "U4a",
+        "name": "튜토리얼: Enter로 5단계까지 넘긴 뒤에도 포커스가 '다음' 버튼에 남음 (aria-disabled)",
+        "ok": true,
+        "detail": {
+          "focus": "다음 →",
+          "count": "단계 5/5 · 두 번째 답",
+          "ariaDisabled": "true"
+        }
+      },
+      {
+        "id": "U4b",
+        "name": "기권 대화상자: 첫 포커스 '취소' → Esc로 닫으면 '이 판 기권하기'로 포커스 복귀",
+        "ok": true,
+        "detail": {
+          "first": "취소",
+          "back": {
+            "open": false,
+            "focus": "이 판 기권하기"
+          }
+        }
+      },
+      {
+        "id": "U5",
+        "name": "자유 줄 안내 문구가 입력칸 안에 다 보임 @ pixel7-portrait",
+        "ok": true,
+        "detail": {
+          "placeholder": "변명·도발·거짓말도 가능",
+          "need": 183,
+          "room": 210
+        }
+      },
+      {
+        "id": "U5",
+        "name": "자유 줄 안내 문구가 입력칸 안에 다 보임 @ pixel7-landscape",
+        "ok": true,
+        "detail": {
+          "placeholder": "변명·도발·거짓말도 가능",
+          "need": 183,
+          "room": 255
+        }
+      },
+      {
+        "id": "U6a",
+        "name": "화면 키보드(iOS식 에뮬레이션): 제출 막대가 키보드 위, 자유 줄 입력란이 막대 위에 보임",
+        "ok": true,
+        "detail": {
+          "kbVar": "330px",
+          "dataKb": true,
+          "turnbar": "static",
+          "inputTop": 431,
+          "inputBottom": 481,
+          "dockTop": 518,
+          "dockBottom": 585,
+          "visBottom": 585
+        }
+      },
+      {
+        "id": "U6a2",
+        "name": "키보드가 닫히면 원래대로 (data-kb 해제, --kb 0)",
+        "ok": true,
+        "detail": {
+          "dataKb": false,
+          "kbVar": "0px"
+        }
+      },
+      {
+        "id": "U6b",
+        "name": "화면 키보드(Android식 에뮬레이션, 창 높이 915→560): 자유 줄 입력란이 막대 위에 보임",
+        "ok": true,
+        "detail": {
+          "dataKb": true,
+          "inputTop": 406,
+          "inputBottom": 456,
+          "dockTop": 493,
+          "innerHeight": 560
+        }
+      }
+    ]
+  }
 }

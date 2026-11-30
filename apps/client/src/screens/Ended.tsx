@@ -36,7 +36,7 @@ export function Ended({ view }: { view: GameView }) {
           </ol>
           <p class="muted small">순위 반영 판의 점수만 더했어요. 배역은 판 점수(0~2), 배심원은 맞힌 쟁점 수(0~2).</p>
         </Panel>
-        <Panel title="판별 기록" id="history">
+        <Panel title="판마다 기록" id="history">
           <ol class="history">
             {view.history.map((h) => (
               <li key={h.index} class={`history-item status-${h.status}`}>

@@ -64,6 +64,14 @@ export interface RoomManagerOptions {
   scheduler?: Scheduler;
   randomBytes?: RandomBytes;
   logger?: Logger;
+  /** 서버 전체 활성 방 수 상한 (기본 2,000). 넘으면 방 만들기는 join-error 'rate-limited' */
+  maxRooms?: number;
+  /**
+   * 끊김 커밋 지연(ms, 기본 0 = 즉시). 끊긴 좌석이 이 시간 안에 복귀하면 끊김·복귀를 커밋하지 않는다.
+   * 순간적인 망 끊김이 다른 사람 화면에 깜빡이지 않고, 끊기·복귀 반복으로 커밋·발행을 증폭하는 공격을 막는다.
+   * 지연 후 커밋할 때 어댑터에는 "실제로 끊긴 시각"을 넘긴다(장기 이탈 판정 기준 유지).
+   */
+  presenceGraceMs?: number;
 }
 
 /** 접속 세션. 좌석 소유의 유일한 근거다(봉투의 좌석 정보는 믿지 않는다). */
@@ -155,6 +163,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const IDLE_BACKOFF_MAX_MS = 1_000;
 
 const MSG = {
+  tooManyRooms: '서버에 열린 방이 너무 많아요. 잠시 후 다시 시도해 주세요.',
   unknownGame: '알 수 없는 게임이에요.',
   roomNotFound: '방을 찾을 수 없어요. 방 코드를 확인해 주세요.',
   roomFull: '방이 가득 찼어요.',
@@ -194,6 +203,10 @@ export class RoomManager {
   readonly store: RoomStore;
   private readonly adapters = new Map<GameId, AnyGameAdapter>();
   private readonly clock: () => number;
+  private readonly maxRooms: number;
+  private readonly presenceGraceMs: number;
+  /** 끊김 커밋 대기: `${roomId}\n${seatId}` → 타이머·끊긴 시각 */
+  private readonly pendingOffline = new Map<string, { handle: unknown; at: number }>();
   private readonly scheduler: Scheduler;
   private readonly randomBytes: RandomBytes;
   private readonly log: Logger;
@@ -209,6 +222,8 @@ export class RoomManager {
   constructor(opts: RoomManagerOptions) {
     this.store = opts.store;
     this.clock = opts.clock ?? (() => Date.now());
+    this.maxRooms = opts.maxRooms ?? 2_000;
+    this.presenceGraceMs = Math.max(0, opts.presenceGraceMs ?? 0);
     this.scheduler = opts.scheduler ?? defaultScheduler;
     this.randomBytes = opts.randomBytes ?? defaultRandomBytes;
     this.log = opts.logger ?? defaultLogger;
@@ -255,6 +270,7 @@ export class RoomManager {
     if (!adapter) return fail('unknown-game', MSG.unknownGame);
     const nick = normalizeNickname(nickname);
     if (!nick.ok) return fail('bad-nickname', nick.message);
+    if (this.liveRoomCount() >= this.maxRooms) return fail('rate-limited', MSG.tooManyRooms);
 
     const now = this.clock();
     let room: RoomEntry;
@@ -389,7 +405,15 @@ export class RoomManager {
         this.outbox.push({ sink: previous.sink, close: true });
       }
     } else {
-      this.presenceChange(room, seatId, true, now);
+      const key = `${room.roomId}\n${seatId}`;
+      const pending = this.pendingOffline.get(key);
+      if (pending) {
+        // 끊김이 아직 커밋되지 않았다 → 끊김·복귀 모두 커밋하지 않는다(상태상 계속 접속 중)
+        this.scheduler.clearTimeout(pending.handle);
+        this.pendingOffline.delete(key);
+      } else {
+        this.presenceChange(room, seatId, true, now);
+      }
     }
     const session = this.attach(room, seatId, sink);
     this.schedule(room, now);
@@ -449,6 +473,23 @@ export class RoomManager {
     room.sessions.delete(session.seatId);
     if (this.stopped) return;
     const now = this.clock();
+    if (this.presenceGraceMs > 0) {
+      const key = `${room.roomId}\n${session.seatId}`;
+      const prev = this.pendingOffline.get(key);
+      if (prev) this.scheduler.clearTimeout(prev.handle);
+      const seatId = session.seatId;
+      const handle = this.scheduler.setTimeout(() => {
+        this.pendingOffline.delete(key);
+        if (this.stopped || room.deleted || room.sessions.has(seatId)) return;
+        const t = this.clock();
+        this.advance(room, t);
+        this.presenceChange(room, seatId, false, now);
+        this.schedule(room, t);
+        this.flush();
+      }, this.presenceGraceMs);
+      this.pendingOffline.set(key, { handle, at: now });
+      return;
+    }
     this.advance(room, now);
     this.presenceChange(room, session.seatId, false, now);
     this.schedule(room, now);
@@ -472,6 +513,8 @@ export class RoomManager {
   shutdown(): void {
     this.stopped = true;
     for (const room of this.rooms.values()) this.clearTimer(room);
+    for (const p of this.pendingOffline.values()) this.scheduler.clearTimeout(p.handle);
+    this.pendingOffline.clear();
   }
 
   /** 테스트·운영 점검용(서버 내부 전용). */
@@ -835,6 +878,12 @@ export class RoomManager {
 
   private adapterFor(gameId: unknown): AnyGameAdapter | undefined {
     return typeof gameId === 'string' ? this.adapters.get(gameId) : undefined;
+  }
+
+  private liveRoomCount(): number {
+    let n = 0;
+    for (const r of this.rooms.values()) if (!r.deleted) n++;
+    return n;
   }
 
   private attach(room: RoomEntry, seatId: SeatId, sink: MessageSink): SessionImpl {

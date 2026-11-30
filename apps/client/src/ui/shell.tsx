@@ -86,7 +86,7 @@ export function StatusBar() {
   return (
     <header class="statusbar">
       <div class="statusbar-inner">
-        <span class="brand" aria-label="악마의 편집">
+        <span class="brand">
           <span aria-hidden="true">{'\u{2702}'}</span>
           <span class="brand-text">악마의 편집</span>
         </span>

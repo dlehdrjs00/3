@@ -4,8 +4,8 @@ import { GRACE_MS, JURY_MS } from '@de/devils-edit/client-safe';
 import type { Apology, CutCardView, GameView, JurorJuryView, Role, RoleJuryView, Verdict } from '@de/devils-edit/client-safe';
 import { axisSegments, gridRows, overlapOf, rangeText } from '../lib/cards';
 import { VERDICT_LABEL, apologyLabel } from '../lib/format';
-import { ConfirmDialog, Countdown, LineRow, Panel, RadioGroup, RoleBadge, ScreenTitle } from '../ui/common';
-import { useClient, useServerNow } from '../ui/hooks';
+import { ConfirmDialog, Countdown, Dock, LineRow, Panel, RadioGroup, RoleBadge, ScreenTitle } from '../ui/common';
+import { useClient, useOnChange, useRescueFocus, useServerNow } from '../ui/hooks';
 import { CutPreview } from './Cut';
 
 /** 줄 번호 축 요약: [줄 1 가려짐] [㉠ 2–4] [줄 5–10 가려짐] [㉡ 11–13] [이후 비공개] */
@@ -58,12 +58,13 @@ export function JuryCards({ cards, overlapSeqs, characters }: { cards: [CutCardV
             <span class="card-label">{card.label}</span>
             <span class="muted small">줄 {rangeText(card.lines[0]?.seq ?? 0, card.lines[card.lines.length - 1]?.seq ?? 0)}</span>
           </div>
-          <div class={`cut-card col-${i}`} style={{ gridColumn: String(i + 1), gridRow: span(card) }} aria-label={`${card.label} 장`}>
+          <div class={`cut-card col-${i}`} style={{ gridColumn: String(i + 1), gridRow: span(card) }} role="list" aria-label={`${card.label} 장, 줄 ${rangeText(card.lines[0]?.seq ?? 0, card.lines[card.lines.length - 1]?.seq ?? 0)}`}>
             {card.lines.map((l) => (
               <LineRow
                 key={l.seq}
                 line={l}
                 characters={characters}
+                role="listitem"
                 className={overlap.has(l.seq) ? 'overlap' : ''}
                 extra={
                   overlap.has(l.seq) ? (
@@ -82,7 +83,7 @@ export function JuryCards({ cards, overlapSeqs, characters }: { cards: [CutCardV
         .map((g) =>
           g.type === 'gap' ? (
             <div key={`g${g.from}`} class="gap-band" style={{ gridColumn: '1 / -1', gridRow: String(rowOf.get(`g${g.from}`)) }} role="note">
-              줄 {rangeText(g.from, g.to)} 가려짐 <span class="muted small">(내용 비공개)</span>
+              <span aria-hidden="true">{'\u{22EE} '}</span>두 장 사이 줄 {rangeText(g.from, g.to)} 가려짐 <span class="muted small">(내용 비공개)</span>
             </div>
           ) : null,
         )}
@@ -90,7 +91,19 @@ export function JuryCards({ cards, overlapSeqs, characters }: { cards: [CutCardV
   );
 }
 
-function BallotForm({ view, j }: { view: GameView; j: JurorJuryView }) {
+function VotedBox() {
+  const ref = useRescueFocus<HTMLDivElement>();
+  return (
+    <div class="locked-box" role="status" ref={ref} tabIndex={-1}>
+      <strong>
+        <span aria-hidden="true">{'\u{1F512}'}</span> 제출 완료
+      </strong>{' '}
+      — 바꿀 수 없어요. (사과표만 원문 공개 뒤에 바꿀 수 있어요.)
+    </div>
+  );
+}
+
+function BallotForm({ view, j, now }: { view: GameView; j: JurorJuryView; now: number }) {
   const client = useClient();
   const r = view.round!;
   const [a, setA] = useState<Verdict | null>(null);
@@ -100,6 +113,11 @@ function BallotForm({ view, j }: { view: GameView; j: JurorJuryView }) {
   const [sending, setSending] = useState(false);
   const mine = j.myBallot;
   const complete = a !== null && b !== null && ap !== null;
+  // 마감 임박 한 번 알림 (아직 안 냈을 때만)
+  const urgent = !mine && j.deadline - now > 0 && j.deadline - now <= 10_000;
+  useOnChange(urgent, (v) => {
+    if (v) client.announce(`배심 마감 ${Math.ceil((j.deadline - now) / 1000)}초 전이에요. 아직 투표를 제출하지 않았어요.`);
+  });
   const verdictOptions = (['true', 'false', 'hold'] as Verdict[]).map((v) => ({
     value: v,
     label: v === 'true' ? '참 \u{2714}' : v === 'false' ? '거짓 \u{2718}' : '판단 보류 \u{2014}',
@@ -109,9 +127,7 @@ function BallotForm({ view, j }: { view: GameView; j: JurorJuryView }) {
   if (mine) {
     return (
       <Panel title="내 비밀 투표" id="ballot" className="ballot locked">
-        <div class="locked-box" role="status">
-          <strong>{'\u{1F512}'} 제출 완료</strong> — 바꿀 수 없어요.
-        </div>
+        <VotedBox />
         <ul class="ballot-summary">
           <li>
             쟁점 A ‘{r.issues.A}’: <strong>{VERDICT_LABEL[mine.issueA]}</strong>
@@ -170,12 +186,21 @@ function BallotForm({ view, j }: { view: GameView; j: JurorJuryView }) {
       <p id="apology-help" class="muted small">
         사과표는 점수와 관계없어요. 쟁점은 맞히면 1점씩, 보류는 0점.
       </p>
-      <button type="button" class="btn btn-primary btn-large btn-block" disabled={!complete || sending} onClick={() => setConfirm(true)}>
-        {sending ? '제출하는 중…' : complete ? '투표 제출' : '세 항목을 모두 고르세요'}
-      </button>
-      <p class="muted small">
-        제출 {j.submittedCount}/{j.jurorCount}
-      </p>
+      {/* 배심은 1단(< 1000px)이면 투표 막대가 두 장 아래로 밀리므로 그때도 하단 고정 */}
+      <Dock label="투표 제출" fixedQuery="(max-width: 999px), (max-height: 520px)">
+        <div class="dock-main">
+          <span class={`dock-time${urgent ? ' urgent' : ''}`} aria-hidden="true">
+            <span class="dock-time-label">{urgent ? '곧 마감' : '배심'}</span>
+            <span class="dock-time-num">{Math.max(0, Math.ceil((j.deadline - now) / 1000))}초</span>
+          </span>
+          <button type="button" class="btn btn-primary btn-large btn-block" disabled={!complete || sending} onClick={() => setConfirm(true)} aria-describedby="ballot-reason">
+            {sending ? '제출하는 중…' : complete ? '투표 제출' : '세 항목을 모두 고르세요'}
+          </button>
+        </div>
+        <p id="ballot-reason" class="field-help dock-reason">
+          {complete ? `제출 ${j.submittedCount}/${j.jurorCount} · 제출하면 바꿀 수 없어요` : `아직 고르지 않은 항목: ${[a === null ? '쟁점 A' : '', b === null ? '쟁점 B' : '', ap === null ? '사과표' : ''].filter(Boolean).join(', ')}`}
+        </p>
+      </Dock>
       <ConfirmDialog open={confirm} title="이대로 제출할까요?" confirmLabel="제출" onConfirm={() => void send()} onCancel={() => setConfirm(false)}>
         <ul class="ballot-summary">
           <li>쟁점 A: {a ? VERDICT_LABEL[a] : '?'}</li>
@@ -209,7 +234,7 @@ export function JuryJuror({ view }: { view: GameView }) {
           <AxisStrip cards={j.cards} />
           <JuryCards cards={j.cards} overlapSeqs={j.overlapSeqs} characters={r.characters} />
         </Panel>
-        <BallotForm view={view} j={j} />
+        <BallotForm view={view} j={j} now={now} />
       </div>
     </div>
   );

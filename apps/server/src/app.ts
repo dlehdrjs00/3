@@ -1,7 +1,8 @@
 /**
  * 방 서버 앱: node:http + 정적 파일(클라이언트 빌드) + WebSocket(/ws) + SQLite.
  *
- * - GET /healthz → {"ok":true,"rooms":N}
+ * - GET /healthz → {"ok":true} (루프백 요청이면 "rooms":N 포함)
+ * - 모든 응답에 CSP·X-Frame-Options·nosniff·Referrer-Policy
  * - 정적 파일: clientDist(기본 apps/client/dist). 빌드가 없으면 한국어 안내 페이지('npm run build 먼저').
  * - SPA fallback: 확장자 없는 경로는 index.html.
  * - 캐시: /assets/ 아래 해시 파일은 1년 immutable, index.html은 no-cache.
@@ -36,6 +37,10 @@ export interface ServerAppOptions {
   logger?: Logger;
   /** WebSocket 계층 옵션(속도 제한 등). path는 항상 '/ws'. */
   ws?: Omit<AttachOptions, 'path'>;
+  /** 서버 전체 활성 방 수 상한 (기본 2,000) */
+  maxRooms?: number;
+  /** 끊김 커밋 지연(ms, 기본 2,000). 0이면 즉시 커밋 */
+  presenceGraceMs?: number;
   /** 보관 기한 정리 주기(ms, 기본 60초) */
   sweepIntervalMs?: number;
 }
@@ -110,6 +115,9 @@ export function createServerApp(opts: ServerAppOptions): ServerApp {
       clock: opts.clock,
       scheduler: opts.scheduler,
       logger: opts.logger,
+      maxRooms: opts.maxRooms,
+      // 실서버 기본: 끊긴 뒤 2초 안에 돌아오면 끊김을 커밋하지 않는다(깜빡임·복귀 반복 증폭 방지)
+      presenceGraceMs: opts.presenceGraceMs ?? 2_000,
     });
   } catch (err) {
     store.close();
@@ -179,6 +187,12 @@ export function createServerApp(opts: ServerAppOptions): ServerApp {
 function handleHttp(req: IncomingMessage, res: ServerResponse, manager: RoomManager, root: string): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  // 심층 방어: 스크립트·스타일은 같은 출처만(Preact의 style 속성 때문에 style-src에 'unsafe-inline'), 다른 사이트의 iframe 삽입 금지
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  );
+  res.setHeader('X-Frame-Options', 'DENY');
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD');
@@ -186,7 +200,10 @@ function handleHttp(req: IncomingMessage, res: ServerResponse, manager: RoomMana
   }
   const rawPath = (req.url ?? '/').split('?')[0]!.split('#')[0]!;
   if (rawPath === '/healthz') {
-    return sendJson(res, 200, { ok: true, rooms: manager.roomCount() }, method);
+    // 활성 방 수는 같은 컴퓨터(루프백)에서 물을 때만 알려 준다
+    const ip = req.socket.remoteAddress ?? '';
+    const local = /^(127\.|::1$|::ffff:127\.)/.test(ip);
+    return sendJson(res, 200, local ? { ok: true, rooms: manager.roomCount() } : { ok: true }, method);
   }
 
   let pathname: string;

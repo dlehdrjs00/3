@@ -396,7 +396,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   'text-newline': TEXT_ERROR_MESSAGES.newline,
   'text-control-char': TEXT_ERROR_MESSAGES['control-char'],
   'text-malformed': TEXT_ERROR_MESSAGES.malformed,
-  'bad-window': '연속 3줄이고 두 사람의 말이 모두 들어간 창만 고를 수 있어요.',
+  'bad-window': '연속 3줄이고 두 사람의 말이 모두 들어가야 캡처할 수 있어요.',
   'already-sealed': '이미 봉인했어요.',
   'already-voted': '이미 투표했어요.',
   'not-voted': '먼저 비밀 투표를 해야 해요.',

@@ -10,7 +10,7 @@ import { JuryJuror, JuryRole } from './screens/Jury';
 import { Lobby } from './screens/Lobby';
 import { Reveal } from './screens/Reveal';
 import { ConfirmDialog, Panel, ScreenTitle } from './ui/common';
-import { useClient, useClientState } from './ui/hooks';
+import { useClient, useClientState, useViewportInsets } from './ui/hooks';
 import { ConnBanner, LiveAnnouncer, StatusBar, Toasts } from './ui/shell';
 
 export function screenKey(v: GameView | null): string {
@@ -89,6 +89,7 @@ export function App() {
   const view = useClientState((s) => s.view);
   const key = screenKey(view);
   const first = useRef(true);
+  useViewportInsets();
 
   useEffect(() => {
     if (first.current) {

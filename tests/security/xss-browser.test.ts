@@ -79,7 +79,9 @@ describe.skipIf(!canRun)('[보안] XSS — 실제 브라우저(Chromium) 렌더�
   const pageErrors: string[] = [];
   const NICKS = ['<img src=x>', '<b>굵게</b>', '"\'><s>x', '<i>기울</i>'];
   const SVG_LINE = '<svg onload=x>';
-  const BOMB = '응' + '\u{301}'.repeat(3_000);
+  // 결합 문자 폭탄(수천 개)은 이제 서버가 text-malformed로 거절한다(input.test.ts). 여기서는 허용 한도(한 글자 8 코드 포인트) 안에서
+  // 가장 높이 쌓인 줄로 화면 넘침이 줄 상자 안에 갇히는지 본다.
+  const BOMB = '응' + '\u{301}'.repeat(7);
 
   async function takeOver(seat: Seat, label: string): Promise<any> {
     const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
@@ -176,11 +178,11 @@ describe.skipIf(!canRun)('[보안] XSS — 실제 브라우저(Chromium) 렌더�
     await table.reconnect(A);
   });
 
-  it('배심(배심원 화면): 두 장에 든 <svg onload=x>·폭탄 줄이 텍스트로만 보인다 (스크린샷으로 폭탄 넘침 기록)', async () => {
+  it('배심(배심원 화면): 두 장에 든 <svg onload=x>·허용 한도의 결합 문자 줄이 텍스트로만 보인다 (스크린샷 기록)', async () => {
     await table.finishDebate();
     const lines = table.state().round!.debate!.lines;
     const svgSeq = lines.find((l) => l.text === SVG_LINE)!.seq;
-    const bombSeq = lines.find((l) => l.text.length > 1000)!.seq;
+    const bombSeq = lines.find((l) => l.text === BOMB)!.seq;
     const starts = validStarts(lines);
     const a = starts.find((s) => s <= svgSeq && svgSeq <= s + 2) ?? starts[0]!;
     const b = starts.find((s) => s <= bombSeq && bombSeq <= s + 2 && s !== a) ?? starts[starts.length - 1]!;
@@ -191,13 +193,13 @@ describe.skipIf(!canRun)('[보안] XSS — 실제 브라우저(Chromium) 렌더�
     const r = await domReport(jurorPage);
     expect(r.injected).toBe(0);
     expect(r.xss).toEqual([]);
-    const bombBox = await jurorPage.evaluate(() => {
-      const el = [...document.querySelectorAll('.line-text')].find((e) => (e.textContent ?? '').length > 1000) as HTMLElement | undefined;
+    const bombBox = await jurorPage.evaluate((bomb: string) => {
+      const el = [...document.querySelectorAll('.line-text')].find((e) => (e.textContent ?? '').includes(bomb)) as HTMLElement | undefined;
       if (!el) return null;
       const cs = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       return { h: rect.height, overflow: cs.overflow, clip: cs.overflowClipMargin ?? '', contain: cs.contain };
-    });
+    }, BOMB);
     console.info('[xss] 배심원 화면의 폭탄 줄 상자:', JSON.stringify(bombBox));
     await shot(jurorPage, 'xss-jury-juror-bomb');
   });

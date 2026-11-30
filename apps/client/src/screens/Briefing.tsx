@@ -102,7 +102,7 @@ export function QuestionCards({ title, cards, neutralNote }: { title: string; ca
       <ul class="qcard-list">
         {cards.map((q) => (
           <li key={q.id} class="qcard">
-            <span aria-hidden="true">{'\u{2696}'}</span> {q.text}
+            <span aria-hidden="true">{'\u{2696}'}</span> <span class="sr-only">선서 질문:</span> {q.text}
             {q.neutral ? <span class="tag tag-neutral">중립</span> : null}
           </li>
         ))}
@@ -200,7 +200,7 @@ export function Briefing({ view }: { view: GameView }) {
             <>
               <Panel title="배심원 안내" id="juror-note" className="panel-accent">
                 <p>
-                  <strong>공방 동안 대기 화면에 머무릅니다.</strong> 두 배역의 대화는 실시간으로 보지 않아요. 공방이 끝나면 두 사람이 각자 고른 연속 3줄
+                  <strong>공방 동안에는 대기 화면에 머물러요.</strong> 두 배역의 대화는 실시간으로 보지 않아요. 공방이 끝나면 두 사람이 각자 고른 연속 3줄
                   캡처 두 장(㉠/㉡)만 보게 돼요. 누가 어느 장을 골랐는지는 알려 주지 않아요.
                 </p>
               </Panel>

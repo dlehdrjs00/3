@@ -1,0 +1,721 @@
+{
+  "generatedAt": "2026-11-30T09:02:25.151Z",
+  "command": "cd /home/user/3 && node tests/e2e/layouts.mjs",
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS (커널 6.18.44-fc-v880)",
+    "platform": "linux",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "chromium": "158.0.8127.36",
+    "engines": "Chromium만 (WebKit·Firefox 미설치) — 모바일은 Playwright 기기 에뮬레이션, 실기기 아님"
+  },
+  "devices": [
+    {
+      "name": "desktop",
+      "label": "데스크톱 1280×800",
+      "emulation": "Chromium 데스크톱",
+      "input": "mouse",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "isMobile": false,
+      "hasTouch": false,
+      "userAgent": null,
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "ipad-portrait",
+      "label": "iPad (gen 7) 세로 (devices['iPad (gen 7)'])",
+      "emulation": "iPad 뷰포트·UA 에뮬레이션 — Chromium 엔진, iPad Safari 실엔진 아님",
+      "input": "touch",
+      "viewport": {
+        "width": 810,
+        "height": 1080
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "pixel7-landscape",
+      "label": "Pixel 7 가로 (devices['Pixel 7 landscape'])",
+      "emulation": "Android Chrome 에뮬레이션 (Chromium)",
+      "input": "touch",
+      "viewport": {
+        "width": 863,
+        "height": 360
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+      "deviceScaleFactor": 1
+    }
+  ],
+  "durationMs": 189240,
+  "summary": {
+    "checks": 12,
+    "failed": 0,
+    "failedIds": [],
+    "screenshots": 30,
+    "fatal": null
+  },
+  "checks": [
+    {
+      "id": "LY1",
+      "step": "역할: A=데스크톱, B=iPad 세로, 배심원=Pixel 7 가로",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "A": "desktop",
+        "B": "ipad-portrait",
+        "J": "pixel7-landscape"
+      }
+    },
+    {
+      "id": "LY2",
+      "step": "세션 복사로 새 기기(Pixel 7 세로) resume → 같은 좌석·배심원 대기 화면, 원래 기기에 \"다른 곳에서 접속\" 안내",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "resumeMs": 167,
+        "seat": {
+          "original": "s_rgjknbzyhw",
+          "newDevice": "s_rgjknbzyhw"
+        },
+        "role": "juror",
+        "newTitle": "공방 진행 중",
+        "banner": "다른 연결에서 이 좌석으로 다시 들어왔어요. 이 화면은 연결이 끊겼어요.이 기기에서 다시 이어서 하기",
+        "reclaimMs": 153,
+        "reclaimedConn": "●연결됨",
+        "takeoverConsole": []
+      }
+    },
+    {
+      "id": "LY3",
+      "step": "원래 기기에서 [이 기기에서 다시 이어서 하기] → 같은 좌석 복귀, 새 기기는 replaced",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "reclaimMs": 153,
+        "conn": "●연결됨"
+      }
+    },
+    {
+      "id": "LY5",
+      "step": "iPad 세로(배역 B) 공방 중 새로고침 → 140ms 안에 같은 좌석·같은 역할·원문 2줄로 복귀",
+      "device": "ipad-portrait",
+      "ok": true,
+      "detail": {
+        "seat": "s_wuk5ylvbat",
+        "before": "s_wuk5ylvbat",
+        "role": "B",
+        "ms": 140,
+        "lines": 2
+      }
+    },
+    {
+      "id": "LY4",
+      "step": "1판 공개: ranked (배심원 1명, 두 쟁점 중 하나 보류)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "status": "ranked",
+        "score": {
+          "roles": {
+            "A": 0,
+            "B": 1
+          },
+          "jurors": {
+            "s_rgjknbzyhw": 1
+          },
+          "validBallots": 1
+        }
+      }
+    },
+    {
+      "id": "LY6",
+      "step": "데스크톱(방장) 공개 화면에서 새로고침 → 161ms 안에 방장으로 복귀, [최종 결과 보기] 버튼 유지",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "isHost": true,
+        "label": "최종 결과 보기"
+      }
+    },
+    {
+      "id": "LQ1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LQ1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "ipad-portrait",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LQ1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "pixel7-landscape",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LQ2",
+      "step": "가로 스크롤 없음 (30장)",
+      "device": null,
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "LQ3",
+      "step": "모바일 터치 대상 ≥ 44px",
+      "device": null,
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "LQ4",
+      "step": "원문 줄끼리 겹침 없음",
+      "device": null,
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "takeover": {
+    "resumeMs": 167,
+    "seat": {
+      "original": "s_rgjknbzyhw",
+      "newDevice": "s_rgjknbzyhw"
+    },
+    "role": "juror",
+    "newTitle": "공방 진행 중",
+    "banner": "다른 연결에서 이 좌석으로 다시 들어왔어요. 이 화면은 연결이 끊겼어요.이 기기에서 다시 이어서 하기",
+    "reclaimMs": 153,
+    "reclaimedConn": "●연결됨",
+    "takeoverConsole": []
+  },
+  "observations": [
+    {
+      "id": "O2",
+      "device": "ipad-portrait",
+      "title": "공방 시작 3초 카운트다운 동안 작성기 터치가 오버레이에 막히는지",
+      "target": true,
+      "overlay": true,
+      "blocked": false,
+      "hit": "span.switch-text"
+    }
+  ],
+  "screenshots": [
+    {
+      "stage": "layout-01-home",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-01-home-ipad-portrait.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-01-home",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-01-home-desktop.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-01-home",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-01-home-pixel7-landscape.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-02-lobby",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-02-lobby-desktop.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-02-lobby",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-02-lobby-ipad-portrait.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-02-lobby",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-02-lobby-pixel7-landscape.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-03-briefing",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-03-briefing-pixel7-landscape.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-03-briefing",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-03-briefing-desktop.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-03-briefing",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-03-briefing-ipad-portrait.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-04-debate-role-draft",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-04-debate-role-draft-ipad-portrait.png",
+      "screen": "r0-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-04-debate",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-04-debate-ipad-portrait.png",
+      "screen": "r0-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-04-debate",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-04-debate-pixel7-landscape.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-04-debate",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-04-debate-desktop.png",
+      "screen": "r0-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-05-takeover",
+      "device": "pixel7-portrait-takeover",
+      "file": "artifacts/ux/e2e/layout-05-takeover-pixel7-portrait-takeover.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-05-replaced",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-05-replaced-pixel7-landscape.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-06-cut",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-06-cut-pixel7-landscape.png",
+      "screen": "r0-cut",
+      "title": "캡처 봉인 대기",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-06-cut",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-06-cut-desktop.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 15,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-06-cut",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-06-cut-ipad-portrait.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 15,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-06b-cut-dialog",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-06b-cut-dialog-desktop.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 17,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-06b-cut-selected",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-06b-cut-selected-ipad-portrait.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 15,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-07-jury",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-07-jury-ipad-portrait.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-07-jury",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-07-jury-desktop.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-07-jury",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-07-jury-pixel7-landscape.png",
+      "screen": "r0-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-07b-ballot-filled",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-07b-ballot-filled-pixel7-landscape.png",
+      "screen": "r0-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-08-reveal",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-08-reveal-desktop.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-08-reveal",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-08-reveal-pixel7-landscape.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-08-reveal",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-08-reveal-ipad-portrait.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-09-ended",
+      "device": "desktop",
+      "file": "artifacts/ux/e2e/layout-09-ended-desktop.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-09-ended",
+      "device": "ipad-portrait",
+      "file": "artifacts/ux/e2e/layout-09-ended-ipad-portrait.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "layout-09-ended",
+      "device": "pixel7-landscape",
+      "file": "artifacts/ux/e2e/layout-09-ended-pixel7-landscape.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    }
+  ],
+  "timeline": [
+    "[   0.5s] layout-server 시작: http://127.0.0.1:19131 (DB /tmp/de-e2e-19131-Z9k7BT/e2e.sqlite, pid 5830)",
+    "[   2.8s] ✔ [LY1] 역할: A=데스크톱, B=iPad 세로, 배심원=Pixel 7 가로",
+    "[   3.5s] 관찰 O2 카운트다운 중 작성기 터치: 오버레이 true · 막힘 false (span.switch-text)",
+    "[  22.6s] ✔ [LY2] 세션 복사로 새 기기(Pixel 7 세로) resume → 같은 좌석·배심원 대기 화면, 원래 기기에 \"다른 곳에서 접속\" 안내",
+    "[  23.1s] ✔ [LY3] 원래 기기에서 [이 기기에서 다시 이어서 하기] → 같은 좌석 복귀, 새 기기는 replaced",
+    "[  23.3s] ✔ [LY5] iPad 세로(배역 B) 공방 중 새로고침 → 140ms 안에 같은 좌석·같은 역할·원문 2줄로 복귀 @ipad-portrait",
+    "[ 188.8s] ✔ [LY4] 1판 공개: ranked (배심원 1명, 두 쟁점 중 하나 보류)",
+    "[ 188.9s] ✔ [LY6] 데스크톱(방장) 공개 화면에서 새로고침 → 161ms 안에 방장으로 복귀, [최종 결과 보기] 버튼 유지 @desktop",
+    "[ 189.2s] ✔ [LQ1] 콘솔 오류 0개 · 페이지 오류 0개 @desktop",
+    "[ 189.2s] ✔ [LQ1] 콘솔 오류 0개 · 페이지 오류 0개 @ipad-portrait",
+    "[ 189.2s] ✔ [LQ1] 콘솔 오류 0개 · 페이지 오류 0개 @pixel7-landscape",
+    "[ 189.2s] ✔ [LQ2] 가로 스크롤 없음 (30장)",
+    "[ 189.2s] ✔ [LQ3] 모바일 터치 대상 ≥ 44px",
+    "[ 189.2s] ✔ [LQ4] 원문 줄끼리 겹침 없음"
+  ]
+}

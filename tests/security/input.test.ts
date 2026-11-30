@@ -335,10 +335,9 @@ describe('[보안] 닉네임·자유 줄 텍스트 악용', () => {
     expect(await tryNick('가'.repeat(4_000))).toMatchObject({ code: 'bad-nickname' });
   });
 
-  it('참고: 닉네임은 1글자에 결합 문자 95개까지 통과(UTF-16 96단위 상한 — 크기는 묶여 있음)', async () => {
-    const m = await tryNick('a' + '\u{301}'.repeat(95));
-    expect(m.t).toBe('joined');
-    expect(m.result.view.you.nickname.length).toBeLessThanOrEqual(96);
+  it('닉네임 한 글자에 결합 문자를 과하게 붙이면 거절(한 글자 8 코드 포인트 상한), 적당한 결합(7개)은 통과', async () => {
+    expect(await tryNick('a' + '\u{301}'.repeat(95))).toMatchObject({ t: 'join-error', code: 'bad-nickname' });
+    expect(await tryNick('a' + '\u{301}'.repeat(7))).toMatchObject({ t: 'joined' });
   });
 
   it('자유 줄: <img onerror> 페이로드는 15자 초과로 거절, <svg onload=x>(14자)는 텍스트 그대로 확정', async () => {
@@ -379,7 +378,7 @@ describe('[보안] 닉네임·자유 줄 텍스트 악용', () => {
     }
   });
 
-  it.fails('[결함 재현] 자유 줄 결합 문자 폭탄(한 글자 + U+0301 × 5000, 약 10KB)은 거절되어야 한다 — 현재는 1글자로 세어 통과', async () => {
+  it('자유 줄 결합 문자 폭탄(한 글자 + U+0301 × 5000, 약 10KB)은 거절된다 (검수 발견 major 수정: text-malformed)', async () => {
     const B = table.seatOfRole('B');
     const bomb = '응' + '\u{301}'.repeat(5_000);
     const r = await table.cmd(B, 'submitTurn', { turnIndex: 1, lines: [{ kind: 'answer' }, { kind: 'free', text: bomb }] });
@@ -390,10 +389,10 @@ describe('[보안] 닉네임·자유 줄 텍스트 악용', () => {
       const biggest = Math.max(...A.messages().filter((m) => m.t === 'state').map((m) => JSON.stringify(m).length));
       console.info(`[결함 영향] 폭탄 줄 확정: ${Buffer.byteLength(line.text)}바이트, 상대 배역 state 최대 ${biggest}자`);
     }
-    expect(r.status).toBe('rejected');
+    expect(r).toMatchObject({ status: 'rejected', code: 'text-malformed' });
   });
 
-  it.fails('[결함 재현] 자유 줄의 보이지 않는 변형 선택자·결합 자소 연결자(U+FE0F×200, U+034F)는 숨은 문자로 거절되어야 한다', async () => {
+  it('자유 줄의 보이지 않는 변형 선택자·결합 자소 연결자(U+FE0F×200, U+034F)는 숨은 문자로 거절된다 (검수 발견 수정)', async () => {
     await table.openTurn(2);
     const A = table.seatOfRole('A');
     const r1 = await table.cmd(A, 'submitTurn', { turnIndex: 2, lines: [{ kind: 'free', text: '응' + '\u{FE0F}'.repeat(200) }] });

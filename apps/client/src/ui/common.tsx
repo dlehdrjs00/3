@@ -1,6 +1,6 @@
 /** 여러 화면이 함께 쓰는 작은 부품들 */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { LineKind, Role } from '@de/devils-edit/client-safe';
 import { ROLE_SHAPE, fmtRemaining } from '../lib/format';
 
@@ -51,6 +51,9 @@ export function LineRow({
   extra,
   className,
   id,
+  fresh,
+  marks,
+  role,
 }: {
   line: LineLike;
   characters: { A: string; B: string };
@@ -58,12 +61,19 @@ export function LineRow({
   extra?: ComponentChildren;
   className?: string;
   id?: string;
+  /** 직전 턴에 올라온 줄 ('방금' 꼬리표) */
+  fresh?: boolean;
+  /** 줄 머리에 붙는 짧은 표시 (예: 캡처 소속). 화면 낭독기용 설명은 extra에 따로 둔다. */
+  marks?: ComponentChildren;
+  /** 목록 안에 놓일 때 'listitem' */
+  role?: 'listitem';
 }) {
   const silence = line.kind === 'silence';
   return (
-    <div class={`line line-${line.speaker} kind-${line.kind}${className ? ` ${className}` : ''}`} data-seq={line.seq} id={id}>
-      <span class="seq" aria-label={`${line.seq}번 줄`}>
-        {line.seq}
+    <div class={`line line-${line.speaker} kind-${line.kind}${fresh ? ' fresh' : ''}${className ? ` ${className}` : ''}`} data-seq={line.seq} id={id} role={role}>
+      <span class="seq">
+        <span aria-hidden="true">{line.seq}</span>
+        <span class="sr-only">{`${line.seq}번 줄,`}</span>
       </span>
       <div class="line-body">
         <div class="line-meta">
@@ -72,6 +82,8 @@ export function LineRow({
           {line.kind === 'question' ? <span class="tag tag-kind">질문</span> : null}
           {line.kind === 'answer' ? <span class="tag tag-kind">답</span> : null}
           {line.auto ? <AutoTag /> : null}
+          {fresh ? <span class="tag tag-fresh">방금</span> : null}
+          {marks}
         </div>
         <div class={`line-text${silence ? ' silence' : ''}`}>
           {line.text}
@@ -79,6 +91,49 @@ export function LineRow({
         </div>
         {extra}
       </div>
+    </div>
+  );
+}
+
+/** 기본: 폰 세로(좁음)·폰 가로(낮음)에서 하단 고정 */
+export const DOCK_FIXED_QUERY = '(max-width: 759px), (max-height: 520px)';
+
+/**
+ * 핵심 조작 막대 (제출·봉인·투표 제출).
+ * fixedQuery에 맞는 화면(기본: 폰 세로·가로)에서는 화면 아래 고정 막대(.dock-fixed)가 되어 스크롤 없이 누를 수 있고,
+ * 그 밖에서는 제자리에 두되 화면 아래에 붙는다(sticky). 화면 키보드가 뜨면 그 위로 올라간다(--kb).
+ * 고정되었을 때의 높이를 --dock-h로 알려 본문 아래 여백·토스트 위치·스크롤 여백을 맞춘다.
+ * 화면마다 배치가 달라서(예: 배심은 1단이면 투표 막대가 두 장 아래로 밀린다) fixedQuery를 따로 줄 수 있다.
+ */
+export function Dock({ children, label, className, fixedQuery = DOCK_FIXED_QUERY }: { children: ComponentChildren; label: string; className?: string; fixedQuery?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fixed, setFixed] = useState(() => typeof matchMedia === 'function' && matchMedia(fixedQuery).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(fixedQuery);
+    const on = () => setFixed(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [fixedQuery]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const set = () => {
+      root.style.setProperty('--dock-h', fixed ? `${Math.ceil(el.getBoundingClientRect().height)}px` : '0px');
+    };
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty('--dock-h');
+    };
+  }, [fixed]);
+  return (
+    <div ref={ref} class={`dock${fixed ? ' dock-fixed' : ''}${className ? ` ${className}` : ''}`} role="group" aria-label={label}>
+      {children}
     </div>
   );
 }
@@ -160,19 +215,28 @@ export function ConfirmDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
   const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
+      const a = document.activeElement;
+      returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
       try {
         d.showModal();
       } catch {
         d.setAttribute('open', '');
       }
-      confirmRef.current?.focus();
+      // 되돌릴 수 없는 위험 동작(기권 등)은 실수로 Enter를 눌러도 실행되지 않게 취소에 첫 포커스
+      (danger && cancelRef.current ? cancelRef.current : confirmRef.current)?.focus();
     } else if (!open && d.open) {
       d.close();
+      // 닫히면 연 버튼으로 포커스를 돌려준다 (그 버튼이 사라졌거나 비활성이면 각 화면이 알아서 옮긴다)
+      const back = returnTo.current;
+      returnTo.current = null;
+      if (back && back.isConnected && !(back as HTMLButtonElement).disabled) back.focus({ preventScroll: true });
     }
   }, [open]);
   return (
@@ -191,7 +255,7 @@ export function ConfirmDialog({
       <div class="dialog-body">{children}</div>
       <div class="dialog-actions">
         {cancelLabel !== null ? (
-          <button type="button" class="btn" onClick={onCancel}>
+          <button type="button" ref={cancelRef} class="btn" onClick={onCancel}>
             {cancelLabel}
           </button>
         ) : null}

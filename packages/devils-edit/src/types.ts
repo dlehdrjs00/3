@@ -525,9 +525,12 @@ export interface RevealView {
   truth: { A: boolean; B: boolean };
   /** 전체 사실표 */
   facts: FactView[];
-  ballots: { seatId: SeatId; issueA: Verdict; issueB: Verdict; apology: Apology }[];
+  /** 개별 배심표: 쟁점 판정(점수 근거)만. 사과표는 자율 변경 보호를 위해 개인별로 공개하지 않는다(집계만). */
+  ballots: { seatId: SeatId; issueA: Verdict; issueB: Verdict }[];
   apologyFirst: Record<Apology, number>;
   apologyRevised: Record<Apology, number>;
+  /** 본인(배심원)의 1차 사과표 */
+  myFirstApology: Apology | null;
   myRevisedApology: Apology | null;
   score: RoundScore | null;
   ranked: boolean;

@@ -33,6 +33,7 @@ export const FIXTURE_NAMES = [
   'briefing-role-tutorial',
   'briefing-juror',
   'debate-role-myturn',
+  'debate-role-lead',
   'debate-role-waiting',
   'debate-role-burst',
   'debate-juror',
@@ -219,6 +220,27 @@ const FACTORIES: Record<FixtureName, Factory> = {
     ),
   }),
 
+  /** 공방 시작 3초 카운트다운 중 (첫 발언자, 아직 질문 0회 → 첫 줄은 선서 질문) */
+  'debate-role-lead': (now) => ({
+    view: withRound(
+      now,
+      SEATS.jisu,
+      baseRound({
+        myRole: 'A',
+        stage: 'debate',
+        secret: secretFor('A'),
+        debate: debateAt(now, 'A', {
+          turn: 0,
+          remainMs: 18_000, // startedAt = now + 3초
+          upTo: 0,
+          queues: { A: [], B: [] },
+          tokens: { A: 3, B: 3 },
+          asked: { A: 0, B: 0 },
+        }),
+      }),
+    ),
+  }),
+
   'debate-role-waiting': (now) => ({
     view: withRound(
       now,
@@ -397,7 +419,8 @@ const FACTORIES: Record<FixtureName, Factory> = {
             leftCut: 'B',
             truth,
             facts: FACTS,
-            ballots: Object.entries(BALLOTS).map(([seatId, b]) => ({ seatId, issueA: b.issueA, issueB: b.issueB, apology: b.apology })),
+            ballots: Object.entries(BALLOTS).map(([seatId, b]) => ({ seatId, issueA: b.issueA, issueB: b.issueB })),
+            myFirstApology: first[SEATS.seoyeon] ?? null,
             apologyFirst: tallyApology(first),
             apologyRevised: tallyApology(revised),
             myRevisedApology: 'both',
@@ -431,6 +454,7 @@ const FACTORIES: Record<FixtureName, Factory> = {
           ballots: [],
           apologyFirst: tallyApology({}),
           apologyRevised: tallyApology({}),
+          myFirstApology: null,
           myRevisedApology: null,
           score: null,
           ranked: false,

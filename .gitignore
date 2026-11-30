@@ -6,3 +6,6 @@ data/*.sqlite*
 test-results/
 playwright-report/
 artifacts/tmp/
+
+# UX 작업자의 E2E 재실행 스크린샷 사본(최종 E2E 결과는 artifacts/e2e) — 측정 JSON만 보관
+artifacts/ux/e2e/*.png

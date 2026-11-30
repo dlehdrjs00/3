@@ -394,10 +394,10 @@ describe('공개', () => {
     [SEATS.J2]: { issueA: 'hold', issueB: 'false', apology: 'both' },
   } as const;
 
-  it('모든 좌석에 같은 RevealView (본인 myRevisedApology만 다름)', () => {
+  it('모든 좌석에 같은 RevealView (본인 myFirstApology·myRevisedApology만 다름)', () => {
     const s = revealState({ ballots, apologyRevised: { [SEATS.J1]: 'A' } });
     const views = [SEATS.A, SEATS.B, SEATS.J1, SEATS.J2].map((seat) => viewFor(s, seat, nowFor(s)).round!.reveal!);
-    const strip = (r: RevealView) => JSON.stringify({ ...r, myRevisedApology: null });
+    const strip = (r: RevealView) => JSON.stringify({ ...r, myFirstApology: null, myRevisedApology: null });
     for (const r of views) expect(strip(r)).toBe(strip(views[0]!));
     expect(views[2]!.myRevisedApology).toBe('A');
     expect(views[3]!.myRevisedApology).toBeNull();
@@ -437,8 +437,9 @@ describe('공개', () => {
     expect(r.facts).toHaveLength(8);
     expect(r.facts.find((f) => f.id === 'wallet_B')).toEqual({ id: 'wallet_B', text: '준호는 민지의 지갑에 손대지 않았다.', value: false, issue: 'B' });
     expect(r.ballots).toEqual([
-      { seatId: SEATS.J1, issueA: 'false', issueB: 'true', apology: 'B' },
-      { seatId: SEATS.J2, issueA: 'hold', issueB: 'false', apology: 'both' },
+      // 사과표는 개인별로 공개하지 않는다(집계만) — 통합 책임자 결정(SPEC 8)
+      { seatId: SEATS.J1, issueA: 'false', issueB: 'true' },
+      { seatId: SEATS.J2, issueA: 'hold', issueB: 'false' },
     ]);
     expect(r.apologyFirst).toEqual({ A: 0, B: 1, both: 1, hold: 0 });
     // 변경 후: J1이 B → A, J2는 그대로 both

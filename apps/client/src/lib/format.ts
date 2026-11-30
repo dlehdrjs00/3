@@ -76,9 +76,9 @@ export function rankedText(status: Exclude<RoundStatus, 'live'>, ranked: boolean
 }
 
 export const KIND_LABEL: Record<LineKind, string> = {
-  question: '질문',
+  question: '선서 질문',
   answer: '선서 답',
-  free: '자유',
+  free: '자유 줄',
   silence: '침묵',
 };
 
@@ -161,10 +161,24 @@ export function formatExport(d: ExportData): string {
   return out.join('\n');
 }
 
+/** 끝의 문장부호·따옴표·괄호·공백은 건너뛰고 마지막 글자를 본다 ('했어?' → '어') */
+function lastLetter(word: string): string {
+  const chars = [...word.trim()];
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const ch = chars[i]!;
+    if (!/[\s.,!?…~'"‘’“”()（）[\]「」『』·\-]/u.test(ch)) return ch;
+  }
+  return '';
+}
+
+/** 받침에 따라 조사만 고르기: particle('지수', '이', '가') → '가'. 한글이 아니면 '이(가)' */
+export function particle(word: string, withFinal: string, withoutFinal: string): string {
+  const code = lastLetter(word).charCodeAt(0) - 0xac00;
+  if (!(code >= 0 && code <= 11171)) return `${withFinal}(${withoutFinal})`;
+  return code % 28 === 0 ? withoutFinal : withFinal;
+}
+
 /** 받침에 따라 조사 고르기: josa('지수', '이', '가') → '지수가' */
 export function josa(word: string, withFinal: string, withoutFinal: string): string {
-  const last = word.trim().slice(-1);
-  const code = last.charCodeAt(0) - 0xac00;
-  if (code < 0 || code > 11171) return `${word}${withFinal}(${withoutFinal})`;
-  return `${word}${code % 28 === 0 ? withoutFinal : withFinal}`;
+  return `${word}${particle(word, withFinal, withoutFinal)}`;
 }

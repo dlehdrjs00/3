@@ -2,8 +2,8 @@ import { useMemo, useState } from 'preact/hooks';
 import { CUT_MS, CUT_SIZE, GRACE_MS } from '@de/devils-edit/client-safe';
 import type { GameView, JurorWaitCutView, Role, RoleCutView } from '@de/devils-edit/client-safe';
 import { inWindow, rangeText } from '../lib/cards';
-import { ConfirmDialog, Countdown, LineRow, Panel, RoleBadge, ScreenTitle } from '../ui/common';
-import { useClient, useServerNow } from '../ui/hooks';
+import { ConfirmDialog, Countdown, Dock, LineRow, Panel, RoleBadge, ScreenTitle } from '../ui/common';
+import { useClient, useOnChange, useRescueFocus, useServerNow } from '../ui/hooks';
 
 function invalidReason(start: number, total: number): string {
   if (start + CUT_SIZE - 1 > total) return '끝에서는 연속 3줄을 만들 수 없어요';
@@ -24,6 +24,18 @@ export function CutPreview({ lines, start, characters, title }: { lines: RoleCut
   );
 }
 
+function SealedBox({ opponentSealed }: { opponentSealed: boolean }) {
+  const ref = useRescueFocus<HTMLDivElement>();
+  return (
+    <div class="locked-box" role="status" ref={ref} tabIndex={-1}>
+      <strong>
+        <span aria-hidden="true">{'\u{1F512}'}</span> 봉인 완료
+      </strong>{' '}
+      — 더는 바꿀 수 없어요. {opponentSealed ? '상대도 봉인했어요.' : '상대 봉인을 기다려요.'}
+    </div>
+  );
+}
+
 export function CutRole({ view }: { view: GameView }) {
   const client = useClient();
   const r = view.round!;
@@ -37,15 +49,23 @@ export function CutRole({ view }: { view: GameView }) {
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
   const shown = sealed ? c.mySeal : selected;
+  // 마감 임박 한 번 알림 (화면의 '곧 마감' 꼬리표와 같은 시점)
+  const urgent = !sealed && c.deadline - now > 0 && c.deadline - now <= 8000;
+  useOnChange(urgent, (v) => {
+    if (v) client.announce(`발췌 마감 ${Math.ceil((c.deadline - now) / 1000)}초 전이에요.${selected == null ? ' 아직 시작 줄을 고르지 않았어요.' : ''}`);
+  });
+
+  const activate = (seq: number) => {
+    setActive(seq);
+    document.getElementById(`cut-opt-${seq}`)?.scrollIntoView({ block: 'nearest' });
+  };
 
   const move = (dir: 1 | -1) => {
     const list = c.validStarts;
     if (!list.length) return;
     const cur = active ?? list[0]!;
     const i = list.indexOf(cur);
-    const next = list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + dir))]!;
-    setActive(next);
-    document.getElementById(`cut-opt-${next}`)?.scrollIntoView({ block: 'nearest' });
+    activate(list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + dir))]!);
   };
 
   const choose = (s: number) => {
@@ -78,7 +98,7 @@ export function CutRole({ view }: { view: GameView }) {
           <p class="muted small">
             {sealed
               ? `봉인했어요: 줄 ${rangeText(c.mySeal!, c.mySeal! + 2)}. 더는 바꿀 수 없어요.`
-              : '시작 줄을 누르면 그 줄부터 3줄이 캡처돼요. 키보드: ↑↓로 이동, Enter로 선택. 고를 수 있는 시작 줄에만 ○ 표시가 있어요.'}
+              : '시작 줄을 누르면 그 줄부터 3줄이 캡처돼요. 표시: ○ 고를 수 있음 · ● 고른 시작 줄 · ┃ 캡처에 포함 · – 시작 줄 불가. 키보드: ↑↓ 이동, Enter 선택.'}
           </p>
           <div
             class={`lines cut-list${sealed ? ' sealed' : ''}`}
@@ -97,10 +117,10 @@ export function CutRole({ view }: { view: GameView }) {
                 move(-1);
               } else if (e.key === 'Home') {
                 e.preventDefault();
-                if (c.validStarts.length) setActive(c.validStarts[0]!);
+                if (c.validStarts.length) activate(c.validStarts[0]!);
               } else if (e.key === 'End') {
                 e.preventDefault();
-                if (c.validStarts.length) setActive(c.validStarts[c.validStarts.length - 1]!);
+                if (c.validStarts.length) activate(c.validStarts[c.validStarts.length - 1]!);
               } else if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 if (active != null) choose(active);
@@ -122,13 +142,15 @@ export function CutRole({ view }: { view: GameView }) {
                   onClick={() => choose(l.seq)}
                   title={isStart ? `${l.seq}번 줄부터 3줄` : invalidReason(l.seq, c.lines.length)}
                 >
-                  <span class={`cut-mark ${isSelStart ? 'sel' : isStart ? 'can' : 'none'}`} aria-hidden="true" />
+                  {/* 모양: ● 고른 시작 줄 · ┃ 캡처에 들어가는 줄 · ○ 시작 줄로 고를 수 있음 · – 고를 수 없음 */}
+                  <span class={`cut-mark ${isSelStart ? 'sel' : inSel ? 'in' : isStart ? 'can' : 'none'}`} aria-hidden="true" />
                   <LineRow
                     line={l}
                     characters={r.characters}
                     myRole={me}
                     extra={isSelStart ? <span class="tag tag-capture">캡처 {rangeText(l.seq, l.seq + 2)}</span> : null}
                   />
+                  {inSel && !isSelStart ? <span class="sr-only">캡처에 포함</span> : null}
                   {!isStart ? <span class="sr-only">{`시작 줄로 고를 수 없음: ${invalidReason(l.seq, c.lines.length)}`}</span> : null}
                 </div>
               );
@@ -140,15 +162,21 @@ export function CutRole({ view }: { view: GameView }) {
             <p class="muted small">배심원에게는 줄 번호·화자·선서 여부·원문만 보여요. 누가 고른 장인지는 숨겨요.</p>
             <CutPreview lines={c.lines} start={shown} characters={r.characters} title={shown != null ? `내 캡처 · 줄 ${rangeText(shown, shown + 2)}` : '내 캡처'} />
             {sealed ? (
-              <div class="locked-box" role="status">
-                <strong>{'\u{1F512}'} 봉인 완료</strong> — 상대 봉인을 기다려요. {c.opponentSealed ? '상대도 봉인했어요.' : ''}
-              </div>
+              <SealedBox opponentSealed={c.opponentSealed} />
             ) : (
               <>
-                <button type="button" class="btn btn-primary btn-large btn-block" disabled={selected == null || sending} onClick={() => setConfirm(true)}>
-                  {sending ? '봉인하는 중…' : selected == null ? '시작 줄을 고르세요' : `줄 ${rangeText(selected, selected + 2)} 봉인`}
-                </button>
-                <p class="muted small">같은 창을 골라도 돼요. 선택하는 동안 상대 선택은 보이지 않아요.</p>
+                <Dock label="캡처 봉인">
+                  <div class="dock-main">
+                    <span class={`dock-time${urgent ? ' urgent' : ''}`} aria-hidden="true">
+                      <span class="dock-time-label">{urgent ? '곧 마감' : '발췌'}</span>
+                      <span class="dock-time-num">{Math.max(0, Math.ceil((c.deadline - now) / 1000))}초</span>
+                    </span>
+                    <button type="button" class="btn btn-primary btn-large btn-block" disabled={selected == null || sending} onClick={() => setConfirm(true)}>
+                      {sending ? '봉인하는 중…' : selected == null ? '시작 줄을 고르세요' : `줄 ${rangeText(selected, selected + 2)} 봉인`}
+                    </button>
+                  </div>
+                </Dock>
+                <p class="muted small">상대와 같은 3줄을 골라도 돼요. 고르는 동안 상대의 선택은 보이지 않아요.</p>
               </>
             )}
           </Panel>

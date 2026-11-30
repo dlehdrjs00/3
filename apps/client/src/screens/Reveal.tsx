@@ -86,8 +86,8 @@ function RevealTranscript({ r, rv }: { r: RoundView; rv: RevealView }) {
           {rv.cuts.B != null ? ` · 줄 ${rangeText(rv.cuts.B, rv.cuts.B + 2)}` : ' · 없음'}
         </li>
       </ul>
-      <p class="muted small">‘↳’ 버튼을 누르면 그 답이 실제로 답한 질문이 강조되고 연결선이 그려져요.</p>
-      <div class="lines with-gutter reveal-lines" ref={ref}>
+      <p class="muted small">‘↳’ 버튼을 누르면 그 선서 답이 실제로 답한 질문이 노란 테두리로 강조되고, 왼쪽에 연결선이 그려져요.</p>
+      <div class="lines with-gutter reveal-lines" ref={ref} role="list" aria-label="전체 원문">
         {rv.lines.map((l) => {
           const a = inWindow(l.seq, rv.cuts.A, CUT_SIZE);
           const b = inWindow(l.seq, rv.cuts.B, CUT_SIZE);
@@ -103,7 +103,15 @@ function RevealTranscript({ r, rv }: { r: RoundView; rv: RevealView }) {
           ]
             .filter(Boolean)
             .join(' ');
-          return <LineRow key={l.seq} line={l} characters={r.characters} className={cls} extra={extraFor(l)} />;
+          // 캡처 소속을 줄마다 글자로도 표시 (색·테두리만으로 구별하지 않게). 낭독기용 설명은 extraFor의 sr-only 문장.
+          const marks =
+            a || b ? (
+              <span class="cap-marks" aria-hidden="true">
+                {a ? <span class="tag tag-cap-mark-A">A 캡처</span> : null}
+                {b ? <span class="tag tag-cap-mark-B">B 캡처</span> : null}
+              </span>
+            ) : null;
+          return <LineRow key={l.seq} line={l} characters={r.characters} className={cls} extra={extraFor(l)} marks={marks} role="listitem" />;
         })}
         <LinkCurve containerRef={ref} from={sel} to={target} deps={[rv.lines.length]} />
       </div>
@@ -157,7 +165,6 @@ function Scores({ view, r, rv }: { view: GameView; r: RoundView; rv: RevealView 
                 <span>
                   B: <strong>{VERDICT_LABEL[b.issueB]}</strong>
                 </span>
-                <span>사과: {apologyLabel(b.apology, r.characters)}</span>
                 <span class="ballot-score">배심 점수 {fmtScore(s.jurors[b.seatId] ?? 0)}/2</span>
               </li>
             ))}
@@ -172,7 +179,7 @@ function Scores({ view, r, rv }: { view: GameView; r: RoundView; rv: RevealView 
 
 function ApologyPanel({ view, r, rv }: { view: GameView; r: RoundView; rv: RevealView }) {
   const client = useClient();
-  const myFirst = rv.ballots.find((b) => b.seatId === view.you.seatId)?.apology ?? null;
+  const myFirst = rv.myFirstApology;
   const [local, setLocal] = useState<Apology | null>(null);
   const current = local ?? rv.myRevisedApology ?? myFirst;
   const max = Math.max(1, ...APOLOGIES.map((a) => Math.max(rv.apologyFirst[a], rv.apologyRevised[a])));
@@ -270,13 +277,14 @@ export function Reveal({ view }: { view: GameView }) {
             {(['A', 'B'] as Role[]).map((role) => (
               <div key={role} class="question-cards-reveal">
                 <h3 class="small-title">
-                  <RoleBadge role={role} name={r.characters[role]} small /> 이 물을 수 있었던 질문
+                  <RoleBadge role={role} name={r.characters[role]} small /> 질문 카드
                 </h3>
                 <ul class="question-list">
                   {rv.questions[role].map((q) => (
                     <li key={q.id}>
+                      <span aria-hidden="true">{'\u{2696} '}</span>
                       {q.text}
-                      {q.neutral ? <span class="tag">중립</span> : null}
+                      {q.neutral ? <span class="tag tag-neutral">중립</span> : null}
                     </li>
                   ))}
                 </ul>

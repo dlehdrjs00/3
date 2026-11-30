@@ -215,11 +215,16 @@ describe('[보안] 좌석 탈취·권한 우회', () => {
     await srv.close();
   });
 
-  it('참고(SPEC 1 설계): 방장이 끊기면 누구나 방장 동작 가능 — 방장 일시 끊김 동안 참가자가 시작할 수 있다', async () => {
+  it('참고(SPEC 1 설계): 방장이 끊기면 누구나 방장 동작 가능 — 단 끊김 커밋 지연(2초) 뒤부터', async () => {
     const t = await Table.open(server, ['끊길방장', '참가1', '참가2']);
     await t.host.client.close();
     await t.settle();
     const p1 = t.seats[1]!;
+    // presenceGraceMs(2초) 동안은 방장이 아직 접속 중으로 커밋되어 있다 → 참가자는 시작할 수 없다
+    const early = await t.cmd(p1, 'start', {});
+    expect(early).toMatchObject({ status: 'rejected', code: 'not-host' });
+    await t.advanceTo(server.ft!.clock() + 2_001);
+    await t.settle();
     const r = await t.cmd(p1, 'start', {});
     expect(r.status).toBe('accepted');
     for (const s of t.seats) for (const c of s.clients) await c.close();

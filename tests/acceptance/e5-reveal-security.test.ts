@@ -225,7 +225,8 @@ describe('E5 · 3인 방(배심원 1명): 같은 두 창 + 두 쟁점 모두 보
     expect(s.round!.status).toBe('ranked');
     expect(s.round!.reveal!.score).toEqual({ roles: { A: 0, B: 0 }, jurors: { [J!.seatId]: 0 }, validBallots: 1 });
     const rv = J!.wire.lastView()!.round!.reveal!;
-    expect(rv.ballots).toEqual([{ seatId: J!.seatId, issueA: 'hold', issueB: 'hold', apology: 'hold' }]);
+    expect(rv.ballots).toEqual([{ seatId: J!.seatId, issueA: 'hold', issueB: 'hold' }]);
+    expect(rv.myFirstApology).toBe('hold');
     expect(rv.ranked).toBe(true);
 
     assertJurorNoLeak(beforeReveal(J!.log), windowSeqs(2), s, [t.roleSeat('A'), t.roleSeat('B')]);

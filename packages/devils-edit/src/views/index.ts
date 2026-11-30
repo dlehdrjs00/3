@@ -264,10 +264,11 @@ function revealView(round: RoundState, seatId: SeatId, card: CaseCard, truth: ()
     facts: factViews(card, t),
     ballots: ballotSeats(round.jurors, ballots).map((s) => {
       const b = ballots[s]!;
-      return { seatId: s, issueA: b.issueA, issueB: b.issueB, apology: b.apology };
+      return { seatId: s, issueA: b.issueA, issueB: b.issueB };
     }),
     apologyFirst: tallyApology(first),
     apologyRevised: tallyApology(current),
+    myFirstApology: Object.prototype.hasOwnProperty.call(first, seatId) ? first[seatId]! : null,
     myRevisedApology: Object.prototype.hasOwnProperty.call(revised, seatId) ? revised[seatId]! : null,
     score: copyScore(r?.score),
     ranked: status === 'ranked',

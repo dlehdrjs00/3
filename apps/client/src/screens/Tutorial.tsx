@@ -28,7 +28,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     title: '연타로 질문 두 개',
-    body: '서윤(A ▲)이 연타 토큰 1개를 써서 한 턴에 선서 질문 두 개를 연달아 냅니다.',
+    body: '서윤(A ▲)이 연타 토큰 1개를 써서 한 턴에 선서 질문 두 개를 연달아 내요.',
     show: 2,
     queue: [
       { text: '창문 네가 열었어?', state: 'next' },
@@ -37,7 +37,7 @@ const STEPS: Step[] = [
   },
   {
     title: '도현의 선서 답',
-    body: '도현(B ●)은 선서 답을 냅니다. 내용은 서버가 사실대로 ‘응’ 또는 ‘아니’로 씁니다.',
+    body: '도현(B ●)이 선서 답을 내요. 내용은 서버가 사실대로 ‘응’ 또는 ‘아니’로 써요.',
     show: 3,
     queue: [
       { text: '창문 네가 열었어?', state: 'next' },
@@ -46,7 +46,7 @@ const STEPS: Step[] = [
   },
   {
     title: '이 ‘응’은 어느 질문의 답?',
-    body: '이 ‘응’은 첫 질문(창문)에 대한 답 — 먼저 받은 질문부터 답한다(FIFO).',
+    body: '이 ‘응’은 바로 위 우산 질문이 아니라 첫 질문(창문)에 대한 답이에요. 선서 답은 먼저 받은 질문부터 차례로 답해요.',
     show: 3,
     link: [3, 1],
     queue: [
@@ -56,7 +56,7 @@ const STEPS: Step[] = [
   },
   {
     title: '잘라 내면 뜻이 바뀐다',
-    body: '2~4줄만 캡처하면 ‘응’이 우산 질문의 답처럼 보입니다. 한 글자도 고치지 않았는데요. 이것이 악마의 편집이에요.',
+    body: '2~4줄만 캡처하면 ‘응’이 우산 질문의 답처럼 보여요. 한 글자도 고치지 않았는데요. 이것이 악마의 편집이에요.',
     show: 4,
     capture: [2, 4],
     queue: [
@@ -66,7 +66,7 @@ const STEPS: Step[] = [
   },
   {
     title: '두 번째 답',
-    body: '도현의 다음 선서 답 ‘아니’가 우산 질문에 답합니다. 배심원은 줄 번호만 보고 이 연결을 추리해야 해요. 원문은 투표가 끝난 뒤 공개돼요.',
+    body: '도현의 다음 선서 답 ‘아니’가 우산 질문에 대한 답이에요. 배심원은 줄 번호만 보고 이 연결을 추리해야 해요. 원문은 투표가 끝난 뒤 공개돼요.',
     show: 5,
     link: [5, 2],
     queue: [
@@ -95,12 +95,13 @@ export function Tutorial() {
         <p class="tut-body">{step.body}</p>
       </div>
       <div class="tut-grid">
-        <div class="lines with-gutter" ref={listRef}>
+        <div class="lines with-gutter" ref={listRef} role="list" aria-label="예시 원문">
           {lines.map((l) => (
             <LineRow
               key={l.seq}
               line={l}
               characters={CHAR}
+              role="listitem"
               className={`${step.link && step.link[1] === l.seq ? 'link-target' : ''}${step.link && step.link[0] === l.seq ? ' link-source' : ''}${inCapture(l.seq) ? ' tut-capture' : ''}`}
               extra={
                 step.link && step.link[0] === l.seq ? (
@@ -128,11 +129,12 @@ export function Tutorial() {
           </ol>
         </div>
       </div>
+      {/* 끝에 닿아도 disabled 대신 aria-disabled: 누르던 버튼에서 포커스가 사라지지 않게 */}
       <div class="row-actions">
-        <button type="button" class="btn" disabled={i === 0} onClick={() => setI(i - 1)}>
+        <button type="button" class="btn" aria-disabled={i === 0 || undefined} onClick={() => i > 0 && setI(i - 1)}>
           {'\u{2190}'} 이전
         </button>
-        <button type="button" class="btn btn-primary" disabled={i === STEPS.length - 1} onClick={() => setI(i + 1)}>
+        <button type="button" class="btn btn-primary" aria-disabled={i === STEPS.length - 1 || undefined} onClick={() => i < STEPS.length - 1 && setI(i + 1)}>
           다음 {'\u{2192}'}
         </button>
       </div>

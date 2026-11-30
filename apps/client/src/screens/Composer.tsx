@@ -7,7 +7,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { FREE_LINE_MAX } from '@de/devils-edit/client-safe';
 import type { QuestionCardView, RoleDebateView } from '@de/devils-edit/client-safe';
 import { MODE_LABEL, emptyDraft, evaluateDraft, submitGate, type Draft, type DraftEval, type LineDraft, type LineEval, type LineMode } from '../lib/composer';
-import { useClient, useClientState } from '../ui/hooks';
+import { particle } from '../lib/format';
+import { Dock } from '../ui/common';
+import { focusIfLost, useClient, useClientState, useOnChange } from '../ui/hooks';
 
 const MODES: LineMode[] = ['answer', 'question', 'free'];
 
@@ -24,6 +26,7 @@ function LineEditor({
   onChange,
   onEnter,
   inputRef,
+  composingRef,
 }: {
   idx: 0 | 1;
   draft: LineDraft;
@@ -33,8 +36,11 @@ function LineEditor({
   onChange: (d: LineDraft) => void;
   onEnter: () => void;
   inputRef?: (el: HTMLInputElement | null) => void;
+  /** 작성기 전체에서 공유하는 "IME 조합 중" 표시 (제출 버튼 탭도 조합 중에는 보내지 않게) */
+  composingRef?: { current: boolean };
 }) {
-  const composing = useRef(false);
+  const local = useRef(false);
+  const composing = composingRef ?? local;
   const name = `line${idx + 1}`;
   const disabledReasons = ev.options.filter((o) => !o.enabled && o.reason);
   const reasonId = `${name}-reasons`;
@@ -139,7 +145,7 @@ function LineEditor({
               type="text"
               enterKeyHint="send"
               autoComplete="off"
-              placeholder="변명·도발·거짓말도 가능 (선서 아님)"
+              placeholder="변명·도발·거짓말도 가능"
               value={draft.text}
               aria-invalid={ev.error && !ev.soft ? true : undefined}
               aria-describedby={`${name}-count ${name}-err`}
@@ -163,7 +169,7 @@ function LineEditor({
             </span>
           </div>
           <p id={`${name}-err`} class={`field-help${ev.error && !ev.soft ? ' error' : ''}`} aria-live="polite">
-            {ev.error && !ev.soft ? ev.error : '공백·부호 포함, 줄바꿈 불가'}
+            {ev.error && !ev.soft ? ev.error : '선서 아님 · 공백·부호 포함 · 줄바꿈 불가'}
           </p>
         </div>
       ) : null}
@@ -178,6 +184,7 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
   const [sending, setSending] = useState(false);
   const [justSent, setJustSent] = useState<number | null>(null);
   const line2Ref = useRef<HTMLInputElement | null>(null);
+  const composingRef = useRef(false);
   const c = d.composer;
   const ev: DraftEval = evaluateDraft(draft, { c, myQuestions: cards, myQueue: d.myQueue });
   const gate = submitGate(ev, c, { now, startedAt: d.startedAt, turnDeadline: d.turnDeadline, sending });
@@ -188,6 +195,14 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
   }, [d.turnIndex, justSent]);
 
   const submit = async () => {
+    if (composingRef.current) {
+      // 한글 조합 중에 제출 버튼을 누르면 조합 중인 글자가 빠진 채 보내질 수 있다 → 확정만 시키고 다시 누르게 한다
+      const el = document.activeElement as HTMLElement | null;
+      el?.blur?.();
+      composingRef.current = false;
+      client.announce('입력 중인 글자를 확정했어요. 확인한 뒤 다시 제출해 주세요.');
+      return;
+    }
     if (!gate.enabled || !ev.inputs) {
       if (gate.reason) client.announce(gate.reason);
       return;
@@ -233,26 +248,38 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
 
   const locked = gate.locked || (justSent === d.turnIndex && c.isMyTurn);
   const secs = Math.max(0, Math.ceil((d.turnDeadline - now) / 1000));
+  const started = now >= d.startedAt;
+  const urgent = started && c.isMyTurn && !locked && secs > 0 && secs <= 5;
+  const neutralText = cards.find((q) => q.id === c.neutralQuestionId)?.text ?? '?';
+
+  // 제출로 버튼이 사라지면 '제출 완료' 상자로, 잠금이 풀려 상자가 사라지면 작성기 제목으로 포커스를 옮긴다
+  // (포커스가 사라진 경우에만 — 다른 곳을 보고 있는 사람의 포커스는 건드리지 않는다)
+  const lockedRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLHeadingElement>(null);
+  useOnChange(locked, (v) => {
+    setTimeout(() => focusIfLost(v ? lockedRef.current : headRef.current), 0);
+  });
 
   return (
     <section class={`composer${locked ? ' locked' : ''}${c.isMyTurn ? ' my-turn' : ''}`} aria-labelledby="composer-h">
       <div class="composer-head">
-        <h2 id="composer-h" class="panel-title">
+        <h2 id="composer-h" class="panel-title" ref={headRef} tabIndex={-1}>
           작성기
         </h2>
-        <span class={`turn-chip${c.isMyTurn ? ' mine' : ''}`}>{c.isMyTurn ? '지금 내 턴' : '초안 쓰는 중'}</span>
+        <span class={`turn-chip${c.isMyTurn ? ' mine' : ''}`}>{c.isMyTurn ? '지금 내 턴' : '상대 턴 · 초안 작성 가능'}</span>
       </div>
 
       {locked ? (
-        <div class="locked-box" role="status">
+        <div class="locked-box" role="status" ref={lockedRef} tabIndex={-1}>
           <strong>{'\u{2714}'} 이번 턴 제출 완료</strong> — 다음 턴은 {secs}초 후
-          <p class="muted small">다음 내 턴 초안은 상대 턴이 열리면 다시 쓸 수 있어요.</p>
+          <p class="muted small">이번 턴 입력만 잠겼어요. 아래에서 다음 내 턴 초안을 미리 써 둘 수 있어요.</p>
         </div>
-      ) : (
+      ) : null}
+      {
         <>
           {c.mustAskQuestion ? (
             <p class="hint hint-strong">
-              아직 질문을 하지 않았어요. 이번 첫 줄은 선서 질문이에요. 시간이 다 되면 중립 질문 ‘{cards.find((q) => q.id === c.neutralQuestionId)?.text ?? '?'}’이 자동으로 나가요.
+              아직 질문을 하지 않았어요. 이번 첫 줄은 선서 질문이에요. 시간이 다 되면 중립 질문 ‘{neutralText}’{particle(neutralText, '이', '가')} 자동으로 나가요.
             </p>
           ) : null}
           {c.mustAnswerFirst ? <p class="hint hint-strong">밀린 질문이 {c.myQueueLength}개 있어요. 첫 줄은 가장 오래된 질문의 선서 답이에요.</p> : null}
@@ -296,20 +323,27 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
               onChange={(ld) => setLine(le.index, ld)}
               onEnter={() => onEnter(le.index)}
               inputRef={le.index === 1 ? (el) => (line2Ref.current = el) : undefined}
+              composingRef={composingRef}
             />
           ))}
 
-          <div class="submit-row">
-            <button type="button" class="btn btn-primary btn-large btn-block" disabled={!gate.enabled} aria-describedby="submit-reason" onClick={() => void submit()}>
-              {gate.label}
-            </button>
-            <p id="submit-reason" class={`field-help${gate.reason && c.isMyTurn ? ' warn' : ''}`} aria-live="polite">
-              {gate.reason ?? `이번 턴 질문 ${ev.questionsUsed}개 · 남은 질문 ${c.questionsLeft}/5`}
+          <Dock label="이번 턴 제출" className="submit-row">
+            <div class="dock-main">
+              <span class={`dock-time${urgent ? ' urgent' : ''}${c.isMyTurn && started ? ' mine' : ''}`} aria-hidden="true">
+                <span class="dock-time-label">{!started ? '시작까지' : !c.isMyTurn ? '내 턴까지' : urgent ? '곧 마감' : '내 턴'}</span>
+                <span class="dock-time-num">{started ? secs : Math.max(0, Math.ceil((d.startedAt - now) / 1000))}초</span>
+              </span>
+              <button type="button" class="btn btn-primary btn-large btn-block" disabled={!gate.enabled} aria-describedby="submit-reason" onClick={() => void submit()}>
+                {gate.label}
+              </button>
+            </div>
+            <p id="submit-reason" class={`field-help dock-reason${gate.reason && c.isMyTurn ? ' warn' : ''}`} aria-live="polite">
+              {gate.reason ?? `이번 턴 선서 질문 ${ev.questionsUsed}개 · 남은 선서 질문 ${c.questionsLeft}/5`}
             </p>
-          </div>
+          </Dock>
           <p class="muted small">모든 줄은 서버가 번호를 매기고 바꿀 수 없어요. Enter로 제출 (한글 조합 중에는 보내지 않아요).</p>
         </>
-      )}
+      }
     </section>
   );
 }
