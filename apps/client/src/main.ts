@@ -1,6 +1,7 @@
 /**
  * 진입점: 해시 라우팅(#/ 홈, #/join/CODE, #/room/ROOMID, #/practice)과 화면 크기(키보드) 대응.
  */
+import { closeAllDialogs } from './dialogs.ts';
 import { h, replaceChildren } from './dom.ts';
 import { mountHome } from './home.ts';
 import { mountPractice } from './practice.ts';
@@ -25,6 +26,8 @@ function notFound(root: HTMLElement): () => void {
 
 function route(): void {
   const hash = location.hash || '#/';
+  // 앞 화면에서 열린 대화상자·서랍이 다음 화면 위에 남지 않게(C3)
+  closeAllDialogs();
   unmount?.();
   unmount = null;
   document.title = '말의 질량 보존 메신저';

@@ -2,9 +2,9 @@
  * 홈: 방 만들기 · 초대 코드로 들어가기(6자) · 60초 혼자 연습 · 무료어/이동어 예시 · 종료·삭제 시점.
  */
 import { CURRENT_DICT_VERSION } from '../../../packages/word-mass/src/dict/registry.ts';
-import { announce, h, replaceChildren } from './dom.ts';
+import { announce, h, replaceChildren, setLiveText } from './dom.ts';
 import { dictDefFor } from './lex.ts';
-import { connection } from './net.ts';
+import { CONNECT_TIMEOUT_MS, connection, type ConnStatus } from './net.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
 import { allSeats, clearCards, loadCards, saveSeat } from './storage.ts';
 import { appBar, freePolicyTable, movingExamples, NO_ACCOUNT_LINE, RULE_LINE, timingNote } from './ui.ts';
@@ -15,21 +15,47 @@ export function normalizeCodeInput(s: string): string {
   return s.replace(/[\s-]+/g, '').toUpperCase().slice(0, 6);
 }
 
+/** 연결을 기다리는 동안의 문장(15초 안에 안 되면 실패 화면·안내로 바뀐다) */
+export const CONNECTING_TEXT = `서버에 연결하는 중이에요(${Math.round(CONNECT_TIMEOUT_MS / 1000)}초 안에 안 되면 알려 드려요).`;
+
+/**
+ * 요청을 기다리는 동안 보일 연결 상태 문장(홈·입장 화면 공용, C1).
+ * '연결 중'과 '재연결 대기'는 한 상태로 보고 같은 문장을 돌려준다: 시도마다 role=status 문장이 바뀌어
+ * 화면 낭독기가 다시 읽지 않게(N1, 방 연결 배너 C8과 같은 기준).
+ */
+export function pendingConnText(s: ConnStatus, openText: string): string {
+  return s.state === 'open' ? openText : CONNECTING_TEXT;
+}
+
 export function mountHome(root: HTMLElement): () => void {
   const def = dictDefFor(CURRENT_DICT_VERSION);
-  const status = h('p', { class: 'form-status', 'aria-live': 'polite' });
+  const conn = connection();
+  const status = h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  let alive = true;
+  /** 화면을 떠나면 아직 보내지 못한 방 만들기를 취소한다(나중에 연결이 돌아와도 실행되지 않게) */
+  const abort = new AbortController();
+  let offStatus: (() => void) | null = null;
+  /** 상태 문단(role=status)은 스스로 읽히므로 announce()로 다시 알리지 않는다(N1) */
+  const setStatus = (text: string, again = false): void => setLiveText(status, text, again);
 
   const createBtn = h('button', { type: 'button', class: 'btn primary big' }, '방 만들기');
   createBtn.addEventListener('click', async () => {
-    createBtn.disabled = true;
-    status.textContent = '방을 만드는 중…';
+    if (createBtn.getAttribute('aria-disabled') === 'true') return;
+    // 누르는 동안 포커스를 잃지 않도록 disabled 대신 aria-disabled(C6)
+    createBtn.setAttribute('aria-disabled', 'true');
+    offStatus?.();
+    offStatus = conn.onStatus((st) => setStatus(pendingConnText(st, '방을 만드는 중…')));
     try {
-      const r = await connection().create({});
+      const r = await conn.create({}, { signal: abort.signal });
+      if (!alive) return;
       saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code: (r.view as { code?: string }).code ?? '' });
       location.hash = `#/room/${r.roomId}`;
     } catch (e) {
-      status.textContent = reasonText(reasonFromError(e));
-      createBtn.disabled = false;
+      if (!alive) return;
+      offStatus?.();
+      offStatus = null;
+      setStatus(reasonText(reasonFromError(e)), true);
+      createBtn.removeAttribute('aria-disabled');
     }
   });
 
@@ -63,8 +89,7 @@ export function mountHome(root: HTMLElement): () => void {
     e.preventDefault();
     const code = normalizeCodeInput(codeInput.value);
     if (!CODE_RE.test(code)) {
-      status.textContent = '초대 코드는 6자예요(0·O·1·I·L 제외). 다시 확인해 주세요.';
-      announce(status.textContent);
+      setStatus('초대 코드는 6자예요(0·O·1·I·L 제외). 다시 확인해 주세요.', true);
       codeInput.focus();
       return;
     }
@@ -98,6 +123,15 @@ export function mountHome(root: HTMLElement): () => void {
       cardsBox.hidden = true;
       return;
     }
+    try {
+      drawCards(cards);
+    } catch (e) {
+      // 저장 값이 어떻든 홈은 그린다(C12)
+      console.warn('[홈] 저장한 낱말 카드를 그리지 못했어요', e);
+      cardsBox.hidden = true;
+    }
+  };
+  const drawCards = (cards: ReturnType<typeof loadCards>): void => {
     cardsBox.hidden = false;
     replaceChildren(
       cardsBox,
@@ -174,10 +208,20 @@ export function mountHome(root: HTMLElement): () => void {
           : null,
       ),
       h('section', { class: 'card' }, h('h2', null, '이동어 — 쓰면 건너가요'), def ? movingExamples(def) : null),
-      h('section', { class: 'card' }, h('h2', null, '끝과 삭제'), timingNote(), h('p', { class: 'hint' }, '누구든 언제든 [지금 끝내기]로 바로 끝낼 수 있어요. 남은 1분에는 안내만 하고 막지 않아요.')),
+      h(
+        'section',
+        { class: 'card' },
+        h('h2', null, '끝과 삭제'),
+        timingNote(),
+        h('p', { class: 'hint end-hint' }, '대화가 시작되면 누구든 언제든 대화 화면 위쪽(남은 시간 옆)의 [지금 끝내기]로 바로 끝낼 수 있어요. 남은 1분에는 안내만 하고 막지 않아요.'),
+      ),
       cardsBox,
     ),
   );
   replaceChildren(root, page);
-  return () => undefined;
+  return () => {
+    alive = false;
+    offStatus?.();
+    abort.abort();
+  };
 }

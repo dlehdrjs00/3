@@ -1,9 +1,12 @@
 /**
- * 《말의 질량 보존 메신저》 GameAdapter. ARCHITECTURE 4.2.
+ * 《말의 질량 보존 메신저》 GameAdapter. ARCHITECTURE 4.2, 9.1.
  *
  * - 분석기와 사전은 주입받는다(실제 서버: analyzer/index.ts의 analyze, dict/registry.ts의 getCompiledDict).
  * - 모든 쓰기는 room-core가 연 BEGIN IMMEDIATE 트랜잭션 안에서 한다. 거절은 쓰기 전에 결정한다.
- * - 영수증·거절 상세에는 원문(메시지 본문이나 그 일부)을 절대 넣지 않는다.
+ * - 영수증·거절 상세에는 원문(메시지 본문이나 그 일부)을 절대 넣지 않는다. 거절 상세의 표제어 id는 방 사전에 있는 것만(S12).
+ * - 종료(end·만료)는 room-core에 방이 닫혔다고 알린다(commit의 closesRoom, tick의 closed) → core가 저장된 결과를 줄인다(S2).
+ * - isClosed: 종료·서버 시각 만료면 true → core가 새 버전이 필요한 명령을 버전 검사 전에 ROOM_CLOSED로 거절한다(S10).
+ * - 사전을 불러오지 못해도 종료 처리는 원문·원장·손 내밀기·잔액 행을 반드시 지운다(집계는 표제어 id로 대신, S7).
  */
 import type { DatabaseSync } from 'node:sqlite';
 import type {
@@ -20,6 +23,7 @@ import {
   FRESH_VERSION_TYPES,
   GAME_ID,
   INITIAL_PER_SEAT,
+  MAX_MESSAGES_PER_ROOM,
   MAX_TEXT_LEN,
   RETENTION_MS,
   SEATS,
@@ -42,7 +46,7 @@ import {
   type WMRejectCode,
   type WMView,
 } from '../contracts.ts';
-import { checkMoves, normalizeMoves, sameMoves, type Balances } from '../ledger/pure.ts';
+import { checkMoves, normalizeMoves, sameMoves, type Balances, type Pocket } from '../ledger/pure.ts';
 import { dictFingerprint } from '../dict/fingerprint.ts';
 import { computeAggregate } from './aggregate.ts';
 import { migrateWordMass } from './schema.ts';
@@ -159,9 +163,25 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
     return room;
   }
 
-  /** 종료 처리: 집계 영수증 저장 → 원문·원장·손 내밀기·잔액 삭제 → phase ended */
+  /** 방의 사전. 불러올 수 없으면(등록부에서 빠짐 등) null */
+  function dictOrNull(version: string): CompiledDict | null {
+    try {
+      return getDict(version);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 종료 처리: 집계 영수증 저장 → 원문·원장·손 내밀기(숨김 기록 포함)·잔액 삭제 → phase ended.
+   * 사전을 불러오지 못해도 종료한다(S7): 집계의 표제어 이름은 id로 대신한다(computeAggregate의 대체 경로).
+   */
   function finalize(st: WmStore, room: RoomRow, now: number, reason: EndReason, endedBy: Seat | null): AggregateReceipt {
-    const dict = getDict(room.dictVersion);
+    const dict = dictOrNull(room.dictVersion) ?? {
+      version: room.dictVersion,
+      rulesVersion: room.rulesVersion,
+      moving: new Map(),
+    };
     const agg = computeAggregate({
       dict,
       cardId: room.cardId,
@@ -182,6 +202,8 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
     const live = livePhase(room, ctx.now);
     if (live === 'ended' || live === 'expired') return reject('ROOM_CLOSED');
     if (live === 'lobby') return reject('NOT_ACTIVE');
+    // 방당 메시지 상한(S6). 순번은 메시지를 저장할 때만 1씩 오르므로 next_seq - 1 = 저장된 메시지 수
+    if (room.nextSeq - 1 >= MAX_MESSAGES_PER_ROOM) return reject('MESSAGE_LIMIT');
     // 지나치게 긴 원문은 다른 형식 검사보다 먼저 TOO_LONG으로 거절한다(분석 비용 상한)
     if (isObj(payload) && typeof payload.text === 'string' && payload.text.length > MAX_RAW_TEXT_LEN) {
       return reject('ANALYSIS_ERROR', { errors: [{ code: 'TOO_LONG', start: 0, end: 0 }] });
@@ -200,8 +222,11 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
       return reject('ANALYSIS_ERROR', { errors: a.errors.map((e) => ({ code: e.code, start: e.start, end: e.end })) });
     }
     if (a.invalidChoices.length > 0) {
+      // 고른 뜻 id는 클라이언트가 보낸 값이다. 사전에 있는 표제어 id만 담는다(S12: 임의 문자열을 저장하지 않음)
       return reject('SENSE_INVALID', {
-        invalid: a.invalidChoices.map((c) => ({ start: c.start, end: c.end, lexemeId: c.lexemeId })),
+        invalid: a.invalidChoices.map((c) =>
+          dict.moving.has(c.lexemeId) ? { start: c.start, end: c.end, lexemeId: c.lexemeId } : { start: c.start, end: c.end },
+        ),
       });
     }
     if (a.pendingSenses.length > 0) {
@@ -209,7 +234,7 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
         pending: a.pendingSenses.map((ps) => ({
           start: ps.start,
           end: ps.end,
-          candidates: ps.candidates.map((c) => c.lexemeId),
+          candidates: ps.candidates.map((c) => c.lexemeId).filter((id) => dict.moving.has(id)),
         })),
       });
     }
@@ -218,12 +243,13 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
 
     const moves = normalizeMoves(a.moves);
     for (const m of moves) {
-      if (!dict.moving.has(m.lexemeId)) return reject('UNKNOWN_LEXEME', { lexemeId: m.lexemeId });
+      // 사전에 없는 id는 상세에 담지 않는다(S12)
+      if (!dict.moving.has(m.lexemeId)) return reject('UNKNOWN_LEXEME');
     }
     if (!sameMoves(moves, p.preview.moves)) return reject('PREVIEW_MISMATCH', { moves });
 
-    // 잔액 확인(문장 전체가 충분할 때만 진행)
-    const bal: Balances = { A: {}, B: {} };
+    // 잔액 확인(문장 전체가 충분할 때만 진행). 잔액 객체는 null-prototype(S13)
+    const bal: Balances = { A: Object.create(null) as Pocket, B: Object.create(null) as Pocket };
     for (const m of moves) {
       const b = st.balance(room.roomId, m.lexemeId);
       if (!b) return reject('UNKNOWN_LEXEME', { lexemeId: m.lexemeId });
@@ -317,14 +343,15 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
         if (old.phase !== 'ended') {
           return { ok: false, code: 'REMATCH_NOT_ENDED', message: '대화가 끝난 뒤에 새 판을 열 수 있어요.' };
         }
-        if (old.rematchCode !== null) {
+        // 새 판 방이 아직 있을 때만 REMATCH_EXISTS(S8). 지워졌거나(옛 판 정보가 남은 경우) 옛 개발 DB의 id 없는 기록이면 새로 연다
+        if (old.rematchRoomId !== null && old.rematchCode !== null && st.getRoom(old.rematchRoomId) !== null) {
           return {
             ok: false,
             code: 'REMATCH_EXISTS',
             message: `이미 새 판이 열렸어요. 초대 코드 ${old.rematchCode}로 들어가 주세요.`,
           };
         }
-        if (!st.setRematch(old.roomId, meta.code)) throw new Error('새 판 기록 실패');
+        if (!st.setRematch(old.roomId, meta.code, meta.roomId)) throw new Error('새 판 기록 실패');
         changedRooms.push(old.roomId);
         if (cardId === undefined) cardId = old.cardId;
       }
@@ -351,6 +378,13 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
 
     requiresFreshVersion(type: string): boolean {
       return (FRESH_VERSION_TYPES as readonly string[]).includes(type);
+    },
+
+    isClosed(tx: Tx, meta: RoomMeta, now: number): boolean {
+      const room = new WmStore(tx.db).getRoom(meta.roomId);
+      if (!room) return false; // handle이 내부 오류로 처리한다
+      const live = livePhase(room, now);
+      return live === 'ended' || live === 'expired';
     },
 
     handle(tx: Tx, ctx: CommandContext, type: string, payload: unknown): AdapterResult<WMReceipt> {
@@ -397,9 +431,11 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
           if (typeof lexemeId !== 'string' || lexemeId.length === 0 || lexemeId.length > MAX_ID_LEN) {
             return reject('INVALID_PAYLOAD');
           }
-          if (!getDict(room.dictVersion).moving.has(lexemeId)) return reject('UNKNOWN_LEXEME', { lexemeId });
+          // 사전에 없는 낱말: 클라이언트가 보낸 문자열을 상세에 담지 않는다(S12)
+          if (!getDict(room.dictVersion).moving.has(lexemeId)) return reject('UNKNOWN_LEXEME');
           if (st.signals(room.roomId)[seat]) return reject('SIGNAL_ACTIVE');
-          st.insertSignal(room.roomId, seat, lexemeId, ctx.now);
+          // 받은 사람이 이 판에서 이미 숨긴 (요청자, 낱말)이면 숨긴 채로 둔다(S9). 다른 낱말이면 보인다
+          st.insertSignal(room.roomId, seat, lexemeId, ctx.now, st.isHidden(room.roomId, seat, lexemeId));
           return commit({ kind: 'signal', lexemeId }, false);
         }
 
@@ -417,6 +453,7 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
           const theirs = st.signals(room.roomId)[other];
           if (!theirs || theirs.hidden) return reject('NO_SIGNAL');
           st.hideSignal(room.roomId, other);
+          st.rememberHide(room.roomId, other, theirs.lexemeId);
           return commit({ kind: 'hideSignal' }, false);
         }
 
@@ -436,7 +473,8 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
           // 서버 시각으로 이미 20분이 지났으면 만료로 닫는다
           const reason: EndReason = live === 'expired' ? 'expired' : 'manual';
           finalize(st, room, ctx.now, reason, reason === 'manual' ? seat : null);
-          return commit({ kind: 'end', at: ctx.now, reason });
+          // 방이 닫혔다: core가 이 방의 저장된 결과를 줄이고(S2) 커밋 뒤 WAL 체크포인트를 한다(S1)
+          return { kind: 'commit', receipt: { kind: 'end', at: ctx.now, reason }, closesRoom: true };
         }
 
         default:
@@ -449,7 +487,8 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
       const you = asSeat(seatId);
       const other = otherSeat(you);
       const room = mustRoom(st, meta.roomId);
-      const dict = getDict(room.dictVersion);
+      // 사전을 불러올 수 없으면(S7: 그래도 종료는 되어야 한다) 저장된 행으로 대신한다
+      const dict = dictOrNull(room.dictVersion);
       const live = livePhase(room, now);
       const online = presence ? presence(meta.roomId) : new Set<Seat>();
 
@@ -460,14 +499,14 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
       if (room.phase === 'ended') {
         receipt = room.aggregateJson ? (JSON.parse(room.aggregateJson) as AggregateReceipt) : null;
         const finals = new Map((receipt?.lines ?? []).map((l) => [l.lexemeId, l.final] as const));
-        for (const id of dict.movingIds) {
+        for (const id of dict ? dict.movingIds : [...finals.keys()]) {
           const f = finals.get(id) ?? { A: INITIAL_PER_SEAT, B: INITIAL_PER_SEAT };
           mine[id] = f[you];
           theirs[id] = f[other];
         }
       } else {
         const bal = st.balances(room.roomId);
-        for (const id of dict.movingIds) {
+        for (const id of dict ? dict.movingIds : [...bal.keys()]) {
           const b = bal.get(id) ?? { A: INITIAL_PER_SEAT, B: INITIAL_PER_SEAT };
           mine[id] = b[you];
           theirs[id] = b[other];
@@ -499,8 +538,8 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
         phase: room.phase,
         dictVersion: room.dictVersion,
         rulesVersion: room.rulesVersion,
-        dictHash: dictFingerprint(dict.def),
-        roleNames: { A: dict.def.roleNames.A, B: dict.def.roleNames.B },
+        dictHash: dict ? dictFingerprint(dict.def) : '',
+        roleNames: dict ? { A: dict.def.roleNames.A, B: dict.def.roleNames.B } : { A: 'A', B: 'B' },
         cardId: room.cardId,
         seats: {
           A: { joined: room.joined.A, connected: online.has('A'), ready: room.ready.A },
@@ -533,13 +572,15 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
     tick(tx: Tx, now: number) {
       const st = new WmStore(tx.db);
       const changed: string[] = [];
+      const closed: string[] = [];
       for (const roomId of st.expiredRoomIds(now)) {
-        // 방 하나의 실패(예: 사전 버전을 불러올 수 없음)가 다른 방의 만료를 막지 않도록 방마다 SAVEPOINT
+        // 방 하나의 실패가 다른 방의 만료를 막지 않도록 방마다 SAVEPOINT(사전이 없어도 finalize는 성공한다: S7)
         tx.db.exec('SAVEPOINT wm_tick_room');
         try {
           finalize(st, mustRoom(st, roomId), now, 'expired', null);
           tx.db.exec('RELEASE SAVEPOINT wm_tick_room');
           changed.push(roomId);
+          closed.push(roomId);
         } catch {
           tx.db.exec('ROLLBACK TO SAVEPOINT wm_tick_room');
           tx.db.exec('RELEASE SAVEPOINT wm_tick_room');
@@ -547,7 +588,16 @@ export function createWordMassAdapter(opts: WordMassAdapterOptions): GameAdapter
         }
       }
       const purge = st.purgeableRoomIds(now, now - LOBBY_TTL_MS);
-      return { changed, purge };
+      // 새 판 방이 지워지면 그 방을 가리키던 옛 방의 새 판 정보를 비우고 뷰를 다시 발행한다(S8)
+      const purgeSet = new Set(purge);
+      for (const roomId of purge) {
+        for (const old of st.roomsRematchingTo(roomId)) {
+          if (purgeSet.has(old)) continue;
+          st.clearRematch(old);
+          if (!changed.includes(old)) changed.push(old);
+        }
+      }
+      return { changed, purge, closed };
     },
 
     purgeRoom(tx: Tx, roomId: string) {

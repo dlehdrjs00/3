@@ -40,7 +40,12 @@ export function totalCount(moves: readonly MoveLine[]): number {
   return moves.reduce((s, m) => s + m.count, 0);
 }
 
+/** 본문(원문)을 키로 쓰는 캐시. 방 화면이 끝나거나 대화가 끝나면 clearOrderCache 로 비운다(원문이 메모리에 남지 않게) */
 const orderCache = new Map<string, string[]>();
+
+export function clearOrderCache(): void {
+  orderCache.clear();
+}
 
 /**
  * 이동 내역을 문장에 처음 나온 순서로 정렬한다(장부는 id 순이지만 사람은 문장 순으로 읽는다).

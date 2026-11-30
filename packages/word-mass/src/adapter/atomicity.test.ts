@@ -2,16 +2,24 @@
  * 고정 시드 1만 건 무작위 명령(정상·거절·중복·오래된 버전 섞음).
  * 매 단계: 표제어별 a+b=2·음수 없음, 메시지 수 = 수락된 send 수, 원장 합 = 잔액 변화, 버전 = 모델 버전,
  * 결과 코드 = 모델 예측, 중복 재전송 = 처음 결과 그대로.
+ *
+ * 4단계(ARCHITECTURE 9.1)로 모델이 바뀐 곳:
+ *  - S11: 같은 commandId로 다른 type을 보내면 처음 결과를 돌려주지 않고 RoomError COMMAND_ID_REUSED(저장·변경 없음).
+ *    중복 재전송 분기의 type 뽑기(난수 소비)는 그대로 두고, 처음 type과 다르면 이 오류를 기대한다.
+ *  - S9: 받은 사람이 숨긴 (요청자, 낱말)은 그 판 동안 숨김 유지 → 거두고 같은 낱말로 다시 내밀어도 숨김.
+ *  - S6: 방당 메시지 300개(MAX_MESSAGES_PER_ROOM)에 닿으면 send는 MESSAGE_LIMIT(버전 검사 뒤, 형식 검사 앞).
  */
 import { describe, expect, it } from 'vitest';
-import type { CommandOutcome } from '../../../room-core/src/contracts.ts';
-import { GAME_ID, type MoveLine, type Seat, type SenseChoice, type SendReceipt, type WMView } from '../contracts.ts';
+import { RoomError, type CommandOutcome } from '../../../room-core/src/contracts.ts';
+import { GAME_ID, MAX_MESSAGES_PER_ROOM, type MoveLine, type Seat, type SenseChoice, type SendReceipt, type WMView } from '../contracts.ts';
 import { applyMoves, checkMoves, initialBalances, invariantViolations, normalizeMoves, type Balances } from '../ledger/pure.ts';
 import { fakePreview, mulberry32 } from './fakeEngine.testutil.ts';
 import { FAKE_DICTS, activeRoom, makeHarness, version } from './testHarness.testutil.ts';
 
-const ROUNDS = 5;
-const STEPS_PER_ROUND = 2_000; // 합계 1만 건(방 5개를 차례로: 한 방 메시지가 현실적인 규모로 유지됨)
+// 합계 1만 건(방을 차례로: 한 방 메시지가 현실적인 규모로 유지됨).
+// 4단계: 방당 메시지 상한(300, S6) 때문에 5방 × 2000건이면 방마다 뒤쪽 send가 MESSAGE_LIMIT로 채워지므로 10방 × 1000건으로 나눈다.
+const ROUNDS = 10;
+const STEPS_PER_ROUND = 1_000;
 const MOVING_TOKENS = ['저녁', '먹었어', '사랑해', '기다려', '미안해', '사과할게', '먹자'];
 const FREE_TOKENS = ['응', '방금', '진짜', '더', '그래서'];
 const PUNCT = ['', '', '?', '!', '.', ','];
@@ -33,7 +41,11 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
     expect(tally['send:STALE_VERSION']).toBeGreaterThan(300);
     expect(tally['send:PREVIEW_MISMATCH']).toBeGreaterThan(50);
     expect(tally['send:ANALYSIS_ERROR']).toBeGreaterThan(20);
-    expect(tally.duplicate).toBeGreaterThan(1000);
+    expect(tally.duplicate).toBeGreaterThan(300);
+    expect(tally.reused).toBeGreaterThan(300);
+    expect(tally.duplicate + tally.reused).toBeGreaterThan(1000);
+    // 상한(300)은 이 구성에서 닿지 않는다(닿으면 모델이 MESSAGE_LIMIT를 기대한다). 상한 자체는 review.test.ts가 고정한다
+    expect(tally['send:MESSAGE_LIMIT'] ?? 0).toBe(0);
     const total = Object.values(tally).reduce((a, b) => a + b, 0);
     expect(total).toBe(ROUNDS * STEPS_PER_ROUND);
     // 끝난 방들의 집계만 남고 원문·원장·잔액은 없다
@@ -49,6 +61,8 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
       const sentDir = new Map<string, { AtoB: number; BtoA: number }>();
       const messages: Array<{ seq: number; from: Seat }> = [];
       const signals: Record<Seat, { lexemeId: string; hidden: boolean } | null> = { A: null, B: null };
+      /** S9: 받은 사람이 숨긴 (요청자 좌석 + 낱말) */
+      const hiddenPairs = new Set<string>();
       const history: Array<{ seat: Seat; commandId: string; outcome: CommandOutcome }> = [];
 
       const qBal = h.db.prepare('SELECT lexeme_id, a, b FROM wm_balances WHERE room_id = ? ORDER BY lexeme_id');
@@ -129,6 +143,7 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
           expectedVersion = stalePick();
           payload = { text, choices, preview };
           if (expectedVersion !== modelVersion) expect_ = { status: 'rejected', code: 'STALE_VERSION' };
+          else if (acceptedSends >= MAX_MESSAGES_PER_ROOM) expect_ = { status: 'rejected', code: 'MESSAGE_LIMIT' };
           else if (foreign) expect_ = { status: 'rejected', code: 'ANALYSIS_ERROR' };
           else if (previewWrong) expect_ = { status: 'rejected', code: 'PREVIEW_MISMATCH' };
           else if (!checkMoves(modelBal, seat, truth).ok) expect_ = { status: 'rejected', code: 'INSUFFICIENT' };
@@ -157,14 +172,30 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
           // ---- 중복 재전송(오래된 버전·다른 내용이어도 처음 결과) ----
           const prev = history[Math.floor(rng() * history.length)];
           const before = JSON.stringify({ b: qBal.all(r.roomId), v: version(h, r.roomId), m: qMsg.get(r.roomId) });
-          const res = h.core.command(r[prev.seat], {
+          const dupEnv = {
             gameId: GAME_ID,
             roomId: r.roomId,
             commandId: prev.commandId,
             expectedVersion: stalePick() - Math.floor(rng() * 5),
             type: pick(['send', 'signal', 'end', prev.outcome.type]),
             payload: { text: '사랑해 사랑해 사랑해', choices: [], preview: { canonical: '', moves: [] } },
-          });
+          };
+          if (dupEnv.type !== prev.outcome.type) {
+            // S11: 같은 commandId·다른 type → COMMAND_ID_REUSED(처음 결과를 조용히 돌려주지 않음, 저장·변경 없음)
+            let code = '';
+            try {
+              h.core.command(r[prev.seat], dupEnv);
+            } catch (e) {
+              expect(e).toBeInstanceOf(RoomError);
+              code = (e as RoomError).code;
+            }
+            expect(code).toBe('COMMAND_ID_REUSED');
+            expect(JSON.stringify({ b: qBal.all(r.roomId), v: version(h, r.roomId), m: qMsg.get(r.roomId) })).toBe(before);
+            tally.reused = (tally.reused ?? 0) + 1;
+            verify(step);
+            continue;
+          }
+          const res = h.core.command(r[prev.seat], dupEnv);
           expect(res.duplicate).toBe(true);
           expect(res.outcome).toEqual(prev.outcome);
           expect(res.version).toBe(modelVersion);
@@ -183,7 +214,8 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
           else {
             expect_ = { status: 'accepted' };
             onAccept = () => {
-              signals[seat] = { lexemeId, hidden: false };
+              // S9: 이 판에서 상대가 이미 숨긴 낱말이면 숨긴 채로 내밀어진다
+              signals[seat] = { lexemeId, hidden: hiddenPairs.has(seat + lexemeId) };
             };
           }
         } else if (roll < 0.75) {
@@ -207,6 +239,7 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
             expect_ = { status: 'accepted' };
             onAccept = () => {
               theirs.hidden = true;
+              hiddenPairs.add(other + theirs.lexemeId);
             };
           }
         } else if (roll < 0.88) {
@@ -238,7 +271,10 @@ describe('원자성·합계(고정 시드 1만 건)', () => {
           type = garbage[0];
           payload = garbage[1];
           expectedVersion = type === 'send' ? modelVersion : stalePick();
-          expect_ = { status: 'rejected', code: 'INVALID_PAYLOAD' };
+          expect_ =
+            type === 'send' && acceptedSends >= MAX_MESSAGES_PER_ROOM
+              ? { status: 'rejected', code: 'MESSAGE_LIMIT' }
+              : { status: 'rejected', code: 'INVALID_PAYLOAD' };
         }
 
         const before = expect_.status === 'rejected' ? JSON.stringify({ b: qBal.all(r.roomId), v: version(h, r.roomId) }) : '';

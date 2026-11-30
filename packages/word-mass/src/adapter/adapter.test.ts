@@ -12,14 +12,12 @@ import {
   type SendReceipt,
   type WMView,
 } from '../contracts.ts';
-import { createRoomCore } from '../../../room-core/src/roomCore.ts';
-import { FakeClock, fakeAnalyze } from './fakeEngine.testutil.ts';
+import { FakeClock } from './fakeEngine.testutil.ts';
 import {
   FAKE_DICTS,
   activeRoom,
   balances,
   cmd,
-  fakeGetDict,
   lobby,
   makeHarness,
   newCommandId,
@@ -29,8 +27,9 @@ import {
   version,
   viewOf,
 } from './testHarness.testutil.ts';
-import { LOBBY_TTL_MS, createWordMassAdapter } from './wordMassAdapter.ts';
+import { LOBBY_TTL_MS } from './wordMassAdapter.ts';
 import { WM_TABLES } from './schema.ts';
+import { WmStore } from './store.ts';
 
 const ALL_TABLES = [...WM_TABLES, 'core_rooms', 'core_seats', 'core_commands'];
 
@@ -420,10 +419,19 @@ describe('종료·만료·삭제', () => {
     expect(cmd(h, r, 'B', 'end', {}).outcome.code).toBe('ROOM_CLOSED');
     expect(cmd(h, r, 'B', 'signal', { lexemeId: '사랑' }).outcome.code).toBe('ROOM_CLOSED');
     expect(cmd(h, r, 'B', 'ack', { seq: 1 }).outcome.code).toBe('ROOM_CLOSED');
-    // 종료 뒤 중복 재전송: 처음 영수증 그대로, 원문 없음
+    // 종료 뒤 중복 재전송: 원문 없음.
+    // 4단계(ARCHITECTURE 9.1 S2, 핵심 규칙 7)로 기대가 바뀜: 종료 때 그 방의 저장된 결과를
+    // {commandId, type, status, code, versionAfter, at}로 줄이므로, 종료 뒤 재전송은 처음 영수증(receipt)이 아니라 축소된 결과다.
     const dup = send(h, r, 'B', '먹었어', { commandId: 'keep-me' });
     expect(dup.duplicate).toBe(true);
-    expect(dup.outcome).toEqual(keep.outcome);
+    expect(dup.outcome).toEqual({
+      commandId: 'keep-me',
+      type: 'send',
+      status: 'accepted',
+      versionAfter: keep.outcome.versionAfter,
+      at: keep.outcome.at,
+    });
+    expect(dup.outcome.receipt).toBeUndefined();
     expect(JSON.stringify(dup)).not.toContain('먹었어');
     expect(JSON.stringify(dup)).not.toContain('사랑해');
     const stored = h.db.prepare('SELECT outcome_json FROM core_commands').all().map((x) => String(x.outcome_json)).join('\n');
@@ -443,13 +451,15 @@ describe('종료·만료·삭제', () => {
     expect(e.outcome.status).toBe('accepted');
     expect(viewOf(h, r, 'A').ended?.receipt.lines.map((l) => l.lexemeId)).toEqual(['사랑']);
 
-    // 2) end가 먼저 커밋 → 같은 버전의 send는 STALE, 최신 버전으로 다시 보내면 ROOM_CLOSED
+    // 2) end가 먼저 커밋 → 같은 버전의 send도 ROOM_CLOSED, 최신 버전으로 다시 보내도 ROOM_CLOSED
+    //    4단계(ARCHITECTURE 9.1 S10)로 기대가 바뀜: 닫힌 방 판정(adapter.isClosed)이 버전 검사보다 먼저라
+    //    늦게 온 전송은 STALE_VERSION("다시 보내 주세요")이 아니라 ROOM_CLOSED다.
     const h2 = makeHarness();
     const r2 = activeRoom(h2);
     const v2 = version(h2, r2.roomId);
     expect(cmd(h2, r2, 'A', 'end', {}, { version: v2 }).outcome.status).toBe('accepted');
     const late = send(h2, r2, 'B', '사랑해', { version: v2 });
-    expect(late.outcome.code).toBe('STALE_VERSION');
+    expect(late.outcome.code).toBe('ROOM_CLOSED');
     expect((late.view as WMView).phase).toBe('ended');
     expect(send(h2, r2, 'B', '사랑해').outcome.code).toBe('ROOM_CLOSED');
     expect(viewOf(h2, r2, 'A').ended?.receipt.lines).toEqual([]);
@@ -518,41 +528,33 @@ describe('종료·만료·삭제', () => {
   });
 
   it('방 하나의 만료 처리 실패가 다른 방의 만료를 막지 않는다', () => {
-    const db = new DatabaseSync(':memory:');
-    const clock = new FakeClock();
-    let broken = false;
-    const adapter = createWordMassAdapter({
-      getDict: (v) => {
-        if (broken && v === 'fake-2') throw new Error('사전 없음');
-        return fakeGetDict(v);
-      },
-      analyze: fakeAnalyze,
-      currentDictVersion: 'fake-1',
-      allowDictOverride: true,
-    });
-    const core = createRoomCore({ db, clock });
-    core.register(adapter);
-    const h = { db, clock, core, online: new Map(), events: [] as string[] };
+    // 4단계(ARCHITECTURE 9.1 S7)로 바뀜: 전에는 '사전을 불러올 수 없음'으로 실패를 만들었지만 이제 그 경우에도
+    // 종료가 성공해야 한다(review.test.ts S7). 여기서는 종료 기록(st.finish)이 한 방에서만 실패하게 만들어 격리를 확인한다.
+    const h = makeHarness();
     const good = activeRoom(h);
-    const bad = activeRoom(h, { dictVersion: 'fake-2' });
+    const bad = activeRoom(h);
     send(h, good, 'A', '저녁');
-    broken = true;
-    clock.advance(SESSION_MS);
-    const orig = console.error;
+    const orig = WmStore.prototype.finish;
+    WmStore.prototype.finish = function (this: WmStore, roomId: string, ...rest: Parameters<WmStore['finish']> extends [string, ...infer R] ? R : never) {
+      if (roomId === bad.roomId) throw new Error('쓰기 실패 흉내');
+      return orig.call(this, roomId, ...rest);
+    };
+    h.clock.advance(SESSION_MS);
+    const origErr = console.error;
     const errs: string[] = [];
     console.error = (m: string) => errs.push(m);
     try {
-      const t = core.tick();
+      const t = h.core.tick();
       expect([...new Set(t.changed.map((c) => c.roomId))]).toEqual([good.roomId]);
     } finally {
-      console.error = orig;
+      console.error = origErr;
+      WmStore.prototype.finish = orig;
     }
     expect(errs.length).toBe(1);
     expect(viewOf(h, good, 'A').phase).toBe('ended');
-    expect(String(db.prepare('SELECT phase FROM wm_rooms WHERE room_id = ?').get(bad.roomId)?.phase)).toBe('active');
+    expect(String(h.db.prepare('SELECT phase FROM wm_rooms WHERE room_id = ?').get(bad.roomId)?.phase)).toBe('active');
     // 고쳐지면 다음 tick에 닫힌다
-    broken = false;
-    expect(core.tick().changed.map((c) => c.roomId)).toContain(bad.roomId);
+    expect(h.core.tick().changed.map((c) => c.roomId)).toContain(bad.roomId);
   });
 
   it('시작하지 않은 로비는 생성 6시간 뒤 삭제, 그 전에도 기한이 지나면 입장 불가', () => {

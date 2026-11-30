@@ -20,7 +20,11 @@ export interface LedgerRow {
 }
 
 export interface AggregateInput {
-  dict: CompiledDict;
+  /**
+   * 방의 사전(표제어 이름·버전). 사전을 불러올 수 없으면(9.1 S7) moving이 빈 대체 사전을 넘긴다
+   * → 표제어 이름은 id로 대신한다.
+   */
+  dict: Pick<CompiledDict, 'version' | 'rulesVersion' | 'moving'>;
   cardId: CardId;
   startedAt: number | null;
   endedAt: number;

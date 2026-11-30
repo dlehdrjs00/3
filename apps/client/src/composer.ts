@@ -10,6 +10,13 @@
  *   뜻 미선택 구간이 있을 때만 적용한다. 같은 표면형이 여럿일 때 "몇 번째"로 맞추면 앞에 같은 낱말을 넣는 순간 고른 뜻이
  *   다른 구간으로 옮겨 가므로 위치로 맞춘다. 조합 중("사과ㄹ"→"사과를")처럼 잠시 그 구간이 사라져도 위치가 살아 있으면
  *   고른 뜻을 보관했다가 다시 나타나면 적용한다(편집으로 그 구간이 지워지면 버린다).
+ * - 조합 중에 [보내기] 버튼을 누르면(iOS 등은 버튼을 눌러도 입력칸 포커스·조합이 그대로다) 먼저 입력칸을 놓아 조합을 확정한 뒤 보낸다(C14).
+ *   입력칸을 놓았는데도 조합 끝 사건이 오지 않으면(포커스가 없으니 조합은 끝난 것) 끝난 것으로 보고 보낸다(멈춰 있지 않게).
+ *   그렇게 보내고 입력칸을 비운 직후, 입력칸에 포커스가 없는데 방금 조합하던 글자가 그대로 다시 들어오면(일부 모바일 IME의
+ *   늦은 재입력) 지운다. 포커스가 있으면(사람이 입력하는 중) 건드리지 않는다.
+ * - 보내는 동안 버튼은 disabled 대신 aria-disabled(키보드 포커스를 잃지 않게). 보낸 뒤에는 입력칸으로 포커스를 옮긴다
+ *   (손가락으로 누른 경우는 화면 키보드를 띄우지 않도록 옮기지 않는다, C6).
+ * - 고칠 수 있는 형태 칩(? 뜻 선택, ! 수정 필요)은 목록 항목 안의 버튼이고, 보이는 상태 글자가 그 이름이다(C7).
  */
 import { analyze, choicesFor } from '../../../packages/word-mass/src/analyzer/index.ts';
 import { MAX_TEXT_LEN, type Analysis, type CompiledDict, type MoveLine, type SendPayload, type SenseChoice } from '../../../packages/word-mass/src/contracts.ts';
@@ -88,6 +95,8 @@ export interface ComposerOptions {
 }
 
 const COMPOSE_END_GUARD_MS = 120;
+/** 조합을 강제로 확정해 보낸 뒤, 포커스 없는 입력칸에 같은 조합 글자가 다시 들어오면 지우는 시간(C14) */
+const GHOST_GUARD_MS = 1500;
 
 export class Composer {
   readonly el: HTMLElement;
@@ -103,9 +112,15 @@ export class Composer {
   private readonly issueEl: HTMLElement;
   private readonly counterEl: HTMLElement;
   private readonly sendBtn: HTMLButtonElement;
+  private readonly hintFixId: string;
+  private readonly hintSenseId: string;
 
   private composing = false;
   private lastCompositionEnd = 0;
+  /** 마지막 조합 글자(compositionupdate·end 의 data) */
+  private lastComposedData = '';
+  /** 조합 중 [보내기]로 보낸 뒤 다시 들어오면 지울 글자와 기한(C14) */
+  private ghost: { text: string; until: number } | null = null;
   private caret = 0;
   private selections: Selection[] = [];
   private base!: Analysis;
@@ -118,6 +133,10 @@ export class Composer {
   private annots: MorphAnnotation[] = [];
   private openError: number | null = null;
   private sending = false;
+  /** 조합 확정을 기다리는 중(보내기 두 번 방지) */
+  private settling = false;
+  /** 마지막으로 [보내기]를 누른 포인터 종류와 시각(손가락이면 보낸 뒤 입력칸으로 포커스를 옮기지 않는다) */
+  private lastPointer: { type: string; at: number } | null = null;
   private issue: Reason | null = null;
   private disabledReason: string | null = null;
   private noticeTimer = 0;
@@ -153,7 +172,16 @@ export class Composer {
     this.previewEl = h('p', { id: `${id}-preview`, class: 'preview' });
     this.issueEl = h('div', { class: 'issue', hidden: true });
     this.sendBtn = h('button', { type: 'button', class: 'btn primary send-btn', 'aria-describedby': `${id}-preview` }, '보내기');
-    this.sendBtn.addEventListener('click', () => void this.trySend());
+    this.sendBtn.addEventListener('pointerdown', (e: PointerEvent) => {
+      this.lastPointer = { type: e.pointerType, at: Date.now() };
+    });
+    this.sendBtn.addEventListener('click', () => {
+      const touch = !!this.lastPointer && this.lastPointer.type === 'touch' && Date.now() - this.lastPointer.at < 1500;
+      this.lastPointer = null;
+      void this.trySend(touch);
+    });
+    this.hintFixId = `${id}-hint-fix`;
+    this.hintSenseId = `${id}-hint-sense`;
 
     this.el = h(
       'section',
@@ -173,6 +201,9 @@ export class Composer {
       this.issueEl,
       this.previewEl,
       h('div', { class: 'actions' }, ...(opts.actions ?? []), this.sendBtn),
+      // 고칠 수 있는 칩 버튼의 설명(aria-describedby). 숨겨 두어도 설명으로 읽힌다
+      h('span', { id: this.hintFixId, hidden: true }, '눌러서 고치기'),
+      h('span', { id: this.hintSenseId, hidden: true }, '눌러서 뜻 고르기'),
     );
 
     this.bindInput();
@@ -205,6 +236,11 @@ export class Composer {
     this.openError = null;
     this.refresh();
     this.autoGrow();
+  }
+
+  /** 화면을 떠날 때: 남은 타이머를 지운다(이 작성기·화면 DOM 을 붙잡지 않게) */
+  destroy(): void {
+    window.clearTimeout(this.noticeTimer);
   }
 
   /** 보낼 수 없게 막기(대화 종료 등). null 이면 풀기 */
@@ -312,11 +348,17 @@ export class Composer {
     };
     ta.addEventListener('compositionstart', () => {
       this.composing = true;
+      this.lastComposedData = '';
       this.render();
     });
-    ta.addEventListener('compositionend', () => {
+    ta.addEventListener('compositionupdate', (e: CompositionEvent) => {
+      this.lastComposedData = e.data ?? '';
+    });
+    ta.addEventListener('compositionend', (e: CompositionEvent) => {
       this.composing = false;
       this.lastCompositionEnd = Date.now();
+      if (e.data) this.lastComposedData = e.data;
+      if (this.dropGhost()) return;
       this.cleanNow();
       this.onTextChanged();
     });
@@ -325,6 +367,7 @@ export class Composer {
     });
     ta.addEventListener('input', (e: Event) => {
       const ie = e as InputEvent;
+      if (this.dropGhost()) return;
       if (!this.composing && !ie.isComposing) this.cleanNow();
       this.onTextChanged();
     });
@@ -349,6 +392,27 @@ export class Composer {
     this.analyzeDraft();
     this.render();
     this.autoGrow();
+  }
+
+  /**
+   * 조합 중 [보내기]로 보내고 비운 입력칸에, 포커스가 없는데 방금 조합하던 글자만 그대로 다시 들어왔으면 지운다(C14).
+   * 포커스가 돌아왔거나 기한이 지났으면 감시를 끝낸다(사람이 친 글자는 건드리지 않는다).
+   */
+  private dropGhost(): boolean {
+    const g = this.ghost;
+    if (!g) return false;
+    if (Date.now() > g.until || document.activeElement === this.ta) {
+      this.ghost = null;
+      return false;
+    }
+    if (this.ta.value !== g.text) return false;
+    this.ghost = null;
+    this.ta.value = '';
+    this.composing = false;
+    this.caret = 0;
+    this.refresh();
+    this.autoGrow();
+    return true;
   }
 
   /** 보이지 않는 문자·공백·분해형 정리(조합 중이 아닐 때만) */
@@ -534,22 +598,27 @@ export class Composer {
       const cls = `chip morph st-${an.status}${this.composing ? ' tentative' : ''}`;
       const title = m.note ?? (m.kind === 'move' && m.lexemeId ? shortName(dict, m.lexemeId) : '');
       if (an.status === 'sense' || an.status === 'error' || chosen) {
+        // 목록 항목 안의 버튼: 이름 = 보이는 상태 글자, 설명 = '눌러서 고치기/뜻 고르기'(C7)
         chips.push(
           h(
-            'button',
-            {
-              type: 'button',
-              class: cls,
-              role: 'listitem',
-              title,
-              'aria-label': an.status === 'error' ? `${label}: 눌러서 고치기` : `${label}: 눌러서 뜻 고르기`,
-              onClick: () => this.onChipClick(m.start, an.status),
-            },
-            label,
+            'span',
+            { role: 'listitem', class: 'chip-item' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: cls,
+                title: title || undefined,
+                'aria-describedby': an.status === 'error' ? this.hintFixId : this.hintSenseId,
+                onClick: () => this.onChipClick(m.start, an.status),
+              },
+              label,
+            ),
           ),
         );
       } else {
-        chips.push(h('span', { class: cls, role: 'listitem', title }, label));
+        // 문법 설명은 목록 항목의 이름을 덮지 않도록 안쪽 글자의 풍선 도움말로만 둔다
+        chips.push(h('span', { class: cls, role: 'listitem' }, h('span', { title: title || undefined }, label)));
       }
     }
     replaceChildren(this.morphRow, chips);
@@ -614,7 +683,10 @@ export class Composer {
     this.previewEl.className = `preview tone-${st.tone}`;
     const n = totalCount(this.movesInOrder());
     this.sendBtn.textContent = this.sending ? '보내는 중…' : n > 0 ? `보내기 (${n}개 이동)` : '보내기 (이동 없음)';
-    this.sendBtn.disabled = this.sending || !st.sendable;
+    // 보내는 중에는 disabled 대신 aria-disabled: 키보드로 누른 버튼에서 포커스가 <body>로 사라지지 않게(C6)
+    this.sendBtn.disabled = !this.sending && !st.sendable;
+    if (this.sending) this.sendBtn.setAttribute('aria-disabled', 'true');
+    else this.sendBtn.removeAttribute('aria-disabled');
     this.ta.readOnly = this.sending || this.disabledReason !== null;
   }
 
@@ -710,8 +782,44 @@ export class Composer {
 
   // ---------------------------------------------------------------- 보내기
 
-  private async trySend(): Promise<void> {
-    if (this.sending) return;
+  /** 조합이 끝날 때까지(최대 ms) 기다린다 */
+  private waitCompositionEnd(ms: number): Promise<void> {
+    if (!this.composing) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = (): void => {
+        window.clearTimeout(timer);
+        this.ta.removeEventListener('compositionend', done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, ms);
+      this.ta.addEventListener('compositionend', done);
+    });
+  }
+
+  private async trySend(touch = false): Promise<void> {
+    if (this.sending || this.settling) return;
+    const forcedCommit = this.composing;
+    if (this.composing) {
+      // 조합 중에 [보내기]: 입력칸을 놓아 조합을 먼저 확정한다(확정 전 글자로 보내고 비운 뒤 조합 글자가 다시 들어오지 않게, C14)
+      this.settling = true;
+      try {
+        this.ta.blur();
+        await this.waitCompositionEnd(400);
+      } finally {
+        this.settling = false;
+      }
+      if (this.composing && document.activeElement !== this.ta) {
+        // 입력칸을 놓았는데 조합 끝 사건이 오지 않았다: 포커스가 없으니 조합은 끝난 것으로 본다(계속 막혀 있지 않게)
+        this.composing = false;
+        this.lastCompositionEnd = Date.now();
+      }
+      if (this.composing) {
+        const t = '입력 중인 글자를 확정한 뒤 다시 눌러 주세요.';
+        this.render();
+        announce(t);
+        return;
+      }
+    }
     this.cleanNow();
     this.analyzeDraft();
     const st = this.state();
@@ -741,6 +849,8 @@ export class Composer {
         this.ta.value = '';
         this.caret = 0;
         this.selections = [];
+        // 조합을 강제로 확정해 보냈다면, 비운 입력칸에 그 조합 글자가 늦게 다시 들어오는지 잠깐 지켜본다(C14)
+        if (forcedCommit && this.lastComposedData) this.ghost = { text: this.lastComposedData, until: Date.now() + GHOST_GUARD_MS };
       }
       this.issue = null;
     } else {
@@ -751,5 +861,9 @@ export class Composer {
     this.analyzeDraft();
     this.render();
     this.autoGrow();
+    // 보낸 뒤(수락·거절 모두) 포커스가 버튼·<body>에 있으면 입력칸으로(키보드 사용자의 자리 유지). 손가락으로 눌렀으면 키보드를 띄우지 않게 그대로
+    const a = document.activeElement;
+    const lost = !a || a === document.body || a === this.sendBtn || !a.isConnected;
+    if (lost && !touch && this.el.isConnected && !this.ta.readOnly) this.ta.focus({ preventScroll: true });
   }
 }

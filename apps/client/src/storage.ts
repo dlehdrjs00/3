@@ -121,12 +121,50 @@ export function findSeatByCode(code: string): StoredSeat | null {
   return allSeats().find((s) => s.code.toUpperCase() === c) ?? null;
 }
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function isCardLine(v: unknown): v is SavedCardLine {
+  if (!isObj(v)) return false;
+  return (
+    typeof v.headword === 'string' &&
+    isNum(v.sentAtoB) &&
+    isNum(v.sentBtoA) &&
+    isNum(v.returned) &&
+    typeof v.oneWay === 'boolean' &&
+    isObj(v.final) &&
+    isNum(v.final.A) &&
+    isNum(v.final.B)
+  );
+}
+
+/** 저장된 카드 하나를 줄 단위까지 검사한다. 틀린 줄이 하나라도 있으면 그 카드를 버린다(C12: 망가진 값이 홈을 막지 않게) */
+function isSavedCard(v: unknown): v is SavedCard {
+  if (!isObj(v)) return false;
+  return (
+    isNum(v.savedAt) &&
+    isNum(v.endedAt) &&
+    typeof v.dictVersion === 'string' &&
+    isObj(v.roleNames) &&
+    typeof v.roleNames.A === 'string' &&
+    typeof v.roleNames.B === 'string' &&
+    isObj(v.messageCount) &&
+    isNum(v.messageCount.A) &&
+    isNum(v.messageCount.B) &&
+    isObj(v.totalMoved) &&
+    isNum(v.totalMoved.AtoB) &&
+    isNum(v.totalMoved.BtoA) &&
+    Array.isArray(v.lines) &&
+    v.lines.every(isCardLine)
+  );
+}
+
 export function loadCards(): SavedCard[] {
   const raw = getItem(CARDS_KEY);
   if (!raw) return [];
   try {
     const v = JSON.parse(raw) as unknown;
-    return Array.isArray(v) ? (v as SavedCard[]).filter((c) => c && Array.isArray(c.lines)) : [];
+    return Array.isArray(v) ? v.filter(isSavedCard) : [];
   } catch {
     return [];
   }

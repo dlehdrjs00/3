@@ -44,6 +44,7 @@ import { resolveChoices } from '../../packages/word-mass/src/dict/golden.ts';
 import { createWordMassAdapter } from '../../packages/word-mass/src/adapter/wordMassAdapter.ts';
 import { FakeClock, mulberry32 } from '../../packages/word-mass/src/adapter/fakeEngine.testutil.ts';
 import { startServer } from '../../apps/server/src/main.ts';
+import { RELAXED_LIMITS } from '../../apps/server/src/ws.ts';
 import type { RunningServer } from '../../apps/server/src/app.ts';
 
 export { FakeClock, mulberry32 };
@@ -556,15 +557,19 @@ export async function startRealServer(o: {
   clock: FakeClock;
   allowDictOverride?: boolean;
   log?: (line: string) => void;
+  /** 기본 ':memory:'. 파일 경로를 주면 서버와 같은 openDb(WAL·secure_delete)로 연다(M5 파일 잔존 검사) */
+  dbPath?: string;
 }): Promise<RunningServer> {
   return startServer({
     port: 0,
     host: '127.0.0.1',
-    dbPath: ':memory:',
+    dbPath: o.dbPath ?? ':memory:',
     clock: o.clock,
     tickMs: 0,
     allowDictOverride: o.allowDictOverride === true,
     staticDir: join(tmpdir(), 'wm-acceptance-no-static'),
+    // 인수 테스트는 한 IP(127.0.0.1)에서 방을 많이 만들고 명령을 몰아 보낸다 → 넉넉한 시험용 제한(운영 기본값은 그대로)
+    limits: RELAXED_LIMITS,
     ...(o.log ? { log: o.log } : {}),
   });
 }

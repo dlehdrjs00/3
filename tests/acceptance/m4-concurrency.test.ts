@@ -8,11 +8,18 @@
  *   중복 확인이 버전 검사보다 먼저다(버전이 바뀐 뒤 재전송해도 STALE이 아니라 처음 영수증).
  * - 종료 직전 재접속(resume) → 같은 좌석·같은 남은 시간.
  * - 실제 분석기로 고정 시드 1만 건 무작위 명령(room-core.command): 매 명령 뒤 불변식, 끝에 원장 재생 = DB 잔액, 수락 영수증 합 = 원장.
+ *
+ * 4단계(ARCHITECTURE 9.1)로 1만 건 모델이 바뀐 곳:
+ *  - S11: 같은 commandId로 다른 type → RoomError COMMAND_ID_REUSED(처음 결과를 돌려주지 않음, 저장·변경 없음).
+ *    중복 재전송 분기의 type 뽑기(난수 소비)는 그대로 두고, 처음 type과 다르면 이 오류를 기대한다.
+ *  - S9: 받은 사람이 숨긴 (요청자, 낱말)은 그 판 동안 숨김 유지 → 거두고 같은 낱말로 다시 내밀어도 숨김(다시 숨기기는 NO_SIGNAL).
+ *  - S6: 방당 메시지 300개에 닿으면 send는 MESSAGE_LIMIT(버전 검사 뒤, 분석 앞).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommandOutcome, CommandResponse } from '../../packages/room-core/src/contracts.ts';
+import { RoomError, type CommandOutcome, type CommandResponse } from '../../packages/room-core/src/contracts.ts';
 import {
   GAME_ID,
+  MAX_MESSAGES_PER_ROOM,
   SESSION_MS,
   type AggregateReceipt,
   type Seat,
@@ -291,8 +298,11 @@ describe('M4 종료 직전 재접속(실제 WebSocket 서버, 전용 시계)', (
 // ===========================================================================
 
 const SEED = 20261130;
-const ROUNDS = 5;
-const STEPS_PER_ROUND = 2000;
+// 4단계: 방당 메시지 상한(300, S6)이 생겨 방 5개 × 2000건이면 방마다 뒤쪽 send가 대부분 MESSAGE_LIMIT가 된다.
+// 1만 건의 섞임(수락·부족·분석 오류…)을 유지하려고 방 10개 × 1000건으로 나눈다(방마다 수락 send 약 200개).
+// 상한 자체는 review.test.ts·m5에서 따로 고정한다.
+const ROUNDS = 10;
+const STEPS_PER_ROUND = 1000;
 
 interface PoolItem {
   text: string;
@@ -349,6 +359,8 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
       const receiptCmd = new Map<number, string>();
       const messages: Array<{ seq: number; from: Seat }> = [];
       const signals: Record<Seat, { lexemeId: string; hidden: boolean } | null> = { A: null, B: null };
+      /** S9: 받은 사람이 숨긴 (요청자 좌석 + 낱말) */
+      const hiddenPairs = new Set<string>();
       const history: Array<{ seat: Seat; commandId: string; outcome: CommandOutcome }> = [];
 
       const checkInvariant = (rd: number, st: number): void => {
@@ -429,6 +441,7 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
           payload = { text, choices, preview } satisfies SendPayload;
           bump(mix, `send:${src}${senseMode !== 'none' ? `:뜻 ${senseMode}` : ''}${tampered ? ':미리보기 조작' : ''}${stale ? ':stale' : ''}`);
           if (ev !== modelVersion) expectCode = 'STALE_VERSION';
+          else if (messages.length >= MAX_MESSAGES_PER_ROOM) expectCode = 'MESSAGE_LIMIT';
           else if (a.errors.length > 0) expectCode = a.errors.every((e) => e.code === 'EMPTY') ? 'EMPTY_MESSAGE' : 'ANALYSIS_ERROR';
           else if (a.invalidChoices.length > 0) expectCode = 'SENSE_INVALID';
           else if (a.pendingSenses.length > 0) expectCode = 'SENSE_REQUIRED';
@@ -455,14 +468,30 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
           const prev = history[Math.floor(rng() * history.length)];
           bump(mix, 'duplicate');
           const before = light(r.roomId);
-          const res = h.core.command(r[prev.seat], {
+          const dupEnv = {
             gameId: GAME_ID,
             roomId: r.roomId,
             commandId: prev.commandId,
             expectedVersion: modelVersion - Math.floor(rng() * 6),
             type: pick(['send', 'signal', 'end', 'ack', prev.outcome.type]),
             payload: { text: '사랑해, 진짜 사랑해', choices: [], preview: { canonical: '', moves: [] }, seq: 1, lexemeId: '사랑' },
-          });
+          };
+          if (dupEnv.type !== prev.outcome.type) {
+            // S11: 다른 type으로 같은 commandId 재사용 → COMMAND_ID_REUSED, 저장·변경 없음
+            let code = '';
+            try {
+              h.core.command(r[prev.seat], dupEnv);
+            } catch (e) {
+              expect(e).toBeInstanceOf(RoomError);
+              code = (e as RoomError).code;
+            }
+            expect(code).toBe('COMMAND_ID_REUSED');
+            expect(light(r.roomId)).toBe(before);
+            bump(tally, 'duplicate:COMMAND_ID_REUSED');
+            checkInvariant(round, step);
+            continue;
+          }
+          const res = h.core.command(r[prev.seat], dupEnv);
           expect(res.duplicate).toBe(true);
           expect(res.outcome).toEqual(prev.outcome);
           expect(res.version).toBe(modelVersion);
@@ -488,7 +517,8 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
           else {
             expectCode = 'ok';
             onAccept = () => {
-              signals[seat] = { lexemeId, hidden: false };
+              // S9: 이 판에서 상대가 이미 숨긴 낱말이면 숨긴 채로 내밀어진다
+              signals[seat] = { lexemeId, hidden: hiddenPairs.has(seat + lexemeId) };
             };
           }
         } else if (roll < 0.92) {
@@ -512,6 +542,7 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
             expectCode = 'ok';
             onAccept = () => {
               theirs.hidden = true;
+              hiddenPairs.add(other + theirs.lexemeId);
             };
           }
         } else {
@@ -595,7 +626,9 @@ describe('M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 �
     expect(tally['send:SENSE_REQUIRED']).toBeGreaterThan(20);
     expect(tally['send:SENSE_INVALID']).toBeGreaterThan(20);
     expect(tally['send:PREVIEW_MISMATCH']).toBeGreaterThan(50);
-    expect(tally.duplicate).toBeGreaterThan(1000);
+    expect(tally.duplicate).toBeGreaterThan(200);
+    expect(tally['duplicate:COMMAND_ID_REUSED']).toBeGreaterThan(200);
+    expect(tally.duplicate + tally['duplicate:COMMAND_ID_REUSED']).toBeGreaterThan(1000);
     expect(tally['ack:ok']).toBeGreaterThan(100);
     expect(tally['signal:ok']).toBeGreaterThan(100);
     expect(invariantChecks).toBe(ROUNDS * STEPS_PER_ROUND);

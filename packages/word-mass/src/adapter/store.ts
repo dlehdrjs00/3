@@ -24,6 +24,8 @@ export interface RoomRow {
   nextSeq: number;
   aggregateJson: string | null;
   rematchCode: string | null;
+  /** 새 판 방 id(9.1 S8). 옛 개발 DB의 행은 null일 수 있다 */
+  rematchRoomId: string | null;
 }
 
 export interface MessageRow {
@@ -54,7 +56,10 @@ const SQL = {
   setReadyB: 'UPDATE wm_rooms SET ready_b = ? WHERE room_id = ?',
   start: "UPDATE wm_rooms SET phase = 'active', started_at = ?, ends_at = ? WHERE room_id = ? AND phase = 'lobby'",
   bumpSeq: 'UPDATE wm_rooms SET next_seq = next_seq + 1 WHERE room_id = ? AND next_seq = ?',
-  setRematch: 'UPDATE wm_rooms SET rematch_code = ? WHERE room_id = ? AND rematch_code IS NULL',
+  setRematch: 'UPDATE wm_rooms SET rematch_code = ?, rematch_room_id = ? WHERE room_id = ?',
+  roomsRematchingTo: 'SELECT room_id FROM wm_rooms WHERE rematch_room_id = ? ORDER BY room_id',
+  clearRematchTo: 'UPDATE wm_rooms SET rematch_code = NULL, rematch_room_id = NULL WHERE rematch_room_id = ?',
+  clearRematch: 'UPDATE wm_rooms SET rematch_code = NULL, rematch_room_id = NULL WHERE room_id = ?',
   finish: `UPDATE wm_rooms SET phase = 'ended', ended_at = ?, end_reason = ?, ended_by = ?, purge_at = ?,
              aggregate_json = ?, ready_a = 0, ready_b = 0
            WHERE room_id = ? AND phase <> 'ended'`,
@@ -81,13 +86,16 @@ const SQL = {
   messageCounts: 'SELECT sender, COUNT(*) AS n FROM wm_messages WHERE room_id = ? GROUP BY sender',
 
   signals: 'SELECT seat, lexeme_id, at, hidden FROM wm_signals WHERE room_id = ?',
-  insertSignal: 'INSERT INTO wm_signals (room_id, seat, lexeme_id, at, hidden) VALUES (?, ?, ?, ?, 0)',
+  insertSignal: 'INSERT INTO wm_signals (room_id, seat, lexeme_id, at, hidden) VALUES (?, ?, ?, ?, ?)',
   deleteSignal: 'DELETE FROM wm_signals WHERE room_id = ? AND seat = ?',
   hideSignal: 'UPDATE wm_signals SET hidden = 1 WHERE room_id = ? AND seat = ?',
+  rememberHide: 'INSERT OR IGNORE INTO wm_signal_hides (room_id, seat, lexeme_id) VALUES (?, ?, ?)',
+  isHidden: 'SELECT 1 AS x FROM wm_signal_hides WHERE room_id = ? AND seat = ? AND lexeme_id = ?',
 
   delMessages: 'DELETE FROM wm_messages WHERE room_id = ?',
   delLedger: 'DELETE FROM wm_ledger WHERE room_id = ?',
   delSignals: 'DELETE FROM wm_signals WHERE room_id = ?',
+  delHides: 'DELETE FROM wm_signal_hides WHERE room_id = ?',
   delBalances: 'DELETE FROM wm_balances WHERE room_id = ?',
   delRoom: 'DELETE FROM wm_rooms WHERE room_id = ?',
 } as const;
@@ -138,6 +146,7 @@ export class WmStore {
       nextSeq: num(r.next_seq),
       aggregateJson: strOrNull(r.aggregate_json),
       rematchCode: strOrNull(r.rematch_code),
+      rematchRoomId: strOrNull(r.rematch_room_id),
     };
   }
 
@@ -166,8 +175,24 @@ export class WmStore {
     expectOne(this.s.bumpSeq.run(roomId, seq).changes, '순번');
   }
 
-  setRematch(roomId: string, code: string): boolean {
-    return Number(this.s.setRematch.run(code, roomId).changes) === 1;
+  /** 옛 방에 새 판 코드·방 id를 기록한다(이전 기록은 덮어쓴다. 존재 확인은 호출자가 먼저 한다) */
+  setRematch(roomId: string, code: string, newRoomId: string): boolean {
+    return Number(this.s.setRematch.run(code, newRoomId, roomId).changes) === 1;
+  }
+
+  /** 새 판으로 roomId를 가리키는 옛 방들 */
+  roomsRematchingTo(roomId: string): string[] {
+    return this.s.roomsRematchingTo.all(roomId).map((r) => String(r.room_id));
+  }
+
+  /** roomId를 새 판으로 가리키던 옛 방들의 새 판 정보를 비운다 */
+  clearRematchTo(roomId: string): void {
+    this.s.clearRematchTo.run(roomId);
+  }
+
+  /** 이 방의 새 판 정보를 비운다 */
+  clearRematch(roomId: string): void {
+    this.s.clearRematch.run(roomId);
   }
 
   finish(
@@ -284,8 +309,8 @@ export class WmStore {
     return out;
   }
 
-  insertSignal(roomId: string, seat: Seat, lexemeId: string, at: number): void {
-    this.s.insertSignal.run(roomId, seat, lexemeId, at);
+  insertSignal(roomId: string, seat: Seat, lexemeId: string, at: number, hidden = false): void {
+    this.s.insertSignal.run(roomId, seat, lexemeId, at, hidden ? 1 : 0);
   }
 
   deleteSignal(roomId: string, seat: Seat): void {
@@ -296,18 +321,29 @@ export class WmStore {
     this.s.hideSignal.run(roomId, seat);
   }
 
-  /** 종료 즉시 지울 행: 원문·원장·손 내밀기·잔액 */
+  /** 받은 사람이 숨긴 (요청자 좌석, 낱말)을 그 판 동안 기억한다(9.1 S9) */
+  rememberHide(roomId: string, requester: Seat, lexemeId: string): void {
+    this.s.rememberHide.run(roomId, requester, lexemeId);
+  }
+
+  isHidden(roomId: string, requester: Seat, lexemeId: string): boolean {
+    return this.s.isHidden.get(roomId, requester, lexemeId) !== undefined;
+  }
+
+  /** 종료 즉시 지울 행: 원문·원장·손 내밀기(숨김 기록 포함)·잔액 */
   deleteLiveRows(roomId: string): void {
     this.s.delMessages.run(roomId);
     this.s.delLedger.run(roomId);
     this.s.delSignals.run(roomId);
+    this.s.delHides.run(roomId);
     this.s.delBalances.run(roomId);
   }
 
-  /** 방의 모든 wm_ 행 삭제 */
+  /** 방의 모든 wm_ 행 삭제. 이 방을 새 판으로 가리키던 옛 방의 새 판 정보도 비운다 */
   purge(roomId: string): void {
     this.deleteLiveRows(roomId);
     this.s.delRoom.run(roomId);
+    this.s.clearRematchTo.run(roomId);
   }
 }
 

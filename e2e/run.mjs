@@ -2,7 +2,7 @@
 /**
  * E2E·모바일 검수(전역 Playwright, Chromium만). 실제 서버 + 실제 화면 + 두 기기 에뮬레이션.
  *
- *   npm run e2e                    # npm run build 후 E1~E13 전부
+ *   npm run e2e                    # npm run build 후 E1~E16 전부
  *   npm run e2e -- --no-build      # dist가 이미 최신이면 빌드 건너뛰기
  *   npm run e2e -- --only=E1,E4    # 일부만
  *
@@ -26,12 +26,18 @@ import {
   chooseSense,
   chromium,
   createRoom,
+  axNodes,
   dropConnection,
   expectPockets,
+  fakeError,
+  focusDesc,
+  focusLost,
+  heapCount,
   inViewport,
   isSendCmd,
   joinByLink,
   mmssToSec,
+  tabTo,
   mustPoll,
   noHorizontalScroll,
   normMoved,
@@ -63,7 +69,7 @@ const ONLY = onlyArg
     )
   : null;
 const T0 = Date.now();
-const GLOBAL_BUDGET_MS = 9.5 * 60 * 1000;
+const GLOBAL_BUDGET_MS = 14 * 60 * 1000;
 
 const GOLDEN = { generatedAt: null, dictVersion: null, note: '', cards: [] };
 
@@ -206,6 +212,21 @@ async function E1({ s, srv, dict }) {
   await s.shot(B, 'baseline-end-ipad');
   const r2 = await setupRoom(s, srv, A, B, { viaForm: false, card: 'free-talk', cardBy: 'B', label: '대안 방' });
   const texts2 = await baseline(s, srv, A, B, r2.roomId, true, dict.moving.length);
+  // H9: 홈 문구가 실제 [지금 끝내기] 위치(대화 화면 위쪽 머리 줄)와 맞는가. 로비에는 그 버튼이 없다
+  const endInHead = await A.locator('.chat-head').getByRole('button', { name: '지금 끝내기' }).count();
+  await A.goto(`${srv.base}/#/`);
+  const hint = await A.locator('.end-hint').innerText();
+  await A.goto(`${srv.base}/#/room/${r2.roomId}`);
+  await A.locator('.chat-layout').waitFor();
+  const ctxL = await s.context('pixel7');
+  const L = await s.page(ctxL, 'L-lobby');
+  await createRoom(srv, L);
+  const endInLobby = await L.getByRole('button', { name: '지금 끝내기' }).count();
+  s.ok(
+    endInHead === 1 && endInLobby === 0 && hint.includes('대화가 시작되면') && hint.includes('대화 화면 위쪽') && hint.includes('[지금 끝내기]'),
+    `H9 홈 문구 "${hint}" — 대화 화면 머리 줄에 [지금 끝내기] ${endInHead}개, 로비에는 ${endInLobby}개`,
+  );
+  await ctxL.close();
   const log = (await srv.log()).lines.join('\n');
   const leaked = [...texts1, ...texts2].filter((t) => log.includes(t));
   s.ok(leaked.length === 0, `서버 로그에 메시지 본문 없음(로그 ${log.split('\n').length}줄 확인)`, leaked.join(' | '));
@@ -321,6 +342,75 @@ async function E2({ s, srv }) {
   s.ok(sendCmds(A).length === base.cmds + 1, 'IME 과정 전체에서 send 명령은 확정 뒤 Enter 한 번뿐');
   const room = await srv.room(roomId);
   s.ok(room.messageCount === 4 && room.commands.filter((c) => c.type === 'send').length === 4, `서버: 메시지 ${room.messageCount}개·send 명령 ${room.commands.filter((c) => c.type === 'send').length}개(오발송 없음)`);
+
+  // (4) C14 조합 중에 [보내기] 버튼: iOS 처럼 버튼을 눌러도 입력칸 포커스·조합이 그대로인 경우(포커스를 옮기지 않는 click())
+  await input.fill('');
+  await input.focus();
+  for (const t of ['ㅁ', '미', '미아', '미안', '미안해']) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length });
+  const composing = await A.locator('.ime-flag').isVisible();
+  const nRes4 = sendResults(A).length;
+  const nCmd4 = sendCmds(A).length;
+  await A.evaluate(() => document.querySelector('.send-btn').click());
+  const res4 = await mustPoll(() => sendResults(A)[nRes4], 8000, '조합 중 [보내기] 버튼');
+  await sleep(400);
+  const payload4 = sendCmds(A)[nCmd4]?.env?.payload;
+  const after4 = await input.inputValue();
+  s.ok(
+    composing && res4.response.outcome.status === 'accepted' && payload4?.text === '미안해' && after4 === '' && (await A.locator('.ime-flag').isHidden()) && sendCmds(A).length === nCmd4 + 1,
+    `C14 조합 중 [보내기] → 먼저 조합 확정(입력칸 놓기) 뒤 "미안해" 한 번 보냄, 보낸 뒤 입력칸 "${after4}"(조합 글자가 다시 들어오지 않음)`,
+  );
+
+  // (5) C14 늦은 재입력 막기: 손가락(터치)으로 조합 중 [보내기] → 보낸 뒤 포커스 없는 입력칸에 방금 조합 글자가 그대로 다시 들어오면 지운다
+  //     (실제 iOS IME의 늦은 재입력은 이 환경에서 만들 수 없어, 그 입력 사건을 합성해 넣는다)
+  const touchSendComposing = async (steps) => {
+    await input.fill('');
+    await input.focus();
+    for (const t of steps) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length });
+    const nRes = sendResults(A).length;
+    const nCmd = sendCmds(A).length;
+    await A.evaluate(() => {
+      const b = document.querySelector('.send-btn');
+      b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+      b.click();
+    });
+    const res = await mustPoll(() => sendResults(A)[nRes], 8000, '터치 [보내기](조합 중)');
+    await sleep(250);
+    return { ok: res.response.outcome.status === 'accepted' && sendCmds(A).length === nCmd + 1, text: sendCmds(A)[nCmd]?.env?.payload?.text };
+  };
+  const r5a = await touchSendComposing(['ㅇ', '으', '응']);
+  // 사람이 입력칸을 다시 눌러 같은 글자를 바로 치면(포커스 있음) 건드리지 않는다
+  await input.focus();
+  await A.keyboard.type('응');
+  await sleep(150);
+  const typed5 = await input.inputValue();
+  const r5b = await touchSendComposing(['ㄱ', '그', '그래']);
+  const ghost = await A.evaluate(() => {
+    const t = document.querySelector('#chat-input');
+    const focusedBefore = document.activeElement === t;
+    t.value = '그래';
+    t.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: '그래' }));
+    return { focusedBefore, after: t.value };
+  });
+  s.ok(
+    r5a.ok && r5a.text === '응' && typed5 === '응',
+    `C14 터치로 "응"을 보낸 직후 입력칸을 다시 눌러 같은 글자를 치면 그대로 둠("${typed5}")`,
+  );
+  s.ok(
+    r5b.ok && r5b.text === '그래' && !ghost.focusedBefore && ghost.after === '',
+    `C14 터치로 "그래"를 보낸 뒤(입력칸 포커스 없음) 같은 조합 글자 재입력(합성 input) → 지움("${ghost.after}"), 보낸 명령 1번`,
+  );
+
+  // (6) C14 입력칸을 놓아도 조합 끝 사건이 오지 않는 브라우저(합성 compositionstart만): 막혀 있지 않고 보낸다
+  await input.fill('네');
+  await A.evaluate(() => document.querySelector('#chat-input').dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' })));
+  const nRes6 = sendResults(A).length;
+  await A.evaluate(() => document.querySelector('.send-btn').click());
+  const res6 = await mustPoll(() => sendResults(A)[nRes6], 8000, 'compositionend 없는 [보내기]');
+  await sleep(300);
+  s.ok(
+    res6.response.outcome.status === 'accepted' && (await input.inputValue()) === '' && (await A.locator('.ime-flag').isHidden()),
+    'C14 입력칸을 놓았는데 조합 끝 사건이 없으면 조합이 끝난 것으로 보고 "네"를 보냄(계속 "확정한 뒤 다시 눌러 주세요"로 막히지 않음)',
+  );
   await consoleCheck(s);
 }
 
@@ -497,9 +587,10 @@ async function E4({ s, srv }) {
     `하나만 수락(C1 ${r1.response.outcome.status}), 다른 쪽 거절(C2 ${r2.response.outcome.code})`,
   );
   const issue = await mustPoll(async () => (await C2.locator('.issue').isVisible()) && (await C2.locator('.issue').innerText()), 3000, 'C2 안내');
+  const staleMsg = r2.response.outcome.message ?? '';
   s.ok(
-    issue.includes('다른 탭에서 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.') && !issue.includes('상대가 먼저'),
-    `진 탭 안내(같은 좌석의 다른 탭이 먼저 보냄 → '다른 탭에서'): "${issue}"`,
+    issue.includes('다른 탭에서 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.') && !issue.includes('상대가 먼저') && (!staleMsg || !issue.includes(staleMsg)),
+    `진 탭 안내(같은 좌석의 다른 탭이 먼저 보냄 → '다른 탭에서'): "${issue}" — 서버 문구("${staleMsg}")는 덧붙이지 않음`,
   );
   s.ok((await C2.locator('#chat-input').inputValue()) === '사랑해' && (await C1.locator('#chat-input').inputValue()) === '', '진 탭 초안 "사랑해" 유지, 이긴 탭 초안은 비움');
   await s.shot(C2, '4c-stale-pixel7');
@@ -742,6 +833,12 @@ async function E6({ s, H }) {
   await s.shot(B, 'expired-ipad', true);
   const st2 = await srvT.room(roomId);
   s.ok(st2.room.phase === 'ended' && st2.room.end_reason === 'expired' && st2.messageCount === 0 && st2.ledger.length === 0, `서버: phase ended·expired, 원문 ${st2.messageCount}·원장 ${st2.ledger.length}행(즉시 삭제)`);
+  // H8: 종료 화면의 대화 시작 시각·대화 시간 = 서버 기록
+  const durSec = Math.round((Number(st2.room.ended_at) - Number(st2.room.started_at)) / 1000);
+  const expDur = durSec >= 60 ? `${Math.floor(durSec / 60)}분 ${durSec % 60}초` : `${durSec}초`;
+  const shownDur = await A.locator('.ended-when .duration').innerText();
+  const shownStart = await A.locator('.ended-when .started-at').innerText();
+  s.ok(shownDur === expDur && durSec >= 20 * 60 && shownStart.length > 5, `H8 종료 화면: 대화 시작 "${shownStart}", 대화 시간 "${shownDur}"(서버 started_at~ended_at ${durSec}초)`);
 
   // 24시간 뒤 삭제
   await srvT.advance(24 * 60 * 60 * 1000);
@@ -1082,6 +1179,19 @@ async function E9({ s, srv }) {
     await p.locator('.msg').nth(script.length - 1).waitFor();
     await sleep(200);
     await layoutChecks(s, p, vp, 'chat');
+    if (vp === 'pixel7') {
+      // C2 맨 아래에 있던 휴대폰 세로 화면이 두 줄 넘는 메시지를 받으면 맨 아래로 따라간다(넣기 전에 '맨 아래 근처'를 잰다)
+      const line = freeLine(70);
+      await sendText(B, p, line);
+      await sleep(250);
+      const pos = await p.evaluate(() => {
+        const sc = document.querySelector('.messages');
+        const last = [...document.querySelectorAll('.msg')].at(-1).getBoundingClientRect();
+        const r = sc.getBoundingClientRect();
+        return { gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight), lastBottom: Math.round(last.bottom), areaBottom: Math.round(r.bottom), h: Math.round(last.height) };
+      });
+      s.ok(pos.gap <= 2 && pos.lastBottom <= pos.areaBottom + 1, `${vp} chat: C2 ${line.length}자(${pos.h}px) 메시지를 받으면 맨 아래로 따라감(남은 거리 ${pos.gap}px, 수정 전 149px)`, JSON.stringify(pos));
+    }
     const comp = await inViewport(p, '.composer-wrap');
     const btnV = await inViewport(p, '.send-btn');
     const taV = await inViewport(p, '#chat-input');
@@ -1193,6 +1303,33 @@ async function E10({ s, srv, dict }) {
   s.ok(rows === Object.keys(expected).length, `집계 표 ${rows}줄(움직인 낱말 ${Object.keys(expected).length}개)`);
   s.ok((await P.locator('.timer-num').innerText()) === '00:00' && (await P.locator('.send-btn').isDisabled()) && (await P.locator('#practice-input').evaluate((el) => el.readOnly)), '끝난 뒤 타이머 00:00, 보내기 막힘');
   await s.shot(P, 'practice-ended-pixel7', true);
+
+  // C5 화면을 20번 오가도 떨어져 나간 화면(입력칸·주머니 찾기 칸)이 메모리에 쌓이지 않는다(CDP Runtime.queryObjects, 가비지 수집 뒤)
+  const ctxM = await s.context('desktop');
+  const M = await s.page(ctxM, 'M-leak');
+  const cdp = await ctxM.newCDPSession(M);
+  await M.goto(`${srv.base}/#/practice`);
+  await M.locator('#practice-input').waitFor();
+  await M.evaluate(() => {
+    location.hash = '#/';
+  });
+  await M.locator('.home').waitFor();
+  const count = async () => ({ textarea: await heapCount(cdp, 'HTMLTextAreaElement'), input: await heapCount(cdp, 'HTMLInputElement'), label: await heapCount(cdp, 'HTMLLabelElement') });
+  const c0 = await count();
+  for (let i = 0; i < 20; i++) {
+    await M.evaluate(() => {
+      location.hash = '#/practice';
+    });
+    await M.locator('#practice-input').waitFor();
+    await M.evaluate(() => {
+      location.hash = '#/';
+    });
+    await M.locator('.home').waitFor();
+  }
+  await sleep(300);
+  const c1 = await count();
+  s.ok(c1.textarea <= c0.textarea && c1.input <= c0.input + 1 && c1.label <= c0.label + 1, `C5 홈↔연습 20번 뒤 객체 수 그대로: textarea ${c0.textarea}→${c1.textarea}, input ${c0.input}→${c1.input}, label ${c0.label}→${c1.label}(수정 전 input 2→82)`);
+  await cdp.detach().catch(() => {});
   await consoleCheck(s);
 }
 
@@ -1728,6 +1865,15 @@ async function E13({ s, srv }) {
   await dlg.waitFor();
   await press(A, dlg.getByRole('button', { name: '지금 끝내기' }));
   await A.locator('.receipt-table').waitFor();
+  // H8 대화 시작 시각·대화 시간
+  const when = { start: await A.locator('.ended-when .started-at').innerText(), dur: await A.locator('.ended-when .duration').innerText() };
+  s.ok(when.start.length > 5 && /^(\d+분 )?\d+초$/.test(when.dur), `H8 종료 화면에 대화 시작 "${when.start}" · 대화 시간 "${when.dur}"`);
+  // C5 종료 뒤 떨어져 나간 원문 문단(.msg-text)이 메모리에 남지 않는다(움직임 토글 리스너 누수 수정)
+  const cdpA = await ctxA.newCDPSession(A);
+  await sleep(300);
+  const detached = await heapCount(cdpA, 'HTMLParagraphElement', 'function(){return this.filter(p=>!p.isConnected && p.classList.contains("msg-text")).length}');
+  await cdpA.detach().catch(() => {});
+  s.ok(detached === 0, `C5 종료 뒤 힙에 남은 분리된 원문 문단(.msg-text) ${detached}개(가비지 수집 뒤)`);
   // 종료 화면 문구에 평가 문구가 없는가(표제어 이름 칸은 사전 낱말이라 뺀다: 예 [용서]는 이동어)
   const endedText = await A.evaluate(() => {
     const main = document.querySelector('main')?.cloneNode(true);
@@ -1762,7 +1908,890 @@ async function E13({ s, srv }) {
   await saved.waitFor();
   const savedText = await saved.innerText();
   s.ok(savedText.includes('이 기기에 저장한 낱말 카드') && savedText.includes('저녁') && sent.every((t) => !savedText.includes(t)), `홈에 저장한 카드 목록: "${savedText.split('\n').slice(1, 2).join('')}"`);
+  // C12 망가진 저장 카드는 줄 단위로 검사해 버리고, 홈은 그대로 그린다
+  await A.evaluate(() => {
+    const v = JSON.parse(localStorage.getItem('wm:cards') || '[]');
+    v.unshift({ endedAt: 1, lines: [null] });
+    v.push({ savedAt: 1, endedAt: 2, dictVersion: 'x', roleNames: { A: 'a', B: 'b' }, messageCount: { A: 0, B: 0 }, totalMoved: { AtoB: 0, BtoA: 0 }, lines: [{ headword: 1 }] });
+    localStorage.setItem('wm:cards', JSON.stringify(v));
+  });
+  await A.reload();
+  await A.locator('.home').waitFor();
+  const nLi = await A.locator('.saved-cards li').count();
+  const broken1 = await A.getByText('화면을 그리지 못했어요').count();
+  await A.evaluate(() => localStorage.setItem('wm:cards', JSON.stringify([{ endedAt: 1, lines: [null] }])));
+  await A.reload();
+  await A.locator('.home').waitFor();
+  const broken2 = await A.getByText('화면을 그리지 못했어요').count();
+  s.ok(
+    nLi === 1 && broken1 === 0 && broken2 === 0 && (await A.locator('.saved-cards').isHidden()) && (await A.locator('.home .big-actions button.primary').isVisible()),
+    `C12 망가진 카드 2장 + 정상 1장 → 홈은 그려지고 정상 카드 ${nLi}장만, 망가진 카드뿐이면 카드 칸만 숨김(수정 전: "화면을 그리지 못했어요" 영구)`,
+  );
   await consoleCheck(s);
+}
+
+// ===========================================================================
+// E14 연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16) · 새 오류 코드
+// ===========================================================================
+
+const homeCreateBtn = (P) => P.locator('.home .big-actions button.primary');
+const seatKeys = (P) => P.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wm:seat:')));
+const sentOf = (P, t) => P.__rec.sent.filter((j) => j && j.t === t);
+const homeStatus = (P) => P.locator('.actions-card .form-status').innerText();
+
+/** 선택자에 맞는 요소(낭독 영역)의 글자 변경을 기록한다(window[key] = [바뀐 글자, …]). 빈 글자로 비우는 것은 세지 않는다 */
+const liveSpy = (P, selector, key) =>
+  P.evaluate(
+    ([sel, k]) => {
+      window[k] = [];
+      const el = document.querySelector(sel);
+      if (!el) return false;
+      let last = el.textContent;
+      new MutationObserver(() => {
+        const t = el.textContent;
+        if (t === last) return;
+        last = t;
+        if (t) window[k].push(t.slice(0, 60));
+      }).observe(el, { childList: true, characterData: true, subtree: true });
+      return true;
+    },
+    [selector, key],
+  );
+const liveLog = (P, key) => P.evaluate((k) => window[k] ?? [], key);
+const FREE_WORDS = ['응', '그리고', '진짜', '정말', '지금', '오늘', '방금', '근데', '그래서', '하지만', '그래도', '그럼', '또', '더'];
+/** 무료어로만 된 긴 문장(이동 없음, 200자 이하) */
+function freeLine(n) {
+  let out = '';
+  for (let i = 0; out.length < n; i++) out += (out ? ' ' : '') + FREE_WORDS[i % FREE_WORDS.length];
+  return out.slice(0, 200).trim();
+}
+
+/** 화면의 작성기 거절 안내(.issue)가 보일 때까지 */
+async function issueText(P, timeout = 4000) {
+  return pollUntil(async () => (await P.locator('.composer .issue').isVisible()) && (await P.locator('.composer .issue').innerText()), timeout);
+}
+
+async function E14({ s, srv, H }) {
+  s.note('데스크톱·Pixel 7 Chromium. page.routeWebSocket으로 연결 실패(refuse)·열리자마자 닫힘(flap)·응답 버리기·서버 대신 오류 프레임을 흉내. 시간은 context.clock·하니스 시계');
+
+  // (1) C1 — 연결이 안 되는 동안 누른 [방 만들기]는 화면을 떠나면 취소된다
+  const ctxP = await s.context('desktop');
+  const P = await s.page(ctxP, 'P-offline');
+  P.__rec.control.refuse = true;
+  await P.goto(`${srv.base}/#/`);
+  await liveSpy(P, '.actions-card .form-status', '__homeLive');
+  await liveSpy(P, '#live', '__liveRegion');
+  const nAtt1 = P.__rec.attempts.length;
+  await homeCreateBtn(P).click();
+  const st1 = await pollUntil(async () => {
+    const t = await homeStatus(P);
+    return t.includes('서버에 연결') ? t : null;
+  }, 4000);
+  s.ok(!!st1 && (await homeCreateBtn(P).getAttribute('aria-disabled')) === 'true', `C1 연결 실패 중 [방 만들기] → 홈에 연결 상태 "${st1}"(버튼은 aria-disabled)`);
+  await sleep(3500);
+  const homeLive = await liveLog(P, '__homeLive');
+  const liveRegion1 = await liveLog(P, '__liveRegion');
+  s.ok(
+    P.__rec.attempts.length - nAtt1 >= 3 && homeLive.length === 1 && liveRegion1.length === 0,
+    `N1 연결 시도 ${P.__rec.attempts.length - nAtt1}번 동안 홈 상태 문장(role=status) 변경 ${homeLive.length}번("연결 중"·"재연결 대기"를 한 문장으로), #live 중복 ${liveRegion1.length}번`,
+    JSON.stringify(homeLive),
+  );
+  const attemptsBefore = P.__rec.attempts.length;
+  await P.getByRole('link', { name: '60초 혼자 연습' }).click();
+  await P.locator('#practice-input').waitFor();
+  P.__rec.control.refuse = false;
+  await sleep(3000);
+  const attemptsAfter = P.__rec.attempts.length;
+  s.ok(
+    P.url().endsWith('#/practice') && (await seatKeys(P)).length === 0 && sentOf(P, 'create').length === 0 && P.__rec.conns.length === 0 && attemptsAfter - attemptsBefore <= 1,
+    `C1 화면을 떠나면 보내지 못한 방 만들기 취소: 연결이 돌아와도 #/practice 그대로, 좌석 저장 0, create 프레임 0, 연결 시도 멈춤(${attemptsBefore} → 3초 뒤 ${attemptsAfter})`,
+  );
+
+  // (2) C1 — 입장도 같다(몰래 좌석 차지 없음)
+  const ctxA = await s.context('desktop');
+  const ctxB = await s.context('desktop');
+  const A = await s.page(ctxA, 'A');
+  const B = await s.page(ctxB, 'B');
+  const { code, roomId } = await createRoom(srv, A);
+  const ctxQ = await s.context('pixel7');
+  const Q = await s.page(ctxQ, 'Q-offline');
+  Q.__rec.control.refuse = true;
+  await Q.goto(`${srv.base}/#/join/${code}`);
+  const jt = await pollUntil(async () => {
+    const t = await Q.locator('main [role="status"]').innerText();
+    return t.includes('서버에 연결') ? t : null;
+  }, 4000);
+  await liveSpy(Q, 'main [role="status"]', '__joinLive');
+  const nAttQ = Q.__rec.attempts.length;
+  await sleep(4500);
+  const joinLive = await liveLog(Q, '__joinLive');
+  s.ok(!!jt && Q.__rec.attempts.length - nAttQ >= 2 && joinLive.length === 0, `C1·N1 입장 화면에도 연결 상태: "${jt}", 그 뒤 연결 시도 ${Q.__rec.attempts.length - nAttQ}번 동안 문장 변경 ${joinLive.length}번`);
+  await press(Q, Q.getByRole('link', { name: '그만두고 처음 화면으로' }));
+  await homeCreateBtn(Q).waitFor();
+  Q.__rec.control.refuse = false;
+  await sleep(2500);
+  const seatRow = (await A.locator('.seat-row').nth(1).innerText()).replace(/\s+/g, ' ');
+  s.ok(
+    seatRow.includes('아직 안 들어옴') && sentOf(Q, 'join').length === 0 && (await seatKeys(Q)).length === 0,
+    `C1 입장을 그만두면 연결이 돌아와도 좌석을 차지하지 않음(A 로비 "${seatRow}", join 프레임 0)`,
+  );
+
+  // (3) C1 — 15초 안에 연결되지 않으면 실패로 알리고 재연결을 멈춘다(브라우저 시계)
+  const ctxT = await s.context('desktop');
+  const T = await s.page(ctxT, 'T-timeout');
+  await T.clock.install();
+  T.__rec.control.refuse = true;
+  await T.goto(`${srv.base}/#/`);
+  await liveSpy(T, '.actions-card .form-status', '__homeLive');
+  await liveSpy(T, '#live', '__liveRegion');
+  await homeCreateBtn(T).click();
+  await sleep(300);
+  await T.clock.runFor(16_000);
+  const tmsg = await pollUntil(async () => {
+    const t = await homeStatus(T);
+    return t.includes('연결을 확인한 뒤 다시 눌러 주세요') ? t : null;
+  }, 4000);
+  await sleep(300);
+  const n0 = T.__rec.attempts.length;
+  await T.clock.runFor(30_000);
+  await sleep(500);
+  const n1 = T.__rec.attempts.length;
+  s.ok(
+    !!tmsg && (await homeCreateBtn(T).getAttribute('aria-disabled')) === null && n1 === n0 && sentOf(T, 'create').length === 0,
+    `C1 15초 안에 연결되지 않으면 "${tmsg}", [방 만들기] 다시 누를 수 있음, 그 뒤 30초 동안 재연결 시도 없음(${n0} → ${n1})`,
+  );
+  const tLive = await liveLog(T, '__homeLive');
+  const tRegion = await liveLog(T, '__liveRegion');
+  s.ok(
+    tLive.length === 2 && tRegion.length === 0,
+    `N1 15초 동안 상태 문장 변경 ${tLive.length}번(연결 중 → 실패), 실패 안내를 #live 에 다시 쓰지 않음(${tRegion.length}번, 두 번 읽힘 없음)`,
+    JSON.stringify({ tLive, tRegion }),
+  );
+  await ctxT.close();
+
+  // 대화방 R
+  await joinByLink(srv, B, code);
+  await A.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor();
+  await startBoth(A, B);
+  s.ok(true, '대화방 R: 둘 다 [시작]');
+  const roomUrl = `${srv.base}/#/room/${roomId}`;
+
+  // (3b) N3 — 이 기기에 그 코드의 좌석이 있는 #/join/CODE(좌석 복귀 경로)도 15초 안에 복귀하지 못하면 실패 화면 [다시 시도]
+  const BQ = await s.page(ctxB, 'B-join-known');
+  await BQ.clock.install();
+  BQ.__rec.control.refuse = true;
+  await BQ.goto(`${srv.base}/#/join/${code}`);
+  const kt = await mustPoll(async () => {
+    const t = await BQ.locator('main [role="status"]').innerText().catch(() => '');
+    return t.includes('좌석으로 돌아가는 중') ? t : null;
+  }, 4000, '복귀 경로 상태 문장');
+  await liveSpy(BQ, 'main [role="status"]', '__knownLive');
+  const nK0 = BQ.__rec.attempts.length;
+  await sleep(5000);
+  const knownLive = await liveLog(BQ, '__knownLive');
+  const nK1 = BQ.__rec.attempts.length;
+  await BQ.clock.runFor(11_000);
+  await BQ.getByRole('heading', { name: '들어가지 못했어요' }).waitFor({ timeout: 4000 });
+  const kBody = await BQ.locator('main').innerText();
+  await sleep(200);
+  const nK2 = BQ.__rec.attempts.length;
+  await BQ.clock.runFor(30_000);
+  await sleep(300);
+  const nK3 = BQ.__rec.attempts.length;
+  s.ok(
+    nK1 - nK0 >= 2 && knownLive.length === 0 && kBody.includes('서버에 연결하지 못했어요') && (await BQ.getByRole('button', { name: '다시 시도' }).count()) === 1 && nK3 === nK2,
+    `N3 좌석 복귀 경로: "${kt}" → 연결 시도 ${nK1 - nK0}번 동안 문장 그대로 → 15초 뒤 "들어가지 못했어요"+[다시 시도], 그 뒤 30초 재연결 시도 ${nK3 - nK2}번`,
+  );
+  BQ.__rec.control.refuse = false;
+  await press(BQ, BQ.getByRole('button', { name: '다시 시도' }));
+  await BQ.locator('.chat-layout').waitFor({ timeout: 8000 });
+  s.ok(BQ.url().includes(`#/room/${roomId}`), 'N3 연결이 돌아온 뒤 [다시 시도] → 같은 좌석으로 복귀(대화 화면)');
+  await BQ.close();
+
+  // (4) C8 — 연결 배너: 상태 문장은 상태가 바뀔 때만, 초 읽기는 aria-hidden, [지금 다시 연결] 재사용
+  const A2 = await s.page(ctxA, 'A2-banner');
+  await A2.goto(roomUrl);
+  await A2.locator('.chat-layout').waitFor();
+  await A2.evaluate(() => {
+    window.__bannerMuts = 0;
+    window.__countMuts = 0;
+    const st = document.querySelector('.conn-banner [role="status"]');
+    const cnt = document.querySelector('.conn-banner .conn-count');
+    new MutationObserver(() => (window.__bannerMuts += 1)).observe(st, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => (window.__countMuts += 1)).observe(cnt, { childList: true, characterData: true, subtree: true });
+  });
+  A2.__rec.control.refuse = true;
+  dropConnection(A2);
+  const retry = A2.locator('.conn-banner button');
+  await retry.waitFor({ timeout: 5000 });
+  await retry.focus();
+  const retryHandle = await retry.elementHandle();
+  await sleep(2200);
+  const stillFocused = await A2.evaluate((b) => document.activeElement === b && b.isConnected, retryHandle);
+  await sleep(3000);
+  const muts = await A2.evaluate(() => ({ status: window.__bannerMuts, count: window.__countMuts }));
+  const roleStatusN = await A2.locator('.conn-banner [role="status"]').count();
+  const countHidden = await A2.locator('.conn-banner .conn-count').getAttribute('aria-hidden');
+  s.ok(
+    stillFocused && muts.status <= 2 && muts.count >= 2 && roleStatusN === 1 && countHidden === 'true',
+    `C8 끊김 5초: role=status 문장 변경 ${muts.status}번(상태가 바뀔 때만), 초 읽기(aria-hidden) ${muts.count}번, [지금 다시 연결] 같은 버튼에 포커스 유지`,
+    JSON.stringify({ stillFocused, muts, roleStatusN, countHidden }),
+  );
+  A2.__rec.control.refuse = false;
+  await A2.keyboard.press('Enter');
+  const back2 = await pollUntil(() => A2.locator('.conn-banner').isHidden(), 6000);
+  s.ok(back2, '[지금 다시 연결](키보드 Enter) → 다시 연결, 배너 사라짐');
+  await A2.close();
+
+  // (5) C9 — 열리자마자 닫히는 연결에서도 지수 백오프, 좌석 복귀가 성공하면 초기화
+  const A3 = await s.page(ctxA, 'A3-flap');
+  A3.__rec.control.flapMs = 50;
+  const t0 = Date.now();
+  await A3.goto(roomUrl);
+  await sleep(7000);
+  const times = A3.__rec.attempts.filter((t) => t >= t0);
+  const gaps = times.slice(1).map((t, i) => t - times[i]);
+  s.ok(
+    times.length >= 3 && times.length <= 6 && gaps.length >= 2 && gaps[gaps.length - 1] >= 1400 && gaps[gaps.length - 1] > gaps[0] * 1.8,
+    `C9 열리자마자(50ms) 닫히는 연결: 7초 동안 연결 시도 ${times.length}번, 간격 ${gaps.join(', ')}ms(늘어남, 수정 전 0.5초 고정 약 14번)`,
+  );
+  A3.__rec.control.flapMs = 0;
+  await press(A3, A3.locator('.conn-banner button'));
+  await A3.locator('.chat-layout').waitFor({ timeout: 8000 });
+  await pollUntil(() => A3.locator('.conn-banner').isHidden(), 4000);
+  const tDrop = Date.now();
+  dropConnection(A3);
+  const nextAt = await pollUntil(() => A3.__rec.attempts.find((t) => t > tDrop), 4000);
+  s.ok(!!nextAt && nextAt - tDrop < 1000, `C9 좌석 복귀(joined) 뒤 백오프 초기화: 다음 끊김의 첫 재연결 ${nextAt ? nextAt - tDrop : '-'}ms 뒤`);
+  await pollUntil(() => A3.locator('.conn-banner').isHidden(), 4000);
+  await A3.close();
+
+  // (6) 새 오류 코드: RATE_LIMITED 자동 재시도 · TOO_MANY_COMMANDS · COMMAND_ID_REUSED · MESSAGE_LIMIT
+  let limited = null;
+  A.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (isSendCmd(j) && !limited) {
+      limited = { at: Date.now(), id: j.env.commandId };
+      fakeError(conn, j.reqId, 'RATE_LIMITED', '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.');
+      return 'handled';
+    }
+    return undefined;
+  };
+  const nS0 = sendCmds(A).length;
+  await A.locator('#chat-input').fill('저녁 먹었어?');
+  await A.locator('.send-btn').click();
+  await A.locator('.msg.mine').first().waitFor({ timeout: 8000 });
+  A.__rec.control.onClientMessage = null;
+  const rlFrames = sendCmds(A).slice(nS0);
+  const rlTimes = A.__rec.sentAt.filter((_, i) => isSendCmd(A.__rec.sent[i])).slice(nS0);
+  const rlGap = rlTimes.length >= 2 ? rlTimes[1] - rlTimes[0] : -1;
+  const stR = await srv.room(roomId);
+  s.ok(
+    rlFrames.length === 2 && rlFrames[0].env.commandId === rlFrames[1].env.commandId && rlGap >= 400 && rlGap <= 2600 && stR.messageCount === 1 && (await A.locator('#chat-input').inputValue()) === '',
+    `RATE_LIMITED(명령): ${rlGap}ms 뒤 같은 봉투(같은 commandId ${rlFrames[0]?.env.commandId})로 자동 재전송 → 수락 1번, 서버 메시지 ${stR.messageCount}`,
+  );
+  const fakeOnce = (code, msg) => {
+    let done = false;
+    A.__rec.control.onClientMessage = (j, raw, conn) => {
+      if (isSendCmd(j) && !done) {
+        done = true;
+        fakeError(conn, j.reqId, code, msg);
+        return 'handled';
+      }
+      return undefined;
+    };
+  };
+  for (const [code, msg, expect] of [
+    ['TOO_MANY_COMMANDS', '이 방에서 보낼 수 있는 명령 수를 넘었어요.', '이 방에서 보낼 수 있는 요청 수를 넘었어요.'],
+    ['COMMAND_ID_REUSED', '같은 명령 번호를 다른 명령에 쓸 수 없어요.', '요청 번호가 겹쳐 처리하지 않았어요.'],
+  ]) {
+    fakeOnce(code, msg);
+    const n0c = sendCmds(A).length;
+    await A.locator('#chat-input').fill('응');
+    await A.locator('.send-btn').click();
+    const it = await issueText(A);
+    await sleep(2500);
+    s.ok(
+      !!it && it.includes(expect) && it.includes('초안은 그대로') && (await A.locator('#chat-input').inputValue()) === '응' && sendCmds(A).length === n0c + 1,
+      `${code}: 한국어 안내 "${it}", 초안 "응" 유지, 자동 재전송 없음`,
+    );
+    A.__rec.control.onClientMessage = null;
+  }
+  {
+    let done = false;
+    A.__rec.control.onClientMessage = (j, raw, conn) => {
+      if (isSendCmd(j) && !done) {
+        done = true;
+        const v = j.env.expectedVersion;
+        conn.ws.send(
+          JSON.stringify({
+            t: 'cmdResult',
+            reqId: j.reqId,
+            response: { outcome: { commandId: j.env.commandId, type: 'send', status: 'rejected', code: 'MESSAGE_LIMIT', message: '방당 메시지 상한에 닿았어요.', versionAfter: v, at: Date.now() }, duplicate: false, version: v, view: null },
+          }),
+        );
+        return 'handled';
+      }
+      return undefined;
+    };
+    await A.locator('#chat-input').fill('고마워');
+    await A.locator('.send-btn').click();
+    const it = await issueText(A);
+    s.ok(!!it && it.includes('메시지 수 상한(300개)') && it.includes('초안은 그대로') && (await A.locator('#chat-input').inputValue()) === '고마워', `MESSAGE_LIMIT(어댑터 거절): "${it}", 초안 유지`);
+    A.__rec.control.onClientMessage = null;
+    await A.locator('#chat-input').fill('');
+  }
+
+  // (7) C16 — 좌석이 없는 방 화면으로 옮기면 앞 방 연결을 놓는다
+  const presB = () => B.locator('.presence').innerText();
+  s.ok((await presB()).includes('접속 중'), 'B 화면: 서진 접속 중');
+  await A.evaluate(() => {
+    location.hash = '#/room/zzzzzzzzzzzzzzzzzzzz';
+  });
+  await A.getByRole('heading', { name: '이 기기에는 이 방의 좌석 정보가 없어요' }).waitFor();
+  const offB = await pollUntil(async () => (await presB()).includes('연결 끊김'), 5000);
+  s.ok(offB, 'C16 좌석 없는 방 주소로 옮기면 앞 방 연결을 놓음 → B 화면 "서진 ✕ 연결 끊김"');
+
+  // (8) C3 — 열린 대화상자는 주소가 바뀌거나 단계가 바뀌면 닫힌다
+  await A.goto(roomUrl);
+  await A.locator('.chat-layout').waitFor();
+  await A.locator('.composer .actions').getByRole('button', { name: '손 내밀기' }).click();
+  await A.locator('dialog[open]').waitFor();
+  await A.evaluate(() => {
+    location.hash = '#/';
+  });
+  await homeCreateBtn(A).waitFor();
+  await sleep(200);
+  s.ok((await A.locator('dialog').count()) === 0, 'C3 [손 내밀기] 서랍을 연 채 처음 화면으로 → 서랍 닫힘(홈 위에 남지 않음)');
+  await A.goto(roomUrl);
+  await A.locator('.chat-layout').waitFor();
+  await A.locator('#chat-input').fill('미안해');
+  await A.locator('.composer .actions').getByRole('button', { name: '낱말로 만들기' }).click();
+  await A.locator('dialog[open] .draft-mini').waitFor();
+  await endNow(B);
+  await A.locator('.receipt-table').waitFor();
+  await sleep(300);
+  s.ok(
+    (await A.locator('dialog').count()) === 0 && (await A.locator('.draft-mini').count()) === 0 && (await A.locator('textarea').count()) === 0,
+    'C3 A가 [낱말로 만들기] 서랍을 연 채 B가 끝냄 → A 종료 화면 위에 서랍·초안 없음',
+  );
+
+  // (9) C15 — 새 판 요청의 응답이 끊김으로 사라지면 '확인 중' → 다시 연결된 뒤 '상대가 열었다'고 단정하지 않는다
+  const createReqs = new Set();
+  A.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === 'create') createReqs.add(j.reqId);
+    return undefined;
+  };
+  A.__rec.control.onServerMessage = (j) => {
+    if (j && j.t === 'joined' && createReqs.has(j.reqId)) {
+      A.__rec.control.refuse = true;
+      setTimeout(() => dropConnection(A), 0);
+      return 'handled';
+    }
+    return undefined;
+  };
+  await A.getByRole('button', { name: '새 판 열기' }).click();
+  const checking = await pollUntil(async () => {
+    const t = await A.locator('.page.ended').innerText();
+    return t.includes('새 판이 열렸는지 확인 중') ? t : null;
+  }, 5000);
+  s.ok(!!checking, "C15 새 판 응답 전에 끊김 → '새 판이 열렸는지 확인 중'");
+  await sleep(1000);
+  A.__rec.control.refuse = false;
+  A.__rec.control.onClientMessage = null;
+  A.__rec.control.onServerMessage = null;
+  await A.locator('.rematch-unknown').waitFor({ timeout: 10_000 });
+  const note = await A.locator('.rematch').innerText();
+  const stOld = await srv.room(roomId);
+  const newCode = stOld.room?.rematch_code;
+  const bNote = await B.locator('.rematch').innerText();
+  const seatsA = await A.evaluate(() => Object.values(localStorage).filter((v) => v.includes('"code"')).map((v) => JSON.parse(v).code));
+  s.ok(
+    !!newCode && note.includes(`새 판이 열렸어요: 코드 ${newCode}`) && note.includes('누가 열었는지 확인하지 못했어요') && !note.includes('상대가 새 판을 열었어요') && !seatsA.includes(newCode),
+    `C15 다시 연결된 뒤 A: "새 판이 열렸어요: 코드 ${newCode}" + 누가 열었는지 모름(상대가 열었다고 단정하지 않음), 새 판 좌석 키 없음`,
+  );
+  s.ok(bNote.includes(`상대가 새 판을 열었어요: 코드 ${newCode}`), `요청하지 않은 B는 그대로 "상대가 새 판을 열었어요: 코드 ${newCode}"`);
+  // N2: 상태 줄도 판정에 맞춘다 · 그 뒤 뷰가 와도(상대 접속 변화) 상자를 다시 그리지 않아 [들어가기]의 키보드 포커스가 남는다
+  const stUnknown = await A.locator('.page.ended .form-status').innerText();
+  await A.locator('.rematch').getByRole('button', { name: '들어가기' }).focus();
+  const nViewA = A.__rec.recv.filter((j) => j && j.t === 'view').length;
+  await B.reload();
+  await B.locator('.receipt-table').waitFor();
+  await mustPoll(() => A.__rec.recv.filter((j) => j && j.t === 'view').length >= nViewA + 1, 5000, 'B 접속 변화 뷰');
+  await sleep(300);
+  const focA = await A.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement?.textContent || '').trim()}`);
+  s.ok(
+    stUnknown.includes('누가 열었는지는 확인하지 못했어요') && !stUnknown.includes('확인 중') && focA === 'BUTTON 들어가기',
+    `N2 상태 줄 "${stUnknown}"(더는 '확인 중' 아님), B 새로 고침으로 뷰가 ${A.__rec.recv.filter((j) => j && j.t === 'view').length - nViewA}개 와도 A 포커스 "${focA}" 유지`,
+  );
+
+  // (10) C4·C11 — 끊긴 채 시간이 지나면 원문·손 내밀기를 화면에서 지운다 + 종료 뒤 늦은 send 는 ROOM_CLOSED → 종료 화면
+  const ctxC = await s.context('desktop');
+  const ctxD = await s.context('desktop');
+  const C = await s.page(ctxC, 'C');
+  const D = await s.page(ctxD, 'D');
+  const R3 = await setupRoom(s, srv, C, D, { label: '시간 방' });
+  await sendText(C, D, '저녁 먹었어?');
+  await C.locator('.composer .actions').getByRole('button', { name: '손 내밀기' }).click();
+  await C.locator('dialog[open] input[type="search"]').fill('미안');
+  await C.locator('dialog[open] .lex-btn').filter({ has: C.locator('.lex-name', { hasText: /^미안$/ }) }).first().click();
+  await D.locator('.signal.theirs').waitFor();
+  const E = await s.page(ctxD, 'E-offline-clock');
+  await E.clock.install();
+  await E.goto(`${srv.base}/#/room/${R3.roomId}`);
+  await E.locator('.msg.theirs .msg-text').waitFor();
+  await E.locator('.signal.theirs').waitFor();
+  E.__rec.control.refuse = true;
+  dropConnection(E);
+  await E.locator('.conn-banner:not([hidden])').waitFor();
+  await E.clock.fastForward('25:00');
+  await sleep(500);
+  const lc = await E.locator('.lastcall').innerText().catch(() => '');
+  s.ok(
+    (await E.locator('.msg-text').count()) === 0 && (await E.locator('.signal').count()) === 0 && lc.includes('연결되면 집계 영수증을 보여 드려요') && (await E.locator('.timer-num').innerText()) === '00:00',
+    `C4 연결이 끊긴 채 서버 시각으로 20분이 지나면 원문 0개·손 내밀기 0개, 안내 "${lc.trim()}"`,
+  );
+  s.ok(
+    (await E.locator('.msg-list .empty:not(.timeup)').count()) === 0 && (await E.locator('.msg-list .timeup').isVisible()) && (await E.locator('.send-btn').isDisabled()),
+    `C11 빈 목록 문구 대신 "${await E.locator('.msg-list .timeup').innerText()}", 보내기 막힘`,
+  );
+  // N4: 그 상태에서 열리자마자(300ms) 닫히는 연결이 거듭돼도 시간 종료 안내(role=status)는 좌석 복귀 전까지 바뀌지 않는다
+  await liveSpy(E, '.lastcall', '__lastcallLive');
+  E.__rec.control.refuse = false;
+  E.__rec.control.flapMs = 300;
+  const nE0 = E.__rec.attempts.length;
+  for (let i = 0; i < 3; i++) {
+    await E.locator('.conn-banner button').click();
+    await sleep(900);
+  }
+  const lcLive = await liveLog(E, '__lastcallLive');
+  const nE1 = E.__rec.attempts.length;
+  s.ok(
+    nE1 - nE0 >= 3 && lcLive.length === 0 && (await E.locator('.lastcall').innerText()).includes('연결되면 집계 영수증을 보여 드려요'),
+    `N4 시간 종료 뒤 열렸다 곧 닫히는 연결 ${nE1 - nE0}번: 안내 문장 변경 ${lcLive.length}번(좌석 복귀 전에는 "곧 집계 영수증"으로 바꾸지 않음)`,
+    JSON.stringify(lcLive),
+  );
+  E.__rec.control.flapMs = 0;
+  await E.close();
+  // 늦은 send: C는 서버가 보내는 뷰를 붙잡아(화면은 대화 중) D가 끝낸 뒤 보낸다
+  C.__rec.control.onServerMessage = (j) => (j && j.t === 'view' ? 'handled' : undefined);
+  await endNow(D);
+  await D.locator('.receipt-table').waitFor();
+  await sleep(300);
+  const stillChat = await C.locator('.chat-layout').isVisible();
+  const nLate = sendResults(C).length;
+  await C.locator('#chat-input').fill('고마워');
+  await C.locator('.send-btn').click();
+  const late = await mustPoll(() => sendResults(C)[nLate], 5000, '늦은 send 결과');
+  await C.locator('.receipt-table').waitFor({ timeout: 5000 });
+  C.__rec.control.onServerMessage = null;
+  s.ok(
+    stillChat && late.response.outcome.code === 'ROOM_CLOSED' && (await C.getByRole('heading', { name: /대화가 끝났어요/ }).count()) === 1 && (await C.locator('dialog').count()) === 0,
+    `종료 뒤 늦은 send → 서버 ${late.response.outcome.code}(STALE 아님), 응답의 뷰로 자연스럽게 종료 화면`,
+  );
+
+  // (10b) N2 — 새 판 요청(create)이 서버에 닿기 전에 끊김 → '확인 중' → 다시 연결된 뒤 '열리지 않음' + [새 판 열기]가 다시 보이고 키보드 포커스가 그 단추로
+  C.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === 'create') {
+      C.__rec.control.refuse = true;
+      setTimeout(() => dropConnection(C), 0);
+      return 'handled';
+    }
+    return undefined;
+  };
+  await C.getByRole('button', { name: '새 판 열기' }).focus();
+  await C.keyboard.press('Enter');
+  const chkC = await pollUntil(async () => (await C.locator('.rematch').innerText()).includes('새 판이 열렸는지 확인 중'), 5000);
+  const focChk = await C.evaluate(() => document.activeElement?.className || document.activeElement?.tagName);
+  await sleep(800);
+  C.__rec.control.onClientMessage = null;
+  C.__rec.control.refuse = false;
+  const reopened = await pollUntil(async () => (await C.getByRole('button', { name: '새 판 열기' }).count()) === 1, 10_000);
+  const stC = await C.locator('.page.ended .form-status').innerText();
+  const focC = await C.evaluate(() => (document.activeElement?.textContent || '').trim());
+  const stR3 = await srv.room(R3.roomId);
+  s.ok(
+    chkC && focChk.includes('rematch-note') && reopened && stC.includes('새 판이 열리지 않았어요') && focC === '새 판 열기' && !stR3.room?.rematch_code,
+    `N2 create가 서버에 닿기 전 끊김 → '확인 중'(포커스는 안내 문장) → 다시 연결된 뒤 "${stC}", [새 판 열기] 다시 보임·포커스 "${focC}"(서버 새 판 없음)`,
+  );
+  await C.keyboard.press('Enter');
+  await C.locator('.big-code').waitFor({ timeout: 8000 });
+  s.ok(true, 'N2 다시 [새 판 열기](Enter) → 새 판 로비');
+
+  // (11) C13 — 시작하지 않은 방이 6시간 뒤 지워지면 그에 맞는 문구
+  const srvT = await H.newServer();
+  const L = await s.page(ctxC, 'L-lobby');
+  await createRoom(srvT, L);
+  await srvT.advance(6 * 60 * 60 * 1000 + 60_000);
+  await srvT.tick();
+  await L.getByRole('heading', { name: '방이 지워졌어요' }).waitFor({ timeout: 6000 });
+  const gt = await L.locator('main').innerText();
+  s.ok(gt.includes('시작하지 않은 방') && !gt.includes('종료 뒤 24시간'), `C13 시작 전 방이 6시간 뒤 지워짐 → "${gt.split('\n').filter(Boolean).slice(1, 2).join('')}"`);
+  await srvT.close();
+
+  // (12) RATE_LIMITED(방 만들기) → "잠시 뒤 다시 눌러 주세요", 다시 누르면 된다
+  await P.goto(`${srv.base}/#/`);
+  let rlCreate = false;
+  P.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === 'create' && !rlCreate) {
+      rlCreate = true;
+      fakeError(conn, j.reqId, 'RATE_LIMITED', '방을 너무 많이 만들었어요.');
+      return 'handled';
+    }
+    return undefined;
+  };
+  await homeCreateBtn(P).click();
+  const rlt = await pollUntil(async () => {
+    const t = await homeStatus(P);
+    return t.includes('잠시 뒤 다시 눌러 주세요') ? t : null;
+  }, 4000);
+  s.ok(!!rlt && (await homeCreateBtn(P).getAttribute('aria-disabled')) === null && P.url().endsWith('#/'), `RATE_LIMITED(방 만들기): "${rlt}", 버튼 다시 누를 수 있음`);
+  P.__rec.control.onClientMessage = null;
+  await homeCreateBtn(P).click();
+  await P.locator('.big-code').waitFor();
+  s.ok(true, '다시 누르면 방이 만들어짐');
+  await consoleCheck(s);
+}
+
+// ===========================================================================
+// E15 접근성: 키보드만으로 한 판(C6) · 칩 이름(C7) · 알림 잇기(C8) · 긴 메시지 확인(C10) · aria-label(C17) · <dialog> 대체 경로(H1)
+// ===========================================================================
+
+/** 비대화형 요소(p·span·div·li 등, role 없음)에 붙은 aria-label 목록 */
+const plainAriaLabels = (P) =>
+  P.evaluate(() =>
+    [...document.querySelectorAll('[aria-label]')]
+      .filter((el) => ['P', 'SPAN', 'DIV', 'LI', 'B', 'SMALL', 'STRONG', 'TD', 'TH', 'TIME'].includes(el.tagName) && !el.hasAttribute('role'))
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className}: ${el.getAttribute('aria-label')}`),
+  );
+
+async function E15({ s, srv }) {
+  s.note('A = 데스크톱(키보드만: Tab·Shift+Tab·Enter·Space·방향키·Esc), B = 데스크톱(마우스). 포커스는 document.activeElement, 이름·설명은 CDP 접근성 트리로 확인');
+  const ctxA = await s.context('desktop');
+  const ctxB = await s.context('desktop');
+  const A = await s.page(ctxA, 'A-keyboard');
+  const B = await s.page(ctxB, 'B');
+  const lost = [];
+  const watchFocus = async (label) => {
+    if (await focusLost(A)) lost.push(label);
+  };
+
+  // 홈 → [방 만들기](키보드)
+  await A.goto(`${srv.base}/#/`);
+  await homeCreateBtn(A).waitFor();
+  const n1 = await tabTo(A, '.home .big-actions button.primary');
+  await A.keyboard.press('Enter');
+  await A.locator('.big-code').waitFor();
+  const code = (await A.locator('.big-code').innerText()).trim();
+  const roomId = roomIdOf(A);
+  s.ok(n1 >= 0, `키보드: Tab ${n1}번 → [방 만들기] Enter → 로비(코드 ${code})`);
+  const codeSr = await A.locator('.invite .sr-only').innerText();
+  s.ok((await A.locator('.big-code').getAttribute('aria-hidden')) === 'true' && codeSr === `초대 코드 ${code.split('').join(' ')}`, `C17 초대 코드: aria-label 대신 sr-only "${codeSr}" + 보이는 큰 코드(aria-hidden)`);
+  await joinByLink(srv, B, code);
+  await A.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor();
+  s.ok((await plainAriaLabels(A)).length === 0, 'C17 로비: 비대화형 요소에 aria-label 없음', (await plainAriaLabels(A)).join(' | '));
+
+  // 로비: 카드(방향키 + Space) · 시작(Enter) — 보내는 동안·뒤에도 포커스 유지(C6)
+  const n2 = await tabTo(A, '.start-card[aria-checked="true"]');
+  await A.keyboard.press('ArrowRight');
+  const target = await A.evaluate(() => document.activeElement?.dataset.card);
+  await A.keyboard.press('Space');
+  await sleep(20);
+  const duringCard = await focusDesc(A);
+  await A.locator(`.start-card[data-card="${target}"][aria-checked="true"]`).waitFor();
+  await B.locator(`.start-card[data-card="${target}"][aria-checked="true"]`).waitFor();
+  await sleep(100);
+  const afterCard = await A.evaluate(() => document.activeElement?.dataset.card ?? '');
+  s.ok(n2 >= 0 && duringCard !== '<body>' && afterCard === target, `C6 로비 카드: Tab → 방향키 → Space로 '${target}' 선택, 보내는 중 포커스 "${duringCard}", 끝난 뒤 그 카드에 그대로`);
+  const n3 = await tabTo(A, '.start-btn');
+  await A.keyboard.press('Enter');
+  await sleep(20);
+  const duringStart = await focusDesc(A);
+  await A.locator('.start-btn[aria-pressed="true"]').waitFor();
+  await sleep(100);
+  const afterStart = await focusDesc(A);
+  s.ok(n3 >= 0 && duringStart.includes('시작') && afterStart.includes('시작'), `C6 [시작] Enter: 보내는 중 "${duringStart}", 뒤 "${afterStart}"(<body>로 사라지지 않음)`);
+  await press(B, B.locator('.start-btn'));
+  await A.locator('.chat-layout').waitFor();
+  await B.locator('.chat-layout').waitFor();
+
+  // 대화: 입력칸(Tab) → Enter 로 보내기, 보내기 버튼(Enter) → 보낸 뒤 입력칸
+  const n4 = await tabTo(A, '#chat-input');
+  await A.keyboard.type('저녁 먹었어?');
+  await A.keyboard.press('Enter');
+  await A.locator('.msg.mine').first().waitFor();
+  await B.locator('.msg.theirs').first().waitFor();
+  s.ok(n4 >= 0 && (await A.evaluate(() => document.activeElement?.id)) === 'chat-input', `키보드: Tab ${n4}번 → 입력칸, 입력 + Enter → 보냄, 포커스는 입력칸 그대로`);
+  await A.keyboard.type('고마워');
+  const n5 = await tabTo(A, '.send-btn');
+  await A.keyboard.press('Enter');
+  await sleep(15);
+  const duringSend = await focusDesc(A);
+  await A.locator('.msg.mine').nth(1).waitFor();
+  await sleep(150);
+  const afterSend = await A.evaluate(() => document.activeElement?.id ?? '');
+  s.ok(n5 >= 0 && duringSend.includes('send-btn') === false && duringSend !== '<body>' && afterSend === 'chat-input', `C6 [보내기] Enter: 보내는 중 포커스 "${duringSend}"(aria-disabled), 보낸 뒤 입력칸`);
+
+  // C17 영수증 줄: aria-label 대신 sr-only 문장 + 보이는 줄(aria-hidden)
+  const rLine = B.locator('.msg.theirs').first();
+  const sr = await rLine.locator('p.sr-only').innerText();
+  s.ok(sr === '하람에게 건너감: 저녁 1개 · 먹다 1개' && (await rLine.locator('.msg-receipt').getAttribute('aria-hidden')) === 'true' && (await rLine.locator('.msg-receipt').innerText()) === '→ 저녁 1 · 먹다 1', `C17 받은 메시지 영수증 줄: sr-only "${sr}" + 보이는 "→ 저녁 1 · 먹다 1"(aria-hidden)`);
+  s.ok((await plainAriaLabels(A)).length === 0 && (await plainAriaLabels(B)).length === 0, 'C17 대화 화면(양쪽): 비대화형 요소에 aria-label 없음', [...(await plainAriaLabels(A)), ...(await plainAriaLabels(B))].join(' | '));
+
+  // C7 고칠 수 있는 칩 = 목록 항목 안의 버튼, 이름 = 보이는 상태 글자
+  await A.locator('#chat-input').fill('사과 먹자 저년');
+  await A.locator('.morph-row .st-error').first().waitFor();
+  const errBtn = A.getByRole('button', { name: /저년 수정 필요/ });
+  const senseBtn = A.getByRole('button', { name: /사과 뜻 선택/ });
+  const items = await A.locator('.morph-row').getByRole('listitem').count();
+  const chipsN = await A.locator('.morph-row .chip').count();
+  const ax = await axNodes(A, '저년 수정 필요');
+  const axBtn = ax.find((n) => n.role === 'button');
+  s.ok(
+    (await errBtn.count()) === 1 && (await senseBtn.count()) === 1 && items === chipsN && !!axBtn && axBtn.description === '눌러서 고치기' && (await A.getByRole('listitem', { name: /눌러서/ }).count()) === 0,
+    `C7 '! 저년 수정 필요'·'? 사과 뜻 선택'은 목록 항목(${items}개 = 칩 ${chipsN}개) 안의 버튼, 이름 "${axBtn?.name}", 설명 "${axBtn?.description}"`,
+    JSON.stringify(ax),
+  );
+  await A.locator('.morph-row button.st-error').focus();
+  await A.keyboard.press('Enter');
+  const inPanel = await A.evaluate(() => !!document.activeElement?.closest('.error-panel'));
+  await A.keyboard.press('Escape');
+  await sleep(100);
+  s.ok(inPanel && (await A.locator('.error-panel').isHidden()), 'C7 칩 버튼(Enter) → 고칠 곳 패널로 포커스, Esc → 닫힘');
+  await A.locator('#chat-input').fill('');
+
+  // C8 알림 잇기: '보냈어요'와 '건너왔어요'가 30ms 안에 함께 생겨도 앞의 것을 버리지 않는다
+  const held = [];
+  let holding = true;
+  A.__rec.control.onServerMessage = (j, raw) => {
+    if (holding) {
+      held.push(raw);
+      return 'handled';
+    }
+    return undefined;
+  };
+  const nB = await B.locator('.msg.theirs').count();
+  await A.locator('#chat-input').fill('미안해');
+  await A.locator('.send-btn').click();
+  await B.locator('.msg.theirs').nth(nB).waitFor();
+  await sendText(B, null, '응, 방금 먹었어');
+  holding = false;
+  A.__rec.control.onServerMessage = null;
+  const conn = A.__rec.conns[A.__rec.conns.length - 1];
+  for (const raw of held) conn.ws.send(raw);
+  await sleep(400);
+  const live = await A.locator('#live').innerText();
+  s.ok(live.includes('보냈어요.') && live.includes('내 주머니로 건너왔어요'), `C8 붙잡았던 응답·뷰 ${held.length}개를 한꺼번에 받음 → 알림 영역 "${live}"(둘 다)`);
+
+  // 빌더 서랍(키보드): 찾기 → 낱말 → 형태 → Esc → 포커스 복귀 → 보내기
+  const n6 = await tabTo(A, '.composer .actions button:first-child');
+  await A.keyboard.press('Enter');
+  await A.locator('dialog[open]').waitFor();
+  await tabTo(A, 'dialog[open] #bp-moving input[type="search"]', 10);
+  await A.keyboard.type('커피');
+  await A.keyboard.press('Tab');
+  await A.keyboard.press('Enter');
+  await A.locator('dialog[open] .form-list .form-btn').first().waitFor();
+  const onForm = await A.evaluate(() => document.activeElement?.classList.contains('form-btn'));
+  await A.keyboard.press('Enter');
+  await A.keyboard.press('Escape');
+  await pollUntil(async () => (await A.locator('dialog[open]').count()) === 0, 2000);
+  const backTo = await focusDesc(A);
+  const draft = await A.locator('#chat-input').inputValue();
+  s.ok(n6 >= 0 && onForm && draft.startsWith('커피') && backTo.includes('낱말로 만들기'), `키보드 서랍: [낱말로 만들기] Enter → 찾기 "커피" → Tab·Enter → 형태 Enter → 초안 "${draft}", Esc → 포커스 [낱말로 만들기]`);
+  await tabTo(A, '.send-btn', 10);
+  const nM = await A.locator('.msg.mine').count();
+  await A.keyboard.press('Enter');
+  await A.locator('.msg.mine').nth(nM).waitFor();
+  await watchFocus('빌더 뒤 보내기');
+
+  // 손 내밀기(키보드) → [거두기] → [손 내밀기]
+  await tabTo(A, '.composer .actions button:nth-child(2)', 10, true);
+  await A.keyboard.press('Enter');
+  await A.locator('dialog[open] input[type="search"]').waitFor();
+  await A.keyboard.type('미안');
+  await A.keyboard.press('Tab');
+  await A.keyboard.press('Enter');
+  await A.locator('.signal.mine').waitFor();
+  await sleep(200);
+  const f1 = await focusDesc(A);
+  await A.keyboard.press('Enter');
+  await pollUntil(async () => (await A.locator('.signal.mine').count()) === 0, 3000);
+  await sleep(200);
+  const f2 = await focusDesc(A);
+  s.ok(f1.includes('거두기') && f2.includes('손 내밀기'), `키보드 손 내밀기: 고른 뒤 포커스 "${f1}", [거두기] Enter 뒤 "${f2}"`);
+
+  // H1 <dialog> 대체 경로(showModal 을 지운 페이지): 닫기·Esc·바깥 누르기·확인 상자 모두 닫히고 close 처리가 돈다
+  const ctxF = await s.context('desktop', { storageState: await ctxA.storageState() });
+  await ctxF.addInitScript(() => {
+    delete HTMLDialogElement.prototype.showModal;
+  });
+  const F = await s.page(ctxF, 'F-no-showModal');
+  await F.goto(`${srv.base}/#/room/${roomId}`);
+  await F.locator('.chat-layout').waitFor();
+  const noModal = await F.evaluate(() => typeof HTMLDialogElement.prototype.showModal);
+  const builderF = F.locator('.composer .actions').getByRole('button', { name: '낱말로 만들기' });
+  await builderF.click();
+  await F.locator('dialog[open].dlg-fallback').waitFor();
+  const fb = await F.evaluate(() => ({ backdrop: !!document.querySelector('.dlg-fallback-backdrop'), pos: getComputedStyle(document.querySelector('dialog[open]')).position }));
+  await F.locator('dialog[open] .dlg-close').click();
+  await sleep(150);
+  const c1 = { open: await F.locator('dialog').count(), backdrop: await F.locator('.dlg-fallback-backdrop').count(), focus: await focusDesc(F) };
+  await builderF.click();
+  await F.locator('dialog[open]').waitFor();
+  await F.keyboard.press('Escape');
+  await sleep(150);
+  const c2 = { open: await F.locator('dialog').count(), focus: await focusDesc(F) };
+  await F.locator('.composer .actions').getByRole('button', { name: '손 내밀기' }).click();
+  await F.locator('dialog[open]').waitFor();
+  await F.mouse.click(5, 5);
+  await sleep(150);
+  const c3 = { open: await F.locator('dialog').count(), backdrop: await F.locator('.dlg-fallback-backdrop').count() };
+  await F.locator('.chat-head').getByRole('button', { name: '지금 끝내기' }).click();
+  await F.locator('dialog[open]').getByRole('button', { name: '계속 대화하기' }).click();
+  await sleep(150);
+  const c4 = { open: await F.locator('dialog').count(), focus: await focusDesc(F), phase: (await srv.room(roomId)).room.phase };
+  s.ok(
+    noModal === 'undefined' && fb.backdrop && fb.pos === 'fixed' && c1.open === 0 && c1.backdrop === 0 && c1.focus.includes('낱말로 만들기') && c2.open === 0 && c2.focus.includes('낱말로 만들기') && c3.open === 0 && c3.backdrop === 0 && c4.open === 0 && c4.focus.includes('지금 끝내기') && c4.phase === 'active',
+    'H1 showModal 없는 페이지: 대체 경로(고정 배치·배경 막)로 열리고 [닫기 ✕]·Esc·바깥 누르기·[계속 대화하기] 모두 닫힘, close 처리(포커스 복귀·약속 해결) 동작',
+    JSON.stringify({ noModal, fb, c1, c2, c3, c4 }),
+  );
+  await ctxF.close();
+
+  // [지금 끝내기](키보드) → 확인 상자 Tab·Enter → 종료 → [낱말 카드 저장] · [새 판 열기]
+  await tabTo(A, '.chat-head .btn', 40, true);
+  await A.keyboard.press('Enter');
+  await A.locator('dialog[open]').waitFor();
+  const first = await focusDesc(A);
+  await A.keyboard.press('Tab');
+  const second = await focusDesc(A);
+  await A.keyboard.press('Enter');
+  await A.locator('.receipt-table').waitFor();
+  s.ok(first.includes('계속 대화하기') && second.includes('지금 끝내기'), `키보드 끝내기: 확인 상자 첫 포커스 "${first}" → Tab "${second}" → Enter → 종료 화면`);
+  s.ok((await plainAriaLabels(A)).length === 0, 'C17 종료 화면: 비대화형 요소에 aria-label 없음');
+  await tabTo(A, '.ended .big-actions .btn');
+  const [dl] = await Promise.all([A.waitForEvent('download'), A.keyboard.press('Enter')]);
+  await tabTo(A, '.rematch .btn.primary');
+  await A.keyboard.press('Enter');
+  await A.locator('.big-code').waitFor();
+  s.ok(/^word-card-/.test(dl.suggestedFilename()) && (await A.locator('.big-code').innerText()).trim() !== code, `키보드: [낱말 카드 저장] Enter → 내려받기 ${dl.suggestedFilename()}, [새 판 열기] Enter → 새 로비`);
+  s.ok(lost.length === 0, '키보드 한 판 전체에서 조작 뒤 포커스가 <body>로 사라진 적 없음', lost.join(', '));
+
+  // C10 긴 메시지: 메시지 영역이 작아 메시지 높이의 60%가 한 번에 보일 수 없어도 영역의 60%를 채우면 확인
+  const ctxS = await s.context('pixel7', { viewport: { width: 412, height: 440 }, screen: { width: 412, height: 440 } });
+  const S = await s.page(ctxS, 'S-short');
+  const ctxW = await s.context('desktop');
+  const W = await s.page(ctxW, 'W');
+  await setupRoom(s, srv, S, W, { label: '짧은 화면 방' });
+  const long = freeLine(190);
+  await W.locator('#chat-input').fill(long);
+  const pvW = await W.locator('#chat-preview').innerText();
+  await W.locator('.send-btn').click();
+  await S.bringToFront();
+  await S.locator('.msg.theirs').waitFor();
+  await sleep(300);
+  const dims = await S.evaluate(() => {
+    const li = document.querySelector('.msg.theirs').getBoundingClientRect();
+    const sc = document.querySelector('.messages').getBoundingClientRect();
+    return { msg: Math.round(li.height), area: Math.round(sc.height), visibility: document.visibilityState };
+  });
+  const acked = await pollUntil(() => W.locator('.msg.mine .msg-ack:not([hidden])').count(), 4000);
+  s.ok(
+    pvW.startsWith('이동 없음') && dims.area < dims.msg * 0.6 && acked,
+    `C10 ${long.length}자 메시지 ${dims.msg}px, 메시지 영역 ${dims.area}px(메시지 높이의 60%가 한 번에 안 보임) → 받은 쪽 자동 확인, 보낸 쪽 "✓ 상대 확인"`,
+    JSON.stringify(dims),
+  );
+  await consoleCheck(s);
+}
+
+// ===========================================================================
+// E16 비보안 컨텍스트(LAN IP 접속과 같은 조건, H5) · 보안 헤더(C18)에서 콘솔 오류 없음
+// ===========================================================================
+
+const EXPECTED_CSP =
+  "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+async function E16({ s, srv }) {
+  // 이 환경의 Chromium 은 ws:// 를 HTTPS_PROXY 로 보내므로, 시험용 이름 wm-lan.test 만 no_proxy 에 더해 바로 잇게 한다(127.0.0.1 은 원래 바로 잇는다)
+  const env = { ...process.env };
+  for (const k of ['no_proxy', 'NO_PROXY']) env[k] = env[k] ? `${env[k]},wm-lan.test` : 'wm-lan.test';
+  const lan = await chromium.launch({ env, args: ['--host-resolver-rules=MAP wm-lan.test 127.0.0.1'] });
+  const mainBrowser = s.browser;
+  s.browser = lan;
+  try {
+    const base = `http://wm-lan.test:${srv.port}`;
+    s.note(`Chromium --host-resolver-rules 로 wm-lan.test → 127.0.0.1(브라우저 no_proxy 에 wm-lan.test 추가). ${base} 는 localhost·127.0.0.1 이 아니므로 비보안 컨텍스트(같은 와이파이의 http://<IP>:8787 과 같은 조건)`);
+    const ctxA = await s.context('pixel7');
+    const ctxB = await s.context('desktop');
+    for (const c of [ctxA, ctxB]) {
+      await c.addInitScript(() => {
+        window.__cspViolations = [];
+        document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`));
+      });
+    }
+    const A = await s.page(ctxA, 'A-lan');
+    const B = await s.page(ctxB, 'B-lan');
+    const resp = await A.goto(`${base}/#/`);
+    const csp = resp ? resp.headers()['content-security-policy'] ?? null : null;
+    const hdr = resp ? resp.headers() : {};
+    s.ok(csp === EXPECTED_CSP && hdr['x-content-type-options'] === 'nosniff' && hdr['referrer-policy'] === 'no-referrer', `C18 서버 응답 보안 헤더(CSP·nosniff·no-referrer) — 아래 한 판 전체가 이 CSP 아래에서 돈다`, JSON.stringify({ csp, xcto: hdr['x-content-type-options'], rp: hdr['referrer-policy'] }));
+    const env = await A.evaluate(() => ({ secure: window.isSecureContext, uuid: typeof crypto.randomUUID, clip: typeof navigator.clipboard, getRandom: typeof crypto.getRandomValues }));
+    s.ok(env.secure === false && env.uuid === 'undefined' && env.clip === 'undefined' && env.getRandom === 'function', `비보안 컨텍스트 확인: isSecureContext=${env.secure}, crypto.randomUUID ${env.uuid}, navigator.clipboard ${env.clip}, getRandomValues ${env.getRandom}`);
+    await press(A, homeCreateBtn(A));
+    await A.locator('.big-code').waitFor();
+    const code = (await A.locator('.big-code').innerText()).trim();
+    const roomId = roomIdOf(A);
+    s.ok(/^[A-HJ-NP-Z2-9]{6}$/.test(code), `비보안 컨텍스트에서 방 만들기 → 코드 ${code}`);
+    await press(A, A.getByRole('button', { name: '링크 복사' }));
+    const copyMsg = await pollUntil(async () => (await A.locator('.invite .hint[aria-live]').innerText()) || null, 3000);
+    const sel = await A.evaluate(() => {
+      const el = document.querySelector('.link-input');
+      return { value: el.value, start: el.selectionStart, end: el.selectionEnd, focused: document.activeElement === el };
+    });
+    s.ok(
+      (copyMsg === '✓ 링크를 복사했어요. 상대에게 보내 주세요.' || copyMsg === '복사하지 못했어요. 위 링크를 길게 눌러 복사해 주세요.') && sel.value === `${base}/#/join/${code}` && sel.start === 0 && sel.end === sel.value.length,
+      `[링크 복사]: 클립보드 API 없이 대체 경로(링크 칸 전체 선택 + execCommand) → "${copyMsg}", 링크 칸 "${sel.value}" 전체 선택`,
+    );
+    await B.goto(sel.value);
+    await B.locator('.big-code').waitFor();
+    s.ok((await B.locator('.big-code').innerText()).trim() === code, '복사한 링크로 다른 기기 입장 → 같은 로비');
+    await A.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor();
+    await startBoth(A, B);
+    const r1 = await sendText(A, B, '저녁 먹었어?');
+    const cid = sendCmds(A)[0]?.env?.commandId ?? '';
+    s.ok(r1.response.outcome.status === 'accepted' && /^[A-Za-z0-9_-]{22}$/.test(cid), `보내기 수락, commandId "${cid}"(getRandomValues 22자 base64url)`);
+    // 응답 전에 끊김 → 같은 commandId 재전송(비보안 컨텍스트)
+    let dropped = false;
+    A.__rec.control.onClientMessage = (j, raw, c) => {
+      if (isSendCmd(j) && !dropped) {
+        dropped = true;
+        c.srv.send(raw);
+        dropConnection(A);
+        return 'handled';
+      }
+      return undefined;
+    };
+    const nCmd = sendCmds(A).length;
+    await A.locator('#chat-input').fill('고마워');
+    await press(A, A.locator('.send-btn'));
+    await A.locator('.msg.mine').nth(1).waitFor({ timeout: 10_000 });
+    A.__rec.control.onClientMessage = null;
+    const ids = sendCmds(A).slice(nCmd).map((f) => f.env.commandId);
+    const st = await srv.room(roomId);
+    s.ok(ids.length === 2 && ids[0] === ids[1] && st.messageCount === 2, `send 직후 끊김 → 같은 commandId 재전송(${ids.join(', ')}), 서버 메시지 ${st.messageCount}개(중복 없음)`);
+    await sendText(B, A, '응, 방금 먹었어');
+    await endNow(A);
+    await A.locator('.receipt-table').waitFor();
+    await B.locator('.receipt-table').waitFor();
+    s.ok(true, '비보안 컨텍스트에서 끝내기 → 양쪽 집계 영수증');
+    const viol = [...(await A.evaluate(() => window.__cspViolations)), ...(await B.evaluate(() => window.__cspViolations))];
+    s.ok(viol.length === 0, `CSP 위반 사건(securitypolicyviolation) 0개`, viol.join(' | '));
+    await consoleCheck(s);
+  } finally {
+    await s.closeAll();
+    s.contexts = [];
+    s.browser = mainBrowser;
+    await lan.close().catch(() => {});
+  }
 }
 
 // ===========================================================================
@@ -1781,6 +2810,9 @@ const SCENARIOS = [
   ['E11', '사전 버전 고정(wm-dict-1 방 vs 현재 방) · 사전 내용 지문 안내', E11, 60_000],
   ['E12', '[낱말로 만들기] 빌더(검색·형태·무료 팔레트·동형어 자동 뜻) · 받은 낱말 칩', E12, 70_000],
   ['E13', '움직임 줄이기(토글·저장·기기 설정) · 낱말 카드 저장 · 대화상자·서랍 접근성', E13, 80_000],
+  ['E14', '연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N4) · 새 오류 코드(RATE_LIMITED 등) · 종료 뒤 늦은 send', E14, 150_000],
+  ['E15', '접근성: 키보드만으로 한 판(C6) · 칩 이름(C7) · 알림 잇기(C8) · 긴 메시지 확인(C10) · aria-label(C17) · <dialog> 대체 경로(H1)', E15, 120_000],
+  ['E16', '비보안 컨텍스트(LAN 접속과 같은 조건, H5): 만들기·입장·보내기·같은 commandId 재전송·링크 복사 대체 경로 · 보안 헤더(C18)', E16, 90_000],
 ];
 
 function withTimeout(p, ms, label) {
@@ -1830,7 +2862,7 @@ async function main() {
       console.log(`\n[${id}] ${title}`);
       const remaining = GLOBAL_BUDGET_MS - (Date.now() - T0);
       if (remaining < 15_000) {
-        s.error = '전체 시간 예산(9.5분)이 모자라 실행하지 않음';
+        s.error = '전체 시간 예산(14분)이 모자라 실행하지 않음';
         results.push(s);
         continue;
       }
@@ -1846,6 +2878,8 @@ async function main() {
         for (const p of s.pages) if (!p.isClosed()) await s.shot(p, `FAIL-${p.__name}`).catch(() => {});
       }
       s.ms = Date.now() - s.startedAt;
+      // 시나리오가 브라우저를 바꿔 끼웠다면(E16) 원래 브라우저로
+      s.browser = browser;
       await s.closeAll();
       results.push(s);
     }

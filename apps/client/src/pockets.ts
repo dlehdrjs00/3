@@ -45,6 +45,8 @@ export class PocketPanel {
   private readonly summaryCount: HTMLElement;
   private readonly allIds: string[];
   private ghosts = new Set<HTMLElement>();
+  /** 날아가는 칩 정리 타이머(화면을 떠날 때 모두 지워 이 패널·화면 DOM 을 붙잡지 않게) */
+  private ghostTimers = new Set<number>();
   private mine: Pocket = {};
   private theirs: Pocket = {};
   private attention: string[] = [];
@@ -118,13 +120,14 @@ export class PocketPanel {
         class: `chip pchip${n === 0 ? ' empty' : ''}${changed ? ' changed' : ''}`,
         role: 'listitem',
         dataset: { pocket: side, lex: id },
-        'aria-label': `${name} ${n}개`,
       },
+      // 비대화형 목록 항목에 aria-label 대신 보이는 글자 + sr-only 단위(C17): "저녁 1개"로 읽힌다
       h('span', { class: 'glyph', 'aria-hidden': 'true' }, countGlyph(n)),
       ' ',
       name,
       ' ',
       h('b', { class: 'num' }, String(n)),
+      h('span', { class: 'sr-only' }, '개'),
     );
   }
 
@@ -168,6 +171,8 @@ export class PocketPanel {
   destroy(): void {
     window.clearTimeout(this.deltaTimer);
     window.clearTimeout(this.recentTimer);
+    for (const t of this.ghostTimers) window.clearTimeout(t);
+    this.ghostTimers.clear();
     for (const g of this.ghosts) {
       for (const a of g.getAnimations()) a.cancel();
       g.remove();
@@ -252,13 +257,17 @@ export class PocketPanel {
         ],
         { duration: 520, delay: i * 60, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' },
       );
+      let timer = 0;
       const done = (): void => {
         ghost.remove();
         this.ghosts.delete(ghost);
+        window.clearTimeout(timer);
+        this.ghostTimers.delete(timer);
       };
       anim.onfinish = done;
       anim.oncancel = done;
-      window.setTimeout(done, 1500);
+      timer = window.setTimeout(done, 1500);
+      this.ghostTimers.add(timer);
     });
   }
 }

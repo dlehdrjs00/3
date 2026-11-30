@@ -11,12 +11,13 @@ import type { CommandEnvelope, CommandResponse, JoinResult } from '../../../pack
 import { GAME_ID, type CompiledDict, type DictDef, type Seat, type WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { dictFingerprint } from '../../../packages/word-mass/src/dict/fingerprint.ts';
 import { ChatScreen } from './chat.ts';
-import { announce, h, replaceChildren } from './dom.ts';
+import { announce, h, replaceChildren, setLiveText } from './dom.ts';
 import { EndedScreen } from './ended.ts';
 import { newCommandId } from './ids.ts';
-import { dictDefFor, dictFor } from './lex.ts';
+import { pendingConnText } from './home.ts';
+import { clearOrderCache, dictDefFor, dictFor } from './lex.ts';
 import { LobbyScreen } from './lobby.ts';
-import { connection, TransportError, type ConnEvent, type ConnStatus, type Connection } from './net.ts';
+import { CONNECT_TIMEOUT_MS, connection, TransportError, type ConnEvent, type ConnStatus, type Connection } from './net.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
 import { findSeatByCode, forgetSeat, loadSeat, saveSeat, type StoredSeat } from './storage.ts';
 import { appBar } from './ui.ts';
@@ -92,39 +93,95 @@ function messageScreen(root: HTMLElement, title: string, body: string, actions: 
   );
 }
 
-/** #/join/CODE — 이 기기에 그 코드의 좌석이 있으면 복귀, 없으면 빈 좌석에 앉는다 */
+/**
+ * #/join/CODE — 이 기기에 그 코드의 좌석이 있으면 복귀, 없으면 빈 좌석에 앉는다.
+ * - 화면을 떠나면 아직 보내지 못한 입장 요청을 취소한다(연결이 늦게 돌아와도 몰래 좌석을 차지하지 않게, C1).
+ * - 좌석은 화면이 살아 있을 때만 저장한다. 연결을 기다리는 동안 연결 상태를 보인다.
+ * - 좌석 복귀 경로도 새 입장처럼 15초 안에 복귀하지 못하면 연결을 놓고 실패 화면([다시 시도])으로 바꾼다(N3).
+ *   복귀 중에는 연결 상태가 오락가락해도(열리자마자 닫힘 등) 상태 문장을 바꾸지 않는다(N1).
+ * - [다시 시도]는 새로 그린 화면의 정리 함수를 이어받는다(바깥에서 돌려준 정리 함수가 언제나 마지막 시도를 정리).
+ */
 export function mountJoin(root: HTMLElement, rawCode: string): () => void {
+  let cleanup = mountJoinOnce(root, rawCode, (next) => {
+    cleanup = next;
+  });
+  return () => cleanup();
+}
+
+function mountJoinOnce(root: HTMLElement, rawCode: string, replaceCleanup: (next: () => void) => void): () => void {
   const code = rawCode.replace(/[\s-]+/g, '').toUpperCase();
   let alive = true;
-  replaceChildren(root, h('div', { class: 'page' }, appBar(), h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, h('p', { class: 'boot', role: 'status' }, `코드 ${code}로 들어가는 중…`))));
+  const abort = new AbortController();
+  const statusEl = h('p', { class: 'boot', role: 'status' }, `코드 ${code}로 들어가는 중…`);
+  replaceChildren(root, h('div', { class: 'page' }, appBar(), h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, statusEl, h('p', null, h('a', { class: 'btn small ghost', href: '#/' }, '그만두고 처음 화면으로')))));
   const conn = connection();
+  let offStatus: () => void = () => undefined;
+  const setStatus = (t: string): void => {
+    if (alive) setLiveText(statusEl, t);
+  };
+  let resumingRoom: string | null = null;
+  let resumeTimer = 0;
   const doJoin = async (): Promise<void> => {
     const known = findSeatByCode(code);
     if (known) {
+      resumingRoom = known.roomId;
+      setStatus(`코드 ${code} 좌석으로 돌아가는 중이에요(${Math.round(CONNECT_TIMEOUT_MS / 1000)}초 안에 안 되면 알려 드려요).`);
+      const timeout = new Promise<never>((_, reject) => {
+        resumeTimer = window.setTimeout(() => reject(new TransportError('CONNECT_TIMEOUT', '서버에 연결하지 못했어요.')), CONNECT_TIMEOUT_MS);
+      });
       try {
-        const r = await conn.resume(known.roomId, known.reconnectKey);
+        const r = await Promise.race([conn.resume(known.roomId, known.reconnectKey), timeout]);
+        window.clearTimeout(resumeTimer);
         if (!alive) return;
         location.replace(`#/room/${r.roomId}`);
         return;
       } catch (e) {
+        window.clearTimeout(resumeTimer);
+        if (!alive) return;
+        resumingRoom = null;
         const c = (e as { code?: string }).code;
+        if (c === 'CONNECT_TIMEOUT') {
+          // 15초 안에 복귀하지 못했다: 재연결을 멈추고(연결을 놓는다) 실패 화면으로
+          if (conn.boundRoom() === known.roomId) conn.release();
+          throw e;
+        }
         if (c === 'BAD_KEY' || c === 'ROOM_NOT_FOUND') forgetSeat(known.roomId);
         else throw e;
       }
     }
-    const r: JoinResult = await conn.join(code);
-    saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code: (r.view as WMView).code ?? code });
+    offStatus = conn.onStatus((st) => setStatus(pendingConnText(st, `코드 ${code}로 들어가는 중…`)));
+    const r: JoinResult = await conn.join(code, { signal: abort.signal });
     if (!alive) return;
+    saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code: (r.view as WMView).code ?? code });
     location.replace(`#/room/${r.roomId}`);
   };
   doJoin().catch((e: unknown) => {
     if (!alive) return;
+    offStatus();
     const reason = reasonFromError(e);
-    const retry = h('button', { type: 'button', class: 'btn primary', onClick: () => mountJoin(root, code) }, '다시 시도');
-    messageScreen(root, '들어가지 못했어요', reasonText(reason), reason.code === 'DISCONNECTED' || reason.code === 'INTERNAL' || reason.code === 'CLOSED' ? [retry] : []);
+    const retry = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn primary',
+        onClick: () => {
+          alive = false;
+          replaceCleanup(mountJoinOnce(root, code, replaceCleanup));
+        },
+      },
+      '다시 시도',
+    );
+    const retryable = ['DISCONNECTED', 'INTERNAL', 'CLOSED', 'CONNECT_TIMEOUT', 'RATE_LIMITED'].includes(reason.code);
+    messageScreen(root, '들어가지 못했어요', reasonText(reason), retryable ? [retry] : []);
+    root.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
   });
   return () => {
     alive = false;
+    offStatus();
+    window.clearTimeout(resumeTimer);
+    abort.abort();
+    // 이 화면이 시작한 좌석 복귀가 끝나기 전에 떠나면(그 방 화면으로 가는 것이 아니면) 연결을 놓는다
+    if (resumingRoom && !location.hash.startsWith(`#/room/${resumingRoom}`) && conn.boundRoom() === resumingRoom) conn.release();
   };
 }
 
@@ -132,6 +189,8 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
   const conn = connection();
   const seat = loadSeat(roomId);
   if (!seat) {
+    // 앞 방에 묶여 있던 연결을 놓는다(그 방 좌석이 '접속 중'으로 남지 않게, C16)
+    conn.release();
     messageScreen(root, '이 기기에는 이 방의 좌석 정보가 없어요', '좌석으로 돌아오려면 처음 들어간 기기·브라우저에서 열어야 해요. 아직 빈 좌석이 있다면 초대 코드로 들어갈 수 있어요.');
     return () => undefined;
   }
@@ -145,7 +204,13 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
   let destroyed = false;
   let connState: ConnStatus = conn.status;
 
-  const banner = h('div', { class: 'conn-banner', role: 'status', hidden: true });
+  // 연결 배너(C8): 상태 문장(role=status)은 상태가 바뀔 때만 다시 쓰고, 초 읽기는 aria-hidden 칸의 글자만 바꾸며,
+  // [지금 다시 연결] 버튼은 한 번 만들어 재사용한다(매초 다시 읽히거나 포커스를 잃지 않게)
+  const bannerText = h('span', { class: 'conn-text', role: 'status' });
+  const bannerCount = h('span', { class: 'conn-count', 'aria-hidden': 'true' });
+  const retryBtn = h('button', { type: 'button', class: 'btn small', hidden: true, onClick: () => conn.retryNow() }, '지금 다시 연결');
+  const banner = h('div', { class: 'conn-banner', hidden: true }, bannerText, bannerCount, retryBtn);
+  let bannerKey = '';
   const dictBanner = dictBannerEl();
   const host = h('div', { class: 'room-host' });
   replaceChildren(root, h('div', { class: 'room-shell' }, banner, host));
@@ -185,21 +250,25 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
 
   function renderBanner(): void {
     const s = connState;
-    if (s.state === 'open' || s.state === 'idle') {
-      banner.hidden = true;
-      return;
+    // 좌석 복귀(joined)까지 끝나야 '연결됨'이다. 연결 중·재연결 대기·열렸지만 복귀 전은 한 덩어리 '끊김'으로 본다:
+    // 열리자마자 닫히는 연결에서도 상태 문장이 오락가락 다시 읽히지 않게
+    const up = s.state === 'idle' || (s.state === 'open' && conn.isBoundTo(roomId));
+    const key = up ? 'ok' : view ? 'down' : 'first';
+    if (key !== bannerKey) {
+      bannerKey = key;
+      if (key === 'ok') {
+        banner.hidden = true;
+        bannerText.textContent = '';
+      } else {
+        banner.hidden = false;
+        bannerText.textContent = key === 'first' ? '서버에 연결하는 중…' : '✕ 연결이 끊겼어요. 보내던 명령은 연결되면 같은 번호로 다시 보내요.';
+      }
     }
-    banner.hidden = false;
-    if (s.state === 'connecting') {
-      banner.textContent = '✕ 서버에 연결하는 중… 보내던 명령은 연결되면 같은 번호로 다시 보내요.';
-    } else {
-      const sec = s.retryAt ? Math.max(0, Math.ceil((s.retryAt - Date.now()) / 1000)) : 0;
-      replaceChildren(
-        banner,
-        `✕ 연결이 끊겼어요. ${sec}초 뒤 다시 연결해요. 보내던 명령은 같은 번호로 다시 보내요. `,
-        h('button', { type: 'button', class: 'btn small', onClick: () => conn.retryNow() }, '지금 다시 연결'),
-      );
-    }
+    if (key === 'ok') return;
+    const count = s.state === 'waiting' && s.retryAt ? ` ${Math.max(0, Math.ceil((s.retryAt - Date.now()) / 1000))}초 뒤 다시 연결해요.` : ' 다시 연결하는 중…';
+    if (bannerCount.textContent !== count) bannerCount.textContent = count;
+    // 끊긴 동안 버튼은 계속 보인다(연결 시도 중에 잠깐 숨기면 그 버튼의 키보드 포커스가 사라진다). 대기 중이 아니면 눌러도 아무 일 없다
+    retryBtn.hidden = false;
   }
   const bannerTimer = window.setInterval(() => {
     if (connState.state === 'waiting') renderBanner();
@@ -239,6 +308,14 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
     if (v.code && v.code !== seat?.code) saveSeat({ ...(seat as StoredSeat), code: v.code });
   }
 
+  /** 지워진 방 안내: 마지막으로 본 단계에 맞춘다(C13: 시작하지 않은 방은 6시간 뒤 지워진다) */
+  function goneText(): string {
+    const phase = view?.phase;
+    if (phase === 'lobby') return '시작하지 않은 방은 만든 지 6시간이 지나면 지워져요. 이 방도 그래서 지워졌어요. 처음 화면에서 새 방을 만들어 주세요.';
+    if (phase === 'ended') return '보관 기한(종료 뒤 24시간)이 지나 방과 집계 영수증이 모두 삭제되었어요.';
+    return '방이 서버에서 지워졌어요. 끝난 방은 24시간 뒤, 시작하지 않은 방은 6시간 뒤 지워져요.';
+  }
+
   function gone(title: string, body: string): void {
     screen?.destroy();
     screen = null;
@@ -253,14 +330,17 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
         if (e.roomId === roomId) applyView(e.view as WMView, e.version);
         return;
       case 'joined':
-        if (e.result.roomId === roomId) applyView(e.result.view as WMView, e.result.version);
+        if (e.result.roomId === roomId) {
+          applyView(e.result.view as WMView, e.result.version);
+          renderBanner();
+        }
         return;
       case 'gone':
-        if (e.roomId === roomId) gone('방이 지워졌어요', '보관 기한(종료 뒤 24시간)이 지나 방과 집계 영수증이 모두 삭제되었어요.');
+        if (e.roomId === roomId) gone('방이 지워졌어요', goneText());
         return;
       case 'resumeFailed':
         if (e.roomId === roomId) {
-          if (e.code === 'ROOM_NOT_FOUND') gone('방을 찾을 수 없어요', `${e.message} 끝난 방은 24시간 뒤, 시작하지 않은 방은 6시간 뒤 지워져요.`);
+          if (e.code === 'ROOM_NOT_FOUND') gone('방을 찾을 수 없어요', view ? goneText() : `${e.message} 끝난 방은 24시간 뒤, 시작하지 않은 방은 6시간 뒤 지워져요.`);
           else gone('좌석으로 돌아오지 못했어요', reasonText(reasonFromError(new TransportError(e.code, e.message))));
         }
         return;
@@ -288,6 +368,8 @@ export function mountRoom(root: HTMLElement, roomId: string): () => void {
     offEvents();
     offStatus();
     screen?.destroy();
+    screen = null;
+    clearOrderCache();
     // 다른 방(새 판)으로 옮겨 가는 중이면 연결을 끊지 않는다
     const next = /^#\/room\/(.+)$/.exec(location.hash);
     if (!next || next[1] === roomId) conn.release();

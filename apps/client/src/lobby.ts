@@ -3,7 +3,7 @@
  * 상대가 아직 안 들어왔으면 "상대를 기다리는 중" — 봇은 없다.
  */
 import type { CardId, Seat, WMView } from '../../../packages/word-mass/src/contracts.ts';
-import { announce, h } from './dom.ts';
+import { announce, h, setBusy } from './dom.ts';
 import { josa } from './lex.ts';
 import { reasonFromError, reasonFromOutcome, reasonText } from './reasons.ts';
 import type { PhaseScreen, RoomCtx } from './room.ts';
@@ -119,7 +119,9 @@ export class LobbyScreen implements PhaseScreen {
           { class: 'card invite' },
           h('h1', null, '대화방 로비'),
           h('p', { class: 'hint' }, '상대에게 초대 코드나 링크를 보내 주세요.'),
-          h('p', { class: 'big-code', 'aria-label': `초대 코드 ${v.code.split('').join(' ')}` }, v.code),
+          // 비대화형 요소에 aria-label 대신 sr-only 문장(한 글자씩) + 보이는 큰 코드(aria-hidden), C17
+          h('p', { class: 'sr-only' }, `초대 코드 ${v.code.split('').join(' ')}`),
+          h('p', { class: 'big-code', 'aria-hidden': 'true' }, v.code),
           h('div', { class: 'link-row' }, linkInput, copyBtn),
           copyStatus,
         ),
@@ -172,24 +174,30 @@ export class LobbyScreen implements PhaseScreen {
     const myReady = v.seats[me].ready;
     const theirReady = v.seats[other].ready;
     this.startBtn.setAttribute('aria-pressed', String(myReady));
-    this.startBtn.textContent = myReady ? '✓ 시작을 눌렀어요(다시 누르면 취소)' : '시작';
-    this.startBtn.disabled = this.busy || (!partnerJoined && !myReady);
+    const startText = myReady ? '✓ 시작을 눌렀어요(다시 누르면 취소)' : '시작';
+    if (this.startBtn.textContent !== startText) this.startBtn.textContent = startText;
+    // 상대가 없을 때만 진짜로 막고(disabled), 보내는 중에는 aria-disabled 로 포커스를 지킨다(C6)
+    this.startBtn.disabled = !partnerJoined && !myReady;
+    setBusy(this.startBtn, this.busy);
     const partner = v.roleNames[other];
-    if (!partnerJoined) this.startNote.textContent = `상대를 기다리는 중이에요. ${partner} 좌석이 비어 있어요. 초대 코드를 보내 주세요.`;
-    else if (myReady && !theirReady) this.startNote.textContent = `${josa(partner, '이', '가')} [시작]을 누르면 서버 기준 20분이 시작돼요.`;
-    else if (!myReady && theirReady) this.startNote.textContent = `${josa(partner, '은', '는')} 준비됐어요. [시작]을 누르면 바로 시작해요.`;
-    else this.startNote.textContent = '두 사람 모두 [시작]을 누르면 서버 기준 20분이 시작돼요.';
+    let note: string;
+    if (!partnerJoined) note = `상대를 기다리는 중이에요. ${partner} 좌석이 비어 있어요. 초대 코드를 보내 주세요.`;
+    else if (myReady && !theirReady) note = `${josa(partner, '이', '가')} [시작]을 누르면 서버 기준 20분이 시작돼요.`;
+    else if (!myReady && theirReady) note = `${josa(partner, '은', '는')} 준비됐어요. [시작]을 누르면 바로 시작해요.`;
+    else note = '두 사람 모두 [시작]을 누르면 서버 기준 20분이 시작돼요.';
+    // 같은 문장을 다시 쓰지 않는다(aria-live 가 뷰마다 다시 읽지 않게, C8)
+    if (this.startNote.textContent !== note) this.startNote.textContent = note;
     for (const [id, b] of this.cardBtns) {
       const on = id === v.cardId;
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1;
       b.classList.toggle('selected', on);
-      b.disabled = this.busy;
+      setBusy(b, this.busy);
     }
   }
 
   private async toggleReady(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.startBtn.disabled) return;
     const v = this.ctx.view();
     const ready = !v.seats[v.you].ready;
     await this.run('ready', { ready }, ready ? '시작을 눌렀어요.' : '시작을 취소했어요.');
@@ -219,7 +227,15 @@ export class LobbyScreen implements PhaseScreen {
     } finally {
       this.busy = false;
       // 단계가 바뀌었으면(시작) 이 화면은 이미 사라졌다
-      if (this.ctx.view().phase === 'lobby') this.render(this.ctx.view());
+      if (this.ctx.view().phase === 'lobby' && this.el.isConnected) {
+        this.render(this.ctx.view());
+        // 키보드로 누른 버튼이 사라지거나 막혀 포커스를 잃었으면 같은 역할의 버튼으로 돌려준다(C6)
+        const a = document.activeElement;
+        if (!a || a === document.body || !a.isConnected) {
+          const back = type === 'ready' ? this.startBtn : this.cardBtns.get(this.ctx.view().cardId);
+          if (back && !back.disabled) back.focus({ preventScroll: true });
+        }
+      }
     }
   }
 }

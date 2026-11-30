@@ -3,7 +3,7 @@
  * 게임 테이블은 각 어댑터가 자기 접두사로 만든다.
  */
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import type { RoomMeta, SeatId } from './contracts.ts';
+import type { CommandOutcome, CommandStatus, RoomMeta, SeatId } from './contracts.ts';
 
 export const CORE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS core_rooms (
@@ -51,6 +51,9 @@ export class CoreStore {
     seats: StatementSync;
     insertSeat: StatementSync;
     findCommand: StatementSync;
+    countSeatCommands: StatementSync;
+    roomCommands: StatementSync;
+    updateOutcome: StatementSync;
     insertCommand: StatementSync;
     deleteCommands: StatementSync;
     deleteSeats: StatementSync;
@@ -74,7 +77,12 @@ export class CoreStore {
       seats: db.prepare('SELECT seat_id, key_hash, joined_at FROM core_seats WHERE room_id = ? ORDER BY joined_at, seat_id'),
       insertSeat: db.prepare('INSERT INTO core_seats (room_id, seat_id, key_hash, joined_at) VALUES (?, ?, ?, ?)'),
       findCommand: db.prepare(
-        'SELECT outcome_json FROM core_commands WHERE room_id = ? AND seat_id = ? AND command_id = ?',
+        'SELECT type, outcome_json FROM core_commands WHERE room_id = ? AND seat_id = ? AND command_id = ?',
+      ),
+      countSeatCommands: db.prepare('SELECT COUNT(*) AS n FROM core_commands WHERE room_id = ? AND seat_id = ?'),
+      roomCommands: db.prepare('SELECT seat_id, command_id, type, outcome_json FROM core_commands WHERE room_id = ?'),
+      updateOutcome: db.prepare(
+        'UPDATE core_commands SET outcome_json = ? WHERE room_id = ? AND seat_id = ? AND command_id = ?',
       ),
       insertCommand: db.prepare(
         'INSERT INTO core_commands (room_id, seat_id, command_id, type, outcome_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -118,9 +126,37 @@ export class CoreStore {
     this.s.insertSeat.run(roomId, seatId, keyHash, joinedAt);
   }
 
-  findCommandOutcome(roomId: string, seatId: SeatId, commandId: string): string | null {
+  /** 저장된 명령 결과(같은 좌석·같은 commandId). 없으면 null */
+  findCommand(roomId: string, seatId: SeatId, commandId: string): { type: string; outcomeJson: string } | null {
     const r = this.s.findCommand.get(roomId, seatId, commandId);
-    return r === undefined ? null : String(r.outcome_json);
+    return r === undefined ? null : { type: String(r.type), outcomeJson: String(r.outcome_json) };
+  }
+
+  /** 좌석이 이 방에 저장한 명령 결과 수(MAX_COMMANDS_PER_SEAT 판정용) */
+  countSeatCommands(roomId: string, seatId: SeatId): number {
+    return Number(this.s.countSeatCommands.get(roomId, seatId)?.n ?? 0);
+  }
+
+  /**
+   * 핵심 규칙 7: 방이 닫힐 때 그 방의 저장된 결과를 {commandId, type, status, code, versionAfter, at}로 줄인다
+   * (receipt·detail·message 제거). 이미 줄인 행은 그대로 둔다. 줄인 행 수를 돌려준다.
+   */
+  reduceRoomOutcomes(roomId: string): number {
+    let n = 0;
+    for (const r of this.s.roomCommands.all(roomId)) {
+      const json = String(r.outcome_json);
+      let reduced: string;
+      try {
+        reduced = JSON.stringify(reduceOutcome(JSON.parse(json) as CommandOutcome));
+      } catch {
+        // 손상된 행: 원문이 섞였을 가능성을 남기지 않도록 최소 형태로 덮어쓴다
+        reduced = JSON.stringify({ commandId: String(r.command_id), type: String(r.type), status: 'rejected', code: 'INTERNAL', versionAfter: 0, at: 0 });
+      }
+      if (reduced === json) continue;
+      this.s.updateOutcome.run(reduced, roomId, String(r.seat_id), String(r.command_id));
+      n += 1;
+    }
+    return n;
   }
 
   insertCommand(roomId: string, seatId: SeatId, commandId: string, type: string, outcomeJson: string, at: number): void {
@@ -133,6 +169,17 @@ export class CoreStore {
     this.s.deleteSeats.run(roomId);
     this.s.deleteRoom.run(roomId);
   }
+}
+
+/** 닫힌 방의 결과 형태(핵심 규칙 7). 키 순서도 고정한다: commandId, type, status, code, versionAfter, at */
+export function reduceOutcome(o: CommandOutcome): CommandOutcome {
+  const base = {
+    commandId: String(o.commandId),
+    type: String(o.type),
+    status: (o.status === 'accepted' ? 'accepted' : 'rejected') as CommandStatus,
+  };
+  const tail = { versionAfter: Number(o.versionAfter), at: Number(o.at) };
+  return typeof o.code === 'string' ? { ...base, code: o.code, ...tail } : { ...base, ...tail };
 }
 
 function toMeta(r: Record<string, unknown> | undefined): RoomMeta | null {

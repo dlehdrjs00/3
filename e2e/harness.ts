@@ -24,6 +24,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { RunningServer } from '../apps/server/src/app.ts';
 import { startServer } from '../apps/server/src/main.ts';
+import { RELAXED_LIMITS } from '../apps/server/src/ws.ts';
 import { CURRENT_DICT_VERSION, getDictDef, listDictVersions } from '../packages/word-mass/src/dict/registry.ts';
 
 class ShiftClock {
@@ -53,6 +54,8 @@ async function newServer(): Promise<Entry> {
     clock,
     tickMs: 200,
     allowDictOverride: true,
+    // E2E는 한 IP(127.0.0.1)에서 방·연결을 많이 만든다 → 넉넉한 시험용 제한(ARCHITECTURE 9.1 S4·S5, 운영 기본값은 그대로)
+    limits: RELAXED_LIMITS,
     log: (line: string) => {
       log.push(line);
       if (log.length > 2000) log.shift();

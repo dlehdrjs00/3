@@ -7,9 +7,9 @@
  */
 import { LAST_CALL_MS, type ChatMessageView, type MoveLine, type SendPayload, type WMView } from '../../../packages/word-mass/src/contracts.ts';
 import { Composer, type SendResult } from './composer.ts';
-import { confirmDialog, openBuilder, pickLexeme } from './dialogs.ts';
-import { announce, h, replaceChildren } from './dom.ts';
-import { formatMoves, josa, lexemeLabel, localTime, mmss, orderMovesByText } from './lex.ts';
+import { closeAllDialogs, confirmDialog, openBuilder, pickLexeme } from './dialogs.ts';
+import { announce, h, replaceChildren, setBusy } from './dom.ts';
+import { clearOrderCache, formatMoves, josa, lexemeLabel, localTime, mmss, orderMovesByText } from './lex.ts';
 import type { ConnStatus } from './net.ts';
 import { PocketPanel } from './pockets.ts';
 import { reasonFromError, reasonFromOutcome, reasonText } from './reasons.ts';
@@ -25,6 +25,12 @@ export function receiptLine(ctxDict: Parameters<typeof formatMoves>[0], m: ChatM
   if (m.moves.length === 0) return '이동 없음(무료어만)';
   return `→ ${formatMoves(ctxDict, orderMovesByText(ctxDict, m.text, m.moves))}`;
 }
+
+/** 자동 확인(ack) 관찰 문턱: 비율이 낮아도 보인 높이로 판단하려고 잘게 나눈다(C10) */
+const ACK_THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20);
+/** 메시지가 화면(메시지 영역)의 이만큼 또는 자기 높이의 이만큼 보이면 본 것으로 친다 */
+const ACK_VISIBLE = 0.6;
+
 
 export class ChatScreen implements PhaseScreen {
   readonly el: HTMLElement;
@@ -57,6 +63,8 @@ export class ChatScreen implements PhaseScreen {
   /** 이 탭이 지금 send 응답을 기다리는 중인가(다른 탭 잠금 알림용) */
   private sendingNow = false;
   private timeUp = false;
+  private timeUpKey = '';
+  private ending = false;
   private busy = false;
   private onVisibility = (): void => this.flushAcks();
   /** 보내던 중에 탭이 닫히면 다른 탭의 잠금을 바로 푼다(시간 제한을 기다리지 않게) */
@@ -73,7 +81,9 @@ export class ChatScreen implements PhaseScreen {
     this.timerEl = h('span', { class: 'timer-num' }, '--:--');
     this.presenceEl = h('span', { class: 'presence' });
     this.endBtn = h('button', { type: 'button', class: 'btn danger-outline small' }, '지금 끝내기');
-    this.endBtn.addEventListener('click', () => void this.endNow());
+    this.endBtn.addEventListener('click', () => {
+      if (!this.ending) void this.endNow();
+    });
     const head = h(
       'header',
       { class: 'chat-head' },
@@ -167,12 +177,16 @@ export class ChatScreen implements PhaseScreen {
             (entries) => {
               for (const e of entries) {
                 if (!e.isIntersecting) continue;
+                // 메시지가 길어 자기 높이의 60%가 한 번에 보일 수 없어도, 메시지 영역의 60%를 채우면 본 것으로 친다(C10)
+                const rootH = e.rootBounds?.height ?? this.scrollEl.clientHeight;
+                const need = Math.min(rootH * ACK_VISIBLE, e.boundingClientRect.height * ACK_VISIBLE);
+                if (e.intersectionRect.height + 0.5 < need) continue;
                 const seq = Number((e.target as HTMLElement).dataset.seq);
                 if (Number.isFinite(seq)) this.ackWaiting.add(seq);
               }
               this.flushAcks();
             },
-            { root: this.scrollEl, threshold: 0.6 },
+            { root: this.scrollEl, threshold: ACK_THRESHOLDS },
           )
         : null;
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -199,15 +213,17 @@ export class ChatScreen implements PhaseScreen {
     this.renderAll(v);
     this.timer = window.setInterval(() => this.tick(), 250);
     this.tick();
-    window.setTimeout(() => this.scrollToBottom(true), 0);
+    window.setTimeout(() => this.scrollToBottom(), 0);
   }
 
   // ---------------------------------------------------------------- 뷰 갱신
 
   update(v: WMView, prev: WMView): void {
     const fresh = v.messages.filter((m) => m.seq > this.lastSeq);
+    // 새 메시지를 넣기 전에 '맨 아래 근처였는가'를 잰다(넣은 뒤에 재면 긴 메시지 하나로 '멀다'가 된다, C2)
+    const wasNear = this.nearBottom();
     this.renderAll(v);
-    if (fresh.length) {
+    if (fresh.length && !this.timeUp) {
       this.lastSeq = Math.max(this.lastSeq, ...fresh.map((m) => m.seq));
       const me = v.you;
       const sent = this.merge(fresh.filter((m) => m.from === me));
@@ -227,16 +243,21 @@ export class ChatScreen implements PhaseScreen {
         this.intro.open = false;
       }
       const mineNew = fresh.some((m) => m.from === me);
-      this.scrollToBottom(mineNew);
+      if (mineNew || wasNear) this.scrollToBottom();
     }
     this.composer.refresh();
   }
 
   onConn(_s: ConnStatus): void {
+    if (this.timeUp) this.renderTimeUp();
     this.composer.refresh();
   }
 
   destroy(): void {
+    // 열린 서랍·확인 상자를 닫는다(종료 화면 위에 초안이 남지 않게, C3). 원문을 키로 쓰는 캐시도 비운다(C5)
+    closeAllDialogs();
+    clearOrderCache();
+    this.composer.destroy();
     this.pockets.destroy();
     window.clearInterval(this.timer);
     window.clearTimeout(this.otherTabTimer);
@@ -293,6 +314,8 @@ export class ChatScreen implements PhaseScreen {
     const ids: string[] = [...this.draftIds];
     if (v.signals.mine) ids.push(v.signals.mine.lexemeId);
     if (v.signals.theirs) ids.push(v.signals.theirs.lexemeId);
+    // 시간이 끝난 뒤에는 원문을 다시 읽지 않는다(원문을 키로 쓰는 캐시가 다시 차지 않게)
+    if (this.timeUp) return [...new Set(ids)];
     for (let i = v.messages.length - 1; i >= 0; i--) {
       const m = v.messages[i];
       for (const l of orderMovesByText(this.ctx.dict, m.text, m.moves)) ids.push(l.lexemeId);
@@ -311,6 +334,13 @@ export class ChatScreen implements PhaseScreen {
     const online = v.seats[other].connected;
     this.presenceEl.textContent = `${partner} ${online ? '● 접속 중' : '✕ 연결 끊김'}`;
     this.presenceEl.className = `presence ${online ? 'ok' : 'off'}`;
+    if (this.timeUp || (v.endsAt !== null && v.endsAt - this.ctx.serverNow() <= 0)) {
+      // 서버 시각으로 시간이 끝났다: 연결이 끊겨 있어도 원문·손 내밀기를 화면에서 지운다(C4·C11)
+      this.markTimeUp();
+      this.renderPockets();
+      this.syncSignalBtn(v);
+      return;
+    }
     this.renderMessages(v);
     this.renderSignals(v);
     this.renderPockets();
@@ -321,8 +351,46 @@ export class ChatScreen implements PhaseScreen {
       for (const l of orderMovesByText(this.ctx.dict, m.text, m.moves)) if (!recvIds.includes(l.lexemeId)) recvIds.push(l.lexemeId);
     }
     this.composer.setReceived(recvIds.slice(0, MAX_RECEIVED_CHIPS));
-    this.signalBtn.disabled = !!v.signals.mine || this.busy;
+    this.syncSignalBtn(v);
+  }
+
+  private syncSignalBtn(v: WMView): void {
+    this.signalBtn.disabled = !!v.signals.mine || this.timeUp;
+    setBusy(this.signalBtn, this.busy);
     this.signalBtn.title = v.signals.mine ? '지금 내민 손을 먼저 거둬 주세요.' : '';
+  }
+
+  /** 시간 종료: 원문 목록·손 내밀기·받은 낱말 칩을 화면에서 지우고 안내를 바꾼다(한 번만) */
+  private markTimeUp(): void {
+    if (!this.timeUp) {
+      this.timeUp = true;
+      this.composer.setDisabled('시간이 다 됐어요.');
+    }
+    if (this.items.size > 0 || !this.listEl.querySelector('.timeup')) {
+      for (const li of this.items.values()) this.observer?.unobserve(li);
+      this.items.clear();
+      this.ackWaiting.clear();
+      replaceChildren(this.listEl, h('li', { class: 'empty hint timeup' }, '시간이 다 되어 원문을 화면에서 지웠어요.'));
+    }
+    this.signalKey = '';
+    replaceChildren(this.signalEl);
+    this.signalEl.hidden = true;
+    this.composer.setReceived([]);
+    clearOrderCache();
+    this.renderTimeUp();
+  }
+
+  private renderTimeUp(): void {
+    // 방 연결 배너와 같은 기준: 좌석 복귀(joined)까지 끝나야 '연결됨'. 열리자마자 닫히는 연결에서 문장이 오락가락 다시 읽히지 않게(N4)
+    const connected = this.ctx.conn.isBoundTo(this.ctx.roomId);
+    const key = connected ? 'on' : 'off';
+    if (key === this.timeUpKey) return;
+    this.timeUpKey = key;
+    this.lastCallEl.hidden = false;
+    replaceChildren(
+      this.lastCallEl,
+      h('span', null, connected ? '◷ 시간이 다 됐어요. 서버가 대화를 닫는 중이에요. 곧 집계 영수증을 보여 드려요.' : '◷ 시간이 다 됐어요. 연결되면 집계 영수증을 보여 드려요.'),
+    );
   }
 
   private renderMessages(v: WMView): void {
@@ -339,7 +407,9 @@ export class ChatScreen implements PhaseScreen {
           { class: `msg ${mine ? 'mine' : 'theirs'}`, dataset: { seq: String(m.seq) } },
           h('div', { class: 'msg-meta' }, h('span', { class: 'who' }, name), ' ', h('time', { datetime: new Date(m.at).toISOString() }, localTime(m.at))),
           h('p', { class: 'msg-text' }, m.text),
-          h('p', { class: `msg-receipt${m.moves.length ? '' : ' none'}`, 'aria-label': m.moves.length ? `${v.roleNames[m.from === 'A' ? 'B' : 'A']}에게 건너감: ${formatMoves(dict, orderMovesByText(dict, m.text, m.moves), '개')}` : '이동 없음, 무료어만' }, receiptLine(dict, m)),
+          // 비대화형 요소에 aria-label 대신: 화면 낭독기용 문장(sr-only) + 보이는 짧은 줄(aria-hidden), C17
+          h('p', { class: 'sr-only' }, m.moves.length ? `${v.roleNames[m.from === 'A' ? 'B' : 'A']}에게 건너감: ${formatMoves(dict, orderMovesByText(dict, m.text, m.moves), '개')}` : '이동 없음, 무료어만'),
+          h('p', { class: `msg-receipt${m.moves.length ? '' : ' none'}`, 'aria-hidden': 'true' }, receiptLine(dict, m)),
           mine ? h('p', { class: 'msg-ack', hidden: true }, '✓ 상대 확인') : null,
         );
         this.insertSorted(li, m.seq);
@@ -373,17 +443,23 @@ export class ChatScreen implements PhaseScreen {
     else this.listEl.appendChild(li);
   }
 
-  private scrollToBottom(force: boolean): void {
+  private nearBottom(): boolean {
     const el = this.scrollEl;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    if (force || near) el.scrollTop = el.scrollHeight;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
+
+  private scrollToBottom(): void {
+    this.scrollEl.scrollTop = this.scrollEl.scrollHeight;
   }
 
   private renderSignals(v: WMView): void {
     const dict = this.ctx.dict;
-    // 바뀐 게 없으면 다시 그리지 않는다(버튼 포커스 유지)
-    const key = JSON.stringify([v.signals.mine?.lexemeId ?? null, v.signals.theirs?.lexemeId ?? null, this.busy]);
-    if (key === this.signalKey) return;
+    // 바뀐 게 없으면 다시 그리지 않는다(버튼 포커스 유지). 보내는 중 표시는 그린 버튼의 aria-disabled 만 바꾼다(C6)
+    const key = JSON.stringify([v.signals.mine?.lexemeId ?? null, v.signals.theirs?.lexemeId ?? null]);
+    if (key === this.signalKey) {
+      for (const b of this.signalEl.querySelectorAll('button')) setBusy(b, this.busy);
+      return;
+    }
     this.signalKey = key;
     const rows: HTMLElement[] = [];
     if (v.signals.mine) {
@@ -392,7 +468,7 @@ export class ChatScreen implements PhaseScreen {
           'div',
           { class: 'signal mine' },
           h('span', null, `◇ ${lexemeLabel(dict, v.signals.mine.lexemeId)}에 손을 내밀었어요 · `),
-          h('button', { type: 'button', class: 'btn small', disabled: this.busy, onClick: () => void this.simple('withdrawSignal', '손을 거뒀어요.') }, '거두기'),
+          h('button', { type: 'button', class: 'btn small', 'aria-disabled': this.busy ? 'true' : undefined, onClick: () => void this.simple('withdrawSignal', '손을 거뒀어요.') }, '거두기'),
           h('small', { class: 'sub' }, ' 잔액은 움직이지 않아요'),
         ),
       );
@@ -403,7 +479,7 @@ export class ChatScreen implements PhaseScreen {
           'div',
           { class: 'signal theirs' },
           h('span', null, `◆ ${josa(this.ctx.partnerName(), '이', '가')} ${lexemeLabel(dict, v.signals.theirs.lexemeId)}에 손을 내밀었어요 · `),
-          h('button', { type: 'button', class: 'btn small', disabled: this.busy, onClick: () => void this.simple('hideSignal', '내 화면에서 숨겼어요.') }, '숨기기'),
+          h('button', { type: 'button', class: 'btn small', 'aria-disabled': this.busy ? 'true' : undefined, onClick: () => void this.simple('hideSignal', '내 화면에서 숨겼어요.') }, '숨기기'),
           h('small', { class: 'sub' }, ' 잔액은 움직이지 않아요'),
         ),
       );
@@ -432,10 +508,8 @@ export class ChatScreen implements PhaseScreen {
       }
     }
     if (left <= 0 && !this.timeUp) {
-      this.timeUp = true;
-      this.lastCallEl.hidden = false;
-      replaceChildren(this.lastCallEl, h('span', null, '◷ 시간이 다 됐어요. 서버가 곧 대화를 닫아요.'));
-      this.composer.setDisabled('시간이 다 됐어요.');
+      this.markTimeUp();
+      this.syncSignalBtn(v);
     }
   }
 
@@ -501,6 +575,8 @@ export class ChatScreen implements PhaseScreen {
   private async simple(type: 'withdrawSignal' | 'hideSignal', okText: string): Promise<void> {
     if (this.busy) return;
     this.busy = true;
+    this.renderSignals(this.ctx.view());
+    this.syncSignalBtn(this.ctx.view());
     this.showAction('');
     try {
       const res = await this.ctx.cmd(type, {});
@@ -526,7 +602,7 @@ export class ChatScreen implements PhaseScreen {
   }
 
   private async signal(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.timeUp) return;
     const id = await pickLexeme({
       dict: this.ctx.dict,
       mine: () => this.ctx.view().pockets.mine,
@@ -535,8 +611,9 @@ export class ChatScreen implements PhaseScreen {
       first: this.attention(),
       returnFocus: this.signalBtn,
     });
-    if (!id) return;
+    if (!id || this.busy || this.timeUp) return;
     this.busy = true;
+    this.syncSignalBtn(this.ctx.view());
     this.showAction('');
     try {
       const res = await this.ctx.cmd('signal', { lexemeId: id });
@@ -561,17 +638,20 @@ export class ChatScreen implements PhaseScreen {
       danger: true,
       returnFocus: this.endBtn,
     });
-    if (!ok) return;
-    this.endBtn.disabled = true;
+    if (!ok || this.ending) return;
+    this.ending = true;
+    setBusy(this.endBtn, true);
     try {
       const res = await this.ctx.cmd('end', {});
       if (res.outcome.status !== 'accepted' && res.outcome.code !== 'ROOM_CLOSED') {
         this.showAction(`! ${reasonText(reasonFromOutcome(res.outcome, this.ctx.dict))}`);
-        this.endBtn.disabled = false;
+        this.ending = false;
+        setBusy(this.endBtn, false);
       }
     } catch (e) {
       this.showAction(`! ${reasonText(reasonFromError(e))}`);
-      this.endBtn.disabled = false;
+      this.ending = false;
+      setBusy(this.endBtn, false);
     }
   }
 }

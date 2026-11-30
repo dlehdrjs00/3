@@ -8,7 +8,6 @@ import { loadReduceMotion, saveReduceMotion } from './storage.ts';
 // ------------------------------------------------------------------ 움직임 줄이기
 
 let reduceMotionPref = loadReduceMotion();
-const motionListeners = new Set<(v: boolean) => void>();
 
 export function reduceMotionSetting(): boolean {
   return reduceMotionPref;
@@ -28,7 +27,7 @@ export function setReduceMotion(v: boolean): void {
   reduceMotionPref = v;
   saveReduceMotion(v);
   document.documentElement.classList.toggle('reduce-motion', v);
-  for (const fn of motionListeners) fn(v);
+  syncMotionToggles();
 }
 
 document.documentElement.classList.toggle('reduce-motion', reduceMotionPref);
@@ -41,44 +40,48 @@ function systemReduceQuery(): MediaQueryList | null {
   }
 }
 
+/** 토글 하나의 모양(켜짐·잠김·'기기 설정으로 켜짐') */
+function renderToggle(label: Element, system: boolean): void {
+  const box = label.querySelector<HTMLInputElement>('.toggle-input');
+  const note = label.querySelector<HTMLElement>('.toggle-note');
+  if (!box || !note) return;
+  box.checked = system || reduceMotionPref;
+  box.disabled = system;
+  note.hidden = !system;
+}
+
+/**
+ * 지금 문서에 있는 토글을 모두 맞춘다. 토글마다 전역 목록에 리스너를 등록하지 않으므로
+ * 화면이 바뀌어 떨어져 나간 토글(과 그 화면 DOM·원문)이 메모리에 붙잡히지 않는다(C5).
+ */
+function syncMotionToggles(): void {
+  const system = !!systemReduceQuery()?.matches;
+  for (const label of document.querySelectorAll('label[data-motion-toggle]')) renderToggle(label, system);
+}
+
+let systemQueryBound = false;
+function bindSystemQuery(): void {
+  if (systemQueryBound) return;
+  systemQueryBound = true;
+  try {
+    systemReduceQuery()?.addEventListener('change', syncMotionToggles);
+  } catch {
+    // 옛 브라우저: 시스템 설정 변화는 다음 화면에서 반영
+  }
+}
+
 /**
  * 움직임 줄이기 토글. 이 기기 설정(localStorage)을 바꾼다.
  * 기기(시스템) 설정이 이미 움직임을 줄이고 있으면 켜진 채로 잠그고 "기기 설정으로 켜짐"이라고 알려 준다
  * (토글을 꺼도 애니메이션이 돌아오지 않으므로 꺼진 것처럼 보이면 안 된다).
- * 화면이 바뀌어 토글이 문서에서 빠지면 동기화 목록에서도 빠진다.
  */
 export function motionToggle(): HTMLElement {
   const box = h('input', { type: 'checkbox', class: 'toggle-input' });
   const note = h('small', { class: 'sub toggle-note', hidden: true }, ' 기기 설정으로 켜짐');
-  const label = h('label', { class: 'toggle' }, box, h('span', null, '움직임 줄이기'), note);
-  const mq = systemReduceQuery();
-  const render = (): void => {
-    const system = !!mq?.matches;
-    box.checked = system || reduceMotionPref;
-    box.disabled = system;
-    note.hidden = !system;
-  };
+  const label = h('label', { class: 'toggle', 'data-motion-toggle': '' }, box, h('span', null, '움직임 줄이기'), note);
   box.addEventListener('change', () => setReduceMotion(box.checked));
-  // 토글은 화면을 그릴 때 바로 문서에 붙으므로, 나중에 불렸을 때 문서 밖이면 사라진 화면의 것이다
-  const sync = (): void => {
-    if (!label.isConnected) {
-      motionListeners.delete(sync);
-      try {
-        mq?.removeEventListener('change', sync);
-      } catch {
-        // 무시
-      }
-      return;
-    }
-    render();
-  };
-  motionListeners.add(sync);
-  try {
-    mq?.addEventListener('change', sync);
-  } catch {
-    // 옛 브라우저: 시스템 설정 변화는 다음 화면에서 반영
-  }
-  render();
+  bindSystemQuery();
+  renderToggle(label, !!systemReduceQuery()?.matches);
   return label;
 }
 

@@ -8,9 +8,9 @@ import type { MoveLine, SendPayload, SenseChoice } from '../../../packages/word-
 import { CURRENT_DICT_VERSION } from '../../../packages/word-mass/src/dict/registry.ts';
 import { applyMoves, checkMoves, initialBalances, normalizeMoves, sameMoves, type Balances } from '../../../packages/word-mass/src/ledger/pure.ts';
 import { Composer, type SendResult } from './composer.ts';
-import { openBuilder } from './dialogs.ts';
+import { closeAllDialogs, openBuilder } from './dialogs.ts';
 import { announce, h, replaceChildren } from './dom.ts';
-import { dictFor, formatMoves, josa, mmss, orderMovesByText, shortName } from './lex.ts';
+import { clearOrderCache, dictFor, formatMoves, josa, mmss, orderMovesByText, shortName } from './lex.ts';
 import { PocketPanel } from './pockets.ts';
 import { motionToggle, reducedMotion } from './ui.ts';
 
@@ -285,6 +285,9 @@ export function mountPractice(root: HTMLElement): () => void {
 
   let cleanup = (): void => {
     ended = true;
+    closeAllDialogs();
+    clearOrderCache();
+    composer.destroy();
     pockets.destroy();
     window.clearTimeout(replyTimer);
     window.clearInterval(tickTimer);

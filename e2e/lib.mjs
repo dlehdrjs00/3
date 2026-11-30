@@ -228,7 +228,7 @@ export class Scenario {
     page.__touch = ctx.__touch;
     page.__ctx = ctx;
     page.setDefaultTimeout(10_000);
-    const rec = { sent: [], recv: [], conns: [], control: {}, refused: 0 };
+    const rec = { sent: [], sentAt: [], recv: [], conns: [], control: {}, refused: 0, attempts: [] };
     page.__rec = rec;
     page.on('pageerror', (e) => this.pageErrors.push(`${name}: ${e.message}`));
     page.on('console', (m) => {
@@ -280,6 +280,8 @@ export class Scenario {
 /**
  * page.routeWebSocket 으로 /ws 를 가로챈다. 평소에는 그대로 전달하고 모든 프레임을 rec 에 기록한다.
  * rec.control.refuse = true 이면 새 연결을 서버에 잇지 않고 바로 닫는다(연결 실패 흉내).
+ * rec.control.flapMs = n 이면 새 연결을 받아 열어 준 뒤(서버에는 잇지 않음) n ms 뒤 1001로 닫는다(열리자마자 닫히는 연결 흉내).
+ * rec.attempts 에는 모든 연결 시도 시각(Date.now)이 남는다.
  * rec.control.onClientMessage(json, raw, conn) 가 'handled' 를 돌려주면 서버로 보내지 않는다(붙잡기·끊기용).
  * rec.control.onServerMessage(json, raw, conn) 가 문자열을 돌려주면 그 문자열을 화면에 대신 보낸다(뷰 바꿔치기용),
  * 'handled' 면 화면에 보내지 않는다. rec.recv 에는 서버가 실제로 보낸 프레임이 남는다.
@@ -287,6 +289,17 @@ export class Scenario {
 export async function tapSockets(page, rec) {
   await page.routeWebSocket(/\/ws$/, (ws) => {
     const c = rec.control;
+    rec.attempts.push(Date.now());
+    if (c.flapMs) {
+      setTimeout(() => {
+        try {
+          ws.close({ code: 1001, reason: 'e2e flap' });
+        } catch {
+          // 무시
+        }
+      }, c.flapMs);
+      return;
+    }
     if (c.refuse) {
       rec.refused += 1;
       ws.close({ code: 1011, reason: 'e2e refuse' });
@@ -298,6 +311,7 @@ export async function tapSockets(page, rec) {
     ws.onMessage((m) => {
       const j = parseJson(m);
       rec.sent.push(j);
+      rec.sentAt.push(Date.now());
       if (c.onClientMessage && c.onClientMessage(j, m, conn) === 'handled') return;
       srv.send(m);
     });
@@ -573,4 +587,61 @@ export async function inViewport(page, selector) {
 export function mmssToSec(t) {
   const m = /^(\d\d):(\d\d)$/.exec((t ?? '').trim());
   return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+}
+
+// ---------------------------------------------------------------------------
+// 4단계(E14~E16) 보조
+// ---------------------------------------------------------------------------
+
+/** 지금 포커스가 있는 요소의 짧은 설명. <body>·없음이면 '<body>' */
+export async function focusDesc(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return '<body>';
+    const t = (a.getAttribute('aria-label') || a.textContent || a.id || a.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `${a.tagName.toLowerCase()}${a.id ? '#' + a.id : ''}|${t}`;
+  });
+}
+
+export async function focusLost(page) {
+  return page.evaluate(() => !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected);
+}
+
+/** Tab 을 눌러 selector 에 맞는 요소에 포커스가 갈 때까지(최대 max번). 간 횟수 또는 -1 */
+export async function tabTo(page, selector, max = 60, shift = false) {
+  for (let i = 0; i < max; i++) {
+    if (await page.evaluate((sel) => !!document.activeElement && document.activeElement.matches(sel), selector)) return i;
+    await page.keyboard.press(shift ? 'Shift+Tab' : 'Tab');
+  }
+  return (await page.evaluate((sel) => !!document.activeElement && document.activeElement.matches(sel), selector)) ? max : -1;
+}
+
+/** CDP Runtime.queryObjects 로 그 생성자의 객체 수(가비지 수집 뒤). 분리된 DOM 이 붙잡혀 있으면 늘어난다 */
+export async function heapCount(cdp, ctor, filterFn = null) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  const { result: proto } = await cdp.send('Runtime.evaluate', { expression: `${ctor}.prototype` });
+  const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.objectId });
+  const fn = filterFn ?? 'function(){return this.length}';
+  const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: fn, returnByValue: true });
+  await cdp.send('Runtime.releaseObject', { objectId: objects.objectId }).catch(() => {});
+  await cdp.send('Runtime.releaseObject', { objectId: proto.objectId }).catch(() => {});
+  return result.value;
+}
+
+/** 서버가 보낸 것처럼 오류 프레임을 화면에 보낸다(서버로는 보내지 않음) */
+export function fakeError(conn, reqId, code, message) {
+  conn.ws.send(JSON.stringify({ t: 'error', reqId, code, message }));
+}
+
+/** 접근성 트리(CDP)에서 이름에 text 가 든 노드들 {role, name, description} */
+export async function axNodes(page, text) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    return nodes
+      .filter((n) => !n.ignored && (n.name?.value || '').includes(text))
+      .map((n) => ({ role: n.role?.value, name: n.name?.value, description: n.description?.value ?? '' }));
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
 }

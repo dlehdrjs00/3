@@ -64,19 +64,47 @@ export function clear(el: Element): void {
   el.textContent = '';
 }
 
+/** 버튼을 '잠시 누를 수 없음'으로: disabled 대신 aria-disabled(포커스를 잃지 않게, C6). 클릭은 처리기에서 무시한다 */
+export function setBusy(el: HTMLElement, busy: boolean): void {
+  if (busy) el.setAttribute('aria-disabled', 'true');
+  else el.removeAttribute('aria-disabled');
+}
+
+/**
+ * role=status·aria-live 문단의 문장을 바꾼다. 그 문단이 스스로 읽히므로 announce()와 함께 쓰지 않는다(두 번 읽힘, N1).
+ * 같은 문장이면 그대로 둔다. again 이면(같은 안내를 다시 알려야 할 때) 한 번 비웠다가 다시 써서 다시 읽히게 한다.
+ */
+export function setLiveText(el: HTMLElement, text: string, again = false): void {
+  if (el.textContent !== text) {
+    el.textContent = text;
+    return;
+  }
+  if (!again || !text) return;
+  el.textContent = '';
+  window.setTimeout(() => {
+    if (el.textContent === '') el.textContent = text;
+  }, 30);
+}
+
 /** 시각적으로 숨긴 화면 낭독기용 글자 */
 export function srOnly(text: string): HTMLSpanElement {
   return h('span', { class: 'sr-only' }, text);
 }
 
-/** 화면 상태 알림(aria-live="polite" 영역). 같은 글을 연달아 알려도 다시 읽히도록 한 번 비운다 */
+/**
+ * 화면 상태 알림(aria-live="polite" 영역). 같은 글을 연달아 알려도 다시 읽히도록 한 번 비운다.
+ * 아직 내보내지 않은 앞선 알림(30ms 안)은 버리지 않고 뒤에 잇는다(예: '보냈어요' + '건너왔어요'가 한꺼번에 생길 때).
+ */
 let liveTimer = 0;
+let liveQueue: string[] = [];
 export function announce(text: string): void {
   const live = document.getElementById('live');
-  if (!live) return;
+  if (!live || !text) return;
+  if (!liveQueue.includes(text)) liveQueue.push(text);
   live.textContent = '';
   window.clearTimeout(liveTimer);
   liveTimer = window.setTimeout(() => {
-    live.textContent = text;
+    live.textContent = liveQueue.join(' ');
+    liveQueue = [];
   }, 30);
 }

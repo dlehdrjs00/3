@@ -1,15 +1,22 @@
 /**
  * room-core 구현: 게임과 무관한 방 생성·입장·복귀·명령 중복 방지·버전 검사·뷰 발행 알림.
  *
- * 명령 처리 순서(계약 주석 그대로):
- *   (봉투 검증) → BEGIN IMMEDIATE → 중복 확인 → 방 존재 확인 → (필요 시) 버전 검사
- *   → 어댑터 처리(SAVEPOINT) → 버전+1 → 결과 저장 → COMMIT → 좌석별 뷰 발행(알림)
+ * 명령 처리 순서(계약 핵심 규칙 2 그대로):
+ *   (봉투 검증) → BEGIN IMMEDIATE → 중복 확인(같은 commandId인데 type이 다르면 COMMAND_ID_REUSED) → 방 존재 확인
+ *   → 좌석당 저장 명령 상한(MAX_COMMANDS_PER_SEAT, 넘으면 TOO_MANY_COMMANDS. 단 방을 닫는 커밋(closesRoom)만은
+ *   상한에 닿아도 처리·저장한다 — N4, 계약 변경 요청 중) → (새 버전이 필요한 명령) 닫힌 방 판정
+ *   (adapter.isClosed → ROOM_CLOSED) → (필요 시) 버전 검사 → 어댑터 처리(SAVEPOINT) → 버전+1
+ *   → (closesRoom이면 그 방의 저장된 결과 축소) → 결과 저장 → COMMIT → (닫았으면 WAL 체크포인트) → 좌석별 뷰 발행(알림)
+ *
+ * 핵심 규칙 7: 방이 닫히면(commit의 closesRoom, tick의 closed) 같은 트랜잭션에서 그 방의 저장된 결과를 줄이고,
+ * 방을 닫거나 지운 트랜잭션을 커밋한 뒤에는 트랜잭션 밖에서 PRAGMA wal_checkpoint(TRUNCATE)를 실행한다.
  *
  * node:sqlite는 동기식이라 단일 프로세스 안에서 트랜잭션이 자연히 직렬화된다. 이 순서가 "서버 커밋 순서"다.
  */
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  MAX_COMMANDS_PER_SEAT,
   RoomError,
   type AdapterResult,
   type Clock,
@@ -68,6 +75,9 @@ const MSG = {
   stale: '방 상태가 바뀌었어요. 최신 화면을 확인한 뒤 다시 보내 주세요.',
   internal: '서버 내부 오류로 처리하지 못했어요. 잠시 뒤 같은 명령을 다시 보내 주세요.',
   closed: '서버가 종료 중이에요.',
+  roomClosed: '이미 닫힌 방이에요. 더 보내거나 바꿀 수 없어요.',
+  commandIdReused: '이미 다른 종류의 명령에 쓴 명령 ID예요. 새 명령 ID로 보내 주세요.',
+  tooManyCommands: '이 방에서 보낼 수 있는 명령 수를 넘었어요. 대화를 끝내고 새 판을 열어 주세요.',
 } as const;
 
 /** 어댑터 내부 예외 표시(전체 롤백 후 INTERNAL로 바꾼다) */
@@ -88,6 +98,8 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
   const txh: Tx = { db };
   let inTx = false;
   let closed = false;
+  /** 방을 닫거나 지운 뒤의 WAL 체크포인트가 끝나지 못했다(N2): tick마다 다시 시도한다 */
+  let checkpointPending = false;
 
   function assertOpen(): void {
     if (closed) throw new RoomError('CLOSED', MSG.closed);
@@ -122,6 +134,45 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       throw new RoomError('INTERNAL', MSG.internal);
     } finally {
       inTx = false;
+    }
+  }
+
+  /**
+   * 핵심 규칙 7: 방을 닫거나 지운 트랜잭션을 커밋한 뒤, 트랜잭션 밖에서 WAL을 본 DB에 옮기고 비운다.
+   * (secure_delete=ON으로 지운 페이지가 0으로 덮인 뒤 옛 페이지 사본이 WAL에 남지 않게)
+   * ':memory:'·WAL이 아닌 DB에서는 결과가 (busy 0, log -1)이라 할 일이 없다.
+   *
+   * N2(4단계 재검증): 요청 처리 경로에서 돌므로 기다리지 않는다. 체크포인트 동안만 busy_timeout을 0으로 낮췄다가
+   * 되돌린다(다른 연결이 읽기 트랜잭션을 잡고 있어도 서버가 busy_timeout만큼 멈추지 않게). 결과 행을 보고
+   * 끝나지 못했으면(busy=1, WAL이 비워지지 않음, 예외) 미완 표시를 남기고 tick마다 다시 시도한다.
+   */
+  function checkpoint(): void {
+    if (inTx || db.isTransaction) {
+      checkpointPending = true;
+      return;
+    }
+    let restore: number | null = null;
+    try {
+      const cur = Number(db.prepare('PRAGMA busy_timeout').get()?.timeout);
+      if (Number.isSafeInteger(cur) && cur > 0) {
+        restore = cur;
+        db.exec('PRAGMA busy_timeout = 0');
+      }
+      const row = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      const busy = Number(row?.busy ?? 0);
+      const log = Number(row?.log ?? -1);
+      // TRUNCATE가 끝나면 (0, 0, 0), WAL이 아니면 (0, -1, -1). 그 밖에는 WAL에 프레임이 남아 있다
+      checkpointPending = busy !== 0 || log > 0;
+    } catch {
+      checkpointPending = true;
+    } finally {
+      if (restore !== null) {
+        try {
+          db.exec(`PRAGMA busy_timeout = ${restore}`);
+        } catch {
+          // 되돌리지 못해도 처리는 계속한다(다음 체크포인트에서 다시 읽는다)
+        }
+      }
     }
   }
 
@@ -288,12 +339,15 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       const { commandId, type, expectedVersion } = env;
       const now = clock.now();
       let notify = false;
+      let closedRoom = false;
 
       const response = transaction<CommandResponse>(() => {
         // ---- 1. 중복 확인(버전 검사보다 먼저) ----
-        const stored = store.findCommandOutcome(roomId, seatId, commandId);
+        const stored = store.findCommand(roomId, seatId, commandId);
         if (stored !== null) {
-          const outcome = JSON.parse(stored) as CommandOutcome;
+          // 같은 commandId를 다른 종류의 명령에 다시 쓰면 처음 결과를 조용히 돌려주지 않는다(저장 안 함)
+          if (stored.type !== type) throw new RoomError('COMMAND_ID_REUSED', MSG.commandIdReused);
+          const outcome = JSON.parse(stored.outcomeJson) as CommandOutcome;
           const meta = store.getRoom(gameId, roomId);
           return {
             outcome,
@@ -318,11 +372,43 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
           throw new RoomError('WRONG_ROOM', MSG.wrongRoom);
         }
 
+        // ---- 3. 좌석당 저장 명령 상한(저장 안 함) ----
+        // N4(4단계 재검증): 상한에 닿은 좌석도 방을 끝낼 수는 있어야 한다(안내: "대화를 끝내고 새 판을 열어 주세요").
+        // 그래서 상한에 닿으면 어댑터가 방을 닫는 커밋(closesRoom)을 낼 때만 처리·저장하고,
+        // 그 밖의 모든 결과(닫힌 방·버전 불일치·어댑터 거절·닫지 않는 커밋)는 되돌리고 TOO_MANY_COMMANDS(저장 안 함).
+        // 방은 한 번만 닫히므로 좌석당 저장 수는 상한 + 1을 넘지 않는다.
+        const overCap = store.countSeatCommands(roomId, seatId) >= MAX_COMMANDS_PER_SEAT;
+        const capReached = (): never => {
+          throw new RoomError('TOO_MANY_COMMANDS', MSG.tooManyCommands);
+        };
+
         let meta = meta0;
         let outcome: CommandOutcome;
+        const fresh = adapter.requiresFreshVersion(type);
+        let isClosed = false;
+        if (fresh && typeof adapter.isClosed === 'function') {
+          try {
+            isClosed = adapter.isClosed(txh, meta, now) === true;
+          } catch (e) {
+            throw new AdapterFailure(e);
+          }
+        }
 
-        // ---- 3. 버전 검사 ----
-        if (adapter.requiresFreshVersion(type) && expectedVersion !== meta.version) {
+        if (isClosed) {
+          // ---- 4. 닫힌 방 판정(버전 검사보다 먼저: 늦게 온 전송은 STALE이 아니라 ROOM_CLOSED) ----
+          if (overCap) capReached();
+          outcome = {
+            commandId,
+            type,
+            status: 'rejected',
+            code: 'ROOM_CLOSED',
+            message: MSG.roomClosed,
+            versionAfter: meta.version,
+            at: now,
+          };
+        } else if (fresh && expectedVersion !== meta.version) {
+          // ---- 5. 버전 검사 ----
+          if (overCap) capReached();
           outcome = {
             commandId,
             type,
@@ -334,7 +420,7 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
             at: now,
           };
         } else {
-          // ---- 4. 어댑터 처리(SAVEPOINT) ----
+          // ---- 6. 어댑터 처리(SAVEPOINT) ----
           db.exec('SAVEPOINT core_cmd');
           let result: AdapterResult<unknown>;
           try {
@@ -345,6 +431,8 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
           } catch (e) {
             throw new AdapterFailure(e);
           }
+          // 상한에 닿은 좌석: 방을 닫는 커밋이 아니면 되돌리고 거절(저장 안 함, 위 3 참고). 던지면 전체 롤백된다
+          if (overCap && !(result.kind === 'commit' && result.closesRoom === true)) capReached();
           if (result.kind === 'reject') {
             db.exec('ROLLBACK TO SAVEPOINT core_cmd');
             db.exec('RELEASE SAVEPOINT core_cmd');
@@ -360,12 +448,17 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
             };
           } else {
             db.exec('RELEASE SAVEPOINT core_cmd');
-            // ---- 5. 버전+1 ----
+            // ---- 7. 버전+1 ----
             if (result.bumpVersion !== false) {
               store.bumpVersion(roomId);
               meta = { ...meta, version: meta.version + 1 };
             }
             notify = true;
+            // ---- 8. 방이 닫혔으면 그 방의 저장된 결과를 줄인다(닫는 명령 자신의 결과는 그 뒤에 저장) ----
+            if (result.closesRoom === true) {
+              store.reduceRoomOutcomes(roomId);
+              closedRoom = true;
+            }
             outcome = {
               commandId,
               type,
@@ -377,14 +470,15 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
           }
         }
 
-        // ---- 6. 결과 저장(수락·거절 모두 최종 결과) ----
+        // ---- 9. 결과 저장(수락·거절 모두 최종 결과) ----
         const outcomeJson = JSON.stringify(outcome);
         store.insertCommand(roomId, seatId, commandId, type, outcomeJson, now);
         const view = safeView(adapter, meta, seatId, now);
         // 첫 응답과 중복 응답이 완전히 같도록 저장한 JSON에서 다시 읽는다
         return { outcome: JSON.parse(outcomeJson) as CommandOutcome, duplicate: false, version: meta.version, view };
       });
-      // ---- 7. COMMIT 뒤 뷰 발행 알림 ----
+      // ---- 10. COMMIT 뒤: 방을 닫았으면 WAL 체크포인트, 뷰 발행 알림 ----
+      if (closedRoom) checkpoint();
       if (notify) emit([[gameId, roomId]]);
       return response;
     },
@@ -419,11 +513,12 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       const purged: Array<{ gameId: string; roomId: string }> = [];
       const toEmit: Array<readonly [string, string]> = [];
       let failure: RoomError | null = null;
+      let needCheckpoint = false;
       for (const adapter of adapters.values()) {
         const gameId = adapter.gameId;
         try {
           const local = transaction(() => {
-            let r: { changed: string[]; purge: string[] };
+            let r: ReturnType<GameAdapter['tick']>;
             try {
               r = adapter.tick(txh, now);
             } catch (e) {
@@ -432,6 +527,14 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
             const purgeSet = new Set(unique(r?.purge ?? []));
             const ch: Requester[] = [];
             const pu: Array<{ gameId: string; roomId: string }> = [];
+            let closedAny = false;
+            // 핵심 규칙 7: 이번에 닫힌 방의 저장된 결과를 같은 트랜잭션에서 줄인다
+            for (const roomId of unique(r?.closed ?? [])) {
+              if (purgeSet.has(roomId)) continue;
+              if (!store.getRoom(gameId, roomId)) continue;
+              store.reduceRoomOutcomes(roomId);
+              closedAny = true;
+            }
             for (const roomId of unique(r?.changed ?? [])) {
               if (purgeSet.has(roomId)) continue;
               const meta = store.getRoom(gameId, roomId);
@@ -448,16 +551,19 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
               store.deleteRoomRows(roomId);
               pu.push({ gameId, roomId });
             }
-            return { ch, pu };
+            return { ch, pu, closedAny };
           });
           changed.push(...local.ch);
           purged.push(...local.pu);
+          if (local.closedAny || local.pu.length > 0) needCheckpoint = true;
           for (const roomId of unique(local.ch.map((c) => c.roomId))) toEmit.push([gameId, roomId]);
           for (const p of local.pu) toEmit.push([gameId, p.roomId]);
         } catch (e) {
           failure = e instanceof RoomError ? e : new RoomError('INTERNAL', MSG.internal);
         }
       }
+      // 방을 닫거나 지운 트랜잭션을 커밋한 뒤(트랜잭션 밖) WAL 체크포인트. 앞서 끝나지 못한 것도 여기서 다시 시도(N2)
+      if (needCheckpoint || checkpointPending) checkpoint();
       emit(toEmit);
       if (failure) throw failure;
       return { changed, purged };

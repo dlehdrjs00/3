@@ -20,7 +20,18 @@ interface Opened {
 }
 
 let dialogSeq = 0;
+/** 지금 열려 있는 대화상자·서랍. 화면을 떠나거나 주소가 바뀌면 모두 닫는다(C3) */
+const openDialogs = new Set<Opened>();
 
+/** 열린 대화상자·서랍을 모두 닫는다(각자의 닫힘 처리 — 약속 해결·정리 — 를 그대로 거친다) */
+export function closeAllDialogs(): void {
+  for (const d of [...openDialogs]) d.close();
+}
+
+/**
+ * <dialog> 를 연다. showModal 이 없는 브라우저(iOS 15.4 미만 Safari 등)에서는 open 속성 + 고정 배치 + 배경 막으로 대신하고,
+ * 닫기는 open 속성을 지운 뒤 'close' 사건을 직접 보낸다(H1). 어느 경로든 닫힘 처리는 'close' 사건 한 곳에서 한다.
+ */
 function openDialog(className: string, title: string, body: HTMLElement[], onClosed?: () => void, returnFocus?: HTMLElement | null): Opened {
   dialogSeq += 1;
   const titleId = `dlg-title-${dialogSeq}`;
@@ -32,25 +43,54 @@ function openDialog(className: string, title: string, body: HTMLElement[], onClo
     { class: `dlg ${className}`, 'aria-labelledby': titleId },
     h('div', { class: 'dlg-inner' }, h('header', { class: 'dlg-head' }, h('h2', { id: titleId }, title), closeBtn), ...body),
   );
+  let fallback = false;
+  let closed = false;
+  let backdrop: HTMLElement | null = null;
   const close = (): void => {
-    if (dialog.open) dialog.close();
+    if (closed) return;
+    if (!fallback && dialog.open) {
+      dialog.close();
+      return;
+    }
+    dialog.removeAttribute('open');
+    dialog.dispatchEvent(new Event('close'));
   };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    close();
+  };
+  const opened: Opened = { dialog, close };
   closeBtn.addEventListener('click', close);
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) close();
   });
   dialog.addEventListener('close', () => {
+    if (closed) return;
+    closed = true;
+    openDialogs.delete(opened);
+    document.removeEventListener('keydown', onKey);
+    backdrop?.remove();
     dialog.remove();
     onClosed?.();
     if (opener && document.contains(opener) && !(opener instanceof HTMLButtonElement && opener.disabled)) opener.focus({ preventScroll: true });
   });
   document.body.appendChild(dialog);
+  openDialogs.add(opened);
   try {
+    if (typeof (dialog as { showModal?: unknown }).showModal !== 'function') throw new Error('showModal 없음');
     dialog.showModal();
   } catch {
+    // 대체 경로: 모달 흉내(고정 배치·배경 막·Esc)
+    fallback = true;
+    dialog.classList.add('dlg-fallback');
     dialog.setAttribute('open', '');
+    backdrop = h('div', { class: 'dlg-fallback-backdrop', 'aria-hidden': 'true' });
+    backdrop.addEventListener('click', close);
+    document.body.insertBefore(backdrop, dialog);
+    document.addEventListener('keydown', onKey);
   }
-  return { dialog, close };
+  return opened;
 }
 
 export function confirmDialog(opts: { title: string; body: string; confirm: string; cancel: string; danger?: boolean; returnFocus?: HTMLElement | null }): Promise<boolean> {

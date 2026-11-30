@@ -16,6 +16,7 @@ import type { WordMassDeps } from '../../../packages/word-mass/src/adapter/wordM
 import { analyze } from '../../../packages/word-mass/src/analyzer/index.ts';
 import { CURRENT_DICT_VERSION, getCompiledDict } from '../../../packages/word-mass/src/dict/registry.ts';
 import { startAppServer, type RunningServer } from './app.ts';
+import type { TransportLimits } from './ws.ts';
 
 export interface StartServerOptions {
   port: number;
@@ -26,6 +27,8 @@ export interface StartServerOptions {
   allowDictOverride?: boolean;
   staticDir?: string;
   log?: (line: string) => void;
+  /** 전송 계층 제한(ARCHITECTURE 9.1 S4·S5). 빠진 항목은 운영 기본값. 테스트·E2E는 ws.ts의 RELAXED_LIMITS */
+  limits?: Partial<TransportLimits>;
   /** 분석기·사전 주입(기본: 실제 언어 엔진) */
   deps?: Partial<WordMassDeps>;
 }

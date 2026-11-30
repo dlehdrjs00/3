@@ -1,9 +1,12 @@
 /**
- * 종료 화면: 집계 영수증(원문 없음) · 삭제 시각 · 낱말 카드 저장 · 새 판.
+ * 종료 화면: 집계 영수증(원문 없음) · 대화 시작 시각과 대화 시간(H8) · 삭제 시각 · 낱말 카드 저장 · 새 판.
  * 평가·점수·승패·화해·용서 판정 문구를 쓰지 않는다. 숫자만 보여 준다.
+ * 새 판 요청 중 연결이 끊겨 결과를 모르면 "새 판이 열렸는지 확인 중"으로 두고, 다시 연결된 뒤 내 좌석 키가 없는 새 판을
+ * '상대가 연 것'으로 단정하지 않는다(C15). 판정은 좌석 복귀로 받은 뷰로 한 번만 하고(열리지 않음 → [새 판 열기]를 다시 보인다,
+ * 열렸지만 누가 열었는지 모름 → 그 안내), 새 판 상자는 보일 내용이 바뀔 때만 다시 그린다(키보드 포커스 유지, N2).
  */
 import type { AggregateReceipt, WMView } from '../../../packages/word-mass/src/contracts.ts';
-import { announce, h, replaceChildren } from './dom.ts';
+import { h, replaceChildren, setBusy, setLiveText } from './dom.ts';
 import { josa, localDateTime } from './lex.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
 import type { PhaseScreen, RoomCtx } from './room.ts';
@@ -16,6 +19,14 @@ function xml(s: string): string {
 
 function lineName(l: { headword: string; senseLabel?: string }): string {
   return l.senseLabel ? `${l.headword}(${l.senseLabel})` : l.headword;
+}
+
+/** 대화 시간: "12분 5초", 1분 미만 "45초" */
+export function durationText(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
+  return m > 0 ? `${m}분 ${sec}초` : `${sec}초`;
 }
 
 /** 표제어·숫자만 담은 SVG 카드 */
@@ -75,13 +86,20 @@ export class EndedScreen implements PhaseScreen {
   readonly el: HTMLElement;
   private readonly rematchBox: HTMLElement;
   private readonly status: HTMLElement;
-  private rematchCode: string | null = null;
+  /** 새 판 상자에 지금 그려 둔 내용의 열쇠(같으면 다시 그리지 않는다) */
+  private rematchKey = '';
   private busy = false;
+  /**
+   * 새 판 요청의 결과: none(모를 것 없음) · checking(응답 전에 연결이 끊겨 확인 중) ·
+   * unknown(다시 연결된 뒤 새 판이 있음을 봤지만 내가 연 것인지 모름)
+   */
+  private rematchState: 'none' | 'checking' | 'unknown' = 'none';
 
   constructor(private readonly ctx: RoomCtx) {
     const v = ctx.view();
     const names = v.roleNames;
     const ended = v.ended;
+    // 스스로 읽히는 상태 문단: announce()로 다시 알리지 않는다
     this.status = h('p', { class: 'form-status', 'aria-live': 'polite' });
     this.rematchBox = h('div', { class: 'rematch' });
 
@@ -136,12 +154,25 @@ export class EndedScreen implements PhaseScreen {
       const oneWay = r.lines.filter((l) => l.oneWay);
       const saveBtn = h('button', { type: 'button', class: 'btn' }, '낱말 카드 저장');
       saveBtn.addEventListener('click', () => this.saveCardNow(r));
+      const started = r.startedAt;
+      const when =
+        started !== null
+          ? h(
+              'dl',
+              { class: 'ended-when' },
+              h('dt', null, '대화 시작'),
+              h('dd', { class: 'started-at' }, localDateTime(started)),
+              h('dt', null, '대화 시간'),
+              h('dd', { class: 'duration' }, durationText(r.endedAt - started)),
+            )
+          : h('p', { class: 'hint ended-when' }, '대화를 시작하기 전에 끝났어요.');
       body = [
         h(
           'section',
           { class: 'card ended-head' },
           h('h1', null, `대화가 끝났어요(${reason})`),
           h('p', { class: 'hint' }, `${localDateTime(ended.at)}${by}`),
+          when,
           h('p', { class: 'purge' }, `◷ 이 기록은 ${localDateTime(ended.purgeAt)}에 삭제됩니다.`),
           h('p', { class: 'hint' }, '원문은 대화가 끝나는 순간 서버에서 지워졌어요. 아래에는 낱말과 숫자만 있어요.'),
         ),
@@ -169,6 +200,20 @@ export class EndedScreen implements PhaseScreen {
   }
 
   update(v: WMView): void {
+    if (this.rematchState === 'checking' && this.ctx.conn.isBoundTo(this.ctx.roomId)) {
+      // 다시 연결되어 좌석 복귀로 받은 뷰로 한 번 판정한다
+      const code = v.ended?.rematchCode ?? null;
+      if (!code) {
+        this.rematchState = 'none';
+        this.say('새 판이 열리지 않았어요. 다시 열어 주세요.', true);
+      } else if (findSeatByCode(code)) {
+        this.rematchState = 'none';
+        this.say('');
+      } else {
+        this.rematchState = 'unknown';
+        this.say(`새 판이 열렸어요(코드 ${code}). 누가 열었는지는 확인하지 못했어요.`);
+      }
+    }
     this.renderRematch(v);
   }
 
@@ -203,25 +248,57 @@ export class EndedScreen implements PhaseScreen {
     } catch {
       // 내려받기를 못 해도 기기 저장은 됐다
     }
-    this.status.textContent = `✓ 낱말 카드를 이 기기에 저장했어요(모두 ${n}장). SVG 파일도 내려받았어요.`;
-    announce(this.status.textContent);
+    this.say(`✓ 낱말 카드를 이 기기에 저장했어요(모두 ${n}장). SVG 파일도 내려받았어요.`, true);
   }
 
-  private renderRematch(v: WMView, force = false): void {
+  private say(text: string, again = false): void {
+    setLiveText(this.status, text, again);
+  }
+
+  private renderRematch(v: WMView): void {
     const code = v.ended?.rematchCode ?? null;
-    if (!force && code === this.rematchCode && this.rematchBox.childNodes.length > 0) return;
-    this.rematchCode = code;
+    const mine = code ? findSeatByCode(code) : null;
+    const key =
+      this.rematchState === 'checking' ? 'checking' : code ? `${mine ? 'mine' : this.rematchState === 'unknown' ? 'unknown' : 'theirs'}:${code}` : 'open';
+    if (key === this.rematchKey) return;
+    this.rematchKey = key;
+    // 상자 안에 키보드 포커스가 있었으면 새로 그린 상자의 첫 단추(없으면 안내 문장)로 옮긴다(<body>로 사라지지 않게)
+    const hadFocus = !!document.activeElement && this.rematchBox.contains(document.activeElement);
+    this.drawRematch(code, !!mine);
+    if (hadFocus) (this.rematchBox.querySelector<HTMLElement>('button') ?? this.rematchBox.querySelector<HTMLElement>('.rematch-note'))?.focus({ preventScroll: true });
+  }
+
+  private drawRematch(code: string | null, mine: boolean): void {
+    if (this.rematchState === 'checking') {
+      // 새 판 요청 뒤 연결이 끊겨 결과를 모른다: 다시 연결되어 뷰를 받을 때까지 기다린다
+      replaceChildren(this.rematchBox, h('p', { class: 'rematch-note', tabindex: '-1' }, '새 판이 열렸는지 확인 중이에요. 다시 연결되면 알려 드려요.'));
+      return;
+    }
     if (code) {
-      const mine = findSeatByCode(code);
       const go = h('button', { type: 'button', class: 'btn primary' }, '들어가기');
       go.addEventListener('click', () => {
-        if (mine) this.ctx.goRoom(mine.roomId);
+        const seat = findSeatByCode(code);
+        if (seat) this.ctx.goRoom(seat.roomId);
         else location.hash = `#/join/${code}`;
       });
+      if (!mine && this.rematchState === 'unknown') {
+        // 내가 연 판인데 응답만 잃었을 수도 있다: 상대가 열었다고 단정하지 않는다
+        replaceChildren(
+          this.rematchBox,
+          h('p', { class: 'rematch-note' }, `새 판이 열렸어요: 코드 ${code} `, go),
+          h(
+            'p',
+            { class: 'hint rematch-unknown' },
+            '연결이 끊긴 사이에 열려 누가 열었는지 확인하지 못했어요. 상대가 연 판이면 [들어가기]를 누르세요. 내가 연 판이었다면 이 기기는 그 좌석 정보를 받지 못했어요 — 상대에게 코드를 알려 주고, 함께 처음 화면에서 새 방을 만들어 주세요.',
+          ),
+        );
+        return;
+      }
       replaceChildren(this.rematchBox, h('p', { class: 'rematch-note' }, mine ? `새 판을 열었어요: 코드 ${code} ` : `상대가 새 판을 열었어요: 코드 ${code} `, go));
       return;
     }
-    const btn = h('button', { type: 'button', class: 'btn primary', disabled: this.busy }, '새 판 열기');
+    const btn = h('button', { type: 'button', class: 'btn primary rematch-open' }, '새 판 열기');
+    if (this.busy) setBusy(btn, true);
     btn.addEventListener('click', () => void this.openRematch());
     replaceChildren(this.rematchBox, btn, h('p', { class: 'hint' }, '빈 이력과 새 지급(각자 1개씩)으로 같은 상대와 다시 해요. 상대에게는 새 코드가 보여요.'));
   }
@@ -229,7 +306,11 @@ export class EndedScreen implements PhaseScreen {
   private async openRematch(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    this.status.textContent = '새 판을 여는 중…';
+    // 누르는 동안 포커스를 잃지 않도록 disabled 대신 aria-disabled(C6)
+    const btn = (): HTMLElement | null => this.rematchBox.querySelector<HTMLElement>('.rematch-open');
+    const b0 = btn();
+    if (b0) setBusy(b0, true);
+    this.say('새 판을 여는 중…');
     try {
       const r = await this.ctx.conn.create({ rematchOf: this.ctx.roomId });
       const code = (r.view as WMView).code;
@@ -237,9 +318,19 @@ export class EndedScreen implements PhaseScreen {
       this.ctx.goRoom(r.roomId);
     } catch (e) {
       this.busy = false;
-      this.status.textContent = `! ${reasonText(reasonFromError(e))}`;
-      announce(this.status.textContent);
-      this.renderRematch(this.ctx.view(), true);
+      const b1 = btn();
+      if (b1) setBusy(b1, false);
+      const reason = reasonFromError(e);
+      if (reason.code === 'RELEASED' || reason.code === 'CANCELLED') return;
+      if (reason.code === 'DISCONNECTED') {
+        // 서버가 새 판을 만들었는지 알 수 없다(C15): 다시 연결되어 뷰를 받으면 update()에서 판정한다
+        this.rematchState = 'checking';
+        this.say('연결이 끊겨 새 판이 열렸는지 확인 중이에요.');
+        this.renderRematch(this.ctx.view());
+        return;
+      }
+      this.say(`! ${reasonText(reason)}`, true);
+      this.renderRematch(this.ctx.view());
     }
   }
 }

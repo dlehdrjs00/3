@@ -9,8 +9,12 @@
  * - 테스트 시계: 24시간 뒤 tick → 방·집계·좌석·명령 기록 삭제, 6시간 지난 로비 삭제, 20분 만료 → 'expired' 집계.
  * - 남은 1분은 강제가 아님(그 구간에도 send 수락).
  * - 실제 WebSocket 서버 경로에서 콘솔 출력을 가로채 원문이 없는지 확인. 집계·뷰·종료 화면 문구에 평가 문구가 없는지 확인.
+ * - 4단계(ARCHITECTURE 9.1 S1): 파일 DB(서버의 openDb: WAL·secure_delete)로 띄운 실제 서버에서 종료 뒤 .sqlite·-wal·-shm 파일 바이트에
+ *   원문 UTF-8이 0건, 24시간 삭제 뒤 집계 JSON도 0건. (행이 지워져도 빈 페이지·WAL에 바이트가 남던 결함)
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RoomError } from '../../packages/room-core/src/contracts.ts';
@@ -26,6 +30,7 @@ import {
 } from '../../packages/word-mass/src/contracts.ts';
 import { LOBBY_TTL_MS } from '../../packages/word-mass/src/adapter/wordMassAdapter.ts';
 import {
+  BASELINE,
   FakeClock,
   activeRoom,
   aggregateFromReceipts,
@@ -198,7 +203,8 @@ describe('M5 즉시 종료·경합·집계·원문 삭제', () => {
     const v1 = Number(h1.db.prepare('SELECT version FROM core_rooms WHERE room_id = ?').get(r1.roomId)?.version);
     expect(command(h1, r1, 'A', 'end', {}, { version: v1 }).outcome.status).toBe('accepted');
     const late = sendText(h1, r1, 'B', '사랑해', { version: v1 });
-    expect(['ROOM_CLOSED', 'STALE_VERSION']).toContain(late.res.outcome.code);
+    // 4단계(9.1 S10): 닫힌 방 판정이 버전 검사보다 먼저 → 종료 전 버전으로 온 send도 STALE_VERSION이 아니라 ROOM_CLOSED
+    expect(late.res.outcome.code).toBe('ROOM_CLOSED');
     const late2 = sendText(h1, r1, 'B', '사랑해');
     expect(late2.res.outcome.code).toBe('ROOM_CLOSED');
     expect(aggregateOf(h1, r1).lines).toEqual([]);
@@ -525,10 +531,10 @@ describe('M5 실제 WebSocket 서버: 즉시 종료·상대 뷰·경합·서버 
         expect(lines.map((l) => [l.lexemeId, l.sentBtoA])).toEqual([['사랑', 1]]);
         results.push('send→end');
       } else {
-        // end가 먼저 커밋되어 버전이 v+1 → 같은 v로 온 send는 버전 검사에서 STALE_VERSION(무변경).
-        // 클라이언트가 최신 버전으로 다시 보내도 ROOM_CLOSED.
+        // end가 먼저 커밋되어 버전이 v+1 → 같은 v로 온 send는 (4단계 9.1 S10) 버전 검사 전에 닫힌 방 판정으로 ROOM_CLOSED(무변경).
+        // 전에는 STALE_VERSION("다시 보내 주세요")이었다. 클라이언트가 최신 버전으로 다시 보내도 ROOM_CLOSED.
         expect(s.outcome.status).toBe('rejected');
-        expect(['STALE_VERSION', 'ROOM_CLOSED']).toContain(s.outcome.code);
+        expect(s.outcome.code).toBe('ROOM_CLOSED');
         expect(e.outcome.versionAfter).toBe(v + 1);
         expect(lines).toEqual([]);
         const retry = await room.c.B.cmd(envOf(room.roomId, `race-r-${i}`, room.c.B.version, 'send', draft.payload));
@@ -559,25 +565,37 @@ describe('M5 실제 WebSocket 서버: 즉시 종료·상대 뷰·경합·서버 
     await Promise.all([room.c.A.close(), room.c.B.close()]);
   });
 
-  it('로그를 남기는 서버 오류 경로(방 사전을 불러올 수 없음 → INTERNAL, 만료 처리 실패)에서도 원문은 로그에 없다', async () => {
+  it('로그를 남기는 서버 오류 경로(방 사전을 불러올 수 없음 → INTERNAL)에서도 원문은 로그에 없고, 그래도 만료는 원문을 지우고 닫힌다', async () => {
+    // 4단계(ARCHITECTURE 9.1 S7)로 기대가 바뀜: 전에는 사전을 불러올 수 없으면 만료 처리가 실패('만료 처리 실패' 로그)하고
+    // 원문이 남았다. 이제 종료 처리는 사전 없이도 원문·원장·손 내밀기·잔액 행을 지우고 닫는다(집계 표제어는 id로 대신).
     const room = await wsLobby(server.port);
     const v = await wsStart(room);
+    const ok = await wsSend(room, 'A', '내일 연락할게');
+    expect(ok.res.outcome.status).toBe('accepted');
+    sentTexts.push('내일 연락할게');
     // 시험용 조작: 방의 사전 버전을 없는 값으로 바꿔 어댑터가 예외를 내게 한다(서버의 오류 로그 경로를 실제로 지나가게)
     server.db.prepare("UPDATE wm_rooms SET dict_version = 'wm-dict-none' WHERE room_id = ?").run(room.roomId);
     const secret = '비밀 이야기 사랑해';
     sentTexts.push(secret);
     const before = captured.length;
-    const res = await room.c.A.request({ t: 'cmd', env: envOf(room.roomId, 'ws-broken-1', v, 'send', clientDraft(dict, secret).payload) });
+    const res = await room.c.A.request({ t: 'cmd', env: envOf(room.roomId, 'ws-broken-1', ok.res.version, 'send', clientDraft(dict, secret).payload) });
     expect(res).toMatchObject({ t: 'error', code: 'INTERNAL' });
+    expect(v).toBeLessThan(ok.res.version);
     clock.advance(SESSION_MS);
     server.tickNow();
     const lines = captured.slice(before);
     expect(lines.some((l) => l.includes('code=INTERNAL'))).toBe(true);
-    expect(lines.some((l) => l.includes('만료 처리 실패'))).toBe(true);
+    expect(lines.some((l) => l.includes('만료 처리 실패'))).toBe(false);
     for (const l of lines) expect(l).not.toContain(secret);
-    // 되돌리고 정리
-    server.db.prepare('UPDATE wm_rooms SET dict_version = ? WHERE room_id = ?').run(dict.version, room.roomId);
-    server.tickNow();
+    // 사전 없이도 닫혔다: 원문·원장·잔액 행 0, 상대 뷰 ended(집계 표제어는 id)
+    for (const t of ['wm_messages', 'wm_ledger', 'wm_signals', 'wm_balances']) expect(countRows(server.db, t, room.roomId)).toBe(0);
+    const ended = (await room.c.B.waitView((vv) => vv.phase === 'ended')).view as WMView;
+    expect(ended.ended?.reason).toBe('expired');
+    expect(ended.ended?.receipt.lines.map((l) => [l.lexemeId, l.headword]).sort()).toEqual([
+      ['내일', '내일'],
+      ['연락', '연락'],
+    ]);
+    expect(findInTextColumns(server.db, ['내일 연락할게', secret])).toEqual([]);
     await Promise.all([room.c.A.close(), room.c.B.close()]);
   });
 
@@ -597,5 +615,60 @@ describe('M5 실제 WebSocket 서버: 즉시 종료·상대 뷰·경합·서버 
       .filter((l) => !l.trim().startsWith('//'))
       .join('\n');
     for (const w of EVALUATIVE) expect(src, w).not.toContain(w);
+  });
+});
+
+describe('M5 파일 수준 원문 잔존(4단계 S1): 실제 서버 + 파일 DB(WAL·secure_delete)', () => {
+  function scanFiles(path: string, needles: readonly string[]): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const f of [path, `${path}-wal`, `${path}-shm`]) {
+      if (!existsSync(f)) continue;
+      const buf = readFileSync(f);
+      const hits = needles.filter((n) => buf.indexOf(Buffer.from(n, 'utf8')) >= 0);
+      if (hits.length) out[f.slice(path.length) || '.sqlite'] = hits;
+    }
+    return out;
+  }
+
+  it('기준 대화 → 즉시 종료 뒤 .sqlite·-wal·-shm에 원문·canonical 0건, 24시간 삭제 뒤 집계 JSON 0건', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wm-m5-file-'));
+    const path = join(dir, 'word-mass.sqlite');
+    const clock = new FakeClock();
+    const server = await startRealServer({ clock, dbPath: path, log: () => {} });
+    try {
+      expect(Number(server.db.prepare('PRAGMA secure_delete').get()?.secure_delete)).toBe(1);
+      expect(String(server.db.prepare('PRAGMA journal_mode').get()?.journal_mode)).toBe('wal');
+      const room = await wsLobby(server.port);
+      await wsStart(room);
+      const needles = new Set<string>();
+      let accepted = 0;
+      for (const step of BASELINE) {
+        const { draft, res } = await wsSend(room, step.seat, step.text);
+        // 짧은 원문(예: '미안해')은 다른 바이트와 우연히 겹칠 수 있어 5자 이상만 바늘로 쓴다
+        if (step.text.length >= 5) needles.add(step.text);
+        if (draft.analysis.canonical.length >= 5) needles.add(draft.analysis.canonical);
+        if (res.outcome.status === 'accepted') accepted += 1;
+        await settle(room, res.version);
+      }
+      expect(accepted).toBe(8);
+      // 검사가 실제로 작동함: 종료 전에는 파일(WAL 또는 본 DB)에 원문이 있다
+      expect(Object.keys(scanFiles(path, [...needles])).length).toBeGreaterThan(0);
+      const end = await room.c.A.cmd(envOf(room.roomId, 'file-end', 0, 'end', {}));
+      expect(end.outcome.status).toBe('accepted');
+      expect(scanFiles(path, [...needles])).toEqual({});
+      const agg = String(server.db.prepare('SELECT aggregate_json AS x FROM wm_rooms WHERE room_id = ?').get(room.roomId)?.x);
+      expect(Object.keys(scanFiles(path, [agg])).length).toBeGreaterThan(0); // 집계는 24시간 남는다
+      clock.advance(RETENTION_MS);
+      expect(server.tickNow().purged.map((p) => p.roomId)).toContain(room.roomId);
+      expect(scanFiles(path, [agg, ...needles])).toEqual({});
+      await Promise.all([room.c.A.close(), room.c.B.close()]);
+      // 서버를 닫은 뒤에도 없다
+      await server.close();
+      expect(scanFiles(path, [agg, ...needles])).toEqual({});
+      summary.fileRemnant = { needles: needles.size, acceptedSends: accepted, afterEnd: 0, afterPurgeAggregate: 0, afterClose: 0 };
+    } finally {
+      await server.close(); // 두 번 불러도 된다(같은 Promise)
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

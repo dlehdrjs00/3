@@ -1,9 +1,11 @@
 /**
  * 거절·오류를 사람이 읽는 문구로. 서버가 준 한국어 message 를 먼저 쓰고, 코드별 행동 안내를 덧붙인다.
+ * 단, 화면이 직접 문장을 정하는 코드(OWN_TEXT: 빈도 제한·명령 수 상한·메시지 수 상한·연결 시간 초과 등)와
+ * STALE_VERSION 은 서버 문구를 덧붙이지 않는다(뜻이 겹치거나 화면 상황과 다른 말이 되지 않게).
  * 거절 detail 형식(ARCHITECTURE 7장): 코드·구간·표제어 id 만 온다(원문 없음).
  */
 import type { CommandOutcome } from '../../../packages/room-core/src/contracts.ts';
-import type { CompiledDict, Shortage } from '../../../packages/word-mass/src/contracts.ts';
+import { MAX_MESSAGES_PER_ROOM, type CompiledDict, type Shortage } from '../../../packages/word-mass/src/contracts.ts';
 import { shortName } from './lex.ts';
 import { TransportError } from './net.ts';
 
@@ -28,7 +30,7 @@ const GUIDE: Record<string, string> = {
   SENSE_REQUIRED: '? 칩 아래에서 뜻을 골라 주세요.',
   SENSE_INVALID: '고른 뜻을 지웠어요. 다시 골라 주세요.',
   EMPTY_MESSAGE: '글을 쓰거나 [낱말로 만들기]로 골라 주세요.',
-  ROOM_CLOSED: '대화가 끝나 더 보낼 수 없어요.',
+  ROOM_CLOSED: '끝난 방에는 들어갈 수 없어요. 처음 화면에서 새 방을 만들어 주세요.',
   NOT_ACTIVE: '두 사람 모두 [시작]을 누르면 대화가 열려요.',
   NOT_LOBBY: '대화가 이미 시작되었어요.',
   PARTNER_MISSING: '초대 코드나 링크를 상대에게 보내 주세요.',
@@ -54,6 +56,28 @@ const GUIDE: Record<string, string> = {
   BAD_JSON: '화면을 새로 고친 뒤 다시 해 주세요.',
   UNKNOWN_TYPE: '화면을 새로 고친 뒤 다시 해 주세요.',
   RELEASED: '',
+  CANCELLED: '',
+};
+
+/** 화면이 직접 정하는 문구(서버 message 대신). 초안은 어느 경우에도 지우지 않는다 */
+const OWN_TEXT: Record<string, { headline: string; guidance: string }> = {
+  RATE_LIMITED: { headline: '요청이 너무 잦아요.', guidance: '잠시 뒤 다시 눌러 주세요.' },
+  TOO_MANY_COMMANDS: {
+    headline: '이 방에서 보낼 수 있는 요청 수를 넘었어요.',
+    guidance: '초안은 그대로 있어요. [지금 끝내기]로 마친 뒤 새 판을 열어 주세요.',
+  },
+  COMMAND_ID_REUSED: {
+    headline: '요청 번호가 겹쳐 처리하지 않았어요.',
+    guidance: '초안은 그대로 있어요. 다시 누르면 새 번호로 보내요.',
+  },
+  MESSAGE_LIMIT: {
+    headline: `이 방의 메시지 수 상한(${MAX_MESSAGES_PER_ROOM}개)에 닿아 더 보낼 수 없어요.`,
+    guidance: '초안은 그대로 있어요. [지금 끝내기]로 마친 뒤 새 판을 열어 주세요.',
+  },
+  CONNECT_TIMEOUT: {
+    headline: '서버에 연결하지 못했어요.',
+    guidance: '연결을 확인한 뒤 다시 눌러 주세요.',
+  },
 };
 
 const PARTNER_FIRST = '상대가 먼저 보냈어요. 바뀐 주머니로 다시 확인해 주세요.';
@@ -77,12 +101,19 @@ export function reasonFromOutcome(o: CommandOutcome, dict: CompiledDict | null, 
   const msg = o.message ?? '요청이 거절되었어요.';
   const d = isObj(o.detail) ? o.detail : {};
   if (code === 'STALE_VERSION') {
+    // 서버 문구("방 상태가 바뀌었어요 …")는 덧붙이지 않는다: 화면 문구와 뜻이 겹친다
     return {
       code,
       headline: inActive ? (ctx.lastFromMe ? SELF_FIRST : PARTNER_FIRST) : '방 상태가 바뀌었어요. 바뀐 내용을 확인한 뒤 다시 눌러 주세요.',
-      guidance: msg,
+      guidance: '',
       reanalyze: true,
     };
+  }
+  const own = OWN_TEXT[code];
+  if (own) return { code, headline: own.headline, guidance: own.guidance };
+  if (code === 'ROOM_CLOSED') {
+    // 종료·만료 뒤 늦게 도착한 명령(서버가 STALE 이 아니라 ROOM_CLOSED 로 답함). 응답의 뷰로 곧 종료 화면이 된다
+    return { code, headline: '대화가 끝나 더 보낼 수 없어요.', guidance: '집계 영수증 화면으로 바뀌어요.' };
   }
   if (code === 'PREVIEW_MISMATCH') {
     return { code, headline: msg, guidance: PREVIEW_DIFF_GUIDE, reanalyze: true };
@@ -107,6 +138,8 @@ export function reasonFromOutcome(o: CommandOutcome, dict: CompiledDict | null, 
 /** 전송 계층 오류(TransportError) 또는 그 밖의 예외 → 문구 */
 export function reasonFromError(e: unknown): Reason {
   if (e instanceof TransportError) {
+    const own = OWN_TEXT[e.code];
+    if (own) return { code: e.code, headline: own.headline, guidance: own.guidance };
     return { code: e.code, headline: e.message, guidance: GUIDE[e.code] ?? '잠시 뒤 다시 해 주세요.' };
   }
   return { code: 'INTERNAL', headline: '알 수 없는 오류가 났어요.', guidance: '잠시 뒤 다시 해 주세요.' };

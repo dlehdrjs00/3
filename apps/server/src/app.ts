@@ -14,7 +14,7 @@ import { createRoomCore, type RoomCore } from '../../../packages/room-core/src/r
 import { GAME_ID, type Seat } from '../../../packages/word-mass/src/contracts.ts';
 import { createWordMassAdapter, type WordMassDeps } from '../../../packages/word-mass/src/adapter/wordMassAdapter.ts';
 import { createHttpHandler } from './http.ts';
-import { createTransport, type Transport } from './ws.ts';
+import { createTransport, type Transport, type TransportLimits } from './ws.ts';
 
 export const DEFAULT_STATIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 /** WebSocket 프레임 최대 크기(바이트) */
@@ -33,6 +33,11 @@ export interface AppServerOptions {
   staticDir?: string;
   /** 로그 출력(기본 console.log). 본문은 넘기지 않는다 */
   log?: (line: string) => void;
+  /**
+   * 전송 계층 제한(ARCHITECTURE 9.1 S4·S5). 빠진 항목은 운영 기본값(ws.ts DEFAULT_LIMITS).
+   * 한 IP(127.0.0.1)에서 방을 많이 만드는 테스트·E2E는 ws.ts의 RELAXED_LIMITS를 넘긴다.
+   */
+  limits?: Partial<TransportLimits>;
 }
 
 export interface AppServerDeps {
@@ -50,16 +55,53 @@ export interface RunningServer {
   db: DatabaseSync;
 }
 
-function openDb(dbPath: string): DatabaseSync {
+/** 서버 수준 표시 테이블(N3: secure_delete 이전 빈 공간을 한 번 정리했는지) */
+export const SERVER_META_TABLE = 'srv_meta';
+/** srv_meta 키: secure_delete=ON 상태에서 VACUUM으로 옛 빈 공간을 정리했다 */
+export const SCRUB_KEY = 'secure_delete_scrubbed';
+
+/**
+ * 서버 DB 열기. 테스트(S1 파일 잔존 검사)도 같은 설정을 쓰도록 export 한다.
+ * - secure_delete=ON(ARCHITECTURE 9.1 S1): 지운 행의 바이트를 0으로 덮는다(빈 페이지·자유 공간에 원문이 남지 않게).
+ *   지운 뒤 WAL에 남은 옛 페이지 사본은 room-core가 방을 닫거나 지운 트랜잭션 커밋 뒤 wal_checkpoint(TRUNCATE)로 비운다.
+ * - 파일 DB는 WAL + synchronous NORMAL.
+ * - N3(4단계 재검증): secure_delete는 앞으로 지우는 행만 덮는다. 수정 전 서버(secure_delete 꺼짐)가 이미 지운 원문이 남은
+ *   빈 페이지·페이지 안 빈 칸을 없애려고, 파일 DB를 처음 열 때 한 번 VACUUM 한다(srv_meta에 표시, 다음부터는 하지 않음).
+ *   또 기동 때마다 wal_checkpoint(TRUNCATE)로 비정상 종료가 남긴 WAL을 비운다. 실패하면(다른 프로세스가 잠금 등)
+ *   서버는 그대로 열리고 다음 기동 때 다시 시도한다.
+ */
+export function openDb(dbPath: string): DatabaseSync {
   const memory = dbPath === ':memory:';
   if (!memory && !dbPath.startsWith('file:')) mkdirSync(dirname(resolve(dbPath)), { recursive: true });
   const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA secure_delete = ON');
   if (!memory) {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = NORMAL');
+    scrubFreeSpaceOnce(db);
   }
-  db.exec('PRAGMA busy_timeout = 5000');
   return db;
+}
+
+/** N3: secure_delete 이전에 지운 바이트를 한 번 정리하고(VACUUM), WAL을 비운다 */
+function scrubFreeSpaceOnce(db: DatabaseSync): void {
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS ${SERVER_META_TABLE} (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+    const done = db.prepare(`SELECT value FROM ${SERVER_META_TABLE} WHERE key = ?`).get(SCRUB_KEY);
+    if (!done) {
+      // VACUUM은 살아 있는 행만 새 파일로 옮겨 쓰므로 옛 빈 페이지·빈 칸의 바이트가 사라진다
+      db.exec('VACUUM');
+      db.prepare(`INSERT OR REPLACE INTO ${SERVER_META_TABLE} (key, value) VALUES (?, '1')`).run(SCRUB_KEY);
+    }
+  } catch {
+    // 잠금 등으로 정리하지 못했다: 표시를 남기지 않았으므로 다음 기동 때 다시 시도한다
+  }
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } catch {
+    // 다음 종료·삭제·tick에서 room-core가 다시 시도한다
+  }
 }
 
 export async function startAppServer(opts: AppServerOptions & AppServerDeps): Promise<RunningServer> {
@@ -79,7 +121,7 @@ export async function startAppServer(opts: AppServerOptions & AppServerDeps): Pr
 
   const httpServer: Server = createServer(createHttpHandler({ staticDir: opts.staticDir ?? DEFAULT_STATIC_DIR, now: () => clock.now() }));
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD });
-  transport = createTransport({ wss, core, clock, log });
+  transport = createTransport({ wss, core, clock, log, ...(opts.limits ? { limits: opts.limits } : {}) });
 
   httpServer.on('upgrade', (req, socket, head) => {
     let pathname = '';

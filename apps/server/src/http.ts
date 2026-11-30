@@ -1,6 +1,8 @@
 /**
  * HTTP: 정적 파일(apps/client/dist) 제공 + SPA 폴백 + /healthz.
  * dist가 없으면 한국어 안내 페이지를 보여 준다. 요청 로그에 본문을 남기지 않는다.
+ * 모든 응답에 보안 헤더(ARCHITECTURE 9.1 C18): CSP(아래 정확한 값), X-Content-Type-Options, Referrer-Policy.
+ * Vite 개발 서버에는 걸지 않는다(개발 중 인라인 스타일 주입).
  */
 import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -26,11 +28,18 @@ const MIME: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
-const COMMON_HEADERS = {
+/** ARCHITECTURE 9.1 C18의 정확한 값 */
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
 };
+
+const COMMON_HEADERS = SECURITY_HEADERS;
 
 export const NOT_BUILT_HTML = `<!doctype html>
 <html lang="ko">
@@ -38,10 +47,6 @@ export const NOT_BUILT_HTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>말의 질량 보존 메신저</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 36rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; color: #222; background: #fafafa; }
-  code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 4px; }
-</style>
 </head>
 <body>
 <h1>말의 질량 보존 메신저</h1>

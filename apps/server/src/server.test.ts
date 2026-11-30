@@ -12,6 +12,7 @@ import { GAME_ID, RETENTION_MS, type SendReceipt, type WMView } from '../../../p
 import { FakeClock, fakeAnalyze, fakePreview } from '../../../packages/word-mass/src/adapter/fakeEngine.testutil.ts';
 import { FAKE_DICTS, fakeGetDict } from '../../../packages/word-mass/src/adapter/testHarness.testutil.ts';
 import { startAppServer, type RunningServer } from './app.ts';
+import { RELAXED_LIMITS } from './ws.ts';
 
 class Client {
   readonly msgs: ServerMessage[] = [];
@@ -129,6 +130,7 @@ beforeAll(async () => {
     staticDir: join(staticDir, 'missing'),
     log: (l) => logs.push(l),
     deps: { analyze: fakeAnalyze, getDict: fakeGetDict, currentDictVersion: 'fake-1' },
+    limits: RELAXED_LIMITS,
   });
 });
 
@@ -297,7 +299,14 @@ describe('WebSocket 왕복', () => {
     expect((endedView.view as WMView).messages).toEqual([]);
     const dupAfterEnd = await a3.cmd(sendEnv(roomId, 'a-send-1', 4, '저녁 먹었어?'));
     expect(dupAfterEnd.duplicate).toBe(true);
-    expect(dupAfterEnd.outcome).toEqual(s1.outcome);
+    // 4단계(ARCHITECTURE 9.1 S2, 핵심 규칙 7)로 기대가 바뀜: 종료 때 저장된 결과를 줄이므로 영수증(receipt) 없는 축소된 결과
+    expect(dupAfterEnd.outcome).toEqual({
+      commandId: 'a-send-1',
+      type: 'send',
+      status: 'accepted',
+      versionAfter: s1.outcome.versionAfter,
+      at: s1.outcome.at,
+    });
     // 요청 자체(원문 재전송)를 뺀 응답 메시지에는 본문이 없다
     const lastResult = a3.msgs.filter((m) => m.t === 'cmdResult').at(-1)!;
     expect(JSON.stringify(lastResult)).not.toContain('먹었어');

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { RoomError, type GameAdapter, type Requester } from './contracts.ts';
+import { MAX_COMMANDS_PER_SEAT, RoomError, type CommandOutcome, type GameAdapter, type Requester } from './contracts.ts';
 import { DEFAULT_CODE_ALPHABET, generateCode, normalizeCode } from './codes.ts';
 import { keyMatches } from './keys.ts';
 import { createRoomCore, type RoomCore } from './roomCore.ts';
@@ -23,7 +23,7 @@ interface CounterView {
 }
 
 /** 테스트 제어용 스위치 */
-const ctl = { throwOnHandle: false, lastRequester: undefined as Requester | null | undefined };
+const ctl = { throwOnHandle: false, lastRequester: undefined as Requester | null | undefined, isClosedCalls: 0 };
 
 function counterAdapter(gameId = 'counter'): GameAdapter<CounterView, { value: number }> {
   const t = `cnt_${gameId.replace(/\W/g, '')}`;
@@ -32,7 +32,8 @@ function counterAdapter(gameId = 'counter'): GameAdapter<CounterView, { value: n
     seatIds: ['X', 'Y'],
     migrate(db) {
       db.exec(`CREATE TABLE IF NOT EXISTS ${t} (room_id TEXT PRIMARY KEY, value INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
-               mark_change INTEGER NOT NULL DEFAULT 0, mark_purge INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '')`);
+               mark_change INTEGER NOT NULL DEFAULT 0, mark_purge INTEGER NOT NULL DEFAULT 0, mark_close INTEGER NOT NULL DEFAULT 0,
+               joined TEXT NOT NULL DEFAULT '')`);
     },
     initRoom(tx, meta, options, _now, requester) {
       ctl.lastRequester = requester;
@@ -52,6 +53,11 @@ function counterAdapter(gameId = 'counter'): GameAdapter<CounterView, { value: n
     },
     requiresFreshVersion(type) {
       return type === 'inc' || type === 'writeThenReject';
+    },
+    // 4단계(9.1 S10): 닫힌 방 판정
+    isClosed(tx, meta) {
+      ctl.isClosedCalls += 1;
+      return Number(tx.db.prepare(`SELECT closed FROM ${t} WHERE room_id = ?`).get(meta.roomId)?.closed) === 1;
     },
     handle(tx, ctx, type) {
       const db = tx.db;
@@ -73,7 +79,13 @@ function counterAdapter(gameId = 'counter'): GameAdapter<CounterView, { value: n
           return { kind: 'reject', code: 'NO_THANKS', message: '거절', detail: { why: 'test' } };
         case 'close':
           db.prepare(`UPDATE ${t} SET closed = 1 WHERE room_id = ?`).run(id);
-          return { kind: 'commit', receipt: { value: -1 } };
+          // 4단계(9.1 S2): 방을 닫는 명령은 closesRoom
+          return { kind: 'commit', receipt: { value: -1 }, closesRoom: true };
+        case 'markClose':
+          db.prepare(`UPDATE ${t} SET mark_close = 1 WHERE room_id = ?`).run(id);
+          return { kind: 'commit', receipt: { value: -2 }, bumpVersion: false };
+        case 'rejectWithDetail':
+          return { kind: 'reject', code: 'NO_THANKS', message: '거절', detail: { secret: 'detail-bytes' } };
         case 'markChange':
           db.prepare(`UPDATE ${t} SET mark_change = 1 WHERE room_id = ?`).run(id);
           return { kind: 'commit', receipt: { value: -1 }, bumpVersion: false };
@@ -98,7 +110,13 @@ function counterAdapter(gameId = 'counter'): GameAdapter<CounterView, { value: n
         .prepare(`SELECT room_id FROM ${t} WHERE mark_purge = 1`)
         .all()
         .map((r) => String(r.room_id));
-      return { changed, purge };
+      // 4단계(9.1 S2): tick이 닫은 방
+      const closed = tx.db
+        .prepare(`SELECT room_id FROM ${t} WHERE mark_close = 1`)
+        .all()
+        .map((r) => String(r.room_id));
+      tx.db.prepare(`UPDATE ${t} SET closed = 1, mark_close = 0 WHERE mark_close = 1`).run();
+      return { changed: [...changed, ...closed], purge, closed };
     },
     purgeRoom(tx, roomId) {
       tx.db.prepare(`DELETE FROM ${t} WHERE room_id = ?`).run(roomId);
@@ -143,6 +161,7 @@ beforeEach(() => {
   core.onRoomChanged((g, r) => events.push([g, r]));
   ctl.throwOnHandle = false;
   ctl.lastRequester = undefined;
+  ctl.isClosedCalls = 0;
 });
 
 describe('코드·키 발급', () => {
@@ -439,5 +458,241 @@ describe('명령 처리', () => {
   it('close 뒤에는 요청을 받지 않는다', () => {
     core.close();
     expectRoomError(() => core.command(X, env(roomId, 'c1', 2)), 'CLOSED');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4단계(ARCHITECTURE 9.1) 회귀 테스트: 검토 보고 S2·S5·S10·S11의 재현을 room-core 수준에서 고정
+// ---------------------------------------------------------------------------
+
+describe('4단계: 명령 처리 순서·닫힌 방·명령 상한(9.1)', () => {
+  let roomId: string;
+  let X: Requester;
+  let Y: Requester;
+  beforeEach(() => {
+    const a = core.create('counter', {}, null);
+    roomId = a.roomId;
+    const code = String(db.prepare('SELECT code FROM core_rooms WHERE room_id = ?').get(roomId)?.code);
+    core.join('counter', code);
+    X = { gameId: 'counter', roomId, seatId: 'X' };
+    Y = { gameId: 'counter', roomId, seatId: 'Y' };
+    events.length = 0;
+  });
+
+  function outcomes(): CommandOutcome[] {
+    return db
+      .prepare('SELECT outcome_json FROM core_commands WHERE room_id = ? ORDER BY created_at, command_id')
+      .all(roomId)
+      .map((r) => JSON.parse(String(r.outcome_json)) as CommandOutcome);
+  }
+
+  it('S11: 같은 좌석·같은 commandId로 다른 type → COMMAND_ID_REUSED(저장·적용 안 함), 같은 type이면 처음 결과', () => {
+    // 검토 재현 r8 (2): 'dup'으로 send 뒤 같은 id로 end → 전에는 duplicate=true로 send 결과를 돌려주고 방은 그대로였다
+    const first = core.command(X, env(roomId, 'dup', 2, 'inc'));
+    expect(first.outcome.status).toBe('accepted');
+    const before = count('core_commands');
+    expectRoomError(() => core.command(X, env(roomId, 'dup', 3, 'close')), 'COMMAND_ID_REUSED');
+    expect(count('core_commands')).toBe(before);
+    expect(Number(db.prepare('SELECT closed FROM cnt_counter WHERE room_id = ?').get(roomId)?.closed)).toBe(0);
+    expect(db.isTransaction).toBe(false);
+    // 같은 type이면 그대로 중복 처리
+    const dup = core.command(X, env(roomId, 'dup', 1, 'inc'));
+    expect(dup.duplicate).toBe(true);
+    expect(dup.outcome).toEqual(first.outcome);
+    // 다른 좌석은 별개 네임스페이스
+    expect(core.command(Y, env(roomId, 'dup', 3, 'close')).outcome.status).toBe('accepted');
+  });
+
+  it(`S5: 좌석당 저장 명령 ${MAX_COMMANDS_PER_SEAT}개에 닿으면 TOO_MANY_COMMANDS(저장 안 함), 중복 재전송·다른 좌석은 그대로`, () => {
+    // 검토 재현 r4 (b): 끝난 방에 서로 다른 commandId 거절 명령 5000건 → core_commands 5001행(24시간)
+    for (let i = 0; i < MAX_COMMANDS_PER_SEAT; i++) {
+      const r = core.command(X, env(roomId, `x${i}`, 0, 'nope'));
+      expect(r.outcome.code).toBe('UNKNOWN');
+    }
+    expect(count('core_commands', 'WHERE seat_id = ?', 'X')).toBe(MAX_COMMANDS_PER_SEAT);
+    expectRoomError(() => core.command(X, env(roomId, 'over-1', 0, 'nope')), 'TOO_MANY_COMMANDS');
+    expectRoomError(() => core.command(X, env(roomId, 'over-2', 2, 'inc')), 'TOO_MANY_COMMANDS');
+    expect(count('core_commands', 'WHERE seat_id = ?', 'X')).toBe(MAX_COMMANDS_PER_SEAT);
+    expect(value(roomId)).toBe(0);
+    // 이미 저장된 commandId의 재전송은 상한과 무관하게 처음 결과
+    expect(core.command(X, env(roomId, 'x7', 0, 'nope')).duplicate).toBe(true);
+    // 다른 좌석은 따로 센다
+    expect(core.command(Y, env(roomId, 'y1', 2, 'inc')).outcome.status).toBe('accepted');
+  });
+
+  it('N4: 상한에 닿은 좌석도 방을 닫는 명령(closesRoom 커밋)은 처리·저장, 그 밖의 결과는 모두 되돌리고 TOO_MANY_COMMANDS', () => {
+    // 재검증 재현 verify-server/s_misc 'S5 좌석당 저장 명령 상한 경계': 전에는 상한에 닿은 A의 end도 TOO_MANY_COMMANDS라
+    // 안내("대화를 끝내고 새 판을 열어 주세요")대로 할 수 없었다
+    const ins = db.prepare("INSERT INTO core_commands (room_id, seat_id, command_id, type, outcome_json, created_at) VALUES (?, 'X', ?, 'nope', '{}', 0)");
+    for (let i = 0; i < MAX_COMMANDS_PER_SEAT; i++) ins.run(roomId, `fill${i}`);
+    const stored = () => count('core_commands', 'WHERE room_id = ? AND seat_id = ?', roomId, 'X');
+    // 닫지 않는 커밋(markClose: bumpVersion false 커밋)·버전 맞는 inc·어댑터 거절·버전 불일치 → 모두 되돌리고 거절
+    expectRoomError(() => core.command(X, env(roomId, 'mc', 0, 'markClose')), 'TOO_MANY_COMMANDS');
+    expectRoomError(() => core.command(X, env(roomId, 'i1', 2, 'inc')), 'TOO_MANY_COMMANDS');
+    expectRoomError(() => core.command(X, env(roomId, 'r1', 0, 'rejectWithDetail')), 'TOO_MANY_COMMANDS');
+    expectRoomError(() => core.command(X, env(roomId, 'i2', 1, 'inc')), 'TOO_MANY_COMMANDS');
+    expect(value(roomId)).toBe(0);
+    expect(Number(db.prepare('SELECT mark_close FROM cnt_counter WHERE room_id = ?').get(roomId)?.mark_close)).toBe(0);
+    expect(stored()).toBe(MAX_COMMANDS_PER_SEAT);
+    expect(db.isTransaction).toBe(false);
+    // 방을 닫는 명령은 처리·저장된다(상한 + 1)
+    const close = core.command(X, env(roomId, 'close-x', 0, 'close'));
+    expect(close.outcome).toMatchObject({ status: 'accepted', receipt: { value: -1 } });
+    expect(stored()).toBe(MAX_COMMANDS_PER_SEAT + 1);
+    expect(events).toEqual([['counter', roomId]]);
+    // 닫힌 뒤: 같은 commandId는 처음 결과, 새 명령은 ROOM_CLOSED도 저장하지 않고 TOO_MANY_COMMANDS(닫기 두 번째는 어댑터가 닫지 않음)
+    expect(core.command(X, env(roomId, 'close-x', 0, 'close')).duplicate).toBe(true);
+    expectRoomError(() => core.command(X, env(roomId, 'i3', close.version, 'inc')), 'TOO_MANY_COMMANDS');
+    expect(stored()).toBe(MAX_COMMANDS_PER_SEAT + 1);
+    // 다른 좌석은 평소대로(닫힌 방 → ROOM_CLOSED 결과 저장)
+    expect(core.command(Y, env(roomId, 'y1', close.version, 'inc')).outcome.code).toBe('ROOM_CLOSED');
+  });
+
+  it('S10: isClosed면 새 버전이 필요한 명령은 버전 검사 전에 ROOM_CLOSED(저장), 그 밖의 명령은 어댑터가 판단', () => {
+    // 검토 재현 r8 (3): 종료가 먼저 커밋되면 늦은 send가 ROOM_CLOSED가 아니라 STALE_VERSION으로 저장됐다
+    const close = core.command(Y, env(roomId, 'c-close', 0, 'close'));
+    expect(close.outcome.status).toBe('accepted');
+    const v = close.version;
+    const late = core.command(X, env(roomId, 'late', v - 1, 'inc')); // 닫히기 전 버전
+    expect(late.outcome).toMatchObject({ status: 'rejected', code: 'ROOM_CLOSED', versionAfter: v });
+    expect(late.outcome.detail).toBeUndefined();
+    expect(core.command(X, env(roomId, 'late2', v, 'inc')).outcome.code).toBe('ROOM_CLOSED'); // 최신 버전이어도
+    expect(value(roomId)).toBe(0);
+    // 결과는 저장된다(같은 commandId 재전송은 처음 결과)
+    const again = core.command(X, env(roomId, 'late', v, 'inc'));
+    expect(again.duplicate).toBe(true);
+    expect(again.outcome.code).toBe('ROOM_CLOSED');
+    // 버전이 필요 없는 명령은 isClosed를 부르지 않고 어댑터로 간다
+    const calls = ctl.isClosedCalls;
+    expect(core.command(X, env(roomId, 'loose', 0, 'incLoose')).outcome.status).toBe('accepted');
+    expect(ctl.isClosedCalls).toBe(calls);
+  });
+
+  it('S2: closesRoom이면 같은 트랜잭션에서 그 방의 저장된 결과를 {commandId,type,status,code,versionAfter,at}로 줄이고, 닫는 명령 결과는 그 뒤에 저장', () => {
+    // 검토 재현 r2: 종료 뒤에도 core_commands.outcome_json에 영수증·거절 detail이 24시간 남았다
+    const acc = core.command(X, env(roomId, 'a1', 2, 'inc'));
+    expect(acc.outcome.receipt).toEqual({ value: 1 });
+    const rej = core.command(Y, env(roomId, 'r1', 0, 'rejectWithDetail'));
+    expect(rej.outcome.detail).toEqual({ secret: 'detail-bytes' });
+    const stale = core.command(Y, env(roomId, 's1', 1, 'inc'));
+    expect(stale.outcome.code).toBe('STALE_VERSION');
+    // 다른 방은 영향 없음
+    const other = core.create('counter', {}, null);
+    const O = { gameId: 'counter', roomId: other.roomId, seatId: 'X' };
+    core.command(O, env(other.roomId, 'o1', 1, 'inc'));
+
+    const close = core.command(X, env(roomId, 'close-1', 0, 'close'));
+    expect(close.outcome.receipt).toEqual({ value: -1 });
+    const all = outcomes();
+    const byId = new Map(all.map((o) => [o.commandId, o]));
+    expect(byId.get('a1')).toEqual({ commandId: 'a1', type: 'inc', status: 'accepted', versionAfter: 3, at: clock.t });
+    expect(byId.get('r1')).toEqual({ commandId: 'r1', type: 'rejectWithDetail', status: 'rejected', code: 'NO_THANKS', versionAfter: 3, at: clock.t });
+    expect(byId.get('s1')).toEqual({ commandId: 's1', type: 'inc', status: 'rejected', code: 'STALE_VERSION', versionAfter: 3, at: clock.t });
+    // 닫는 명령 자신의 결과(영수증)는 줄이지 않고 그 뒤에 저장
+    expect(byId.get('close-1')?.receipt).toEqual({ value: -1 });
+    const dump = JSON.stringify(db.prepare('SELECT outcome_json FROM core_commands WHERE room_id = ?').all(roomId));
+    expect(dump).not.toContain('detail-bytes');
+    expect(dump).not.toContain('"message"');
+    // 키 순서까지 계약 그대로
+    expect(Object.keys(byId.get('r1')!)).toEqual(['commandId', 'type', 'status', 'code', 'versionAfter', 'at']);
+    // 종료 뒤 같은 commandId 재전송: 축소된 결과(receipt 없음, duplicate=true)
+    const dup = core.command(X, env(roomId, 'a1', 0, 'inc'));
+    expect(dup.duplicate).toBe(true);
+    expect(dup.outcome).toEqual({ commandId: 'a1', type: 'inc', status: 'accepted', versionAfter: 3, at: clock.t });
+    // 다른 방의 결과는 그대로(영수증 있음)
+    const otherRow = db.prepare('SELECT outcome_json FROM core_commands WHERE room_id = ?').get(other.roomId);
+    expect(JSON.parse(String(otherRow?.outcome_json)).receipt).toEqual({ value: 1 });
+  });
+
+  it('S2: tick의 closed도 같은 트랜잭션에서 결과를 줄이고, 버전+1·알림(changed)', () => {
+    core.command(X, env(roomId, 'a1', 2, 'inc'));
+    core.command(Y, env(roomId, 'r1', 0, 'rejectWithDetail'));
+    core.command(X, env(roomId, 'mc', 0, 'markClose'));
+    events.length = 0;
+    const t = core.tick();
+    expect(t.changed.map((c) => c.seatId)).toEqual(['X', 'Y']);
+    expect(events).toEqual([['counter', roomId]]);
+    const dump = JSON.stringify(db.prepare('SELECT outcome_json FROM core_commands WHERE room_id = ?').all(roomId));
+    expect(dump).not.toContain('detail-bytes');
+    expect(dump).not.toContain('receipt');
+    expect(dump).not.toContain('"message"');
+    // 이제 닫힌 방: 새 버전이 필요한 명령은 ROOM_CLOSED
+    expect(core.command(X, env(roomId, 'late', 4, 'inc')).outcome.code).toBe('ROOM_CLOSED');
+  });
+
+  it('S1: 방을 닫거나 지운 트랜잭션 커밋 뒤 WAL 체크포인트(TRUNCATE): 파일 DB의 -wal이 0바이트로 줄어든다', async () => {
+    const { mkdtempSync, rmSync, statSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wm-core-wal-'));
+    try {
+      const file = join(dir, 'core.sqlite');
+      const fdb = new DatabaseSync(file);
+      fdb.exec('PRAGMA journal_mode = WAL');
+      fdb.exec('PRAGMA secure_delete = ON');
+      const c = createRoomCore({ db: fdb, clock });
+      c.register(counterAdapter());
+      const a = c.create('counter', {}, null);
+      const P = { gameId: 'counter', roomId: a.roomId, seatId: 'X' };
+      for (let i = 0; i < 20; i++) c.command(P, env(a.roomId, `w${i}`, 1 + i, 'inc'));
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      c.command(P, env(a.roomId, 'close', 0, 'close'));
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      // 삭제(purge)도 마찬가지
+      c.command(P, env(a.roomId, 'p', 0, 'markPurge'));
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      expect(c.tick().purged).toHaveLength(1);
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      c.close();
+      fdb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('N2: 체크포인트는 기다리지 않는다(busy_timeout을 잠시 0으로) — 다른 연결이 읽고 있으면 미완으로 두고 tick마다 다시 시도', async () => {
+    // 재검증 재현 verify-server/s_atomic 5번: 다른 연결이 읽기 트랜잭션을 잡고 있으면 닫기가 busy_timeout(5초)만큼 멈췄고,
+    // 체크포인트가 끝나지 못해도 다음 종료·삭제 때까지 다시 시도하지 않았다
+    const { mkdtempSync, rmSync, statSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wm-core-busy-'));
+    try {
+      const file = join(dir, 'core.sqlite');
+      const fdb = new DatabaseSync(file);
+      fdb.exec('PRAGMA journal_mode = WAL');
+      fdb.exec('PRAGMA secure_delete = ON');
+      fdb.exec('PRAGMA busy_timeout = 5000');
+      const c = createRoomCore({ db: fdb, clock });
+      c.register(counterAdapter());
+      const a = c.create('counter', {}, null);
+      const P = { gameId: 'counter', roomId: a.roomId, seatId: 'X' };
+      for (let i = 0; i < 20; i++) c.command(P, env(a.roomId, `w${i}`, 1 + i, 'inc'));
+      const reader = new DatabaseSync(file);
+      reader.exec('BEGIN');
+      reader.prepare('SELECT COUNT(*) AS n FROM core_rooms').get();
+      const t0 = performance.now();
+      expect(c.command(P, env(a.roomId, 'close', 0, 'close')).outcome.status).toBe('accepted');
+      expect(performance.now() - t0).toBeLessThan(1000); // 전: 약 5000ms
+      expect(Number(fdb.prepare('PRAGMA busy_timeout').get()?.timeout)).toBe(5000); // 되돌려 놓았다
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0); // 읽기 때문에 비우지 못함(미완)
+      const t1 = performance.now();
+      c.tick(); // 아직 읽는 중: 다시 시도하되 기다리지 않는다
+      expect(performance.now() - t1).toBeLessThan(1000);
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      reader.exec('COMMIT');
+      reader.close();
+      c.tick(); // 닫거나 지운 방이 없어도 미완 체크포인트를 다시 시도
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      // 끝난 뒤에는 표시가 지워져 평소 tick은 체크포인트를 하지 않는다(WAL이 다시 쌓여도 그대로)
+      const b = c.create('counter', {}, null);
+      c.command({ gameId: 'counter', roomId: b.roomId, seatId: 'X' }, env(b.roomId, 'b1', 1, 'inc'));
+      c.tick();
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      c.close();
+      fdb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
