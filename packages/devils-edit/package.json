@@ -9,6 +9,10 @@
     "./text": "./src/text.ts",
     "./config": "./src/config.ts",
     "./rules": "./src/engine/rules.ts",
-    "./client-safe": "./src/client-safe.ts"
+    "./client-safe": "./src/client-safe.ts",
+    "./adapter": "./src/adapter.ts"
+  },
+  "dependencies": {
+    "@de/room-core": "*"
   }
 }
