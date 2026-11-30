@@ -7,14 +7,20 @@
  * 핵심 규칙
  *  1. 방 코드(code)는 빈 좌석에 앉을 권리일 뿐 좌석 소유권이 아니다.
  *     좌석으로 돌아오는 유일한 수단은 서버가 발급한 좌석별 reconnectKey다(서버는 해시만 저장).
- *  2. 명령 처리 순서: (봉투 검증) → BEGIN IMMEDIATE → **중복 확인** → 방 존재 확인
+ *  2. 명령 처리 순서: (봉투 검증) → BEGIN IMMEDIATE → **중복 확인**(같은 commandId인데 저장된 type이 다르면
+ *     RoomError COMMAND_ID_REUSED, 저장 안 함) → 방 존재 확인 → 좌석당 저장 명령 상한(MAX_COMMANDS_PER_SEAT, 넘으면
+ *     RoomError TOO_MANY_COMMANDS, 저장 안 함) → (필요 시) 닫힌 방 판정(adapter.isClosed → ROOM_CLOSED 거절)
  *     → (필요 시) 버전 검사 → 어댑터 처리(SAVEPOINT) → 버전+1 → 결과 저장 → COMMIT → 좌석별 뷰 발행.
- *     중복 여부는 버전 검사보다 먼저 확인한다.
+ *     중복 여부는 버전 검사보다 먼저 확인한다. 닫힌 방 판정도 버전 검사보다 먼저다(늦게 온 전송은 STALE이 아니라 ROOM_CLOSED).
  *  3. 같은 좌석·같은 commandId 재전송에는 처음 처리한 CommandOutcome을 그대로(duplicate=true) 돌려준다.
  *     수락·거절 모두 최종 결과로 저장한다. 거절된 명령을 다시 시도하려면 클라이언트가 새 commandId를 쓴다.
  *  4. 발신 좌석은 접속 세션에서 확인한다. 봉투(payload)에 적힌 좌석은 믿지 않는다.
  *  5. 뷰는 좌석(역할)별로 서버에서 만든다. 상대의 숨은 정보를 내려보낸 뒤 화면에서 가리지 않는다.
  *  6. 게임별 비밀 상태·타이머·보관 기한은 어댑터가 소유한다. 게임 테이블은 gameId 기반 접두사로 분리한다.
+ *  7. 방이 닫히면(어댑터 commit의 closesRoom, tick의 closed) core는 같은 트랜잭션에서 그 방의 저장된 결과를
+ *     {commandId, type, status, code, versionAfter, at}로 줄인다(receipt·detail·message 제거). 닫는 명령 자신의 결과는
+ *     그 뒤에 저장한다. 방을 닫거나 지운 트랜잭션을 커밋한 뒤에는 트랜잭션 밖에서 WAL 체크포인트(TRUNCATE)를 실행해
+ *     지운 행의 바이트가 WAL에 남지 않게 한다(DB는 secure_delete=ON으로 연다).
  */
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -23,6 +29,9 @@ export type SeatId = string;
 export interface Clock {
   now(): number;
 }
+
+/** 좌석당 저장 명령 상한(같은 방). 넘으면 RoomError TOO_MANY_COMMANDS(저장 안 함) */
+export const MAX_COMMANDS_PER_SEAT = 2000;
 
 /** 공통 명령 봉투 */
 export interface CommandEnvelope<P = unknown> {
@@ -116,6 +125,8 @@ export type AdapterResult<R = unknown> =
        * 그래야 그런 변경 때문에 상대의 유효한 전송이 STALE_VERSION으로 튕기지 않는다.
        */
       bumpVersion?: boolean;
+      /** true면 이 명령으로 방이 닫혔다(종료). core가 그 방의 저장된 결과를 줄인다(핵심 규칙 7). */
+      closesRoom?: boolean;
     }
   | { kind: 'reject'; code: string; message: string; detail?: unknown };
 
@@ -143,15 +154,21 @@ export interface GameAdapter<V = unknown, R = unknown> {
   onSeatJoined(tx: Tx, meta: RoomMeta, seatId: SeatId, now: number): void;
   /** true면 expectedVersion이 현재 방 버전과 같아야 처리한다 */
   requiresFreshVersion(type: string): boolean;
+  /**
+   * 선택. true면 방이 닫혔다(종료·서버 시각 만료). core는 새 버전이 필요한 명령을 버전 검사 전에
+   * ROOM_CLOSED로 거절한다(결과 저장). 없으면 버전 검사 뒤 어댑터가 판단한다.
+   */
+  isClosed?(tx: Tx, meta: RoomMeta, now: number): boolean;
   /** 결정만 하고 쓰기는 commit일 때만 하는 것이 원칙이다. 그래도 core는 reject 시 SAVEPOINT로 되돌린다. */
   handle(tx: Tx, ctx: CommandContext, type: string, payload: unknown): AdapterResult<R>;
   /** 좌석별 뷰. 그 좌석에 허용된 정보만 담는다. */
   view(db: DatabaseSync, meta: RoomMeta, seatId: SeatId, now: number): V;
   /**
    * 주기 호출(트랜잭션 안). 만료 등으로 상태가 바뀐 방(changed: core가 버전+1 후 뷰 발행)과
-   * 완전 삭제할 방(purge: core가 purgeRoom 호출 후 core 행 삭제)을 돌려준다.
+   * 완전 삭제할 방(purge: core가 purgeRoom 호출 후 core 행 삭제), 이번에 닫힌 방(closed: core가 저장된 결과를 줄임,
+   * 핵심 규칙 7)을 돌려준다.
    */
-  tick(tx: Tx, now: number): { changed: string[]; purge: string[] };
+  tick(tx: Tx, now: number): { changed: string[]; purge: string[]; closed?: string[] };
   /** 게임 테이블에서 방의 모든 행 삭제 */
   purgeRoom(tx: Tx, roomId: string): void;
 }
@@ -172,7 +189,11 @@ export interface RoomCoreApi {
   close(): void;
 }
 
-/** room-core 오류(입장·복귀 등 명령 외 요청). code 예: ROOM_NOT_FOUND, ROOM_FULL, BAD_KEY, BAD_REQUEST, UNKNOWN_GAME */
+/**
+ * room-core 오류(입장·복귀 등 명령 외 요청, 저장하지 않는 명령 오류).
+ * code 예: ROOM_NOT_FOUND, ROOM_FULL, ROOM_CLOSED, BAD_KEY, BAD_REQUEST, UNKNOWN_GAME, COMMAND_ID_REUSED, TOO_MANY_COMMANDS.
+ * 전송 계층은 여기에 RATE_LIMITED(빈도·연결 수 제한)를 더한다.
+ */
 export class RoomError extends Error {
   constructor(
     public readonly code: string,

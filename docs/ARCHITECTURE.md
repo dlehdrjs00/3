@@ -302,3 +302,49 @@ allowDictOverride?: boolean, presence?: (roomId) => ReadonlySet<Seat> }) : GameA
 - **사전 내용 지문**: `WMView.dictHash`(= `dict/fingerprint.ts`의 `dictFingerprint(def)`, 키 정렬 JSON의 FNV-1a 두 줄, 16자 16진수).
   클라이언트는 방 뷰의 `dictHash`가 자기 번들의 지문과 다르면 "화면의 사전이 서버와 달라요. 새로 고침해 주세요" 안내를 띄운다(서버가 최종 권한이므로 발송은 막지 않는다).
 - **허용 정책(우회 아님)**: 한 글자 무료어를 띄어 늘어놓은 쪼개기(`마 음`, `어 제` …), 띄어 쓴 숫자 말장난(`4랑 해`, `1004`), 기능 용언 뒤 보조용언(`해 줘`). `tests/bypass.test.ts`가 정확히 이 목록만 허용함을 고정한다.
+
+## 9. 4단계 결정: 독립 검토 반영 (팀장)
+
+서버 독립 검토(S1~S14), 클라이언트 독립 검토(C1~C18), 인계 문서 담당 발견(H1~H11)을 받아들인다.
+계약 변경은 `packages/room-core/src/contracts.ts` 핵심 규칙 2·7, `MAX_COMMANDS_PER_SEAT`, `AdapterResult.closesRoom`, `GameAdapter.isClosed`·`tick().closed`,
+`packages/word-mass/src/contracts.ts`의 `MAX_MESSAGES_PER_ROOM`·`MESSAGE_LIMIT`에 반영했다.
+
+### 9.1 서버
+
+- **S1 파일 잔존 원문**: `openDb`에서 `PRAGMA secure_delete = ON`. room-core는 방을 닫거나(종료·만료) 지운(purge) 트랜잭션을 커밋한 뒤, 트랜잭션 밖에서 `PRAGMA wal_checkpoint(TRUNCATE)`를 실행한다(WAL일 때).
+- **S2 종료 뒤 명령 기록 축소**: `AdapterResult` commit에 `closesRoom?: boolean`, 어댑터 `tick` 반환에 `closed?: string[]`를 더한다.
+  room-core는 같은 트랜잭션에서 그 방의 `core_commands.outcome_json`을 `{commandId, type, status, code, versionAfter, at}`로 줄인다(receipt·detail·message 제거).
+  닫는 명령 자신의 outcome은 그 뒤에 저장한다(영수증=집계, 24시간 뒤 삭제). 종료 뒤 같은 commandId 재전송은 축소된 outcome을 돌려준다(receipt 없음).
+- **S3 숨김 부채널**: 전송 계층(ws.ts)은 연결마다 마지막으로 보낸 뷰의 지문(serverNow 제외)을 기억하고, 같으면 재발행하지 않는다. cmdResult의 뷰는 그대로 보낸다.
+- **S4·S5 대입·자원 고갈**(전송 계층, `startServer` 옵션 `limits`로 조정 가능, 기본값):
+  - IP당 동시 연결 50, 연결당 명령·요청 토큰 버킷(용량 20, 초당 5) → 넘으면 오류 `RATE_LIMITED`(저장 안 함, 클라이언트는 잠시 뒤 같은 commandId로 재시도).
+  - IP당 방 생성 10분에 20개 → `RATE_LIMITED`.
+  - join 실패(ROOM_NOT_FOUND·ROOM_FULL·ROOM_CLOSED)는 IP당 1분에 10회까지. 넘으면 그 IP의 join은 창이 지날 때까지 조회 없이 `RATE_LIMITED`, 연결당 실패 20회면 연결을 닫는다.
+  - room-core: 좌석당 저장 명령 2000개 상한(`MAX_COMMANDS_PER_SEAT`) → 넘으면 오류 `TOO_MANY_COMMANDS`(저장 안 함).
+  - 역방향 프록시 뒤에서는 IP가 하나로 보이므로 README에 한 호스트·LAN 배치 전제를 적는다.
+- **S6 메시지 폭주**: 방당 메시지 300개 상한 → send 거절 `MESSAGE_LIMIT`(새 WMRejectCode). 위 토큰 버킷이 빈도를 막는다.
+- **S7**: 종료 처리(finalize)는 사전을 불러오지 못해도 원문·원장·손 내밀기·잔액 행을 반드시 지운다(집계는 id 대체).
+- **S8**: 옛 방에 새 판 방 id를 저장한다(`rematch_room_id`). 새 판 방이 지워지면 옛 방의 새 판 정보를 비우고 뷰를 다시 발행하며, `REMATCH_EXISTS`는 새 판 방이 아직 있을 때만 낸다.
+- **S9 숨김 정책**: 받은 사람이 숨긴 (요청자, 낱말)은 그 판 동안 숨김이 유지된다(거두고 같은 낱말로 다시 내밀어도 숨김). 다른 낱말로 내밀면 보인다. 숨김 기록도 종료 때 지운다.
+- **S10**: `GameAdapter.isClosed?(tx, meta, now): boolean`. room-core는 중복 확인 뒤·버전 검사 전에 이것이 true이고 새 버전이 필요한 명령이면 `ROOM_CLOSED`로 거절한다.
+- **S11**: 같은 좌석의 같은 commandId인데 저장된 type과 다르면 오류 `COMMAND_ID_REUSED`(저장 안 함).
+- **S12**: 거절 detail에는 사전에 있는 표제어 id만 담는다(없으면 생략).
+- **S13**: `ledger/pure.ts`는 `Object.hasOwn`으로만 잔액을 읽고, 잔액 객체는 null-prototype이다.
+- **S14**: create·join·resume의 gameId·code·roomId·reconnectKey가 문자열이 아니면 `BAD_REQUEST`.
+- 전송 계층 오류 코드 목록에 `RATE_LIMITED`, `TOO_MANY_COMMANDS`, `COMMAND_ID_REUSED`를 더한다. 클라이언트는 각각 한국어 안내를 보이고 초안을 유지한다.
+- **보안 헤더(C18)**: 서버 정적 응답에 `Content-Security-Policy: default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. Vite 개발 서버에는 걸지 않는다(개발 중 인라인 스타일 주입).
+
+### 9.2 클라이언트
+
+- **C1** 보내지 못한 create·join은 화면을 떠나면 취소하고(`Connection.cancel`), 15초 안에 연결되지 않으면 실패로 알려 다시 누르게 한다. 홈·입장 화면에도 연결 상태를 보인다. 입장은 화면이 살아 있을 때만 좌석을 저장한다.
+- **C2** 새 메시지를 넣기 전에 '맨 아래 근처였는가'를 잰다. **C3** 열린 대화상자는 화면 해제·라우팅 때 모두 닫는다. **C4·C11** 서버 시각으로 시간이 끝나면 연결이 끊겨 있어도 원문 목록과 손 내밀기를 화면에서 지우고 "연결되면 집계 영수증을 보여 드려요"로 바꾼다.
+- **C5** 화면 해제 때 리스너를 모두 떼고, 원문을 키로 쓰는 캐시는 방 화면이 끝나거나 종료되면 비운다. **C6** 키보드 조작 뒤 포커스를 잃지 않는다(전송 중에는 `aria-disabled`, 보낸 뒤 입력칸).
+- **C7** 고칠 수 있는 칩은 버튼으로 노출하고 상태 글자가 접근 가능한 이름이 된다. **C8** 연결 배너는 상태가 바뀔 때만 읽히고, 다시 연결 버튼은 재사용한다. `announce`는 앞선 알림을 버리지 않고 잇는다.
+- **C9** 백오프 횟수는 resume이 성공(joined)하거나 몇 초 안정적으로 열려 있을 때만 초기화한다. **C10** 자동 확인은 메시지가 길어도 화면의 충분한 부분을 차지하면 본 것으로 친다.
+- **C12** 저장된 낱말 카드는 줄 단위로 검증하고 틀린 카드는 버린다. **C13** 시작 전에 지워진 방은 그에 맞는 문구. **C14** IME 조합 중에 보내기 버튼을 누르면 먼저 조합을 확정한다.
+- **C15** 새 판 요청 중 연결이 끊기면 "새 판이 열렸는지 확인 중"으로 두고, 다시 연결된 뒤 내 좌석 키가 없는 새 판을 '상대가 연 것'으로 단정하지 않는다. **C16** 좌석이 없는 방 화면에서는 연결을 놓는다. **C17** 비대화형 요소의 aria-label 대신 보이는 글자·sr-only.
+- **H1** `<dialog>` 대체 경로에서도 닫기·close 이벤트가 동작한다. **H8** 종료 화면에 대화 시작 시각과 대화 시간을 보인다. **H9** 홈 문구는 실제 버튼 위치와 맞춘다.
+- **새 오류 코드**: `RATE_LIMITED`(잠시 뒤 같은 commandId로 자동 재시도), `TOO_MANY_COMMANDS`, `COMMAND_ID_REUSED`, `MESSAGE_LIMIT`에 한국어 안내, 초안 유지. STALE_VERSION 안내에는 서버 문구를 덧붙이지 않는다.
+- **받은 낱말 칩**은 `formOptions[0]`(대화용 기본 선택지, 예: 먹어)을 넣는다. 5장의 '기본형'은 이 뜻으로 읽는다.
+- **H5** 비보안 컨텍스트(LAN IP 접속과 같은 조건)에서 E2E 한 판(만들기·입장·보내기·링크 복사 대체 경로)을 돌린다.

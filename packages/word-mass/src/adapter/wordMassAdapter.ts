@@ -88,6 +88,7 @@ const MSG: Record<WMRejectCode, string> = {
   SIGNAL_ACTIVE: '이미 손을 내밀고 있어요. 먼저 거둔 뒤 다시 내밀어 주세요.',
   NO_SIGNAL: '거두거나 숨길 손 내밀기가 없어요.',
   UNKNOWN_SEQ: '확인할 수 있는 받은 메시지가 아니에요.',
+  MESSAGE_LIMIT: '이 방은 메시지 수 상한(300개)에 닿았어요. 대화를 끝내고 새 판을 열어 주세요.',
 };
 
 type Live = 'lobby' | 'active' | 'expired' | 'ended';

@@ -22,6 +22,8 @@ export const RETENTION_MS = 24 * 60 * 60 * 1000;
 export const PRACTICE_MS = 60 * 1000;
 /** 한 메시지 최대 글자 수(정규화 후, UTF-16 길이) */
 export const MAX_TEXT_LEN = 200;
+/** 방당 메시지 상한. 넘으면 send는 MESSAGE_LIMIT로 거절(20분에 300개면 대화에는 충분하고, 뷰 크기를 묶는다) */
+export const MAX_MESSAGES_PER_ROOM = 300;
 /** 모든 이동 표제어의 초기 지급량(좌석별)과 총량 */
 export const INITIAL_PER_SEAT = 1;
 export const TOTAL_PER_LEXEME = 2;
@@ -357,7 +359,8 @@ export type WMRejectCode =
   | 'UNKNOWN_LEXEME'
   | 'SIGNAL_ACTIVE' // 이미 손 내밀기 중
   | 'NO_SIGNAL'
-  | 'UNKNOWN_SEQ';
+  | 'UNKNOWN_SEQ'
+  | 'MESSAGE_LIMIT'; // 방당 메시지 상한(MAX_MESSAGES_PER_ROOM)에 닿음
 
 export interface Shortage {
   lexemeId: string;
