@@ -83,11 +83,22 @@ export type ServerMessage<V = unknown> =
   | { t: 'receipt'; receipt: CommandReceipt<V>; serverNow: number }
   /** 상태가 커밋될 때마다(또는 접속 직후) 그 좌석의 뷰를 발행 */
   | { t: 'state'; version: number; view: V; serverNow: number }
-  | { t: 'export'; reqId: string; data: unknown }
+  /** data가 null이면 내보내기 실패(게임이 지원하지 않거나 오류) */
+  | { t: 'export'; reqId: string; data: unknown | null }
   | { t: 'pong'; clientTime: number; serverNow: number }
   /** 같은 좌석이 다른 연결에서 복귀하면 이전 연결은 이 메시지를 받고 닫힌다 */
   | { t: 'replaced'; message: string }
-  | { t: 'error'; code: string; message: string };
+  | { t: 'error'; code: ServerErrorCode; message: string };
+
+/** {t:'error'} 코드 (연결 수준 오류) */
+export type ServerErrorCode =
+  | 'bad-json'
+  | 'bad-message'
+  | 'too-large'
+  | 'no-session'
+  | 'rate-limited'
+  | 'internal'
+  | 'room-expired';
 
 export type JoinErrorCode =
   | 'unknown-game'
@@ -97,7 +108,8 @@ export type JoinErrorCode =
   | 'bad-nickname'
   | 'bad-key'
   | 'bad-request'
-  | 'rate-limited';
+  | 'rate-limited'
+  | 'internal';
 
 /* ───────────────────────── 게임 어댑터 ───────────────────────── */
 

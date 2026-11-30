@@ -4,6 +4,8 @@ import type { CaseCard } from '../types';
  * 사건 1 · 지갑과 설거지 (기준 장면 E1의 사건 — 통합 책임자 고정)
  *  - wd-q1 '어제 설거지 네가 했어?' / wd-q2 '내 지갑에 손댄 것도?' 는 기준 장면 원문이므로 바꾸지 말 것.
  *  - 변형 wd-v1 은 기준 장면용 (설거지 = 참, 지갑 = 거짓, 영수증 = 거짓).
+ *  - 준호(B)의 연타 덫 쌍: wd-q7 '분리수거 네가 했어?' + wd-q5 '영수증도 네가 버렸어?'
+ *    (모든 변형에서 준호에게 '응'이 나오는 곁가지 질문이 하나 이상 있다)
  */
 export const walletDishes: CaseCard = {
   id: 'wallet-dishes',
@@ -30,7 +32,7 @@ export const walletDishes: CaseCard = {
     { id: 'wd-q2', askedBy: 'A', text: '내 지갑에 손댄 것도?', factId: 'wallet_B', yesWhen: true },
     { id: 'wd-q3', askedBy: 'A', text: '어젯밤 집에 있었어?', factId: 'home_B', yesWhen: true },
     { id: 'wd-q4', askedBy: 'A', text: '편의점 다녀왔어?', factId: 'store_B', yesWhen: true },
-    { id: 'wd-q5', askedBy: 'B', text: '영수증 네가 버렸어?', factId: 'receipt_A', yesWhen: true },
+    { id: 'wd-q5', askedBy: 'B', text: '영수증도 네가 버렸어?', factId: 'receipt_A', yesWhen: true },
     { id: 'wd-q6', askedBy: 'B', text: '어제 장 봤어?', factId: 'shopping_A', yesWhen: true },
     { id: 'wd-q7', askedBy: 'B', text: '분리수거 네가 했어?', factId: 'recycle_A', yesWhen: true },
     { id: 'wd-q8', askedBy: 'B', text: '지갑 식탁에 뒀어?', factId: 'table_A', yesWhen: true },
@@ -64,8 +66,8 @@ export const walletDishes: CaseCard = {
     },
     {
       id: 'wd-v2',
-      note: '둘 다 결백, 준호는 밤새 밖에 있었다',
-      values: { receipt_A: false, wallet_B: false, dishes_B: false, home_B: false, store_B: true, shopping_A: false, recycle_A: false, table_A: false },
+      note: '둘 다 결백, 준호는 밤새 밖에 있었다 (민지는 분리수거만 함 → 준호의 덫 재료)',
+      values: { receipt_A: false, wallet_B: false, dishes_B: false, home_B: false, store_B: true, shopping_A: false, recycle_A: true, table_A: false },
     },
     {
       id: 'wd-v3',

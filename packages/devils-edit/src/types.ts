@@ -397,13 +397,19 @@ export interface QuestionCardView {
 
 export interface FactView {
   id: string;
+  /** 이 변형에서 성립하는 문장: value가 참이면 trueText, 거짓이면 falseText */
   text: string;
+  /** 그 사실의 참/거짓 (쟁점 진위는 issue가 있는 사실의 value) */
   value: boolean;
   /** 이 사실이 어느 쟁점의 진위인지 */
   issue: Role | null;
 }
 
-/** 공방 입력 제약 (서버가 계산해 배역에게만 보냄; 클라이언트 사전 검증용, 최종 판정은 서버) */
+/**
+ * 공방 입력 제약 (서버가 계산해 배역에게만 보냄; 클라이언트 사전 검증용, 최종 판정은 서버)
+ * 기준 턴: 내 턴이면 현재 턴, 아니면 "나의 다음 턴"(초안 사전 검증용, isMyTurn=false·submitted=false).
+ * 상대 턴 동안 내 대기열이 늘어날 수 있으므로 매 뷰마다 다시 계산된다.
+ */
 export interface ComposerConstraints {
   isMyTurn: boolean;
   /** 이번 턴에 이미 제출함 */
@@ -522,6 +528,10 @@ export interface RevealView {
   myRevisedApology: Apology | null;
   score: RoundScore | null;
   ranked: boolean;
+  /** 공개 후 두 배역의 질문 카드 */
+  questions: { A: QuestionCardView[]; B: QuestionCardView[] };
+  /** 공개 후 자원 사용 (공방이 시작되지 않았으면 null) */
+  resources: { tokensLeft: { A: number; B: number }; questionsAsked: { A: number; B: number } } | null;
 }
 
 export interface RoundView {

@@ -1,0 +1,1179 @@
+{
+  "generatedAt": "2026-11-30T07:30:14.970Z",
+  "environment": {
+    "tool": "Playwright (Chromium 에뮬레이션)",
+    "note": "실기기 아님 — 뷰포트·터치·모바일 플래그 에뮬레이션",
+    "deviceScaleFactor": 1
+  },
+  "base": "http://127.0.0.1:38287",
+  "devices": [
+    {
+      "name": "pixel7-portrait",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "isMobile": true,
+      "hasTouch": true
+    },
+    {
+      "name": "pixel7-landscape",
+      "viewport": {
+        "width": 915,
+        "height": 412
+      },
+      "isMobile": true,
+      "hasTouch": true
+    },
+    {
+      "name": "ipad-portrait",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "isMobile": true,
+      "hasTouch": true
+    },
+    {
+      "name": "ipad-landscape",
+      "viewport": {
+        "width": 1180,
+        "height": 820
+      },
+      "isMobile": true,
+      "hasTouch": true
+    }
+  ],
+  "fixtures": [
+    "home",
+    "lobby",
+    "briefing-role-tutorial",
+    "briefing-juror",
+    "debate-role-myturn",
+    "debate-role-waiting",
+    "debate-role-burst",
+    "debate-juror",
+    "cut-role",
+    "cut-juror",
+    "jury-juror",
+    "jury-juror-overlap",
+    "jury-role",
+    "reveal",
+    "reveal-incomplete",
+    "ended"
+  ],
+  "durationMs": 69818,
+  "summary": {
+    "screenshots": 64,
+    "failed": 0,
+    "keyboardSmoke": true,
+    "interactionShots": "3/3"
+  },
+  "results": [
+    {
+      "fixture": "home",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/home-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "lobby",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/lobby-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-role-tutorial",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/briefing-role-tutorial-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-juror",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/briefing-juror-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-myturn",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/debate-role-myturn-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-waiting",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/debate-role-waiting-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-burst",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/debate-role-burst-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-juror",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/debate-juror-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-role",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/cut-role-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 18,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-juror",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/cut-juror-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/jury-juror-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror-overlap",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/jury-juror-overlap-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-role",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/jury-role-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/reveal-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 14,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal-incomplete",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/reveal-incomplete-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "ended",
+      "device": "pixel7-portrait",
+      "file": "artifacts/screens/ended-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "home",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/home-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "lobby",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/lobby-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-role-tutorial",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/briefing-role-tutorial-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-juror",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/briefing-juror-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-myturn",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/debate-role-myturn-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-waiting",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/debate-role-waiting-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-burst",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/debate-role-burst-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-juror",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/debate-juror-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-role",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/cut-role-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 18,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-juror",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/cut-juror-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/jury-juror-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror-overlap",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/jury-juror-overlap-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-role",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/jury-role-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/reveal-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 14,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal-incomplete",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/reveal-incomplete-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "ended",
+      "device": "pixel7-landscape",
+      "file": "artifacts/screens/ended-pixel7-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 915,
+        "innerWidth": 915,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "home",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/home-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "lobby",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/lobby-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-role-tutorial",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/briefing-role-tutorial-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-juror",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/briefing-juror-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-myturn",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/debate-role-myturn-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-waiting",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/debate-role-waiting-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-burst",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/debate-role-burst-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-juror",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/debate-juror-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-role",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/cut-role-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 18,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-juror",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/cut-juror-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/jury-juror-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror-overlap",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/jury-juror-overlap-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-role",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/jury-role-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/reveal-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 14,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal-incomplete",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/reveal-incomplete-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "ended",
+      "device": "ipad-portrait",
+      "file": "artifacts/screens/ended-ipad-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "home",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/home-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "lobby",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/lobby-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-role-tutorial",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/briefing-role-tutorial-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "briefing-juror",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/briefing-juror-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-myturn",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/debate-role-myturn-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-waiting",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/debate-role-waiting-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-role-burst",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/debate-role-burst-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "debate-juror",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/debate-juror-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-role",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/cut-role-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 18,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "cut-juror",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/cut-juror-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/jury-juror-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-juror-overlap",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/jury-juror-overlap-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "jury-role",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/jury-role-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/reveal-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 14,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "reveal-incomplete",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/reveal-incomplete-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "fixture": "ended",
+      "device": "ipad-landscape",
+      "file": "artifacts/screens/ended-ipad-landscape.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 1180,
+        "innerWidth": 1180,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    }
+  ],
+  "keyboardSmoke": {
+    "ok": true,
+    "steps": [
+      {
+        "step": "Tab → 연타 토글",
+        "ok": true
+      },
+      {
+        "step": "Space → 연타 켬",
+        "ok": true
+      },
+      {
+        "step": "Tab → 줄 2 자유 입력",
+        "ok": true
+      },
+      {
+        "step": "글자 수 표시",
+        "ok": true,
+        "detail": "9/15"
+      },
+      {
+        "step": "IME 조합 중 Enter → 전송 안 함",
+        "ok": true
+      },
+      {
+        "step": "Enter → submitTurn 전송 (답 + 자유 줄)",
+        "ok": true,
+        "detail": "[픽스처] command submitTurn {\"turnIndex\":4,\"lines\":[{\"kind\":\"answer\"},{\"kind\":\"free\",\"text\":\"설거지는 내가 함\"}]}"
+      },
+      {
+        "step": "토스트 표시",
+        "ok": true,
+        "detail": "✔픽스처 모드: 'submitTurn' 명령을 보냈어요 (서버 없음).✕"
+      },
+      {
+        "step": "Tab → 발췌 목록",
+        "ok": true
+      },
+      {
+        "step": "↓ + Enter → 시작 줄 선택",
+        "ok": true,
+        "detail": "cut-opt-2"
+      }
+    ],
+    "consoleErrors": []
+  },
+  "interactionShots": [
+    {
+      "name": "cut-role-selected-pixel7-portrait",
+      "file": "artifacts/screens/cut-role-selected-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      }
+    },
+    {
+      "name": "tutorial-step3-pixel7-portrait",
+      "file": "artifacts/screens/tutorial-step3-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      }
+    },
+    {
+      "name": "jury-ballot-filled-pixel7-portrait",
+      "file": "artifacts/screens/jury-ballot-filled-pixel7-portrait.png",
+      "ok": true,
+      "consoleErrors": [],
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      }
+    }
+  ]
+}

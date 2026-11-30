@@ -3,6 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "dependencies": { "preact": "^11.2.0", "@de/devils-edit": "*", "@de/room-core": "*" }
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "cd ../.. && vitest run apps/client",
+    "shots": "node scripts/shots.mjs"
+  },
+  "dependencies": {
+    "preact": "^11.2.0",
+    "@de/devils-edit": "*",
+    "@de/room-core": "*"
+  }
 }

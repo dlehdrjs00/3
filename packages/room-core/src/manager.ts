@@ -290,7 +290,7 @@ export class RoomManager {
       );
     } catch (err) {
       this.log.error('방 생성 실패', gameId, err);
-      return fail('bad-request', MSG.createFailed);
+      return fail('internal', MSG.createFailed);
     }
     this.rooms.set(room.roomId, room);
     this.roomsByCode.set(codeKey(gameId, room.roomCode), room);
@@ -343,7 +343,7 @@ export class RoomManager {
       this.log.error('입장 처리 실패', gameId, room.roomId, err);
       this.restoreState(room);
       this.flush();
-      return fail('bad-request', MSG.joinFailed);
+      return fail('internal', MSG.joinFailed);
     }
     this.publish(room, now);
     const session = this.attach(room, seatId, sink);
@@ -829,7 +829,7 @@ export class RoomManager {
       if (!res.ok) return fail(res.code, res.message);
     } catch (err) {
       this.log.error('adapter.canJoin 예외', room.gameId, room.roomId, err);
-      return fail('bad-request', MSG.joinFailed);
+      return fail('internal', MSG.joinFailed);
     }
     return null;
   }
