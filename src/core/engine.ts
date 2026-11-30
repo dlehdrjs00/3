@@ -199,6 +199,9 @@ function fmt(x: number): string {
   return x.toFixed(2);
 }
 
+/** 교대 실패 안내 전용(판정 값 아님, RULES 상수 아님): 연결 장치 IoU 가 모든 지정 서브포즈에서 이보다 작으면 '거의 안 겹침'(D1) */
+const HINT_DEVICE_IOU_NEAR_ZERO = 0.05;
+
 /**
  * 교대 실패 안내(R-5.8·R-12.6): 장치 그림자 IoU 가 모자란 교대에서, 부위 창 W 에 그림자가 닿은 비고정 작동기를
  * 박 시작 상태(prev — 장치 마스크·신호 계산과 같은 기준, R-6.2·R-12.6)로 셋으로 나눠 짚는다.
@@ -206,11 +209,21 @@ function fmt(x: number): string {
  *     모양이 안 맞았다 → 바퀴 주기·위상·장치 자리(레일·칸)를 확인.
  *  b) 바퀴가 멈춘 장치: 래치 아닌 신호만 걸렸고 그 바퀴가 모두 박 시작에 멈춰 있음 — 그림자가 제자리에 얼어 있다 → 바퀴 가동.
  *  a) 연결 안 된 장치(신호 0개): 장치 마스크에서 빠진다(R-12.6) → 그 장치로 교대하려면 못·캠 연결.
- *     단 c 가 하나라도 있으면 a 는 넣지 않는다 — 마스크에서 이미 빠진 예비 장치는 실패 원인이 아니다(O-9).
+ *     c 가 하나라도 있으면 원칙적으로 a 는 넣지 않는다 — 마스크에서 이미 빠진 예비 장치는 실패 원인이 아니다(O-9, 예: wrongPhase
+ *     + 예비 턱 부채 → 장치 IoU q1 0.13, 가동 중인 집게만 짚음).
+ *     예외(6단계 D1, O-9 반례 T1): 교대의 장치 IoU(연결 장치 합집합, R-12.6 — 교대 판정 때 잰 지정 서브포즈 값 dev)가 **모든**
+ *     지정 서브포즈에서 HINT_DEVICE_IOU_NEAR_ZERO(0.05) 미만이면, 연결된 장치가 목표와 거의 겹치지 않는다 — 못·캠을 엉뚱한 장치에
+ *     걸고 맞는 자리의 장치는 연결하지 않았을 수 있으므로 c 가 있어도 a 를 c·b 뒤에 붙인다. 하나라도 0.05 이상이면 a 생략(위 원칙).
  * 꼬리 형식(UI diagnose 가 읽는 계약): ` · {부위} 창 안 장치: {항목 ', '} — {처방 ' / '}`, 항목 순서 c → b → a(같은 종류는 inWin 순),
  * 처방은 항목 종류 순서대로 중복 없이. 짚을 장치가 없으면 ''. 판정은 바꾸지 않는다.
  */
-function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inWin: ReadonlySet<string>): string {
+function stuckDeviceHint(
+  level: LevelData,
+  prev: SimState,
+  partName: string,
+  inWin: ReadonlySet<string>,
+  dev: readonly number[],
+): string {
   const ix = levelIndex(level);
   const running: string[] = [];
   const stopped: string[] = [];
@@ -226,7 +239,9 @@ function stuckDeviceHint(level: LevelData, prev: SimState, partName: string, inW
     else if (sigs.every((sg) => sg.type !== 'latch' && wheelOf(sg.sourceId) !== undefined && !wheelOf(sg.sourceId)!.running))
       stopped.push(`바퀴가 멈춘 ${name}`);
   }
-  const shown = running.length ? [] : unlinked;
+  // a 를 보일지: c 가 없으면 늘, c 가 있으면 연결 장치가 모든 지정 서브포즈에서 목표와 거의 안 겹칠 때만(D1)
+  const nearZero = dev.length > 0 && dev.every((x) => !(x >= HINT_DEVICE_IOU_NEAR_ZERO));
+  const shown = running.length && !nearZero ? [] : unlinked;
   const items = [...running, ...stopped, ...shown];
   if (!items.length) return '';
   const fixes: string[] = [];
@@ -329,7 +344,7 @@ export function stepBeat(
     const hc: HandoverCheck = { actorId: h.actorId, roleId: h.roleId, ok, deviceIoU: dev, roleIoU: rol };
     if (!ok) {
       const devBad = dev.some((x) => !(x >= HANDOVER_IOU_MIN));
-      const hint = devBad ? stuckDeviceHint(level, prev, part?.name ?? role.name, hInWin[k]!) : '';
+      const hint = devBad ? stuckDeviceHint(level, prev, part?.name ?? role.name, hInWin[k]!, dev) : '';
       hc.reason = `${part?.name ?? role.name}: ${reasons.join(', ')}${hint}`;
     }
     return hc;
@@ -525,7 +540,7 @@ export function stepBeat(
           ? `마지막 퇴장 뒤 ${n}박 ${role.name} 큐 실패 — ${role.name} 장치의 모양·위상·주기를 확인하세요`
           : c.moved
             ? `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — 엉뚱한 박에 움직이는 ${role.name} 장치의 주기·위상·못을 확인하세요`
-            : `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — ${role.name} 장치가 직전 자세와 다른 자세로 멈춰 있음: 바퀴 정지·재가동이나 주기 변경으로 필수 박 동작이 빠졌는지 확인하세요`,
+            : `마지막 퇴장 뒤 ${n}박(${role.name} 빈 박) ${josa(role.name, '이/가')} 제자리를 지키지 못함 — ${role.name} 장치가 직전 자세와 다른 자세로 멈춰 있음: 바퀴 정지·재가동·주기 변경이나 장치 옮기기로 필수 박 동작·자세가 어긋났는지 확인하세요`,
       });
     }
   }

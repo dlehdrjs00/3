@@ -425,8 +425,12 @@ kbd {
   flex-direction: column;
   line-height: 1.2;
 }
-.tb-title strong {
+.tb-title strong,
+.tb-title .tb-h1 {
+  margin: 0;
   font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -657,7 +661,8 @@ kbd {
   border-color: rgba(244, 234, 216, 0.25);
   color: var(--ink);
 }
-.panel-title > span:first-child {
+.panel-title > span:first-child,
+.panel-title > .pt-h {
   white-space: nowrap;
   flex: none;
 }
@@ -1910,7 +1915,8 @@ kbd {
 .play.m-narrow .tb-title {
   align-self: end;
 }
-.play.m-narrow .tb-title strong {
+.play.m-narrow .tb-title strong,
+.play.m-narrow .tb-title .tb-h1 {
   font-size: 13.5px;
 }
 .play.m-narrow .gauge {
@@ -2477,4 +2483,21 @@ html.land-phone .play.m-land .overlay:not(.modal) .card {
   .controls {
     gap: 4px;
   }
+}
+
+/* ───────── 6단계 접근성(O-17·O-18) ───────── */
+/* 패널 제목 h2: 예전 span 과 같은 모양(제목 구조만 더함) */
+.panel-title > .pt-h {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+/* 타임라인 줄 묶음(role=row): 상자를 만들지 않아 CSS 격자 배치는 그대로 */
+.tl-row {
+  display: contents;
+}
+/* 화면 진입 때 초점을 받는 제목(tabindex=-1)은 테두리를 그리지 않는다(조작 요소 아님) */
+h1[tabindex='-1']:focus,
+h2[tabindex='-1']:focus {
+  outline: none;
 }

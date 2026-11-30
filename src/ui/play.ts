@@ -81,7 +81,7 @@ import {
 import type { SaveStore } from './save';
 type DisplayOutcomeLike = { boarded: Record<string, boolean | null>; exitBeats: Record<string, number | null> };
 import { drawScreen, type FrameKind, type ScreenFrame } from './screenRender';
-import { cueLabel, diagnoseFailure, holdWhy, previewInfo, previewParts, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
+import { beatAnnouncement, cueLabel, diagnoseFailure, holdWhy, previewInfo, previewParts, stillBoundText, worstCueSubpose, type DiagLine } from './diagnose';
 import { planGoals, type GoalItem } from './goals';
 import { Session } from './session';
 import { MiniTimeline } from './miniTimeline';
@@ -94,6 +94,9 @@ import {
   intentSelectors,
   keyboardFocused,
   rescueOrder,
+  shortcutOf,
+  spaceSteps,
+  STEP_KEY_TEXT,
   trapTarget,
   type ControlId,
   type FocusIntent,
@@ -225,6 +228,14 @@ export class PlayScreen {
   private focusCat: string | null = null;
   /** 다시 그린 뒤 초점을 줄 배우 초상(Esc 로 선택을 풀 때) */
   private focusPortrait: ActorId | null = null;
+  /** 마지막 입력이 키보드였는가(포인터를 누르면 false) — 안내 '박 진행' 단계에서 초점을 '한 박'으로 옮길지(O-13) */
+  private lastKb = false;
+  /** 다음 그리기에서 초점을 '▶ 한 박'으로(안내가 박 진행 단계로 넘어갔고 키보드 사용자일 때) */
+  private focusStepNext = false;
+  /** 마지막으로 스크린리더에 알린 박(박 진행 알림은 하나의 polite 영역 — O-18) */
+  private spokenBeat = -1;
+  /** 무대 뒤 상세 줄을 마지막으로 알린 사용자 선택(끌기 칸·후보·탭한 칸) */
+  private detailKey = '';
   /** 겹침 창을 연 요소(닫으면 초점 복원) — 창 안에서 다른 창을 열면 처음 연 요소를 유지 */
   private overlayReturn: { el: HTMLElement | null; testid: string | null; fallback: 'skip' | 'step' } | null = null;
 
@@ -292,8 +303,9 @@ export class PlayScreen {
       'header',
       { class: 'topbar' },
       home,
-      h('div', { class: 'tb-title' }, h('strong', null, L.title), L.subtitle ? h('span', null, L.subtitle) : null),
-      h('div', { class: 'tb-clock', 'aria-live': 'polite' }, this.elClockTime, this.elClockBeat, this.elClockNext),
+      // 화면 제목 = h1(O-18 heading). 박 진행 알림은 하나의 polite 영역(announceBeat)으로 — 시계는 live 영역이 아님
+      h('div', { class: 'tb-title' }, h('h1', { class: 'tb-h1', 'data-testid': 'play-heading', tabindex: '-1' }, L.title), L.subtitle ? h('span', null, L.subtitle) : null),
+      h('div', { class: 'tb-clock' }, this.elClockTime, this.elClockBeat, this.elClockNext),
       this.elGauge,
     );
 
@@ -313,12 +325,12 @@ export class PlayScreen {
     this.btnGuides = h('button', { class: 'btn toggle small guides-btn', type: 'button', 'aria-pressed': 'false', 'data-testid': 'btn-guides' }, '◌ 목표 윤곽');
     this.btnGuides.addEventListener('click', () => this.setGuides(!this.guides));
     this.elFrameLabel = h('span', { class: 'frame-label' });
-    this.elJudge = h('div', { class: 'judge-line', 'data-testid': 'judge-line', 'aria-live': 'polite' });
+    this.elJudge = h('div', { class: 'judge-line', 'data-testid': 'judge-line' });
     this.elInspect = h('div', { class: 'inspect-bar', hidden: true });
     const screenPanel = h(
       'section',
       { class: 'panel screen-panel', 'aria-label': '관객 스크린', 'data-focus': 'screen' },
-      h('div', { class: 'panel-title slim' }, h('span', null, '관객 스크린'), this.elFrameLabel),
+      h('div', { class: 'panel-title slim' }, h('h2', { class: 'pt-h' }, '관객 스크린'), this.elFrameLabel),
       h('div', { class: 'screen-wrap', style: { aspectRatio: `${L.screen.width} / ${L.screen.height}` } }, this.screenCanvas, this.btnGuides),
       this.elInspect,
       this.elJudge,
@@ -333,11 +345,12 @@ export class PlayScreen {
       'data-testid': 'backstage',
     });
     this.elBsHint = h('span', { class: 'bs-hint' });
-    this.elBsDetail = h('div', { class: 'bs-detail', 'data-testid': 'bs-detail', 'aria-live': 'polite' });
+    // 상세 줄은 live 영역이 아니다 — 사용자가 고른 칸·후보·끌기 설명이 바뀔 때만 하나뿐인 polite 영역(#sr-live)으로 알린다(O-18)
+    this.elBsDetail = h('div', { class: 'bs-detail', 'data-testid': 'bs-detail' });
     const bsPanel = h(
       'section',
       { class: 'panel backstage-panel', 'aria-label': '무대 뒤', 'data-focus': 'backstage' },
-      h('div', { class: 'panel-title slim' }, h('span', null, '무대 뒤', h('span', { class: 'bs-title-more' }, ' · 위에서 본 도면')), h('span', { class: 'spacer' }), this.elBsHint),
+      h('div', { class: 'panel-title slim' }, h('h2', { class: 'pt-h' }, '무대 뒤', h('span', { class: 'bs-title-more' }, ' · 위에서 본 도면')), h('span', { class: 'spacer' }), this.elBsHint),
       h('div', { class: 'bs-wrap' }, this.bsCanvas),
       this.elBsDetail,
     );
@@ -387,9 +400,9 @@ export class PlayScreen {
   }
 
   private buildControls(): HTMLElement {
-    this.btnRewind = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-rewind', 'aria-label': '직전 박 되감기 (Backspace)' }, h('span', { class: 'ico' }, '⏮'), h('span', null, '되감기'));
-    this.btnStep = h('button', { class: 'btn ctl primary', type: 'button', 'data-testid': 'btn-step', 'aria-label': '한 박 진행 (Space)' }, h('span', { class: 'ico' }, '▶'), h('span', null, '한 박'));
-    this.btnPlay = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-play', 'aria-label': '연속 재생 (P)' }, h('span', { class: 'ico' }, '⏵⏵'), h('span', null, '재생'));
+    this.btnRewind = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-rewind', 'aria-label': '직전 박 되감기 (Backspace)', 'aria-keyshortcuts': 'Backspace' }, h('span', { class: 'ico' }, '⏮'), h('span', null, '되감기'));
+    this.btnStep = h('button', { class: 'btn ctl primary', type: 'button', 'data-testid': 'btn-step', 'aria-label': '한 박 진행 (N)', 'aria-keyshortcuts': 'N' }, h('span', { class: 'ico' }, '▶'), h('span', null, '한 박'));
+    this.btnPlay = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-play', 'aria-label': '연속 재생 (P)', 'aria-keyshortcuts': 'P' }, h('span', { class: 'ico' }, '⏵⏵'), h('span', null, '재생'));
     this.btnRewind.addEventListener('click', () => this.rewind());
     this.btnStep.addEventListener('click', () => this.step());
     this.btnPlay.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
@@ -413,7 +426,16 @@ export class PlayScreen {
     const menu = h('button', { class: 'btn ctl', type: 'button', 'data-testid': 'btn-menu', 'aria-label': '메뉴' }, h('span', { class: 'ico' }, '☰'), h('span', null, '메뉴'));
     menu.addEventListener('click', () => this.openMenu());
     this.btnMenu = menu;
-    return h('nav', { class: 'controls', 'aria-label': '진행 조작', 'data-focus': 'controls' }, this.btnRewind, this.btnStep, this.btnPlay, speeds, menu);
+    return h(
+      'nav',
+      { class: 'controls', 'aria-label': '진행 조작', 'data-focus': 'controls' },
+      h('h2', { class: 'sr-only' }, '진행 조작'),
+      this.btnRewind,
+      this.btnStep,
+      this.btnPlay,
+      speeds,
+      menu,
+    );
   }
 
   mount(parent: HTMLElement): void {
@@ -438,6 +460,19 @@ export class PlayScreen {
     const onKey = (e: KeyboardEvent) => this.onKey(e);
     window.addEventListener('keydown', onKey);
     this.unsub.push(() => window.removeEventListener('keydown', onKey));
+    // 마지막 입력 방식(키보드/포인터): 안내가 '한 박' 단계로 넘어갈 때 키보드 사용자만 초점을 옮긴다
+    const kbOn = (e: KeyboardEvent) => {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) this.lastKb = true;
+    };
+    const kbOff = () => {
+      this.lastKb = false;
+    };
+    window.addEventListener('keydown', kbOn, true);
+    window.addEventListener('pointerdown', kbOff, true);
+    this.unsub.push(() => {
+      window.removeEventListener('keydown', kbOn, true);
+      window.removeEventListener('pointerdown', kbOff, true);
+    });
     const onResize = () => {
       this.tutorial?.position();
       this.scheduleFit();
@@ -775,6 +810,16 @@ export class PlayScreen {
    * '아직 activeElement 인가'만 보지 않고 쓸 수 있는지까지 본다.
    */
   private restoreFocus(keep: ReturnType<PlayScreen['captureFocus']>): void {
+    // 안내가 '박 진행' 단계로 넘어감(키보드 사용자): 분류 버튼 대신 '▶ 한 박'으로 — Space 가 분류 버튼을 누르는 함정(O-13) 방지
+    if (this.focusStepNext) {
+      this.focusStepNext = false;
+      if (this.focusUsable(this.btnStep) && !this.elOverlay.firstChild) {
+        this.focusIntent = null;
+        this.focusCat = null;
+        this.btnStep.focus({ preventScroll: true });
+        return;
+      }
+    }
     const intent = this.focusIntent;
     this.focusIntent = null;
     if (intent && this.applyIntent(intent)) return;
@@ -896,6 +941,7 @@ export class PlayScreen {
     const cur = this.anim ? this.anim.beat - 1 : s.cursor;
     replaceChildren(
       this.elPortraits,
+      h('h2', { class: 'sr-only' }, '배우'),
       L.actors.map((a, idx) => {
         const ast = st.actors[a.id];
         const status = actorStatus(L, st, a.id);
@@ -1238,6 +1284,13 @@ export class PlayScreen {
       detail = `겹치지 않게 이름표 ${info.hidden}개를 줄였습니다 — 칸을 탭하면 그 칸 내용이 여기에 나옵니다`;
     } else detail = '칸을 탭하면 그 칸의 배우·장치·바퀴가 여기에 나옵니다';
     if (this.elBsDetail.textContent !== detail) this.elBsDetail.textContent = detail;
+    // 사용자가 고른 것(끌어 놓을 칸·미리 고른 후보·탭한 칸)이 바뀌었을 때만 알린다 — 박이 진행돼 같은 칸의 내용만 바뀐 것·
+    // 이름표 줄임 안내 같은 일반 문구는 읽지 않는다(박 진행 알림과 겹치지 않게, O-18)
+    const userKey = d?.over || this.pending || this.detailCell ? JSON.stringify([d?.over ?? null, this.pending ?? null, this.detailCell ?? null]) : '';
+    if (userKey !== this.detailKey) {
+      this.detailKey = userKey;
+      if (userKey && !this.playing && !this.anim) announce(detail);
+    }
     // 좁은 화면은 상세 줄을 접고 제목 줄 오른쪽에 (고른 칸·끌기·예약 설명 > 안내) 한 줄로 보인다
     const compactHint = this.mode !== 'wide' && (d?.over || this.pending || this.detailCell) ? detail : hint;
     const shownHint = this.mode === 'wide' ? hint : compactHint;
@@ -1410,6 +1463,7 @@ export class PlayScreen {
     const L = this.level;
     clear(el);
     const actorId = this.selectedActor;
+    el.appendChild(h('h2', { class: 'sr-only' }, actorId ? `행동 — ${L.actors.find((a) => a.id === actorId)?.name ?? ''} ${s.planBeat}박` : '행동'));
     el.classList.toggle('open', !!actorId);
     if (!actorId) {
       if (s.state.locked) {
@@ -1521,7 +1575,8 @@ export class PlayScreen {
     const legal = s.legal(actorId, beat);
     const cats = byCategory(legal);
     const reqMsg = req ? `${beat}박은 ${roleName(L, req.roleId)} 필수 박 — 작업과 연기를 동시에 예약할 수 없음` : null;
-    const tabs = h('div', { class: 'ap-cats', role: 'tablist', 'aria-label': '행동 분류' });
+    // 분류 버튼 묶음(O-18): 화살표 이동이 없는 tablist 대신 버튼 묶음 + aria-pressed(고른 분류)
+    const tabs = h('div', { class: 'ap-cats', role: 'group', 'aria-label': '행동 분류' });
     for (const cat of CATEGORY_ORDER) {
       const n = cat === 'wait' ? 1 : cats[cat].length;
       const conflict = req && (cat === 'move' || cat === 'install' || cat === 'adjust');
@@ -1533,8 +1588,7 @@ export class PlayScreen {
         {
           class: `btn cat${on ? ' on' : ''}${disabled ? ' off' : ''}`,
           type: 'button',
-          role: 'tab',
-          'aria-selected': on ? 'true' : 'false',
+          'aria-pressed': on ? 'true' : 'false',
           'aria-disabled': disabled ? 'true' : 'false',
           'data-testid': `cat-${cat}`,
           title: why || undefined,
@@ -2026,9 +2080,16 @@ export class PlayScreen {
 
   pause(): void {
     if (!this.playing && !this.anim) return;
+    const wasPlaying = this.playing;
     this.playing = false;
     this.playToken++;
     this.anim = null;
+    // 재생을 멈추면 지금 박을 한 번 알린다(재생 중에는 사건 박만 알렸으므로)
+    const rep = wasPlaying && this.session.cursor > 0 ? this.session.report(this.session.cursor) : undefined;
+    if (rep && this.spokenBeat !== rep.beat) {
+      this.spokenBeat = rep.beat;
+      announce(`멈춤 · ${beatAnnouncement(this.level, rep, (f) => failLabel(this.level, f.reason))}`);
+    }
     this.invalidate(true);
   }
 
@@ -2054,9 +2115,21 @@ export class PlayScreen {
     }
   }
 
+  /**
+   * 박 진행 알림(O-18): 화면의 하나뿐인 polite 영역(#sr-live)으로 '3박 20:53:30 — ✓ 문제 없음 · 의심 0/100'.
+   * 연속 재생 중에는 오차·노출·실패가 난 박만 알린다(박마다 읽으면 겹쳐 쌓임). 멈추면 pause 가 지금 박을 한 번 알린다.
+   */
+  private announceBeat(rep: BeatReport, playing: boolean): void {
+    if (playing && !rep.failures.length && !rep.errorAdded && !rep.exposureAdded) return;
+    if (this.spokenBeat === rep.beat && !playing) return;
+    this.spokenBeat = rep.beat;
+    announce(beatAnnouncement(this.level, rep, (f) => failLabel(this.level, f.reason)));
+  }
+
   /** 박 끝 처리: 실패면 멈춤·원인 패널, 끝이면 결과. 멈췄으면 true */
   private afterBeat(rep: BeatReport, playing: boolean): boolean {
     if (this.host.store.extras.sound) click(rep.failures.length ? 'fail' : rep.errorAdded || rep.exposureAdded ? 'accent' : 'beat');
+    this.announceBeat(rep, playing);
     this.tutorial?.onBeat(this.session.cursor);
     const fresh = rep.failures.filter((f) => !this.failAck.has(`${f.reason}:${f.actorId ?? ''}`));
     if (fresh.length) {
@@ -2512,14 +2585,22 @@ export class PlayScreen {
       }
       return;
     }
-    if (k === ' ' || k === 'Spacebar') {
-      const ae = document.activeElement as HTMLElement | null;
-      if (ae && ae.tagName === 'BUTTON' && ae !== this.btnStep) return; // 버튼 활성화는 그대로
+    const sc = shortcutOf(k, e.code);
+    // N(ㅜ) = 한 박: 초점 위치와 무관하게 늘(창이 없고 글 입력 칸이 아닐 때 — 위에서 걸렀음)
+    if (sc === 'step') {
       e.preventDefault();
       this.step();
       return;
     }
-    if (k === 'p' || k === 'P' || k === 'ㅔ') {
+    // Space: 초점이 조작 요소(버튼·링크·후보·타임라인 칸 …)면 그 요소를 누르는 표준 동작, 조작 요소 밖(본문·캔버스·'한 박')일 때만 한 박(O-13)
+    if (k === ' ' || k === 'Spacebar') {
+      const ae = document.activeElement as HTMLElement | null;
+      if (!spaceSteps(ae === document.body || ae === document.documentElement ? null : ae, this.btnStep)) return;
+      e.preventDefault();
+      this.step();
+      return;
+    }
+    if (sc === 'play') {
       e.preventDefault();
       if (this.playing) this.pause();
       else this.play();
@@ -2650,6 +2731,8 @@ export class PlayScreen {
   private closeOverlay(restore = true): void {
     const had = !!this.elOverlay.firstChild;
     clear(this.elOverlay);
+    // inert 는 반드시 먼저 푼다 — 남으면 뒤 화면 전체가 막히고, 초점을 되돌릴 버튼도 inert 라 초점이 BODY 로 떨어진다
+    this.setBackgroundInert(false);
     this.failPanelBeat = null;
     const ret = this.overlayReturn;
     this.overlayReturn = null;
@@ -2675,6 +2758,9 @@ export class PlayScreen {
       this.overlayReturn = { el, testid: el?.getAttribute('data-testid') ?? null, fallback };
     }
     clear(this.elOverlay);
+    // 모달(배경이 어두워지는 창)이면 뒤 화면을 inert 로(스크린리더 가상 커서·클릭·Tab 모두 막힘), 닫으면 해제(O-18).
+    // 실패 패널(modal=false)은 뒤 화면을 그대로 둔다 — 터치로 뒤 화면을 보고 만질 수 있는 지금 동작 유지(Tab 은 창 안에 가둠)
+    this.setBackgroundInert(modal);
     card.setAttribute('aria-modal', 'true');
     if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
     const wrap = h('div', { class: `overlay${modal ? ' modal' : ''}` }, card);
@@ -2686,6 +2772,20 @@ export class PlayScreen {
     this.elOverlay.appendChild(wrap);
     const f = card.querySelector<HTMLElement>('button, textarea, input');
     (f ?? card).focus({ preventScroll: true });
+  }
+
+  /** 모달 뒤 화면(겹침 창 호스트를 뺀 플레이 화면의 자식들)의 inert 켜기/끄기 */
+  private setBackgroundInert(on: boolean): void {
+    for (const el of Array.from(this.root.children) as HTMLElement[]) {
+      if (el === this.elOverlay) continue;
+      if (on) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+  }
+
+  /** 지금 inert 인 배경 요소 수(검수 훅 — 창이 닫히면 0 이어야 함) */
+  inertCount(): number {
+    return this.root.querySelectorAll('[inert]').length;
   }
 
   /** 겹침 창 Tab 가두기: 창 밖에 초점이 있거나 끝에서 넘어가면 창 안 처음/끝으로 */
@@ -2825,6 +2925,8 @@ export class PlayScreen {
     const upd = () => {
       pickB = Number(range.value);
       out.textContent = `${pickB}박 끝 (${clockLabel(this.level, pickB)})으로 되돌리기`;
+      // 슬라이더 값을 숫자만이 아니라 박·시각으로 읽게(O-18)
+      range.setAttribute('aria-valuetext', `${pickB}박 끝, ${clockLabel(this.level, pickB)}`);
     };
     range.addEventListener('input', upd);
     upd();
@@ -3036,7 +3138,7 @@ export class PlayScreen {
         h(
           'p',
           { class: 'muted small', 'data-testid': 'menu-keys' },
-          '키보드: 1·2·3 배우 · 화살표 대상(무대 뒤 후보) · Enter 확정 · Space 한 박 · P 재생 · Backspace 되감기 · Esc 취소·창 닫기 · ',
+          `키보드: 1·2·3 배우 · 화살표 대상(무대 뒤 후보) · Enter 확정 · ${STEP_KEY_TEXT} · P 재생 · Backspace 되감기 · Esc 취소·창 닫기 · `,
           '첫 Tab = ‘행동 바로 건너뛰기’ · 타임라인은 Tab 한 번에 들어가 화살표로 박·배우, Home·End 처음·끝 박, Enter 고르기 · 창이 떠 있으면 Tab 은 창 안에서만',
         ),
         h('div', { class: 'col' }, items),
@@ -3104,6 +3206,17 @@ export class PlayScreen {
     );
   }
 
+  /**
+   * 화면 진입 초점(O-17): 겹침 창(소개 카드)이 떠 있으면 그 창(창이 이미 초점을 가짐), 안내 카드가 있으면 그 주 버튼('다음'),
+   * 없으면 '행동 바로 건너뛰기'. 초점이 BODY 로 남아 문서 맨 앞부터 Tab 을 다시 세지 않게 한다. 앱이 화면을 바꾼 직후 부른다.
+   */
+  focusEntry(): void {
+    if (this.disposed) return;
+    if (this.elOverlay.firstChild) return;
+    const t = this.tutorial?.mainButton() ?? null;
+    (t && this.focusUsable(t) ? t : this.skipLink).focus({ preventScroll: true });
+  }
+
   // ───────────────────────────── 튜토리얼 ─────────────────────────────
 
   startTutorial(): void {
@@ -3116,6 +3229,13 @@ export class PlayScreen {
       visibleBottom: (r) => this.visibleBottomFor(r),
       cursor: () => this.session.cursor,
       cellName: (c) => cellLabel(this.level, c),
+      // 박 진행 단계('▶ 한 박' 강조·N박까지 진행)로 넘어가면 키보드 사용자의 초점을 '한 박'으로(6단계 D3)
+      onStep: (st) => {
+        if (this.lastKb && (st.focus === 'controls' || st.until.kind === 'beat')) {
+          this.focusStepNext = true;
+          this.invalidate(true);
+        }
+      },
       onDone: (_skipped, hadFocus) => {
         this.host.store.setTutorialDone(this.level.id);
         this.tutorial = null;

@@ -2,12 +2,14 @@
  * 5단계 계약 고정 (팀장이 넣은 계약 + 엔진 담당 O-9)
  *  - CueCheck.moved (types.ts): kind 'hold' 에만. true = 이 박에 움직인(p(q) ≠ 직전 박 끝 p) 비고정 작동기의 그림자가 부위 창에 닿음,
  *    false = 움직임 없이 직전 자세와 다른 자세로 멈춰 있음(잠금 뒤에만 생김). 판정 값에는 영향 없음.
- *  - O-12 POST_EXIT_CUE(빈 박) 문구: moved 면 '엉뚱한 박에 움직이는 …', 아니면 '… 직전 자세와 다른 자세로 멈춰 있음: …'.
+ *  - O-12 POST_EXIT_CUE(빈 박) 문구: moved 면 '엉뚱한 박에 움직이는 …', 아니면 '… 직전 자세와 다른 자세로 멈춰 있음: …'
+ *    (6단계 D2 에서 뒷부분을 '바퀴 정지·재가동·주기 변경이나 장치 옮기기로 필수 박 동작·자세가 어긋났는지 확인하세요'로 바꿈 — core.rules6).
  *  - O-10 오차 이벤트: 필수 큐 실패 '· 부위 큐 실패(꼬리)', 걸쇠 유지 실패 '· 제자리 실패(턱)'.
  *  - O-9 교대 실패 꼬리(engine stuckDeviceHint): ` · {부위} 창 안 장치: {항목 ', '} — {처방 ' / '}`
  *      c) 가동 중인 {도구}({칸}) → 바퀴 주기·위상·장치 자리 확인   (래치 아닌 신호가 박 시작에 running 인 바퀴에 걸림)
  *      b) 바퀴가 멈춘 {도구}({칸}) → 바퀴 가동(다음 박부터 효력)
- *      a) 연결 안 된 {도구}({칸})(장치로 치지 않음) → 못·캠 연결   (c 가 있으면 넣지 않음)
+ *      a) 연결 안 된 {도구}({칸})(장치로 치지 않음) → 못·캠 연결   (c 가 있으면 넣지 않음 — 6단계 D1 예외: 연결 장치 IoU 가
+ *         모든 지정 서브포즈에서 0.05 미만이면 c 가 있어도 붙임, core.rules6)
  *    항목 순서 c → b → a, 처방은 그 순서로 중복 없이.
  *  - 밸런스 관찰(사람 플레이테스트 인계): 최소 펄럭임 엄폐가 노출 한 번보다 싸다(16 < 18). 팀장 결정 — 가중치는 원 요구 값이라 그대로.
  *
@@ -41,6 +43,7 @@ import { SOLUTIONS, getLevel } from '../src/levels/index';
 import { MAIN_A_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
 import { CELLS } from '../src/levels/stage';
 import { deviceIoUOracle, engineHolds, holdOracle, movedDevices, beatScenes, signalTargets } from './fixtures/holdOracle';
+import { O12_ITEMS } from './fixtures/o12Plans';
 
 const lv = getLevel('main');
 const sol = (id: string) => SOLUTIONS.find((s) => s.id === id)!;
@@ -66,23 +69,9 @@ function nailFires(level: LevelData, nailId: string, period: number, phase: numb
 
 const holdOf = (rep: BeatReport, roleId: string): CueCheck | undefined => rep.cueChecks.find((c) => c.kind === 'hold' && c.roleId === roleId);
 
-/**
- * O-12 재현: A 에서 둘째의 26·27박 퇴장 대신 30박 꼬리 바퀴 정지, 32박 재가동, 34·35박 퇴장.
- * 정지는 31박부터, 재가동은 33박부터 효력(R-5.9) → 꼬리 필수 박 31박(n≡1 mod 2)의 토글 하나가 빠져 꼬리 회전팔이 반대 위상이 된다.
- */
-const O12_ITEMS: Item[] = editItems(
-  MAIN_A_ITEMS,
-  [
-    [26, 'dul'],
-    [27, 'dul'],
-  ],
-  [
-    [30, 'dul', { type: 'stop', wheel: 'tailWheel' }],
-    [32, 'dul', { type: 'start', wheel: 'tailWheel' }],
-    [34, 'dul', walk(CELLS.pass)],
-    [35, 'dul', walkOut],
-  ],
-);
+// O-12 재현 = tests/fixtures/o12Plans.ts O12_ITEMS(6단계에서 고정물로 옮김): A 에서 둘째의 26·27박 퇴장 대신 30박 꼬리 바퀴 정지,
+// 32박 재가동, 34·35박 퇴장. 정지는 31박부터, 재가동은 33박부터 효력(R-5.9) → 꼬리 필수 박 31박(n≡1 mod 2)의 토글 하나가 빠져
+// 꼬리 회전팔이 반대 위상이 된다.
 
 /** 정상 날개로 둘째가 날개 쉬는 24·25박에 퇴장 */
 const EXIT2425_ITEMS: Item[] = editItems(
@@ -135,9 +124,10 @@ describe('CueCheck.moved — 걸쇠 유지 실패가 "움직임" 인지 "멈춰 
     const hold = holdOf(r.reports[43]!, 'tail')!;
     expect(hold).toMatchObject({ ok: false, moved: false });
     expect(hold.ious).toEqual(want.ious);
+    // 6단계 D2 문구: 정지·재가동·주기 변경 + 장치 옮기기, '필수 박 동작·자세가 어긋났는지'
     expect(f.message).toBe(
       '마지막 퇴장 뒤 44박(꼬리 빈 박) 꼬리가 제자리를 지키지 못함 — 꼬리 장치가 직전 자세와 다른 자세로 멈춰 있음: ' +
-        '바퀴 정지·재가동이나 주기 변경으로 필수 박 동작이 빠졌는지 확인하세요',
+        '바퀴 정지·재가동·주기 변경이나 장치 옮기기로 필수 박 동작·자세가 어긋났는지 확인하세요',
     );
     expect(f.message).not.toContain('엉뚱한 박에 움직이는');
   });

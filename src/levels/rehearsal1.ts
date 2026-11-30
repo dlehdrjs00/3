@@ -78,7 +78,7 @@ export function makeRehearsal1(): LevelData {
       },
       {
         id: 'r1-beat1',
-        text: '1박은 빈 박(○) — 손이 자유로운 박이에요. 아래 ‘▶ 한 박’(Space)을 눌러 1박을 진행하고, 스크린에서 커진 집게 그림자를 보세요.',
+        text: '1박은 빈 박(○) — 손이 자유로운 박이에요. 아래 ‘▶ 한 박’ 버튼(키보드 N)을 눌러 1박을 진행하고, 스크린에서 커진 집게 그림자를 보세요.',
         focus: 'controls',
         until: { kind: 'beat', beat: 1 },
       },

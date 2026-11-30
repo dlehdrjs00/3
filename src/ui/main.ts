@@ -10,7 +10,7 @@ function boot(): void {
   // 핀치 확대는 접근성을 위해 막지 않는다. 무대 뒤 캔버스만 touch-action: none(드래그 전용).
   const app = new App(root);
   installDebug(app);
-  app.goTitle();
+  app.goTitle({ focus: false });
 }
 
 boot();

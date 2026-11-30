@@ -26,7 +26,8 @@ export class App {
     return this.levels.find((l) => l.id === id);
   }
 
-  goTitle(): void {
+  /** 첫 화면으로. focus=true(화면 전환)면 제목(h1)에 초점 — 처음 열 때(boot)는 false 로 브라우저 기본 그대로(O-17) */
+  goTitle(opts: { focus?: boolean } = {}): void {
     this.play?.dispose();
     this.play = null;
     clear(this.root);
@@ -47,9 +48,17 @@ export class App {
       }),
     );
     window.scrollTo(0, 0);
+    if (opts.focus !== false) this.root.querySelector<HTMLElement>('[data-testid="title-heading"]')?.focus({ preventScroll: true });
   }
 
-  startLevel(id: string, opts: { resume?: boolean; tutorial?: boolean; plan?: Plan; fresh?: boolean; briefing?: boolean } = {}): void {
+  /**
+   * 무대 열기. focusEntry(기본 true): 화면을 바꾼 뒤 초점을 그 화면의 주 요소로(PlayScreen.focusEntry — 소개 카드·안내 '다음'·건너뛰기, O-17).
+   * 검수 훅(load·setPlan)은 false — 키 입력 검사가 초점 위치에 흔들리지 않게.
+   */
+  startLevel(
+    id: string,
+    opts: { resume?: boolean; tutorial?: boolean; plan?: Plan; fresh?: boolean; briefing?: boolean; focusEntry?: boolean } = {},
+  ): void {
     const lv = this.level(id);
     if (!lv) return;
     this.play?.dispose();
@@ -88,5 +97,6 @@ export class App {
     this.store.saveSlot(id, this.play.session.plan, cursor);
     document.title = `${lv.title} — 용은 8시 57분 막차를 탄다`;
     window.scrollTo(0, 0);
+    if (opts.focusEntry !== false) this.play.focusEntry();
   }
 }

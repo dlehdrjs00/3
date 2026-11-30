@@ -9,7 +9,7 @@
  * 라벨은 labelPlacer 로 충돌을 피한다: 배우 이름(반드시) > 출구 > 바퀴 > 큐 > 장치 > 연결선 > 자리 > 세트 순.
  * 자리가 없으면 짧은 글자로 줄이고, 그래도 없으면 생략한다(생략된 내용은 아래 상세 줄·탭 설명에서 읽을 수 있다).
  */
-import { chebyshev, project } from '../core';
+import { chebyshev, josa, project } from '../core';
 import { REACH } from '../core/constants';
 import type { ActorId, CellRef, LevelData, SimState, SourceId } from '../core/types';
 import { ACTUATOR_KIND_GLYPH, actorShape, sameTarget, targetKey, type Target } from './labels';
@@ -1157,7 +1157,7 @@ export function describeCell(level: LevelData, st: SimState, c: CellRef): string
   for (const q of level.cues) if (q.cell.r === c.r && q.cell.c === c.c) parts.push(`${q.name} ${q.beats.join('·')}박`);
   for (const role of level.roles) if (role.post.r === c.r && role.post.c === c.c) parts.push(`${role.name} 자리`);
   for (const sp of level.setPieces) if (sp.cell.r === c.r && sp.cell.c === c.c) parts.push(sp.name);
-  for (const e of level.exits) if (e.from.some((f) => f.r === c.r && f.c === c.c)) parts.push(`${e.name}로 나갈 수 있음`);
+  for (const e of level.exits) if (e.from.some((f) => f.r === c.r && f.c === c.c)) parts.push(`${josa(e.name, '(으)로')} 나갈 수 있음`);
   if (level.blocked.some((b) => b.r === c.r && b.c === c.c)) parts.push('막힘');
   void rail;
   return parts.length ? `${head} — ${parts.join(' · ')}` : `${head} — 빈 칸`;

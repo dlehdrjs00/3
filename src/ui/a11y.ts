@@ -140,3 +140,67 @@ export function intentSelectors(intent: FocusIntent, hasSub: boolean, category: 
       return ['.ap-bench .chip.tool:not(.off)', '.ap-sub .chip:not(.off)', ...cands, ...cats];
   }
 }
+
+/**
+ * 창 단위 단축키(6단계 D3): N(한글 자판 ㅜ) = 한 박, P(ㅔ) = 재생/정지. 한글 조합 중(key 'Process')이면 물리 키(code)로 본다.
+ * 해당 없는 키는 null. (Space 는 spaceSteps 가 따로 판단한다.)
+ */
+export function shortcutOf(key: string, code?: string): 'step' | 'play' | null {
+  if (key === 'n' || key === 'N' || key === 'ㅜ' || (key === 'Process' && code === 'KeyN')) return 'step';
+  if (key === 'p' || key === 'P' || key === 'ㅔ' || (key === 'Process' && code === 'KeyP')) return 'play';
+  return null;
+}
+
+/** 초점 요소를 화면 없이 판단하기 위한 최소 모양(테스트는 가짜 객체를 넘긴다) */
+export interface FocusLike {
+  tagName: string;
+  getAttribute(name: string): string | null;
+  isContentEditable?: boolean;
+}
+
+const OPERABLE_ROLES = new Set([
+  'button',
+  'link',
+  'tab',
+  'checkbox',
+  'radio',
+  'switch',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'option',
+  'gridcell',
+  'columnheader',
+  'rowheader',
+  'slider',
+  'spinbutton',
+  'combobox',
+  'textbox',
+  'searchbox',
+  'treeitem',
+]);
+
+/** 조작 요소인가: 버튼·링크(href)·입력·선택·글 상자·summary·편집 가능, 또는 조작 역할(role=button·tab·option·gridcell…) */
+export function isOperable(el: FocusLike | null): boolean {
+  if (!el) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'SUMMARY') return true;
+  if (tag === 'A' && el.getAttribute('href') !== null) return true;
+  if (el.isContentEditable) return true;
+  const role = el.getAttribute('role');
+  return !!role && OPERABLE_ROLES.has(role);
+}
+
+/**
+ * Space 가 '한 박'인가(6단계 D3, O-13): 초점이 조작 요소 밖(본문·캔버스 등)이거나 '한 박' 버튼 자신일 때만 true.
+ * 조작 요소(분류 버튼·후보·타임라인 칸·링크 …)에 초점이 있으면 false — 그 요소를 누르는 표준 동작을 그대로 둔다.
+ * 초점 위치와 무관하게 늘 한 박인 키는 N(shortcutOf).
+ */
+export function spaceSteps(el: FocusLike | null, stepButton: FocusLike | null): boolean {
+  if (!el) return true;
+  if (stepButton && el === stepButton) return true;
+  return !isOperable(el);
+}
+
+/** 키 안내 문구(메뉴·첫 화면 바닥글·안내가 같은 말을 쓴다) */
+export const STEP_KEY_TEXT = 'N 한 박(Space 는 버튼 밖에서)';

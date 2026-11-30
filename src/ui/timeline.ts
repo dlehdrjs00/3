@@ -45,15 +45,28 @@ export class Timeline {
       'aria-label': '박자 타임라인 — 화살표로 칸 이동, Home·End 처음·끝 박, Enter 로 고르기',
       style: { gridTemplateColumns: `var(--tl-label-w) repeat(${N}, ${CELL_W}px)` },
     });
+    // grid → row → (columnheader | rowheader | gridcell) 구조(O-18). 줄 묶음(.tl-row)은 display: contents 라 CSS 격자 배치는 그대로.
+    // 칸은 버튼 그대로(Enter·Space·클릭으로 고르기)이고 역할만 격자 칸으로 알린다.
     // 머리 줄
-    this.grid.appendChild(h('div', { class: 'tl-corner tl-label', role: 'rowheader' }, h('span', null, '박'), h('small', null, '판정')));
+    const headRow = h('div', { class: 'tl-row', role: 'row' });
+    headRow.appendChild(h('div', { class: 'tl-corner tl-label', role: 'columnheader' }, h('span', null, '박'), h('small', null, '판정')));
     for (let n = 1; n <= N; n++) {
-      const b = h('button', { class: 'tl-head', type: 'button', 'data-beat': n, 'data-head': '1', 'data-testid': `tl-head-${n}`, tabindex: n === 1 ? '0' : '-1' });
+      const b = h('button', {
+        class: 'tl-head',
+        type: 'button',
+        role: 'columnheader',
+        'data-beat': n,
+        'data-head': '1',
+        'data-testid': `tl-head-${n}`,
+        tabindex: n === 1 ? '0' : '-1',
+      });
       this.headCells.push(b);
-      this.grid.appendChild(b);
+      headRow.appendChild(b);
     }
+    this.grid.appendChild(headRow);
     // 배우 줄
     for (const a of level.actors) {
+      const row = h('div', { class: 'tl-row', role: 'row' });
       const lab = h(
         'div',
         { class: 'tl-label tl-actor-label', role: 'rowheader', style: { '--actor': a.color } as unknown as Record<string, string> },
@@ -61,19 +74,21 @@ export class Timeline {
         h('span', { class: 'tl-actor-name' }, a.name),
       );
       this.rowLabels.set(a.id, lab);
-      this.grid.appendChild(lab);
+      row.appendChild(lab);
       for (let n = 1; n <= N; n++) {
         const b = h('button', {
           class: 'tl-cell',
           type: 'button',
+          role: 'gridcell',
           'data-beat': n,
           'data-actor': a.id,
           'data-testid': `tl-${a.id}-${n}`,
           tabindex: '-1',
         });
         this.actorCells.set(`${a.id}:${n}`, b);
-        this.grid.appendChild(b);
+        row.appendChild(b);
       }
+      this.grid.appendChild(row);
     }
     this.scroller = h('div', { class: 'tl-scroll', tabindex: '-1' }, this.grid);
     this.el = h(
@@ -82,7 +97,7 @@ export class Timeline {
       h(
         'div',
         { class: 'panel-title' },
-        h('span', null, '박자 타임라인'),
+        h('h2', { class: 'pt-h' }, '박자 타임라인'),
         h('span', { class: 'legend' }, '● 필수 박 · ○ 빈 박 · ⚠ 충돌 · △+4 오차 · ◉+10 노출 · ✕ 실패 · 머리 칸 탭 = 그 박 보기'),
       ),
       this.scroller,
@@ -236,8 +251,10 @@ export class Timeline {
         if (ts.selectedActor === a.id && n === ts.planBeat) c += ' sel';
         if (L.busBeat === n) c += ' bus';
         if (issues.length) c += ' issue';
-        if (r && r.failures.some((f) => f.actorId === a.id)) c += ' fail';
-        if (r && r.exposedActors.includes(a.id)) c += ' exposed';
+        const myFails = r ? r.failures.filter((f) => f.actorId === a.id) : [];
+        const exposed = !!r && r.exposedActors.includes(a.id);
+        if (myFails.length) c += ' fail';
+        if (exposed) c += ' exposed';
         if (entry) c += ' has';
         const exitHere = sr?.exits.find((e) => e.actorId === a.id);
         cell.textContent = '';
@@ -285,11 +302,14 @@ export class Timeline {
         if (a.deadlineBeat === n) cell.appendChild(h('span', { class: 'dl-tag' }, '마감'));
         const issueText = issues.map((i) => (i.reason === 'STILL_BOUND' && sb ? sb.text : i.message));
         cell.title = issueText.join('\n');
+        // 칸 상태(노출·실패·현재 박·고른 칸)를 글자로도(O-18): 색·테두리만으로 알리지 않는다
+        const sel = ts.selectedActor === a.id && n === ts.planBeat;
+        cell.setAttribute('aria-selected', sel ? 'true' : 'false');
         cell.setAttribute(
           'aria-label',
-          `${a.name} ${n}박${req ? ' 필수 박' : bound ? ' 빈 박' : ''}: ${desc || '예약 없음'}${
-            issues.length ? ' 충돌: ' + issueText.join(', ') : ''
-          }${a.deadlineBeat === n ? ' 마감 박' : ''}`,
+          `${a.name} ${n}박${req ? ' 필수 박' : bound ? ' 빈 박' : ''}${n === ts.cursor ? ' (현재 박)' : ''}${sel ? ' (고른 칸)' : ''}: ${desc || '예약 없음'}${
+            myFails.length ? `, ✕ 실패: ${myFails.map((f) => failLabel(L, f.reason)).join(', ')}` : ''
+          }${exposed ? ', ◉ 노출 +10(몸이 드러남)' : ''}${issues.length ? ', 충돌: ' + issueText.join(', ') : ''}${a.deadlineBeat === n ? ', 마감 박' : ''}`,
         );
       }
     }

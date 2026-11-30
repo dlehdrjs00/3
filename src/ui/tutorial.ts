@@ -14,6 +14,8 @@ export interface TutorialHost {
   cellName?(c: CellRef): string;
   /** 그 상자의 아래쪽이 보이는 한계 y(고정 도크와 가로로 겹칠 때만 도크 윗변). 없으면 도크 윗변 */
   visibleBottom?(r: DOMRect): number;
+  /** 단계가 바뀌어 보인 뒤(화면이 키보드 사용자의 초점을 '한 박'으로 옮기는 등) */
+  onStep?(step: TutorialStep): void;
 }
 
 /** 예약 행동이 겨냥한 칸: 설치·옮기기는 그 칸, 이동은 도착 칸(출구면 없음) */
@@ -91,9 +93,17 @@ export class TutorialRunner {
       const t = [...(this.focused?.querySelectorAll<HTMLElement>(sel) ?? [])].find((x) => x.getClientRects().length > 0);
       (t ?? this.el.querySelector<HTMLElement>('[data-testid="btn-tut-skip"]'))?.focus({ preventScroll: true });
     }
+    this.host.onStep?.(st);
     if (st.until.kind === 'beat' && this.host.cursor() >= st.until.beat) {
       window.setTimeout(() => this.onBeat(this.host.cursor()), 0);
     }
+  }
+
+  /** 안내 카드의 주 버튼(화면 진입 시 초점, O-17): 보이는 '다음'/'시작', 없으면 '건너뛰기' */
+  mainButton(): HTMLButtonElement | null {
+    if (!this.active) return null;
+    if (!this.nextBtn.hidden) return this.nextBtn;
+    return this.el.querySelector<HTMLButtonElement>('[data-testid="btn-tut-skip"]');
   }
 
   private setFocus(f: TutorialStep['focus']): void {

@@ -46,6 +46,8 @@ export interface GameDebug {
   backstage(): { detail: string; cellW: number; cellH: number } | null;
   /** (추가) 세 패널의 지금 화면 가시 비율 0~1(스크롤 없이, 고정 도크에 가린 부분 제외). timeline = max(전체, 미니) */
   panelsVisible(): { screen: number; backstage: number; timeline: number; timelineFull: number; timelineMini: number; mode: string } | null;
+  /** (6단계) 플레이 화면 안 inert 요소 수 — 모달 창이 떠 있으면 배경 묶음 수(> 0), 닫히면 0(O-18) */
+  inertCount(): number | null;
 }
 
 function copy<T>(x: T): T {
@@ -65,7 +67,7 @@ export function installDebug(app: App): void {
       if (!ps) return false;
       const pl = typeof plan === 'string' ? parsePlan(plan) : parsePlan(JSON.stringify(plan));
       if (pl.levelId !== ps.level.id) {
-        app.startLevel(pl.levelId, { plan: pl, tutorial: false, briefing: false });
+        app.startLevel(pl.levelId, { plan: pl, tutorial: false, briefing: false, focusEntry: false });
         return !!app.play;
       }
       ps.pause();
@@ -95,7 +97,7 @@ export function installDebug(app: App): void {
     pause: () => p()?.pause(),
     load: (levelId) => {
       if (!app.level(levelId)) return false;
-      app.startLevel(levelId, { tutorial: false, resume: false, briefing: false });
+      app.startLevel(levelId, { tutorial: false, resume: false, briefing: false, focusEntry: false });
       return true;
     },
     outcome: () => {
@@ -168,6 +170,7 @@ export function installDebug(app: App): void {
       return { detail, cellW: Math.round(L.cellW), cellH: Math.round(L.cellH) };
     },
     panelsVisible: () => p()?.panelsVisible() ?? null,
+    inertCount: () => p()?.inertCount() ?? null,
     planBeat: (n) => {
       const ps = p();
       if (!ps) return null;

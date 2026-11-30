@@ -63,7 +63,7 @@ export function hideToast(): void {
   if (toastTimer !== undefined) window.clearTimeout(toastTimer);
 }
 
-/** 화면에는 보이지 않는 스크린리더 알림(aria-live polite) */
+/** 화면에는 보이지 않는 스크린리더 알림(aria-live polite) — 예약 확인·박 진행 알림이 함께 쓰는 하나의 영역(O-18) */
 export function announce(msg: string): void {
   let el = document.getElementById('sr-live');
   if (!el) {
@@ -71,7 +71,9 @@ export function announce(msg: string): void {
     el.id = 'sr-live';
     el.className = 'sr-only';
     el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-atomic', 'true');
     el.setAttribute('role', 'status');
+    el.setAttribute('data-testid', 'sr-live');
     document.body.appendChild(el);
   }
   el.textContent = '';
