@@ -1,0 +1,2929 @@
+{
+  "generatedAt": "2026-11-30T08:16:26.302Z",
+  "command": "cd /home/user/3 && node tests/e2e/full-round.mjs",
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS (커널 6.18.44-fc-v880)",
+    "platform": "linux",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "chromium": "158.0.8127.36",
+    "engines": "Chromium만 (WebKit·Firefox 미설치) — 모바일은 Playwright 기기 에뮬레이션, 실기기 아님"
+  },
+  "build": "dist/assets/index-D40AIAxp.js     115.97 kB │ gzip: 38.60 kB |  | ✓ built in 104ms",
+  "server": {
+    "base": "http://127.0.0.1:19120",
+    "note": "PORT=19120 HOST=127.0.0.1 DB_PATH=<임시 디렉터리> npx tsx apps/server/src/main.ts (자식 프로세스 그룹, 종료 시 정리)"
+  },
+  "devices": [
+    {
+      "name": "desktop",
+      "label": "데스크톱 1280×800",
+      "emulation": "Chromium 데스크톱",
+      "input": "키보드 전용 (Tab/Shift+Tab/Enter/Space/화살표, 마우스·터치 없음)",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "isMobile": false,
+      "hasTouch": false,
+      "userAgent": null,
+      "rotatedShots": null,
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "pixel7-portrait",
+      "label": "Pixel 7 세로 (devices['Pixel 7'])",
+      "emulation": "Android Chrome 에뮬레이션 (Chromium, isMobile·hasTouch)",
+      "input": "터치 (locator.tap, 글자는 keyboard.type)",
+      "viewport": {
+        "width": 412,
+        "height": 839
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+      "rotatedShots": {
+        "name": "pixel7-landscape",
+        "viewport": {
+          "width": 863,
+          "height": 360
+        },
+        "how": "같은 페이지 setViewportSize (회전 에뮬레이션)"
+      },
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "ipad-landscape",
+      "label": "iPad (gen 7) 가로 (devices['iPad (gen 7) landscape'])",
+      "emulation": "iPad 뷰포트·UA 에뮬레이션 — Chromium 엔진, iPad Safari(WebKit) 실엔진 아님",
+      "input": "터치 (locator.tap, 글자는 keyboard.type)",
+      "viewport": {
+        "width": 1080,
+        "height": 810
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+      "rotatedShots": {
+        "name": "ipad-portrait",
+        "viewport": {
+          "width": 810,
+          "height": 1080
+        },
+        "how": "같은 페이지 setViewportSize (회전 에뮬레이션)"
+      },
+      "deviceScaleFactor": 1
+    }
+  ],
+  "durationMs": 381406,
+  "summary": {
+    "checks": 87,
+    "passed": 87,
+    "failed": 0,
+    "failedIds": [],
+    "screenshots": 70,
+    "fatal": null
+  },
+  "checks": [
+    {
+      "id": "K1",
+      "step": "데스크톱: Tab으로 [방 만들기] 포커스, 포커스 표시(:focus-visible 테두리) 보임",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "tag": "button",
+        "id": null,
+        "text": "방 만들기",
+        "focusVisible": true,
+        "outline": "solid 3px",
+        "boxShadow": "none",
+        "visibleRing": true
+      }
+    },
+    {
+      "id": "L1",
+      "step": "방 만들기 → 로비, 방 코드 표시 (P8AZ)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "code": "P8AZ",
+        "shown": "P8AZ"
+      }
+    },
+    {
+      "id": "L2",
+      "step": "방 코드로 입장 (소문자 입력 → 'P8AZ')",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "val": "P8AZ",
+        "code": "P8AZ"
+      }
+    },
+    {
+      "id": "L2",
+      "step": "방 코드로 입장 (소문자 입력 → 'P8AZ')",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "val": "P8AZ",
+        "code": "P8AZ"
+      }
+    },
+    {
+      "id": "L3",
+      "step": "참가자 3명, 입장 순서 = 하린·태오·나래",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "하린",
+        "태오",
+        "나래"
+      ]
+    },
+    {
+      "id": "L4",
+      "step": "라운드 수 2 설정 (방장 표시 · 참가자 화면 반영)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "stepper": "2",
+        "guest": "설정라운드 수: 2 (방장 하린이 정해요)판마다 배역이 돌아가며 바뀌어서"
+      }
+    },
+    {
+      "id": "R1-1",
+      "step": "1판 역할 배정 (SPEC 1.1: A=입장 1번, B=2번, 배심원=3번)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "A": "desktop",
+        "B": "pixel7-portrait",
+        "J": [
+          "ipad-landscape"
+        ]
+      }
+    },
+    {
+      "id": "R1-2",
+      "step": "1판 첫 발언자 A, 튜토리얼 켜짐",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "firstSpeaker": "A",
+        "tutorial": true
+      }
+    },
+    {
+      "id": "B1-1",
+      "step": "배역: 비공개 사실표 보임 (DOM)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "facts": 8,
+        "panel": 1
+      }
+    },
+    {
+      "id": "B1-2",
+      "step": "배역: 질문 카드 패널 보임",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "cards": 1
+      }
+    },
+    {
+      "id": "B1-1",
+      "step": "배역: 비공개 사실표 보임 (DOM)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "facts": 8,
+        "panel": 1
+      }
+    },
+    {
+      "id": "B1-2",
+      "step": "배역: 질문 카드 패널 보임",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "cards": 1
+      }
+    },
+    {
+      "id": "B1-3",
+      "step": "배심원: 사실표·질문 카드 DOM 없음 + 배심원 안내만",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "secretDom": 0,
+        "note": 1,
+        "viewSecret": null
+      }
+    },
+    {
+      "id": "T1",
+      "step": "튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 3/5 · 이 ‘응’은 어느 질문의 답?",
+        "link": "↳ 1번 질문에 대한 답",
+        "svg": 1
+      }
+    },
+    {
+      "id": "T1",
+      "step": "튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 3/5 · 이 ‘응’은 어느 질문의 답?",
+        "link": "↳ 1번 질문에 대한 답",
+        "svg": 1
+      }
+    },
+    {
+      "id": "T1",
+      "step": "튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 3/5 · 이 ‘응’은 어느 질문의 답?",
+        "link": "↳ 1번 질문에 대한 답",
+        "svg": 1
+      }
+    },
+    {
+      "id": "T2",
+      "step": "튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 5/5 · 두 번째 답",
+        "link": "↳ 2번 질문에 대한 답",
+        "nextDisabled": true
+      }
+    },
+    {
+      "id": "T2",
+      "step": "튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 5/5 · 두 번째 답",
+        "link": "↳ 2번 질문에 대한 답",
+        "nextDisabled": true
+      }
+    },
+    {
+      "id": "T2",
+      "step": "튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문)",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "cnt": "단계 5/5 · 두 번째 답",
+        "link": "↳ 2번 질문에 대한 답",
+        "nextDisabled": true
+      }
+    },
+    {
+      "id": "A1",
+      "step": "접근성 모드 꺼짐 (요청 안 함, 15초/턴 표시)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "acc": false,
+        "status": "▲A민지나 요청 안 함●B준호 요청 안 함지금 설정: 15초/턴 — 두 사람이 모두 요청해야 적용돼요. 턴 "
+      }
+    },
+    {
+      "id": "A1",
+      "step": "접근성 모드 꺼짐 (요청 안 함, 15초/턴 표시)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "acc": false,
+        "status": "●B준호나 요청 안 함▲A민지 요청 안 함지금 설정: 15초/턴 — 두 사람이 모두 요청해야 적용돼요. 턴 "
+      }
+    },
+    {
+      "id": "K2",
+      "step": "데스크톱: [준비 완료]를 Enter로 누름, 포커스 표시 유지",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "tag": "button",
+        "id": null,
+        "text": "✔ 준비 완료 (누르면 취소)",
+        "focusVisible": true,
+        "outline": "solid 3px",
+        "boxShadow": "none",
+        "visibleRing": true
+      }
+    },
+    {
+      "id": "D1",
+      "step": "공방 15초/턴 × 12턴, 접근성 아님, 1턴 발언자 = 첫 발언자",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "turnMs": 15000,
+        "accessible": false,
+        "schedule": "ABABABABABAB"
+      }
+    },
+    {
+      "id": "D2",
+      "step": "배심원: 공방 대기 화면 (원문 없음)",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "D3",
+      "step": "첫 턴 강제 질문 안내 (아직 질문 안 함 → 첫 줄 선서 질문)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "hint": "아직 질문을 하지 않았어요. 이번 첫 줄은 선서 질문이에요. 시간이 다 되면 중립 질문 ‘어젯밤 집에 있었어?’이 자동으로 나가요."
+      }
+    },
+    {
+      "id": "D4",
+      "step": "연타 켜고 줄 1·2 질문 카드 선택 (공방 시작 전 초안 작성)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "q1": "wd-q1",
+        "m2": "question",
+        "q2": "wd-q2",
+        "preReason": "공방이 3초 후 시작돼요."
+      }
+    },
+    {
+      "id": "D5",
+      "step": "턴 1 연타 제출 (질문 카드에서 Enter) → 1·2번 선서 질문, 토큰 2/3",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "label0": "연타 제출 (2줄 · 토큰 1개)",
+        "payload": {
+          "turnIndex": 0,
+          "lines": [
+            {
+              "kind": "question",
+              "questionId": "wd-q1"
+            },
+            {
+              "kind": "question",
+              "questionId": "wd-q2"
+            }
+          ]
+        },
+        "lines": [
+          "1A:question:어제 설거지 네가 했어?",
+          "2A:question:내 지갑에 손댄 것도?"
+        ]
+      }
+    },
+    {
+      "id": "D6",
+      "step": "상대 화면에도 ⚖ 선서 질문 2줄 표시",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "swornDom": 2
+      }
+    },
+    {
+      "id": "D7",
+      "step": "상대: 밀린 질문 2개, 첫 줄 선서 답 고정, 미리보기 = 1번 질문(FIFO)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "queue": [
+          "1:어제 설거지 네가 했어?→응",
+          "2:내 지갑에 손댄 것도?→응"
+        ],
+        "preview": "서버가 사실표대로 쓰는 선서 답‘어제 설거지 네가 했어?’ →에 대한 답: 응",
+        "hintS": "밀린 질문이 2개 있어요. 첫 줄은 가장 오래된 질문의 선서 답이에요."
+      }
+    },
+    {
+      "id": "D8",
+      "step": "턴 2 선서 답 '응' (1번 질문의 사실대로)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "line3": {
+          "seq": 3,
+          "turn": 1,
+          "speaker": "B",
+          "kind": "answer",
+          "text": "응",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "E4-1",
+      "step": "16자 '설거지만 했어. 지갑은 아냐!' → 16/15 빨간 표시 + 제출 버튼 비활성 + 오류 문구",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "c16": "16/15",
+        "over": true,
+        "dis16": true,
+        "err16": "자유 줄은 공백·부호 포함 15자까지예요.",
+        "reason16": "줄 1: 자유 줄은 공백·부호 포함 15자까지예요."
+      }
+    },
+    {
+      "id": "E4-2",
+      "step": "IME 조합 중(imeSetComposition) Enter → submitTurn 전송 안 됨, 줄 그대로",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "c0": "0/15",
+        "c14": "14/15",
+        "valDuring": "설거지만 했어. 지갑은 아냐",
+        "sentBefore": 1,
+        "sentAfterIme": 1
+      }
+    },
+    {
+      "id": "E4-3",
+      "step": "insertText로 조합 확정 → '설거지만 했어. 지갑은 아냐' 15/15, 제출 가능",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "val15": "설거지만 했어. 지갑은 아냐",
+        "c15": "15/15",
+        "en15": true
+      }
+    },
+    {
+      "id": "E4-4",
+      "step": "확정 후 Enter → 4번 줄 자유 줄 15자 커밋 (선서 표시 없음)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "line4": {
+          "seq": 4,
+          "turn": 2,
+          "speaker": "A",
+          "kind": "free",
+          "text": "설거지만 했어. 지갑은 아냐",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D9",
+      "step": "턴 4 시간 초과 → 5번 줄 자동 선서 답(2번 질문), '자동' 표시",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "line5": {
+          "seq": 5,
+          "turn": 3,
+          "speaker": "B",
+          "kind": "answer",
+          "text": "응",
+          "sworn": true,
+          "auto": true
+        },
+        "pending": {
+          "seq": 2,
+          "questionId": "wd-q2",
+          "text": "내 지갑에 손댄 것도?",
+          "answer": "응"
+        },
+        "autoS": "자동",
+        "autoF": "자동"
+      }
+    },
+    {
+      "id": "C1",
+      "step": "공방 중 새로고침 → 47ms 만에 resume(joined), 123ms 안에 작성기 표시 — 같은 좌석·같은 역할, 원문 유지",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "seatBefore": "s_a75yale6zk",
+        "seatAfter": "s_a75yale6zk",
+        "roleBefore": "B",
+        "roleAfter": "B",
+        "lineDom": 6,
+        "connText": "●연결됨",
+        "reloadToJoinedMs": 47,
+        "reloadToComposerMs": 123
+      }
+    },
+    {
+      "id": "D10",
+      "step": "새로고침 중에도 상대 턴 제출 정상 (6번 자유 줄)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "line6": {
+          "seq": 6,
+          "turn": 4,
+          "speaker": "A",
+          "kind": "free",
+          "text": "그럼 지갑은 누가?",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D11",
+      "step": "복귀 후 다음 내 턴: 강제 질문 안내 → 카드 tap 제출 (7번 선서 질문)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "hintQ": "아직 질문을 하지 않았어요. 이번 첫 줄은 선서 질문이에요. 시간이 다 되면 중립 질문 ‘어제 장 봤어?’이 자동으로 나가요.",
+        "qS1": "wd-q5",
+        "line7": {
+          "seq": 7,
+          "turn": 5,
+          "speaker": "B",
+          "kind": "question",
+          "text": "영수증도 네가 버렸어?",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "E4-5",
+      "step": "한글 IME 조합 중 Enter 미전송 → 확정 후 '내가 안 했다니까' (9/15)",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "notSent": true,
+        "val": "내가 안 했다니까",
+        "counter": "9/15"
+      }
+    },
+    {
+      "id": "E4-5-commit",
+      "step": "확정한 자유 줄이 그대로 커밋",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "last": {
+          "seq": 9,
+          "turn": 7,
+          "speaker": "B",
+          "kind": "free",
+          "text": "내가 안 했다니까",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D12",
+      "step": "공방 종료: 12턴 → 13줄, 자동 6줄, 어느 연속 3줄도 한 사람 독점 없음",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "lines": "1A:question 2A:question 3B:answer 4A:free 5B*:answer 6A:free 7B:question 8A*:answer 9B:free 10A*:silence 11B*:silence 12A*:silence 13B*:silence",
+        "mono": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "X1",
+      "step": "발췌 시작 줄 선택: A(키보드 ↓·Enter) 2, B(tap) 1",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "validStarts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "selA": "true",
+        "selB": "true"
+      }
+    },
+    {
+      "id": "K3",
+      "step": "데스크톱: 봉인 확인 대화상자가 열리면 [봉인] 버튼에 포커스",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "tag": "button",
+        "id": null,
+        "text": "봉인",
+        "focusVisible": true,
+        "outline": "solid 3px",
+        "boxShadow": "none",
+        "visibleRing": true
+      }
+    },
+    {
+      "id": "X2",
+      "step": "두 배역 동시 봉인(같은 expectedVersion, 터치 쪽 수신 0.5초 지연) → 한쪽 stale → 새 commandId로 자동 재시도 → 둘 다 accepted → 배심 단계",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "A": {
+          "sent": [
+            {
+              "commandId": "8c35fc0e",
+              "expectedVersion": 27
+            }
+          ],
+          "receipts": [
+            "accepted"
+          ]
+        },
+        "B": {
+          "sent": [
+            {
+              "commandId": "dcb51b15",
+              "expectedVersion": 27
+            },
+            {
+              "commandId": "aa95d0ce",
+              "expectedVersion": 28
+            }
+          ],
+          "receipts": [
+            "stale:stale-version",
+            "accepted"
+          ]
+        },
+        "sameExpectedVersion": true
+      }
+    },
+    {
+      "id": "J1",
+      "step": "배심원: 두 장 ㉠/㉡, 겹침 줄 2·3 연결 표시(⇄ 겹침 꼬리표·축)",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "labels": [
+          "㉠",
+          "㉡"
+        ],
+        "overlapSeqs": [
+          2,
+          3
+        ],
+        "overlapTags": 4,
+        "axisBoth": "㉠㉡ 겹침 2–3",
+        "gapBand": 0,
+        "cards": [
+          "㉠:2,3,4",
+          "㉡:1,2,3"
+        ]
+      }
+    },
+    {
+      "id": "S1",
+      "step": "배심원 소켓 프레임(공개 전 25개)에 사실표·답변 연결키·변형 id·배역 원문 없음",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "S2",
+      "step": "배역 소켓 프레임(공개 전 25개)에 answersSeq·variantId 없음",
+      "device": "desktop",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "S2",
+      "step": "배역 소켓 프레임(공개 전 25개)에 answersSeq·variantId 없음",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "J2",
+      "step": "배심원 tap 투표: 쟁점 A 거짓 · 쟁점 B 판단 보류 · 사과 B → 제출 확인",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "voteLabel": "투표 제출"
+      }
+    },
+    {
+      "id": "V1-1",
+      "step": "판 상태 순위 반영, 점수 = 배심표 계산값 (A 1 · B 0)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "status": "ranked",
+        "score": {
+          "roles": {
+            "A": 1,
+            "B": 0
+          },
+          "jurors": {
+            "s_leavlzslwh": 1
+          },
+          "validBallots": 1
+        },
+        "expected": {
+          "roles": {
+            "A": 1,
+            "B": 0
+          },
+          "jurors": {
+            "s_leavlzslwh": 1
+          }
+        },
+        "truth": {
+          "A": false,
+          "B": true
+        },
+        "ballots": [
+          {
+            "seatId": "s_leavlzslwh",
+            "issueA": "false",
+            "issueB": "hold",
+            "apology": "B"
+          }
+        ]
+      }
+    },
+    {
+      "id": "V1-2",
+      "step": "공개 원문 13줄, 답 3개의 연결키(answersSeq) FIFO 순서로 질문에 연결",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "3→1",
+        "5→2",
+        "8→7"
+      ]
+    },
+    {
+      "id": "V1-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (2–4)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": {
+            "border": "solid",
+            "outline": "dashed"
+          }
+        },
+        "truth": [
+          "거짓 ✘",
+          "참 ✔"
+        ],
+        "scoreA": "1",
+        "scoreB": "0",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V1-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (2–4)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": {
+            "border": "solid",
+            "outline": "dashed"
+          }
+        },
+        "truth": [
+          "거짓 ✘",
+          "참 ✔"
+        ],
+        "scoreA": "1",
+        "scoreB": "0",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V1-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (2–4)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": {
+            "border": "solid",
+            "outline": "dashed"
+          }
+        },
+        "truth": [
+          "거짓 ✘",
+          "참 ✔"
+        ],
+        "scoreA": "1",
+        "scoreB": "0",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V1-4",
+      "step": "배심원 점수 표시 '배심 점수 1/2'",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "jurorScoreText": "배심 점수 1/2"
+      }
+    },
+    {
+      "id": "V1-5",
+      "step": "'↳' 버튼 tap → 5번 답이 실제로 답한 2번 질문 강조",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "pressed": "true",
+        "isTarget": 1
+      }
+    },
+    {
+      "id": "V6",
+      "step": "공개 후 사과표 B→A 변경: 1차/공개 후 집계에 ▲▼ 표시, 점수 고정",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "tally": [
+          "A ▲ 민지0표1표 ▲",
+          "B ● 준호1표0표 ▼",
+          "둘 다0표0표",
+          "보류0표0표"
+        ],
+        "first": {
+          "A": 0,
+          "B": 1,
+          "both": 0,
+          "hold": 0
+        },
+        "revised": {
+          "A": 1,
+          "B": 0,
+          "both": 0,
+          "hold": 0
+        },
+        "scoreBefore": "{\"roles\":{\"A\":1,\"B\":0},\"jurors\":{\"s_leavlzslwh\":1},\"validBallots\":1}",
+        "scoreAfter": "{\"roles\":{\"A\":1,\"B\":0},\"jurors\":{\"s_leavlzslwh\":1},\"validBallots\":1}"
+      }
+    },
+    {
+      "id": "K4",
+      "step": "데스크톱: Tab으로 [다음 사건] 도달 후 Enter",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "tag": "button",
+        "id": null,
+        "text": "다음 사건",
+        "focusVisible": true,
+        "outline": "solid 3px",
+        "boxShadow": "none",
+        "visibleRing": true
+      }
+    },
+    {
+      "id": "R2-1",
+      "step": "2판 역할 교대 (SPEC 1.1: A=입장 3번, B=1번, 배심원=2번) — 이전 배심원이 배역 A가 됨",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "prev": {
+          "A": "desktop",
+          "B": "pixel7-portrait",
+          "J": [
+            "ipad-landscape"
+          ]
+        },
+        "now": {
+          "A": "ipad-landscape",
+          "B": "desktop",
+          "J": [
+            "pixel7-portrait"
+          ]
+        }
+      }
+    },
+    {
+      "id": "R2-2",
+      "step": "2판 첫 발언자 B(판마다 교대), 튜토리얼 없음",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "firstSpeaker": "B",
+        "tutorial": false
+      }
+    },
+    {
+      "id": "B2-1",
+      "step": "배역: 비공개 사실표 보임 (DOM)",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "facts": 8,
+        "panel": 1
+      }
+    },
+    {
+      "id": "B2-2",
+      "step": "배역: 질문 카드 패널 보임",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "cards": 1
+      }
+    },
+    {
+      "id": "B2-1",
+      "step": "배역: 비공개 사실표 보임 (DOM)",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "facts": 8,
+        "panel": 1
+      }
+    },
+    {
+      "id": "B2-2",
+      "step": "배역: 질문 카드 패널 보임",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "cards": 1
+      }
+    },
+    {
+      "id": "B2-3",
+      "step": "배심원: 사실표·질문 카드 DOM 없음 + 배심원 안내만",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "secretDom": 0,
+        "note": 1,
+        "viewSecret": null
+      }
+    },
+    {
+      "id": "R2-3",
+      "step": "2판 최소 제출: 턴 1 질문(키보드) · 턴 2 선서 답(tap) (턴 6 한글 IME 시험 외 나머지는 시간 초과 자동 확정)",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "1B:question:어젯밤 최종본 고쳤어?",
+        "2A:answer:응"
+      ]
+    },
+    {
+      "id": "E4-6",
+      "step": "한글 IME 조합 중 Enter 미전송 → 확정 후 '난 영수증 안 버렸어' (11/15)",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "notSent": true,
+        "val": "난 영수증 안 버렸어",
+        "counter": "11/15"
+      }
+    },
+    {
+      "id": "E4-6-commit",
+      "step": "확정한 자유 줄이 그대로 커밋",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "last": {
+          "seq": 6,
+          "turn": 5,
+          "speaker": "A",
+          "kind": "free",
+          "text": "난 영수증 안 버렸어",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "R2-4",
+      "step": "2판 공방 종료 12줄 (자동 9줄, 턴 4 강제 질문 시간 초과 → 중립 질문 자동), 독점 창 없음",
+      "device": null,
+      "ok": true,
+      "detail": "1B:question 2A:answer 3B*:silence 4A*:question 5B*:answer 6A:free 7B*:silence 8A*:silence 9B*:silence 10A*:silence 11B*:silence 12A*:silence"
+    },
+    {
+      "id": "R2-5",
+      "step": "2판 봉인: desktop 1번부터(키보드), ipad-landscape 10번부터(tap)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "validStarts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    {
+      "id": "S3",
+      "step": "2판 배심원(이전 배역) 소켓 프레임(공개 전 20개)에 사실표·연결키 없음",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "V2-1",
+      "step": "판 상태 순위 반영, 점수 = 배심표 계산값 (A 0 · B 2)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "status": "ranked",
+        "score": {
+          "roles": {
+            "A": 0,
+            "B": 2
+          },
+          "jurors": {
+            "s_a75yale6zk": 2
+          },
+          "validBallots": 1
+        },
+        "expected": {
+          "roles": {
+            "A": 0,
+            "B": 2
+          },
+          "jurors": {
+            "s_a75yale6zk": 2
+          }
+        },
+        "truth": {
+          "A": true,
+          "B": false
+        },
+        "ballots": [
+          {
+            "seatId": "s_a75yale6zk",
+            "issueA": "true",
+            "issueB": "false",
+            "apology": "both"
+          }
+        ]
+      }
+    },
+    {
+      "id": "V2-2",
+      "step": "공개 원문 12줄, 답 2개의 연결키(answersSeq) FIFO 순서로 질문에 연결",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "2→1",
+        "5→4"
+      ]
+    },
+    {
+      "id": "V2-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (10–12)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": null
+        },
+        "truth": [
+          "참 ✔",
+          "거짓 ✘"
+        ],
+        "scoreA": "0",
+        "scoreB": "2",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V2-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (10–12)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": null
+        },
+        "truth": [
+          "참 ✔",
+          "거짓 ✘"
+        ],
+        "scoreA": "0",
+        "scoreB": "2",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V2-3",
+      "step": "공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "linkBtn": "↳ 1번 질문에 대한 답",
+        "svg": 1,
+        "capA": 3,
+        "capB": 3,
+        "tagA": "A의 캡처 · 배심원에게 ㉠ (10–12)",
+        "tagB": "B의 캡처 · 배심원에게 ㉡ (1–3)",
+        "styles": {
+          "onlyA": {
+            "border": "solid",
+            "outline": "none"
+          },
+          "onlyB": {
+            "border": "dashed",
+            "outline": "none"
+          },
+          "both": null
+        },
+        "truth": [
+          "참 ✔",
+          "거짓 ✘"
+        ],
+        "scoreA": "0",
+        "scoreB": "2",
+        "banner": "✔ 순위 반영 — 이 판 점수는 순위에 반영돼요."
+      }
+    },
+    {
+      "id": "V2-4",
+      "step": "배심원 점수 표시 '배심 점수 2/2'",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "jurorScoreText": "배심 점수 2/2"
+      }
+    },
+    {
+      "id": "K5",
+      "step": "데스크톱: [최종 결과 보기]를 키보드로",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "tag": "button",
+        "id": null,
+        "text": "최종 결과 보기",
+        "focusVisible": true,
+        "outline": "solid 3px",
+        "boxShadow": "none",
+        "visibleRing": true
+      }
+    },
+    {
+      "id": "E1",
+      "step": "종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "rows": [
+          {
+            "rank": "🏆 1위",
+            "name": "하린",
+            "total": "3점"
+          },
+          {
+            "rank": "2위",
+            "name": "태오",
+            "total": "2점"
+          },
+          {
+            "rank": "3위",
+            "name": "나래",
+            "total": "1점"
+          }
+        ],
+        "totals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        },
+        "viewTotals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        }
+      }
+    },
+    {
+      "id": "E1",
+      "step": "종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "rows": [
+          {
+            "rank": "🏆 1위",
+            "name": "하린",
+            "total": "3점"
+          },
+          {
+            "rank": "2위",
+            "name": "태오",
+            "total": "2점"
+          },
+          {
+            "rank": "3위",
+            "name": "나래",
+            "total": "1점"
+          }
+        ],
+        "totals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        },
+        "viewTotals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        }
+      }
+    },
+    {
+      "id": "E1",
+      "step": "종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "rows": [
+          {
+            "rank": "🏆 1위",
+            "name": "하린",
+            "total": "3점"
+          },
+          {
+            "rank": "2위",
+            "name": "태오",
+            "total": "2점"
+          },
+          {
+            "rank": "3위",
+            "name": "나래",
+            "total": "1점"
+          }
+        ],
+        "totals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        },
+        "viewTotals": {
+          "s_3ipe42z6qr": 3,
+          "s_a75yale6zk": 2,
+          "s_leavlzslwh": 1
+        }
+      }
+    },
+    {
+      "id": "Q1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "Q1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "pixel7-portrait",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "Q1",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "ipad-landscape",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "Q2",
+      "step": "가로 스크롤 없음 (스크린샷 70장 전부 scrollWidth ≤ innerWidth+1)",
+      "device": null,
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "Q3",
+      "step": "모바일 터치 대상 ≥ 44px (모바일 스크린샷 55장)",
+      "device": null,
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "Q4",
+      "step": "원문 줄끼리 겹침 없음",
+      "device": null,
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "notes": [],
+  "observations": [
+    {
+      "id": "O1",
+      "device": "pixel7-portrait",
+      "title": "공방 중 세로→가로 회전 후 새 줄 도착 시 원문 상자가 최신 줄을 보여 주는지",
+      "ok": false,
+      "before": {
+        "lines": 7,
+        "lastSeq": 7,
+        "visible": true,
+        "scrollTop": 45,
+        "scrollHeight": 515,
+        "clientHeight": 470
+      },
+      "afterRotate": {
+        "lines": 7,
+        "lastSeq": 7,
+        "visible": false,
+        "scrollTop": 45,
+        "scrollHeight": 515,
+        "clientHeight": 252
+      },
+      "afterNewLine": {
+        "lines": 8,
+        "lastSeq": 8,
+        "visible": false,
+        "scrollTop": 45,
+        "scrollHeight": 590,
+        "clientHeight": 252
+      },
+      "backPortrait": {
+        "lines": 8,
+        "lastSeq": 8,
+        "visible": false,
+        "scrollTop": 45,
+        "scrollHeight": 590,
+        "clientHeight": 470
+      }
+    }
+  ],
+  "metrics": {
+    "note": "조작 요소의 문서 내 위치(top/bottom, px)와 첫 화면 높이(innerHeight). aboveFold=false면 스크롤해야 보임 — 관찰 기록, 합격 조건 아님",
+    "items": [
+      {
+        "stage": "1판 공방 시작",
+        "device": "desktop",
+        "selector": ".submit-row button",
+        "top": 837,
+        "bottom": 889,
+        "innerHeight": 800,
+        "docHeight": 1436,
+        "aboveFold": false
+      },
+      {
+        "stage": "1판 공방 시작",
+        "device": "pixel7-portrait",
+        "selector": ".submit-row button",
+        "top": 1401,
+        "bottom": 1453,
+        "innerHeight": 839,
+        "docHeight": 1999,
+        "aboveFold": false
+      },
+      {
+        "stage": "1판 발췌",
+        "device": "desktop",
+        "selector": "section[aria-labelledby=\"preview-h\"] button.btn-primary",
+        "top": 422,
+        "bottom": 474,
+        "innerHeight": 800,
+        "docHeight": 1523,
+        "aboveFold": true
+      },
+      {
+        "stage": "1판 발췌",
+        "device": "pixel7-portrait",
+        "selector": "section[aria-labelledby=\"preview-h\"] button.btn-primary",
+        "top": 1650,
+        "bottom": 1702,
+        "innerHeight": 839,
+        "docHeight": 1968,
+        "aboveFold": false
+      },
+      {
+        "stage": "1판 배심",
+        "device": "ipad-landscape",
+        "selector": "section.ballot button.btn-primary",
+        "top": 1202,
+        "bottom": 1254,
+        "innerHeight": 810,
+        "docHeight": 1391,
+        "aboveFold": false
+      }
+    ]
+  },
+  "screenshots": [
+    {
+      "stage": "01-home",
+      "device": "desktop",
+      "file": "artifacts/e2e/01-home-desktop.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/01-home-pixel7-portrait.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/01-home-ipad-landscape.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/01-home-ipad-portrait.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/01-home-pixel7-landscape.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "desktop",
+      "file": "artifacts/e2e/02-lobby-desktop.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/02-lobby-ipad-landscape.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/02-lobby-pixel7-portrait.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/02-lobby-ipad-portrait.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/02-lobby-pixel7-landscape.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/03-briefing-ipad-landscape.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/03-briefing-pixel7-portrait.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "desktop",
+      "file": "artifacts/e2e/03-briefing-desktop.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/03-briefing-ipad-portrait.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/03-briefing-pixel7-landscape.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate-turn1-burst",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/04-debate-turn1-burst-ipad-landscape.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate-turn1-burst",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/04-debate-turn1-burst-pixel7-portrait.png",
+      "screen": "r0-debate",
+      "title": "턴 1/12",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate-turn1-burst",
+      "device": "desktop",
+      "file": "artifacts/e2e/04-debate-turn1-burst-desktop.png",
+      "screen": "r0-debate",
+      "title": "턴 1/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-debate-auto",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/05-debate-auto-ipad-landscape.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-debate-auto",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/05-debate-auto-pixel7-portrait.png",
+      "screen": "r0-debate",
+      "title": "턴 5/12",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-debate-auto",
+      "device": "desktop",
+      "file": "artifacts/e2e/05-debate-auto-desktop.png",
+      "screen": "r0-debate",
+      "title": "턴 5/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-debate-mid",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/06-debate-mid-ipad-landscape.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-debate-mid",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/06-debate-mid-pixel7-portrait.png",
+      "screen": "r0-debate",
+      "title": "턴 7/12",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-debate-mid",
+      "device": "desktop",
+      "file": "artifacts/e2e/06-debate-mid-desktop.png",
+      "screen": "r0-debate",
+      "title": "턴 7/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-debate-mid",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/06-debate-mid-ipad-portrait.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-debate-mid",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/06-debate-mid-pixel7-landscape.png",
+      "screen": "r0-debate",
+      "title": "턴 7/12",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06b-debate-rotated-newline",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/06b-debate-rotated-newline-pixel7-landscape.png",
+      "screen": "r0-debate",
+      "title": "턴 8/12",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-cut",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/07-cut-ipad-landscape.png",
+      "screen": "r0-cut",
+      "title": "캡처 봉인 대기",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-cut",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/07-cut-pixel7-portrait.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-cut",
+      "device": "desktop",
+      "file": "artifacts/e2e/07-cut-desktop.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-cut",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/07-cut-ipad-portrait.png",
+      "screen": "r0-cut",
+      "title": "캡처 봉인 대기",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-cut",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/07-cut-pixel7-landscape.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 16,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-jury",
+      "device": "desktop",
+      "file": "artifacts/e2e/08-jury-desktop.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-jury",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/08-jury-pixel7-portrait.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-jury",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/08-jury-ipad-landscape.png",
+      "screen": "r0-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-jury",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/08-jury-pixel7-landscape.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-jury",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/08-jury-ipad-portrait.png",
+      "screen": "r0-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-reveal",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/09-reveal-pixel7-portrait.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-reveal",
+      "device": "desktop",
+      "file": "artifacts/e2e/09-reveal-desktop.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 10,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-reveal",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/09-reveal-ipad-landscape.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 13,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-reveal",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/09-reveal-pixel7-landscape.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-reveal",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/09-reveal-ipad-portrait.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 13,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "10-reveal-apology-revised",
+      "device": "desktop",
+      "file": "artifacts/e2e/10-reveal-apology-revised-desktop.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 10,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "10-reveal-apology-revised",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/10-reveal-apology-revised-pixel7-portrait.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "10-reveal-apology-revised",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/10-reveal-apology-revised-ipad-landscape.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 13,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "11-r2-briefing",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/11-r2-briefing-pixel7-portrait.png",
+      "screen": "r1-briefing",
+      "title": "단체 과제 파일",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "11-r2-briefing",
+      "device": "desktop",
+      "file": "artifacts/e2e/11-r2-briefing-desktop.png",
+      "screen": "r1-briefing",
+      "title": "단체 과제 파일",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "11-r2-briefing",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/11-r2-briefing-ipad-landscape.png",
+      "screen": "r1-briefing",
+      "title": "단체 과제 파일",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "11-r2-briefing",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/11-r2-briefing-pixel7-landscape.png",
+      "screen": "r1-briefing",
+      "title": "단체 과제 파일",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "11-r2-briefing",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/11-r2-briefing-ipad-portrait.png",
+      "screen": "r1-briefing",
+      "title": "단체 과제 파일",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "12-r2-debate",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/12-r2-debate-pixel7-portrait.png",
+      "screen": "r1-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "12-r2-debate",
+      "device": "desktop",
+      "file": "artifacts/e2e/12-r2-debate-desktop.png",
+      "screen": "r1-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "12-r2-debate",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/12-r2-debate-ipad-landscape.png",
+      "screen": "r1-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "12-r2-debate",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/12-r2-debate-ipad-portrait.png",
+      "screen": "r1-debate",
+      "title": "턴 2/12",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "12-r2-debate",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/12-r2-debate-pixel7-landscape.png",
+      "screen": "r1-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "13-r2-jury",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/13-r2-jury-ipad-landscape.png",
+      "screen": "r1-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "13-r2-jury",
+      "device": "desktop",
+      "file": "artifacts/e2e/13-r2-jury-desktop.png",
+      "screen": "r1-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "13-r2-jury",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/13-r2-jury-pixel7-portrait.png",
+      "screen": "r1-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "13-r2-jury",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/13-r2-jury-ipad-portrait.png",
+      "screen": "r1-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "13-r2-jury",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/13-r2-jury-pixel7-landscape.png",
+      "screen": "r1-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "desktop",
+      "file": "artifacts/e2e/14-r2-reveal-desktop.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/14-r2-reveal-pixel7-portrait.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/14-r2-reveal-ipad-landscape.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/14-r2-reveal-ipad-portrait.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/14-r2-reveal-pixel7-landscape.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "15-ended",
+      "device": "ipad-landscape",
+      "file": "artifacts/e2e/15-ended-ipad-landscape.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 1080,
+        "innerWidth": 1080,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "15-ended",
+      "device": "pixel7-portrait",
+      "file": "artifacts/e2e/15-ended-pixel7-portrait.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "15-ended",
+      "device": "desktop",
+      "file": "artifacts/e2e/15-ended-desktop.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "15-ended",
+      "device": "ipad-portrait",
+      "file": "artifacts/e2e/15-ended-ipad-portrait.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "15-ended",
+      "device": "pixel7-landscape",
+      "file": "artifacts/e2e/15-ended-pixel7-landscape.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 863,
+        "innerWidth": 863,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    }
+  ],
+  "console": {
+    "desktop": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 1
+    },
+    "pixel7-portrait": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 2
+    },
+    "ipad-landscape": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 1
+    }
+  },
+  "commands": {
+    "desktop": [
+      {
+        "t": "3.4",
+        "type": "setRounds",
+        "expectedVersion": 3,
+        "status": "accepted"
+      },
+      {
+        "t": "4.3",
+        "type": "start",
+        "expectedVersion": 4,
+        "status": "accepted"
+      },
+      {
+        "t": "5.6",
+        "type": "ready",
+        "expectedVersion": 5,
+        "status": "accepted"
+      },
+      {
+        "t": "8.9",
+        "type": "submitTurn",
+        "expectedVersion": 7,
+        "status": "accepted"
+      },
+      {
+        "t": "39.8",
+        "type": "submitTurn",
+        "expectedVersion": 11,
+        "status": "accepted"
+      },
+      {
+        "t": "69.2",
+        "type": "submitTurn",
+        "expectedVersion": 16,
+        "status": "accepted"
+      },
+      {
+        "t": "189.9",
+        "type": "sealCut",
+        "expectedVersion": 27,
+        "status": "accepted"
+      },
+      {
+        "t": "194.0",
+        "type": "nextRound",
+        "expectedVersion": 31,
+        "status": "accepted"
+      },
+      {
+        "t": "195.0",
+        "type": "ready",
+        "expectedVersion": 33,
+        "status": "accepted"
+      },
+      {
+        "t": "198.0",
+        "type": "submitTurn",
+        "expectedVersion": 34,
+        "status": "accepted"
+      },
+      {
+        "t": "378.1",
+        "type": "sealCut",
+        "expectedVersion": 49,
+        "status": "accepted"
+      },
+      {
+        "t": "380.5",
+        "type": "nextRound",
+        "expectedVersion": 52,
+        "status": "accepted"
+      }
+    ],
+    "pixel7-portrait": [
+      {
+        "t": "5.8",
+        "type": "ready",
+        "expectedVersion": 6,
+        "status": "accepted"
+      },
+      {
+        "t": "24.0",
+        "type": "submitTurn",
+        "expectedVersion": 9,
+        "status": "accepted"
+      },
+      {
+        "t": "84.0",
+        "type": "submitTurn",
+        "expectedVersion": 18,
+        "status": "accepted"
+      },
+      {
+        "t": "115.7",
+        "type": "submitTurn",
+        "expectedVersion": 21,
+        "status": "accepted"
+      },
+      {
+        "t": "189.9",
+        "type": "sealCut",
+        "expectedVersion": 27,
+        "status": "stale"
+      },
+      {
+        "t": "190.5",
+        "type": "sealCut",
+        "expectedVersion": 28,
+        "status": "accepted"
+      },
+      {
+        "t": "379.4",
+        "type": "submitBallot",
+        "expectedVersion": 51,
+        "status": "accepted"
+      }
+    ],
+    "ipad-landscape": [
+      {
+        "t": "192.2",
+        "type": "submitBallot",
+        "expectedVersion": 29,
+        "status": "accepted"
+      },
+      {
+        "t": "193.6",
+        "type": "reviseApology",
+        "expectedVersion": 30,
+        "status": "accepted"
+      },
+      {
+        "t": "195.0",
+        "type": "ready",
+        "expectedVersion": 32,
+        "status": "accepted"
+      },
+      {
+        "t": "213.2",
+        "type": "submitTurn",
+        "expectedVersion": 36,
+        "status": "accepted"
+      },
+      {
+        "t": "274.0",
+        "type": "submitTurn",
+        "expectedVersion": 41,
+        "status": "accepted"
+      },
+      {
+        "t": "378.3",
+        "type": "sealCut",
+        "expectedVersion": 50,
+        "status": "accepted"
+      }
+    ]
+  },
+  "serverLogTail": [
+    "ERR (node:24257) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "《악마의 편집》 방 서버가 시작되었어요.",
+    "  이 컴퓨터:   http://localhost:19120",
+    "  상태 확인:   http://localhost:19120/healthz",
+    "  데이터:      /tmp/de-e2e-19120-GMmMnH/e2e.sqlite (복원한 방 0개)",
+    "  종료: Ctrl+C"
+  ],
+  "timeline": [
+    "[   0.0s] npm run build (클라이언트) …",
+    "[   0.6s] 빌드 완료: dist/assets/index-D40AIAxp.js     115.97 kB │ gzip: 38.60 kB |  | ✓ built in 104ms",
+    "[   1.1s] server 시작: http://127.0.0.1:19120 (DB /tmp/de-e2e-19120-GMmMnH/e2e.sqlite, pid 24232)",
+    "[   1.2s] Chromium 158.0.8127.36 · Playwright 1.63.0 · Node v22.23.5",
+    "[   2.7s] ✔ [K1] 데스크톱: Tab으로 [방 만들기] 포커스, 포커스 표시(:focus-visible 테두리) 보임 @desktop",
+    "[   2.8s] ✔ [L1] 방 만들기 → 로비, 방 코드 표시 (P8AZ) @desktop",
+    "[   3.1s] ✔ [L2] 방 코드로 입장 (소문자 입력 → 'P8AZ') @pixel7-portrait",
+    "[   3.3s] ✔ [L2] 방 코드로 입장 (소문자 입력 → 'P8AZ') @ipad-landscape",
+    "[   3.3s] ✔ [L3] 참가자 3명, 입장 순서 = 하린·태오·나래",
+    "[   3.5s] ✔ [L4] 라운드 수 2 설정 (방장 표시 · 참가자 화면 반영)",
+    "[   4.4s] 1판 브리핑 시작",
+    "[   4.4s] ✔ [R1-1] 1판 역할 배정 (SPEC 1.1: A=입장 1번, B=2번, 배심원=3번)",
+    "[   4.4s] ✔ [R1-2] 1판 첫 발언자 A, 튜토리얼 켜짐",
+    "[   4.4s] ✔ [B1-1] 배역: 비공개 사실표 보임 (DOM) @desktop",
+    "[   4.4s] ✔ [B1-2] 배역: 질문 카드 패널 보임 @desktop",
+    "[   4.4s] ✔ [B1-1] 배역: 비공개 사실표 보임 (DOM) @pixel7-portrait",
+    "[   4.4s] ✔ [B1-2] 배역: 질문 카드 패널 보임 @pixel7-portrait",
+    "[   4.4s] ✔ [B1-3] 배심원: 사실표·질문 카드 DOM 없음 + 배심원 안내만 @ipad-landscape",
+    "[   5.4s] ✔ [T1] 튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선 @desktop",
+    "[   5.4s] ✔ [T1] 튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선 @pixel7-portrait",
+    "[   5.4s] ✔ [T1] 튜토리얼 3단계: 연타 질문 두 개 뒤 첫 '응' → '↳ 1번 질문에 대한 답' + 연결선 @ipad-landscape",
+    "[   5.6s] ✔ [T2] 튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문) @desktop",
+    "[   5.6s] ✔ [T2] 튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문) @pixel7-portrait",
+    "[   5.6s] ✔ [T2] 튜토리얼 5단계 끝까지 넘김 (둘째 답 → 2번 질문) @ipad-landscape",
+    "[   5.6s] ✔ [A1] 접근성 모드 꺼짐 (요청 안 함, 15초/턴 표시) @desktop",
+    "[   5.6s] ✔ [A1] 접근성 모드 꺼짐 (요청 안 함, 15초/턴 표시) @pixel7-portrait",
+    "[   5.7s] ✔ [K2] 데스크톱: [준비 완료]를 Enter로 누름, 포커스 표시 유지 @desktop",
+    "[   5.9s] 1판 공방 시작",
+    "[   5.9s] ✔ [D1] 공방 15초/턴 × 12턴, 접근성 아님, 1턴 발언자 = 첫 발언자",
+    "[   5.9s] ✔ [D2] 배심원: 공방 대기 화면 (원문 없음) @ipad-landscape",
+    "[   5.9s] ✔ [D3] 첫 턴 강제 질문 안내 (아직 질문 안 함 → 첫 줄 선서 질문) @desktop",
+    "[   5.9s] ✔ [D4] 연타 켜고 줄 1·2 질문 카드 선택 (공방 시작 전 초안 작성) @desktop",
+    "[   9.0s] ✔ [D5] 턴 1 연타 제출 (질문 카드에서 Enter) → 1·2번 선서 질문, 토큰 2/3 @desktop",
+    "[   9.0s] ✔ [D6] 상대 화면에도 ⚖ 선서 질문 2줄 표시 @pixel7-portrait",
+    "[  23.9s] ✔ [D7] 상대: 밀린 질문 2개, 첫 줄 선서 답 고정, 미리보기 = 1번 질문(FIFO) @pixel7-portrait",
+    "[  24.1s] ✔ [D8] 턴 2 선서 답 '응' (1번 질문의 사실대로) @pixel7-portrait",
+    "[  38.9s] ✔ [E4-1] 16자 '설거지만 했어. 지갑은 아냐!' → 16/15 빨간 표시 + 제출 버튼 비활성 + 오류 문구 @desktop",
+    "[  39.6s] ✔ [E4-2] IME 조합 중(imeSetComposition) Enter → submitTurn 전송 안 됨, 줄 그대로 @desktop",
+    "[  39.8s] ✔ [E4-3] insertText로 조합 확정 → '설거지만 했어. 지갑은 아냐' 15/15, 제출 가능 @desktop",
+    "[  39.9s] ✔ [E4-4] 확정 후 Enter → 4번 줄 자유 줄 15자 커밋 (선서 표시 없음) @desktop",
+    "[  68.8s] ✔ [D9] 턴 4 시간 초과 → 5번 줄 자동 선서 답(2번 질문), '자동' 표시",
+    "[  69.2s] ✔ [C1] 공방 중 새로고침 → 47ms 만에 resume(joined), 123ms 안에 작성기 표시 — 같은 좌석·같은 역할, 원문 유지 @pixel7-portrait",
+    "[  69.2s] ✔ [D10] 새로고침 중에도 상대 턴 제출 정상 (6번 자유 줄) @desktop",
+    "[  84.1s] ✔ [D11] 복귀 후 다음 내 턴: 강제 질문 안내 → 카드 tap 제출 (7번 선서 질문) @pixel7-portrait",
+    "[ 114.8s] 관찰 O1 회전 후 최신 줄 보임: 회전 전 true · 회전 직후 false · 새 줄 뒤 false · 세로 복귀 false",
+    "[ 115.6s] ✔ [E4-5] 한글 IME 조합 중 Enter 미전송 → 확정 후 '내가 안 했다니까' (9/15) @pixel7-portrait",
+    "[ 115.8s] ✔ [E4-5-commit] 확정한 자유 줄이 그대로 커밋 @pixel7-portrait",
+    "[ 188.9s] 1판 발췌 시작",
+    "[ 188.9s] ✔ [D12] 공방 종료: 12턴 → 13줄, 자동 6줄, 어느 연속 3줄도 한 사람 독점 없음",
+    "[ 189.8s] ✔ [X1] 발췌 시작 줄 선택: A(키보드 ↓·Enter) 2, B(tap) 1",
+    "[ 189.9s] ✔ [K3] 데스크톱: 봉인 확인 대화상자가 열리면 [봉인] 버튼에 포커스 @desktop",
+    "[ 191.1s] ✔ [X2] 두 배역 동시 봉인(같은 expectedVersion, 터치 쪽 수신 0.5초 지연) → 한쪽 stale → 새 commandId로 자동 재시도 → 둘 다 accepted → 배심 단계",
+    "[ 191.9s] ✔ [J1] 배심원: 두 장 ㉠/㉡, 겹침 줄 2·3 연결 표시(⇄ 겹침 꼬리표·축) @ipad-landscape",
+    "[ 191.9s] ✔ [S1] 배심원 소켓 프레임(공개 전 25개)에 사실표·답변 연결키·변형 id·배역 원문 없음 @ipad-landscape",
+    "[ 191.9s] ✔ [S2] 배역 소켓 프레임(공개 전 25개)에 answersSeq·variantId 없음 @desktop",
+    "[ 191.9s] ✔ [S2] 배역 소켓 프레임(공개 전 25개)에 answersSeq·variantId 없음 @pixel7-portrait",
+    "[ 192.2s] ✔ [J2] 배심원 tap 투표: 쟁점 A 거짓 · 쟁점 B 판단 보류 · 사과 B → 제출 확인 @ipad-landscape",
+    "[ 192.3s] 1판 원문 공개",
+    "[ 192.3s] ✔ [V1-1] 판 상태 순위 반영, 점수 = 배심표 계산값 (A 1 · B 0)",
+    "[ 192.3s] ✔ [V1-2] 공개 원문 13줄, 답 3개의 연결키(answersSeq) FIFO 순서로 질문에 연결",
+    "[ 192.3s] ✔ [V1-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @desktop",
+    "[ 192.3s] ✔ [V1-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @pixel7-portrait",
+    "[ 192.4s] ✔ [V1-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @ipad-landscape",
+    "[ 192.4s] ✔ [V1-4] 배심원 점수 표시 '배심 점수 1/2' @ipad-landscape",
+    "[ 192.6s] ✔ [V1-5] '↳' 버튼 tap → 5번 답이 실제로 답한 2번 질문 강조 @pixel7-portrait",
+    "[ 193.7s] ✔ [V6] 공개 후 사과표 B→A 변경: 1차/공개 후 집계에 ▲▼ 표시, 점수 고정",
+    "[ 194.0s] ✔ [K4] 데스크톱: Tab으로 [다음 사건] 도달 후 Enter @desktop",
+    "[ 194.1s] 2판 브리핑 시작",
+    "[ 194.1s] ✔ [R2-1] 2판 역할 교대 (SPEC 1.1: A=입장 3번, B=1번, 배심원=2번) — 이전 배심원이 배역 A가 됨",
+    "[ 194.1s] ✔ [R2-2] 2판 첫 발언자 B(판마다 교대), 튜토리얼 없음",
+    "[ 194.1s] ✔ [B2-1] 배역: 비공개 사실표 보임 (DOM) @ipad-landscape",
+    "[ 194.1s] ✔ [B2-2] 배역: 질문 카드 패널 보임 @ipad-landscape",
+    "[ 194.1s] ✔ [B2-1] 배역: 비공개 사실표 보임 (DOM) @desktop",
+    "[ 194.1s] ✔ [B2-2] 배역: 질문 카드 패널 보임 @desktop",
+    "[ 194.1s] ✔ [B2-3] 배심원: 사실표·질문 카드 DOM 없음 + 배심원 안내만 @pixel7-portrait",
+    "[ 213.3s] ✔ [R2-3] 2판 최소 제출: 턴 1 질문(키보드) · 턴 2 선서 답(tap) (턴 6 한글 IME 시험 외 나머지는 시간 초과 자동 확정)",
+    "[ 273.9s] ✔ [E4-6] 한글 IME 조합 중 Enter 미전송 → 확정 후 '난 영수증 안 버렸어' (11/15) @ipad-landscape",
+    "[ 274.1s] ✔ [E4-6-commit] 확정한 자유 줄이 그대로 커밋 @ipad-landscape",
+    "[ 378.0s] ✔ [R2-4] 2판 공방 종료 12줄 (자동 9줄, 턴 4 강제 질문 시간 초과 → 중립 질문 자동), 독점 창 없음",
+    "[ 378.4s] ✔ [R2-5] 2판 봉인: desktop 1번부터(키보드), ipad-landscape 10번부터(tap)",
+    "[ 379.2s] ✔ [S3] 2판 배심원(이전 배역) 소켓 프레임(공개 전 20개)에 사실표·연결키 없음 @pixel7-portrait",
+    "[ 379.5s] ✔ [V2-1] 판 상태 순위 반영, 점수 = 배심표 계산값 (A 0 · B 2)",
+    "[ 379.5s] ✔ [V2-2] 공개 원문 12줄, 답 2개의 연결키(answersSeq) FIFO 순서로 질문에 연결",
+    "[ 379.6s] ✔ [V2-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @ipad-landscape",
+    "[ 379.6s] ✔ [V2-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @desktop",
+    "[ 379.6s] ✔ [V2-3] 공개 화면: '↳ 1번 질문에 대한 답' + 연결선, 두 창 테두리(A 실선·B 점선)·꼬리표(배심원에게 ㉠/㉡), 진위, 점수, 순위 반영 @pixel7-portrait",
+    "[ 379.6s] ✔ [V2-4] 배심원 점수 표시 '배심 점수 2/2' @pixel7-portrait",
+    "[ 380.5s] ✔ [K5] 데스크톱: [최종 결과 보기]를 키보드로 @desktop",
+    "[ 380.6s] ✔ [E1] 종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판 @desktop",
+    "[ 380.7s] ✔ [E1] 종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판 @pixel7-portrait",
+    "[ 380.7s] ✔ [E1] 종료 화면 순위표 3명 (내림차순, 판 점수 합계와 일치), 판별 기록 2판 @ipad-landscape",
+    "[ 381.4s] ✔ [Q1] 콘솔 오류 0개 · 페이지 오류 0개 @desktop",
+    "[ 381.4s] ✔ [Q1] 콘솔 오류 0개 · 페이지 오류 0개 @pixel7-portrait",
+    "[ 381.4s] ✔ [Q1] 콘솔 오류 0개 · 페이지 오류 0개 @ipad-landscape",
+    "[ 381.4s] ✔ [Q2] 가로 스크롤 없음 (스크린샷 70장 전부 scrollWidth ≤ innerWidth+1)",
+    "[ 381.4s] ✔ [Q3] 모바일 터치 대상 ≥ 44px (모바일 스크린샷 55장)",
+    "[ 381.4s] ✔ [Q4] 원문 줄끼리 겹침 없음"
+  ]
+}
