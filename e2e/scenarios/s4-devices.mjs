@@ -1,6 +1,6 @@
 /**
- * S4 기기 매트릭스 — Chromium 에뮬레이션(실기기 아님).
- *  Pixel 7 세로·가로 (Android Chrome UA), iPad (gen 7) 세로·가로 (iPad Safari UA 이지만 엔진은 Chromium → Safari 엔진 미검증)
+ * S4 기기 매트릭스 — 브라우저 에뮬레이션(실기기 아님). 기본 Chromium, --engine webkit 이면 WebKit.
+ *  Pixel 7 세로·가로 (Android Chrome UA), iPad (gen 7) 세로·가로 (iPad Safari UA — 기본 실행의 엔진은 Chromium 이라 Safari 엔진은 --engine webkit 실행에서만 본다)
  * 화면마다(로비 / 과거 탐색 / 과거 시험 / 미래 심사 / 도록):
  *  (a) 가로 넘침 없음  (b) 보이는 조작 요소 터치 목표 ≥ 44×44(예외 목록화)  (c) hasTouch 로 tap() 조작이 실제 명령을 보냄  (d) 콘솔·페이지 오류 0
  *  (e) [E2E-5] 버튼 글자가 낱말 중간에서 줄바꿈되지 않음
@@ -12,6 +12,12 @@
  * 회전(세로 프로필만): 미래 논문 작성(원문·제목·인용·같은 DOM·초점)과 과거 되감기 확인 대화가 세로→가로→세로 회전 뒤에도 남는가.
  *   [R3-CLIENT-ROTATE-MOVE-FOCUS](4차): 과거 이동 버튼에 초점 → 가로 → 세로 뒤 초점 요소가 같은 data-testid.
  *   [D7-ROTATE-REVEAL](6차, 결정 D7): 같은 단계에서 그 이동 버튼이 회전 전·가로·세로 복귀 모두 화면 안(스크롤이 멈춘 뒤 잰다).
+ *   [D7-NO-DRAG](7차, R6-D7-STALE-FOCUS-SCROLL-JUMP 회귀 점검): 이동 버튼에 초점 → 문서 끝으로 스크롤해 그 버튼을 화면 밖으로 →
+ *   (전제: 회전 전에 정말 화면 밖(NO_DRAG_MARGIN_PX 이상)·초점 그대로인지 먼저 단언. 이동 버튼으로 못 만들면 행동 버튼 → 지도 칸 →
+ *   그 밖의 testid 조작 순으로 바꿔 보고,
+ *   그래도 못 만들면 건너뜀으로 사유 기록) → 가로 → 세로. 각 회전이 가라앉은 뒤 scrollIntoView 호출 0(addInitScript 로
+ *   Element.prototype.scrollIntoView 호출을 센다)·초점이 같은 조작(testid+payload)·그 조작이 여전히 화면 밖.
+ *   배치가 바뀌는 회전(Pixel 7 412×839 ↔ 863×360)과 배치가 그대로인 회전(iPad 810×1080 ↔ 1080×810) 둘 다.
  *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
  *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
  *   뷰포트만 바꾼 390×844 ↔ 844×390).
@@ -91,6 +97,179 @@ export const JUMP_NAV = {
 
 async function settle(page, ms = 400) {
   await page.waitForTimeout(ms);
+}
+
+/**
+ * [D7-NO-DRAG] 회전 뒤 가라앉기를 기다리는 시간(ms). 클라이언트는 창 크기 변화가 가라앉은 뒤(keepFocus SIGHT_SETTLE_MS 500 + 50ms)
+ * 두 프레임 뒤에 보이게 스크롤할지 정한다 — 그 뒤에 부드러운 스크롤이 시작될 여유까지 넉넉히 둔다.
+ */
+export const NO_DRAG_SETTLE_MS = 1300;
+
+/**
+ * [D7-NO-DRAG] 전제의 여유(px): 회전 전에 초점 조작이 화면 밖으로 이만큼 이상 떨어져 있어야 한다. 몇 px 만 밖이면 회전에 따른
+ * 자연스러운 재배치(스크롤 위치 고정·문서 높이 변화)만으로 다시 걸쳐 보여 '끌려감'과 가를 수 없다(첫 시도: iPad 7px 밖 → 회전 뒤 14px 걸침, scrollIntoView 0회).
+ */
+export const NO_DRAG_MARGIN_PX = 120;
+
+/** [D7-NO-DRAG] 컨텍스트마다 Element.prototype.scrollIntoView 호출을 센다(원래 함수는 그대로 부른다) */
+function countScrollIntoView() {
+  const proto = Element.prototype;
+  if (proto.__e2eSivWrapped) return;
+  const orig = proto.scrollIntoView;
+  window.__e2eSiv = [];
+  proto.scrollIntoView = function (...args) {
+    try {
+      window.__e2eSiv.push({ at: Math.round(performance.now()), testid: this.getAttribute?.('data-testid') ?? null, id: this.id || null, tag: this.tagName?.toLowerCase?.() ?? null });
+    } catch {
+      /* 기록 실패는 무시 */
+    }
+    return orig.apply(this, args);
+  };
+  proto.__e2eSivWrapped = true;
+}
+
+/** [D7-NO-DRAG] 초점 요소·화면 위치·scrollIntoView 호출 수 */
+async function noDragState(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    const real = a && a !== document.body && a !== document.documentElement ? a : null;
+    const r = real?.getBoundingClientRect();
+    const vh = window.innerHeight;
+    return {
+      testid: real?.getAttribute('data-testid') ?? null,
+      payload: real?.getAttribute('data-payload') ?? null,
+      tag: real ? real.tagName.toLowerCase() : 'body',
+      top: r ? Math.round(r.top) : null,
+      bottom: r ? Math.round(r.bottom) : null,
+      vh,
+      vw: window.innerWidth,
+      scrollY: Math.round(window.scrollY),
+      off: !!r && (r.bottom <= 0 || r.top >= vh),
+      siv: (window.__e2eSiv ?? []).slice(),
+      layout: [...(document.querySelector('.past-grid')?.classList ?? [])].filter((c) => c.startsWith('is-')).join(' ') || 'narrow',
+    };
+  });
+}
+
+/**
+ * [D7-NO-DRAG] 회전 전 화면 밖이던 초점 이동 버튼 쪽으로 회전이 문서를 끌고 가지 않는가.
+ * 전제 만들기: 보이는 이동 버튼마다 (아래 끝까지 스크롤 → 버튼이 위로 사라짐) 다음 (맨 위로 → 버튼이 아래에 남음) 순서로 시도.
+ * 아무것도 전제를 못 만들면 건너뜀(skip)으로 사유를 적는다 — 헛통과 금지.
+ */
+async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
+  const ps = `${baseViewport.width}×${baseViewport.height}`;
+  const ls = `${rotated.width}×${rotated.height}`;
+  const out = { attempts: [] };
+  rec.rotation = { ...(rec.rotation ?? {}), noDrag: out };
+  try {
+    await sc.step(`${prof.qa} 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → ${ls} → ${ps}, 끌려가지 않음 [D7-NO-DRAG]`, async () => {
+      await page.setViewportSize(baseViewport);
+      await settle(page);
+      await scrollTop(page);
+      // 직전 창 크기 변화의 표본 고정 시간(SIGHT_SETTLE_MS)이 지나야 스크롤 표본이 적힌다
+      await page.waitForTimeout(700);
+      // 후보: 이동 버튼 → 행동 버튼 → 그 밖의 testid 조작(따라 내려오는 막대 안의 것은 화면 밖으로 못 보내므로 뺀다)
+      const cands = await page.evaluate(() => {
+        const vis = (b) => {
+          const r = b.getBoundingClientRect();
+          return r.width > 2 && r.height > 2 && getComputedStyle(b).visibility !== 'hidden' && !b.disabled;
+        };
+        const pinned = (b) => {
+          for (let p = b; p && p !== document.body; p = p.parentElement) {
+            const pos = getComputedStyle(p).position;
+            if (pos === 'fixed' || pos === 'sticky') return true;
+          }
+          return false;
+        };
+        const groups = [
+          '[data-testid^="past-move-"]',
+          '[data-testid^="past-action-"]',
+          '[data-testid^="past-node-"]',
+          'button[data-testid], a[href][data-testid], summary[data-testid], [role="button"][data-testid], [tabindex][data-testid]',
+        ];
+        const seen = new Set();
+        const out = [];
+        for (const sel of groups)
+          for (const b of document.querySelectorAll(sel)) {
+            if (seen.has(b) || !vis(b) || pinned(b) || b.closest('dialog')) continue;
+            seen.add(b);
+            const testid = b.getAttribute('data-testid');
+            const payload = b.getAttribute('data-payload');
+            out.push({ testid, payload, sel: `[data-testid="${CSS.escape(testid)}"]${payload !== null ? `[data-payload="${CSS.escape(payload)}"]` : ''}` });
+          }
+        return out.slice(0, 16);
+      });
+      const farOff = (x) => x.bottom <= -NO_DRAG_MARGIN_PX || x.top >= x.vh + NO_DRAG_MARGIN_PX;
+      let pre = null;
+      for (const cand of cands) {
+        for (const dir of ['down', 'up']) {
+          const a = await page.evaluate(
+            ({ cand, dir }) => {
+              window.scrollTo({ top: 0, behavior: 'instant' });
+              const el = document.querySelector(cand.sel);
+              if (!el) return { ...cand, dir, off: false, why: '요소 없음' };
+              el.focus();
+              const vh = window.innerHeight;
+              const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+              window.scrollTo({ top: dir === 'down' ? maxScroll : 0, behavior: 'instant' });
+              const r = el.getBoundingClientRect();
+              return { testid: cand.testid, payload: cand.payload, dir, maxScroll, vh, scrollY: Math.round(window.scrollY), top: Math.round(r.top), bottom: Math.round(r.bottom), focused: document.activeElement === el, off: r.bottom <= 0 || r.top >= vh };
+            },
+            { cand, dir },
+          );
+          a.farOff = farOff(a);
+          if (!a.farOff || !a.focused) {
+            out.attempts.push(a);
+            continue;
+          }
+          // 스크롤 사건이 표본을 적을 시간(두 프레임 이상)을 두고 다시 잰다 — 그사이 위치가 움직였으면 전제 불성립
+          await page.waitForTimeout(250);
+          const st = await noDragState(page);
+          a.after = { testid: st.testid, payload: st.payload, top: st.top, bottom: st.bottom, scrollY: st.scrollY, off: st.off };
+          out.attempts.push(a);
+          if (farOff(st) && st.testid === cand.testid && st.payload === cand.payload) {
+            pre = { ...cand, dir, state: st };
+            break;
+          }
+        }
+        if (pre) break;
+      }
+      const name = `${prof.qa} [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (${ps} → ${ls} → ${ps})`;
+      if (!pre) {
+        sc.skip(name, `전제 불성립 — 보이는 조작 ${cands.length}개(이동·행동 버튼·지도 칸 포함)를 위·아래 끝으로 스크롤해도 초점 조작을 화면 밖 ${NO_DRAG_MARGIN_PX}px 이상에 둘 수 없었다(문서 높이 부족)`, out.attempts);
+        return '전제 불성립(건너뜀)';
+      }
+      const tag = `${pre.testid}${pre.payload !== null ? ` ${pre.payload}` : ''}`;
+      out.pre = { testid: pre.testid, payload: pre.payload, dir: pre.dir, top: pre.state.top, bottom: pre.state.bottom, scrollY: pre.state.scrollY, vh: pre.state.vh, layout: pre.state.layout };
+      await page.evaluate(() => {
+        window.__e2eSiv = [];
+      });
+      await page.setViewportSize(rotated);
+      await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+      const mid = await noDragState(page);
+      await page.evaluate(() => {
+        window.__e2eSiv = [];
+      });
+      await page.setViewportSize(baseViewport);
+      await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+      const after = await noDragState(page);
+      out.mid = mid;
+      out.after = after;
+      const where = (st) => `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
+      const same = (st) => st.testid === pre.testid && st.payload === pre.payload;
+      sc.check(
+        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid)} → ${ps}: ${where(after)}`,
+        mid.siv.length === 0 && after.siv.length === 0 && same(mid) && same(after) && mid.off && after.off,
+        out,
+      );
+      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회`;
+    }, { pages });
+  } finally {
+    await page.setViewportSize(baseViewport);
+    await settle(page);
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await scrollTop(page);
+  }
 }
 
 /**
@@ -219,7 +398,7 @@ async function inputFonts(page) {
 }
 
 export async function run(env) {
-  const sc = new Scenario('S4', '기기 매트릭스 (Chromium 에뮬레이션: Pixel 7·iPad gen 7 × 세로·가로)', env);
+  const sc = new Scenario('S4', `기기 매트릭스 (${env.engineLabel ?? 'Chromium'} 에뮬레이션: Pixel 7·iPad gen 7 × 세로·가로)`, env);
   sc.extra = { profiles: [] };
   let err = null;
   for (const prof of PROFILES) {
@@ -235,7 +414,7 @@ export async function run(env) {
       hasTouch: opts.hasTouch,
       userAgent: opts.userAgent,
       profileDefaultEngine: engineNote,
-      engineUsed: 'chromium',
+      engineUsed: env.engine ?? 'chromium',
       screens: [],
       tap: [],
       errors: [],
@@ -243,6 +422,8 @@ export async function run(env) {
     };
     sc.extra.profiles.push(rec);
     const ctx = await env.browser.newContext({ ...opts, locale: 'ko-KR' });
+    // [D7-NO-DRAG] scrollIntoView 호출 세기(원래 동작 그대로 — 호출만 적는다)
+    await ctx.addInitScript(countScrollIntoView);
     const page = await ctx.newPage();
     const mon = monitor(page, prof.qa);
     const pages = [[prof.qa, page]];
@@ -415,6 +596,8 @@ export async function run(env) {
         // [JUMP-ROTATE] 과거 화면 빠른 이동(좁은 배치에서 시작하는 세로 프로필만)
         await jumpRotate(sc, page, rec, prof, 'past', baseViewport, pages);
         await scrollTop(page);
+        // [D7-NO-DRAG] 회전 전 화면 밖이던 초점 요소로 끌려가지 않음(배치 바뀜: Pixel 7, 배치 그대로: iPad)
+        await noDragRotate(sc, page, rec, prof, baseViewport, portraitRotate, pages);
       }
 
       let traceCmds = 0;
@@ -475,7 +658,11 @@ export async function run(env) {
           if (!portraitRotate) return;
           await sc.step(`${prof.qa} 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소`, async () => {
             const reset = page.locator('[data-testid="past-action-resetTrial"]');
-            if (!(await reset.count())) return '되감기 행동 없음(건너뜀)';
+            if (!(await reset.count())) {
+              // 7차 팀장 통합(R7-S4-SILENT-SKIP-PREEXISTING): 예전에는 점검 3개가 조용히 사라졌다 — 핵심 흐름(F3·F4) 건너뜀으로 센다(종료 코드 4)
+              sc.skip(`${prof.qa} 회전: 되감기 확인 대화 연 채 회전 [F4]`, '되감기 행동(past-action-resetTrial)이 없어 전제를 만들 수 없음', null, { core: true });
+              return '되감기 행동 없음(건너뜀 — 통과로 세지 않음)';
+            }
             await page.locator('#past-actions').evaluate((el) => {
               el.__e2eMark = 'rot';
             });

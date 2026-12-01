@@ -8,10 +8,13 @@
  *  2) 방 서버:    CAGE_PORT=<8811~8819 중 빈 포트(--ports 로 바꿈)> CAGE_DB=:memory: CAGE_STATIC=e2e/out/dist  tsx apps/server/src/main.ts (자식 프로세스)
  *  3) 시나리오:   S1 두 사람 실플레이 · S2 1인 연습→도록 · S3 재접속·로비 오류 · S4 기기 매트릭스·회전 · S5 키보드 전용 · S6 색 비의존
  *                 · S7 3장(정원) 관문 긴 버튼·도록 마지막 면(WS 봇이 3장 관문 직전까지 진행 → 브라우저가 '이어하기'로 이어받음)
- *  4) 서버 종료 → e2e/out/report.json + e2e/out/screens/*.png → 실패가 있으면 종료 코드 1
+ *  4) 서버 종료 → <결과 폴더>/report.json + <결과 폴더>/screens/*.png → 실패가 있으면 종료 코드 1
  *
  * 선택 인자
- *  --skip-build        이미 만든 e2e/out/dist 를 그대로 쓴다
+ *  --engine chromium|webkit  브라우저 엔진(기본 chromium, 환경 변수 E2E_ENGINE 도 같음). 7차: WebKit 도 같은 시나리오를 돈다
+ *  --out <폴더>        결과 폴더(report.json·screens·downloads·전용 빌드 dist·build.log·server.log 모두 그 아래).
+ *                      기본은 e2e/out, 엔진이 chromium 이 아니고 --out 이 없으면 e2e/out/<엔진>(Chromium 결과를 덮지 않음)
+ *  --skip-build        이미 만든 <결과 폴더>/dist 를 그대로 쓴다
  *  --dist <폴더>       빌드하지 않고 그 폴더(이미 만든 클라이언트 빌드)를 서버 정적 파일로 쓴다 — 예전 빌드와 비교할 때
  *  --only S1,S4        일부 시나리오만
  *  --ports 8821-8823   방 서버 포트 범위(기본 8811-8819, 환경 변수 E2E_PORTS 도 같음) — 다른 실행과 겹치지 않게
@@ -21,22 +24,28 @@
  * 브라우저 실행 파일
  *  - PLAYWRIGHT_BROWSERS_PATH  Playwright 가 브라우저를 찾는 폴더(예: /opt/pw-browsers). Playwright 가 직접 읽는다.
  *  - E2E_CHROMIUM_PATH 또는 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH  chrome 실행 파일 경로를 직접 지정(있으면 launch 의 executablePath).
+ *  - E2E_WEBKIT_PATH  WebKit 실행 파일(Playwright WebKit 의 pw_run.sh 등)을 직접 지정 — --engine webkit 일 때.
  *
- * 종료 코드: 0 모두 통과 · 1 시나리오 실패/빌드·서버 실패 · 2 환경 준비 안 됨(playwright·브라우저 없음)
- * Playwright 는 Chromium 만 쓴다(WebKit 미설치 — iPad Safari 엔진은 '미검증'으로 따로 표기).
+ * 종료 코드: 0 모두 통과 · 1 시나리오 실패/빌드·서버 실패 · 2 환경 준비 안 됨(playwright·Chromium 없음, 알 수 없는 엔진)
+ *          · 3 고른 엔진(chromium 밖, 예: webkit)의 실행 파일이 없거나 띄우지 못함 — 시나리오는 모두 '미실행'(통과로 세지 않음)
+ *          · 4 실패는 없지만 핵심 흐름 점검([F1-…]~[F6-…]·[D7-…])이 건너뜀(전제 불성립 등) — 핵심 흐름 미검증
+ *  건너뜀(skip)이 하나라도 있는 시나리오의 상태는 'pass-skip' 이고 '통과'로 세지 않는다. 요약 첫머리에 건너뛴 점검의 태그를 나열한다
+ *  (핵심 흐름이 아닌 건너뜀만 있으면 종료 코드는 0 — 예: WebKit 의 [FAV-1]). 집계 규칙: e2e/lib/summary.mjs
+ * 이 스크립트는 브라우저를 설치하지 않는다(설치 명령은 안내로 출력만 한다).
+ * Playwright WebKit 결과는 iPad Safari 실기기 결과가 아니다(엔진 계열만 같고 판·플랫폼·iOS 전용 동작은 다름 — docs/E2E.md §5).
  */
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { buildClient, guardChildren, pickPort, startServerProcess } from './lib/proc.mjs';
 import { selectorLog } from './lib/helpers.mjs';
+import { countChecks, exitCodeFor, statusLabel, sumCounts, summarize, summaryLine } from './lib/summary.mjs';
 
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = join(root, 'e2e', 'out');
-const builtDir = join(outDir, 'dist');
 
 /** 이 저장소의 E2E 를 검증한 Playwright 버전(docs/E2E.md §2) — 설치 안내에 쓴다 */
 export const PLAYWRIGHT_TESTED_VERSION = '1.63.0';
@@ -48,8 +57,20 @@ const optVal = (n) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const only = optVal('--only')?.split(',').map((s) => s.trim().toUpperCase());
+/** 고를 수 있는 엔진 — Firefox 는 devices 의 isMobile 을 지원하지 않아 뺐다 */
+export const ENGINES = ['chromium', 'webkit'];
+const engine = String(optVal('--engine') ?? process.env.E2E_ENGINE ?? 'chromium').trim().toLowerCase();
+const outArg = optVal('--out');
+/** 결과 폴더: --out, 없으면 chromium 은 e2e/out(예전과 같음), 다른 엔진은 e2e/out/<엔진> */
+const outDir = outArg ? resolve(process.cwd(), outArg) : engine === 'chromium' ? join(root, 'e2e', 'out') : join(root, 'e2e', 'out', engine);
+const builtDir = join(outDir, 'dist');
 const distArg = optVal('--dist');
 const distDir = distArg ? resolve(process.cwd(), distArg) : builtDir;
+/** 보고서·콘솔에 쓰는 경로(저장소 안이면 상대 경로 — 기본 실행은 예전과 같은 'e2e/out/…') */
+const shown = (p) => {
+  const r = relative(root, p);
+  return r && !r.startsWith('..') && !isAbsolute(r) ? r.split('\\').join('/') : p;
+};
 const quiet = flag('--quiet');
 const portRange = (() => {
   const v = optVal('--ports') ?? process.env.E2E_PORTS;
@@ -60,15 +81,17 @@ const portRange = (() => {
   return [Math.min(a, b), Math.max(a, b)];
 })();
 
+/** [ID, 모듈, 짧은 제목(환경 준비 실패로 돌리지 못했을 때 보고서에 쓴다)] */
 const SCENARIOS = [
-  ['S1', './scenarios/s1-two-player.mjs'],
-  ['S2', './scenarios/s2-practice-catalog.mjs'],
-  ['S3', './scenarios/s3-resume.mjs'],
-  ['S4', './scenarios/s4-devices.mjs'],
-  ['S5', './scenarios/s5-keyboard.mjs'],
-  ['S6', './scenarios/s6-color.mjs'],
-  ['S7', './scenarios/s7-garden.mjs'],
+  ['S1', './scenarios/s1-two-player.mjs', '두 사람 실플레이(분리된 두 컨텍스트)'],
+  ['S2', './scenarios/s2-practice-catalog.mjs', '1인 연습 → 도록(인쇄·HTML/JSON 저장)'],
+  ['S3', './scenarios/s3-resume.mjs', '재접속(이어하기)·로비 오류'],
+  ['S4', './scenarios/s4-devices.mjs', '기기 매트릭스·회전'],
+  ['S5', './scenarios/s5-keyboard.mjs', '키보드 전용'],
+  ['S6', './scenarios/s6-color.mjs', '색 비의존·심사서·해석 상태'],
+  ['S7', './scenarios/s7-garden.mjs', '3장(정원) 관문·도록 마지막 면'],
 ];
+const selected = SCENARIOS.filter(([id]) => !only || only.includes(id));
 
 let server = null;
 guardChildren(() => (server?.child ? [server.child] : []));
@@ -110,9 +133,68 @@ function loadPlaywright() {
   return { error: errors };
 }
 
-function chromiumExecutableOverride() {
-  const v = process.env.E2E_CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+/** 엔진 실행 파일을 직접 준 값(chromium: E2E_CHROMIUM_PATH·PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, webkit: E2E_WEBKIT_PATH) */
+function executableOverride(eng) {
+  const v = eng === 'chromium' ? process.env.E2E_CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH : eng === 'webkit' ? process.env.E2E_WEBKIT_PATH : '';
   return v && v.trim() ? v.trim() : null;
+}
+
+/** 대상 커밋(작업 트리 변경 여부 포함) — 보고서에 '어느 코드를 돌렸나'를 남긴다 */
+function gitTarget() {
+  const raw = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+  const git = (...a) => raw(...a).trim();
+  try {
+    const changed = raw('status', '--porcelain').split('\n').filter((l) => l.trim());
+    return { head: git('rev-parse', 'HEAD'), short: git('rev-parse', '--short', 'HEAD'), branch: git('rev-parse', '--abbrev-ref', 'HEAD'), dirty: changed.length > 0, changedFiles: changed.slice(0, 40) };
+  } catch (e) {
+    return { error: String(e?.message ?? e).split('\n')[0] };
+  }
+}
+
+/** 브라우저 폴더에 있는 것(설치 안내에 보인다) */
+function browsersPresent() {
+  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (!dir || !existsSync(dir)) return null;
+  try {
+    return readdirSync(dir).filter((n) => !n.startsWith('.'));
+  } catch {
+    return null;
+  }
+}
+
+/** 고른 시나리오를 모두 '미실행(환경 준비 실패)'으로 적는다 — 통과로 세지 않는다 */
+function markNotRun(report, reason) {
+  report.scenarios = selected.map(([id, , title]) => ({ id, title, status: 'not-run', reason, steps: [], checks: [], counts: countChecks({}) }));
+  const ids = report.scenarios.map((s) => s.id);
+  report.summary = { total: ids.length, passed: 0, passedWithSkips: [], failed: [], notRun: ids, setupFailed: true, skipped: [], skippedTags: [], coreSkipped: [], counts: sumCounts([]) };
+}
+
+/** chromium 밖 엔진의 실행 파일이 없거나 띄우지 못함 → 시나리오 미실행, 종료 코드 3 */
+function engineSetupFailure(report, kind, detail, guideLines) {
+  installGuideEngine(guideLines, detail);
+  report.setupError = { kind, engine, detail };
+  markNotRun(report, `환경 준비 실패(${engine}) — ${kind === 'engine-missing' ? '실행 파일 없음' : '띄우지 못함'}`);
+  finish(report, 3);
+}
+
+function installGuideEngine(lines, detail) {
+  const present = browsersPresent();
+  console.error(
+    [
+      ...lines,
+      `       기대한 실행 파일: ${detail.expected ?? '(알 수 없음)'}${detail.source ? ` (${detail.source})` : ''}`,
+      `       PLAYWRIGHT_BROWSERS_PATH=${process.env.PLAYWRIGHT_BROWSERS_PATH || '(없음 — Playwright 기본 위치)'}${present ? ` — 있는 것: ${present.join(', ')}` : ''}`,
+      '',
+      `  이것은 환경 준비 실패다(제품 결함 아님). 고른 시나리오는 모두 '미실행'으로 적고 통과로 세지 않는다.`,
+      '  준비 방법(이 스크립트는 아무것도 설치하지 않는다 — 안내만 출력한다):',
+      `   1) Playwright 가 받는 ${engine}:  npx playwright@${PLAYWRIGHT_TESTED_VERSION} install ${engine}`,
+      `      리눅스는 시스템 라이브러리도:  npx playwright@${PLAYWRIGHT_TESTED_VERSION} install-deps ${engine}   (root 권한)`,
+      `   2) 이미 받은 브라우저가 다른 폴더에 있으면 위치만 알려 준다:  PLAYWRIGHT_BROWSERS_PATH=<폴더> npm run e2e -- --engine ${engine}`,
+      ...(engine === 'webkit' ? [`      또는 실행 파일을 직접:  E2E_WEBKIT_PATH=/경로/pw_run.sh npm run e2e -- --engine webkit`] : []),
+      '   3) 설치가 금지된 환경이면 이 엔진 결과는 미실행으로 남긴다.',
+      '  Playwright WebKit 결과는 iPad Safari 실기기 결과와 따로 적는다(docs/E2E.md §5).',
+    ].join('\n'),
+  );
 }
 
 async function main() {
@@ -126,15 +208,21 @@ async function main() {
   const report = {
     tool: 'e2e/run.mjs',
     startedAt: new Date().toISOString(),
+    command: `node e2e/run.mjs ${argv.join(' ')}`.trim(),
+    target: gitTarget(),
+    outDir: shown(outDir),
     env: {
       os: `${os.type()} ${os.release()} (${process.platform}/${process.arch})`,
       node: process.version,
       playwright: null,
       playwrightModule: null,
       browsersPath: process.env.PLAYWRIGHT_BROWSERS_PATH || '(Playwright 기본 위치)',
+      engine,
+      browserVersion: null,
+      browserExecutable: null,
       chromiumExecutable: null,
       chromium: null,
-      webkit: '미설치 — iPad Safari 엔진 미검증',
+      webkit: engine === 'webkit' ? null : '이 실행은 Chromium — WebKit 은 --engine webkit 으로 따로 돌린다(iPad Safari 실기기와 별개)',
     },
     build: null,
     server: null,
@@ -142,6 +230,22 @@ async function main() {
     selectors: null,
     summary: null,
   };
+
+  if (!ENGINES.includes(engine)) {
+    console.error(`[e2e] 알 수 없는 엔진: ${engine} — 고를 수 있는 것: ${ENGINES.join(', ')} (--engine 또는 E2E_ENGINE)`);
+    report.setupError = { kind: 'engine-unknown', engine, detail: `allowed: ${ENGINES.join(',')}` };
+    finish(report, 2);
+    return;
+  }
+
+  // 7차 팀장 통합(R7-ONLY-TYPO-EXIT0): --only 에 없는 시나리오 ID 가 있으면 멈춘다 — 0개를 돌리고 '0/0 통과'·종료 0 으로 끝나지 않게
+  const unknownOnly = (only ?? []).filter((id) => !SCENARIOS.some(([s]) => s === id));
+  if (unknownOnly.length > 0 || selected.length === 0) {
+    console.error(`[e2e] --only 에 없는 시나리오: ${unknownOnly.join(', ') || '(고른 시나리오 0개)'} — 고를 수 있는 것: ${SCENARIOS.map(([s]) => s).join(', ')}`);
+    report.setupError = { kind: 'scenario-unknown', engine, detail: unknownOnly.join(',') || 'none selected' };
+    finish(report, 2);
+    return;
+  }
 
   // 0) Playwright — 빌드보다 먼저 확인한다(없으면 빌드할 필요 없음)
   const pw = loadPlaywright();
@@ -162,37 +266,65 @@ async function main() {
   if (pw.version && pw.version !== PLAYWRIGHT_TESTED_VERSION)
     console.log(`[e2e] 참고: Playwright ${pw.version} — 검증한 판은 ${PLAYWRIGHT_TESTED_VERSION}`);
 
-  const exe = chromiumExecutableOverride();
-  if (exe && !existsSync(exe)) {
-    installGuide([`[e2e] E2E_CHROMIUM_PATH/PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH 가 가리키는 파일이 없다: ${exe}`]);
-    report.setupError = { kind: 'chromium-path-missing', detail: exe };
-    finish(report, 2);
-    return;
-  }
-
-  // 브라우저를 먼저 띄워 본다(실행 파일이 없으면 빌드·서버 전에 멈춘다)
+  const exe = executableOverride(engine);
+  const browserType = playwright[engine];
   let browser;
-  try {
-    browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
-  } catch (e) {
-    const msg = String(e?.message ?? e);
-    installGuide([
-      '[e2e] Chromium 을 띄우지 못했다.',
-      `       ${msg.split('\n').find((l) => l.trim()) ?? msg}`,
-      `       PLAYWRIGHT_BROWSERS_PATH=${process.env.PLAYWRIGHT_BROWSERS_PATH || '(없음 — Playwright 기본 위치)'}`,
-      `       기대한 실행 파일: ${exe ?? safeExecutablePath(playwright)}`,
-      "  'npx playwright install chromium' 은 브라우저를 PLAYWRIGHT_BROWSERS_PATH(없으면 ~/.cache/ms-playwright)에 내려받는다.",
-      '  브라우저가 이미 깔린 환경이라면 내려받기 전에 그 폴더를 PLAYWRIGHT_BROWSERS_PATH 로 맞춘다.',
-    ]);
-    report.setupError = { kind: 'chromium-launch-failed', detail: msg.slice(0, 1500) };
-    finish(report, 2);
-    return;
+  if (engine === 'chromium') {
+    // ── Chromium: 예전 동작·출력·종료 코드(2) 그대로 ──
+    if (exe && !existsSync(exe)) {
+      installGuide([`[e2e] E2E_CHROMIUM_PATH/PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH 가 가리키는 파일이 없다: ${exe}`]);
+      report.setupError = { kind: 'chromium-path-missing', engine, detail: exe };
+      finish(report, 2);
+      return;
+    }
+    // 브라우저를 먼저 띄워 본다(실행 파일이 없으면 빌드·서버 전에 멈춘다)
+    try {
+      browser = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      installGuide([
+        '[e2e] Chromium 을 띄우지 못했다.',
+        `       ${msg.split('\n').find((l) => l.trim()) ?? msg}`,
+        `       PLAYWRIGHT_BROWSERS_PATH=${process.env.PLAYWRIGHT_BROWSERS_PATH || '(없음 — Playwright 기본 위치)'}`,
+        `       기대한 실행 파일: ${exe ?? safeExecutablePath(playwright, engine)}`,
+        "  'npx playwright install chromium' 은 브라우저를 PLAYWRIGHT_BROWSERS_PATH(없으면 ~/.cache/ms-playwright)에 내려받는다.",
+        '  브라우저가 이미 깔린 환경이라면 내려받기 전에 그 폴더를 PLAYWRIGHT_BROWSERS_PATH 로 맞춘다.',
+      ]);
+      report.setupError = { kind: 'chromium-launch-failed', engine, detail: msg.slice(0, 1500) };
+      finish(report, 2);
+      return;
+    }
+    report.env.chromium = browser.version();
+    report.env.chromiumExecutable = exe ?? `${safeExecutablePath(playwright, engine)} (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)`;
+    // 어떤 판으로 돌렸는가 — 전체 Chrome 은 /favicon.ico 를 요청하고(FAV-1 점검이 뜻을 가짐), 헤드리스 셸은 요청하지 않는다
+    report.env.browserMode = exe ? `전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) ${exe}` : 'Playwright 기본 헤드리스 셸(chromium_headless_shell)';
+  } else {
+    // ── 그 밖의 엔진(webkit): 실행 파일이 없거나 띄우지 못하면 환경 준비 실패 — 시나리오 미실행, 종료 코드 3 ──
+    const expected = exe ?? safeExecutablePath(playwright, engine);
+    const source = exe ? 'E2E_WEBKIT_PATH' : 'Playwright 기본 위치';
+    if (!existsSync(expected)) {
+      engineSetupFailure(report, 'engine-missing', { expected, source, browsersPresent: browsersPresent() }, [
+        `[e2e] ${engine} 실행 파일이 없다 — ${engine} E2E 를 돌릴 수 없다.`,
+      ]);
+      return;
+    }
+    try {
+      browser = await browserType.launch(exe ? { executablePath: exe } : {});
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      engineSetupFailure(report, 'engine-launch-failed', { expected, source, message: msg.slice(0, 1500) }, [
+        `[e2e] ${engine} 을(를) 띄우지 못했다.`,
+        `       ${msg.split('\n').find((l) => l.trim()) ?? msg}`,
+      ]);
+      return;
+    }
+    report.env[engine] = browser.version();
+    report.env.browserMode = `Playwright ${engine}(헤드리스)${exe ? ` — E2E_WEBKIT_PATH ${exe}` : ''} · 실기기 Safari 아님`;
   }
-  report.env.chromium = browser.version();
-  report.env.chromiumExecutable = exe ?? `${safeExecutablePath(playwright)} (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)`;
-  // 어떤 판으로 돌렸는가 — 전체 Chrome 은 /favicon.ico 를 요청하고(FAV-1 점검이 뜻을 가짐), 헤드리스 셸은 요청하지 않는다
-  report.env.browserMode = exe ? `전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) ${exe}` : 'Playwright 기본 헤드리스 셸(chromium_headless_shell)';
+  report.env.browserVersion = browser.version();
+  report.env.browserExecutable = exe ?? safeExecutablePath(playwright, engine);
   report.env.ports = `${portRange[0]}-${portRange[1]}`;
+  console.log(`[e2e] 엔진 ${engine} ${browser.version()} · 결과 폴더 ${shown(outDir)} · 대상 ${report.target.short ?? '?'}${report.target.dirty ? '(작업 트리 변경 있음)' : ''}`);
 
   // 지난 실행의 스크린숏·다운로드는 지운다(빌드 산출물은 빌드가 비운다)
   for (const d of ['screens', 'downloads']) rmSync(join(outDir, d), { recursive: true, force: true });
@@ -208,12 +340,12 @@ async function main() {
       report.build = { skipped: true, external: true, outDir: distDir };
       console.log(`[e2e] 빌드 건너뜀 — 주어진 빌드 사용: ${distDir}`);
     } else if (flag('--skip-build') && existsSync(join(distDir, 'index.html'))) {
-      report.build = { skipped: true, outDir: 'e2e/out/dist' };
-      console.log('[e2e] 빌드 건너뜀 (e2e/out/dist 재사용)');
+      report.build = { skipped: true, outDir: shown(distDir) };
+      console.log(`[e2e] 빌드 건너뜀 (${shown(distDir)} 재사용)`);
     } else {
-      console.log('[e2e] 전용 빌드 → e2e/out/dist');
+      console.log(`[e2e] 전용 빌드 → ${shown(distDir)}`);
       const b = await buildClient(root, distDir, join(outDir, 'build.log'));
-      report.build = { ok: b.ok, ms: b.ms, outDir: 'e2e/out/dist', log: 'e2e/out/build.log' };
+      report.build = { ok: b.ok, ms: b.ms, outDir: shown(distDir), log: shown(join(outDir, 'build.log')) };
       if (!b.ok) {
         console.error('[e2e] 빌드 실패:\n' + b.tail);
         report.build.tail = b.tail;
@@ -232,7 +364,7 @@ async function main() {
     }
     console.log(`[e2e] 방 서버 시작 :${port} (CAGE_DB=:memory:)`);
     server = await startServerProcess(root, { port, staticDir: distDir, logFile: join(outDir, 'server.log') });
-    report.server = { ok: server.ok, port, url: server.url, db: ':memory:', static: distArg ? distDir : 'e2e/out/dist', log: 'e2e/out/server.log' };
+    report.server = { ok: server.ok, port, url: server.url, db: ':memory:', static: distArg ? distDir : shown(distDir), log: shown(join(outDir, 'server.log')) };
     if (!server.ok) {
       console.error('[e2e] 서버가 뜨지 않았다:\n' + server.tail());
       finish(report, 1);
@@ -246,12 +378,14 @@ async function main() {
       baseUrl: server.url,
       browser,
       devices: playwright.devices,
+      engine,
+      /** 화면 제목·기록에 쓰는 엔진 이름 */
+      engineLabel: engine === 'chromium' ? 'Chromium' : engine === 'webkit' ? 'WebKit' : engine,
       quiet,
       shared: {},
     };
     try {
-      for (const [id, mod] of SCENARIOS) {
-        if (only && !only.includes(id)) continue;
+      for (const [id, mod] of selected) {
         console.log(`\n[e2e] ── ${id} ──`);
         const t0 = Date.now();
         let res;
@@ -266,8 +400,9 @@ async function main() {
         report.scenarios.push(res);
         const c = res.counts;
         console.log(
-          `[e2e] ${id} ${res.status === 'pass' ? '통과' : '실패'} (${Math.round(res.ms / 1000)}s) — 단계 ${c.steps.ok}/${c.steps.total}, 점검 ${c.error.pass}/${c.error.total}` +
-            `, 경고 ${c.warn.fail}건(관찰 ${c.warn.total}), 알려진 문제 ${c.known.fail}건(통과 ${c.known.pass})${res.error ? ` — ${res.error.split('\n')[0]}` : ''}`,
+          `[e2e] ${id} ${statusLabel(res)} (${Math.round(res.ms / 1000)}s) — 단계 ${c.steps.ok}/${c.steps.total}, 점검 ${c.error.pass}/${c.error.total}` +
+            `, 경고 ${c.warn.fail}건(관찰 ${c.warn.total}), 알려진 문제 ${c.known.fail}건(통과 ${c.known.pass})` +
+            `${c.skip.total ? `, 건너뜀 ${c.skip.total}건(통과로 세지 않음${c.skip.core ? `, 핵심 흐름 ${c.skip.core}건` : ''})` : ''}${res.error ? ` — ${res.error.split('\n')[0]}` : ''}`,
         );
       }
     } finally {
@@ -285,66 +420,41 @@ async function main() {
     const k = `${s.what.split(' ')[0]}|${s.how}`;
     byWhat[k] = (byWhat[k] ?? 0) + 1;
   }
-  report.selectors = { lookups: selectorLog.length, fallbackCount: fallbacks.length, byStrategy: byWhat };
-  const failed = report.scenarios.filter((s) => s.status !== 'pass');
-  const totals = { steps: { ok: 0, total: 0 }, error: { pass: 0, total: 0 }, warn: { pass: 0, fail: 0, total: 0 }, known: { pass: 0, fail: 0, total: 0 } };
-  for (const s of report.scenarios) {
-    totals.steps.ok += s.counts.steps.ok;
-    totals.steps.total += s.counts.steps.total;
-    totals.error.pass += s.counts.error.pass;
-    totals.error.total += s.counts.error.total;
-    for (const k of ['warn', 'known']) {
-      totals[k].pass += s.counts[k].pass;
-      totals[k].fail += s.counts[k].fail;
-      totals[k].total += s.counts[k].total;
-    }
-  }
-  report.summary = {
-    total: report.scenarios.length,
-    passed: report.scenarios.length - failed.length,
-    failed: failed.map((s) => s.id),
-    counts: totals,
-  };
-  finish(report, failed.length ? 1 : 0);
+  // racedRechecks: 다른 후보가 먼저 잡혔지만 첫 후보(testid)를 다시 보니 보여서 그것을 쓴 횟수(그리는 중 경쟁 상태 — 대체 아님)
+  report.selectors = { lookups: selectorLog.length, fallbackCount: fallbacks.length, racedRechecks: selectorLog.filter((s) => s.raced).length, byStrategy: byWhat };
+  // 실패 → 1, 실패 없이 핵심 흐름 건너뜀 → 4, 아니면 0 (건너뜀 있는 시나리오는 passed 에 넣지 않는다)
+  report.summary = summarize(report.scenarios);
+  finish(report, exitCodeFor(report.summary));
 }
 
-function safeExecutablePath(playwright) {
+function safeExecutablePath(playwright, eng = 'chromium') {
   try {
-    return playwright.chromium.executablePath();
+    return playwright[eng].executablePath();
   } catch {
     return '(알 수 없음)';
   }
 }
 
-/** 시나리오의 단계·점검 수를 등급별로 센다 */
-function countChecks(res) {
-  const by = (lvl) => (res.checks ?? []).filter((c) => (c.level ?? 'error') === lvl);
-  const n = (lvl) => {
-    const list = by(lvl);
-    const pass = list.filter((c) => c.ok).length;
-    return { pass, fail: list.length - pass, total: list.length };
-  };
-  const steps = res.steps ?? [];
-  return { steps: { ok: steps.filter((s) => s.ok).length, total: steps.length }, error: n('error'), warn: n('warn'), known: n('known') };
-}
-
 function finish(report, code) {
   report.finishedAt = new Date().toISOString();
   report.exitCode = code;
+  const reportFile = join(outDir, 'report.json');
   try {
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+    writeFileSync(reportFile, JSON.stringify(report, null, 2));
   } catch (e) {
     console.error('[e2e] 보고서를 쓰지 못했다:', e?.message ?? e);
   }
   const sum = report.summary;
   console.log(
-    `\n[e2e] 보고서: e2e/out/report.json — ${
-      sum
-        ? `${sum.passed}/${sum.total} 통과 · 단계 ${sum.counts.steps.ok}/${sum.counts.steps.total} · 점검 ${sum.counts.error.pass}/${sum.counts.error.total} · 경고 ${sum.counts.warn.fail}건 · 알려진 문제 ${sum.counts.known.fail}건`
-        : code === 2
-          ? '환경 준비 안 됨(종료 코드 2)'
-          : '중단'
+    `\n[e2e] 보고서: ${shown(reportFile)} — ${
+      sum?.setupFailed
+        ? `통과 0 · 미실행 ${sum.notRun.length} — 환경 준비 실패(${report.setupError?.engine ?? engine}) — 시나리오 ${sum.notRun.length}개 미실행(통과로 세지 않음), 종료 코드 ${code}`
+        : sum
+          ? summaryLine(sum, engine) + (code === 4 ? ' · 종료 코드 4(핵심 흐름 점검 건너뜀 — 실패는 아니지만 통과도 아님)' : '')
+          : code === 2
+            ? '환경 준비 안 됨(종료 코드 2)'
+            : '중단'
     }`,
   );
   process.exitCode = code;

@@ -1,6 +1,8 @@
 /**
  * S2 1인 연습 → 도록 — lobby-practice → 상단 좌석 교대 막대로 과거/미래를 번갈아 조작해 1장 관문 → 도록 화면.
  * 도록: 인쇄 버튼 존재·동작(window.print 호출), HTML/JSON 저장(다운로드 이벤트·내용 확인).
+ * 7차(F6 — 엔진 검증 핵심 흐름): 도록 표시·인쇄 호출·인쇄용 스타일·HTML/JSON 저장을 단계 실패뿐 아니라 [F6-*] error 점검으로도 센다
+ * (WebKit 실행에서 무엇이 통과·실패했는지 점검 이름으로 남게).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,9 +64,11 @@ export async function run(env) {
       sc.extra.tutorial.endStep = step;
       sc.check('연습 안내: 도록에서 "연습 완료"(data-step=complete)', step === 'complete' && /연습 완료/.test(done), { step, done: done.slice(0, 120) });
       const t = await cat.innerText();
-      if (!/도판 1/.test(t)) throw new Error('도판 1 없음');
-      if (!/마지막 면/.test(t)) throw new Error('마지막 면 없음');
-      if (!/연습 도록/.test(t)) throw new Error('연습 도록 표시 없음');
+      const shown = { plate1: /도판 1/.test(t), lastFace: /마지막 면/.test(t), practice: /연습 도록/.test(t), diary: /아이의 일기/.test(t) };
+      sc.check(`[F6-CATALOG] 도록 표시: 도판 1 · 마지막 면 · '연습 도록' · 아이의 일기`, Object.values(shown).every(Boolean), shown);
+      if (!shown.plate1) throw new Error('도판 1 없음');
+      if (!shown.lastFace) throw new Error('마지막 면 없음');
+      if (!shown.practice) throw new Error('연습 도록 표시 없음');
       sc.extra.catalog.diary = /아이의 일기\s*\n?([^\n]+)/.exec(t)?.[1]?.trim() ?? null;
       return `일기: ${sc.extra.catalog.diary}`;
     }, { pages });
@@ -84,6 +88,7 @@ export async function run(env) {
       ]);
       await b.click();
       const n = await page.evaluate(() => window.__printed);
+      sc.check(`[F6-PRINT] 도록 '인쇄' 버튼 → window.print 호출 ${n}회(기대 1)`, n === 1, { printed: n });
       if (n !== 1) throw new Error(`print 호출 ${n}회`);
     }, { pages });
 
@@ -99,14 +104,22 @@ export async function run(env) {
         await dl.saveAs(file);
         const text = readFileSync(file, 'utf8');
         if (kind === 'JSON') {
-          const j = JSON.parse(text);
-          const entries = j.entries ?? j.catalog?.entries;
+          let j = null;
+          try {
+            j = JSON.parse(text);
+          } catch {
+            /* 아래 점검에서 실패 */
+          }
+          const entries = j?.entries ?? j?.catalog?.entries;
+          sc.check(`[F6-SAVE-JSON] 'JSON으로 저장' → 다운로드 ${dl.suggestedFilename()}(${text.length}자) · 엔트리 ${entries?.length ?? '없음'}개(기대 1)`, Array.isArray(entries) && entries.length === 1, { file: dl.suggestedFilename(), bytes: text.length });
           if (!Array.isArray(entries) || entries.length !== 1) throw new Error(`entries ${entries?.length}`);
           sc.extra.catalog.json = { file: dl.suggestedFilename(), bytes: text.length, keys: Object.keys(j).slice(0, 10) };
         } else {
-          if (!/<html/i.test(text) || !/학계에서는 이것을 새장으로 본다/.test(text)) throw new Error('HTML 내용 이상');
-          if (/<script/i.test(text)) throw new Error('저장 HTML 에 script 가 있다');
-          sc.extra.catalog.html = { file: dl.suggestedFilename(), bytes: text.length };
+          const html = { doc: /<html/i.test(text), title: /학계에서는 이것을 새장으로 본다/.test(text), plate: /도판 1/.test(text), noScript: !/<script/i.test(text), ext: /\.html?$/i.test(dl.suggestedFilename()) };
+          sc.check(`[F6-SAVE-HTML] 'HTML로 저장' → 다운로드 ${dl.suggestedFilename()}(${text.length}자): <html>·게임 제목·도판 1 있음, script 없음`, Object.values(html).every(Boolean), html);
+          if (!html.doc || !html.title) throw new Error('HTML 내용 이상');
+          if (!html.noScript) throw new Error('저장 HTML 에 script 가 있다');
+          sc.extra.catalog.html = { file: dl.suggestedFilename(), bytes: text.length, ...html };
         }
         return `${dl.suggestedFilename()} (${text.length}자)`;
       }, { pages });
@@ -119,6 +132,7 @@ export async function run(env) {
         return tb ? getComputedStyle(tb).display === 'none' : null;
       });
       await page.emulateMedia({ media: 'screen' });
+      sc.check(`[F6-PRINT] 인쇄용 스타일(print 매체): 도록 도구 막대 숨김 (${hidden})`, hidden === true, { hidden });
       if (hidden !== true) throw new Error(`도구 막대 display=${hidden}`);
     }, { pages });
 

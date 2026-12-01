@@ -11,7 +11,7 @@ import { Scenario, auditMidWordBreaks, consoleErrorsCheck, focusInfo, monitor, s
 const MAX_TABS = 120;
 
 export async function run(env) {
-  const sc = new Scenario('S5', '키보드 전용 조작(데스크톱 Chromium 1280×800, 포인터 없음)', env);
+  const sc = new Scenario('S5', `키보드 전용 조작(데스크톱 ${env.engineLabel ?? 'Chromium'} 1280×800, 포인터 없음)`, env);
   const ctx = await env.browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ko-KR', hasTouch: false });
   const page = await ctx.newPage();
   const mon = monitor(page, 'keyboard');

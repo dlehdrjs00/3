@@ -21,7 +21,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "replay": "tsx --disable-warning=ExperimentalWarning scripts/replay.ts",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "e2e:webkit": "node e2e/run.mjs --engine webkit"
   },
   "devDependencies": {
     "@types/node": "22.10.1",

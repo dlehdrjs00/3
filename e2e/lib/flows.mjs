@@ -260,6 +260,43 @@ export async function futureWrite(page, sentence, title) {
   }
 }
 
+/**
+ * 뜻 확정을 '타일로 직접 조립'으로 바꾸고 네 칸(유물·작용·대상·발동 조건)의 타일을 하나씩 누른다(7차, F2 타일 선택).
+ * tiles: { artifact, action, target, trigger } — 타일 글자(공개 규칙표 라벨, 예: 새장 · 나르다·데리고 다니다 · 불의 혼 · 불이 죽으면).
+ * 반환: { pressed: 슬롯별 aria-pressed, preview: 미리보기 글자 }
+ */
+export const TILE_SLOTS = [
+  ['artifact', '유물'],
+  ['action', '작용'],
+  ['target', '대상'],
+  ['trigger', '발동 조건'],
+];
+export async function futurePickTiles(page, tiles, how = 'click') {
+  const radio = await pick('meaning-tiles-radio', [
+    { how: 'role', loc: page.getByRole('radio', { name: /타일로 직접 조립/ }) },
+    { how: 'css', loc: page.locator('.fx-meaning input[type=radio]').last() },
+  ], { visible: false });
+  const label = page.locator('label', { has: radio });
+  if (how === 'tap') await label.tap();
+  else await label.click();
+  if (!(await radio.isChecked())) throw new Error("'타일로 직접 조립' 이 선택되지 않았다");
+  const pressed = {};
+  for (const [slot, name] of TILE_SLOTS) {
+    const want = tiles[slot];
+    const b = await pick(`tile ${name}=${want}`, [
+      { how: 'role', loc: page.getByRole('group', { name, exact: true }).getByRole('button', { name: want, exact: true }) },
+      { how: 'css', loc: page.locator('.fx-tile-group', { has: page.locator('.fx-tile-k', { hasText: name }) }).locator('.fx-tile', { hasText: want }) },
+    ]);
+    if (how === 'tap') await b.tap();
+    else await b.click();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000 && (await b.getAttribute('aria-pressed')) !== 'true') await sleep(60);
+    pressed[slot] = (await b.getAttribute('aria-pressed')) === 'true';
+  }
+  const preview = ((await page.locator('.fx-preview-text').first().innerText({ timeout: 3000 }).catch(() => '')) || '').trim();
+  return { pressed, preview };
+}
+
 /** 실시간 해석 영역 글자 */
 export async function futureParseText(page) {
   const box = await pick('fx-parse', [

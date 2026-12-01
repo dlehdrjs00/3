@@ -9,7 +9,7 @@
  *  방 ① ACE — 2장 공명: 관문 라벨 '◎ 청동판을 울려 ○쪽 기둥으로 마지막 신호 내기'      · 관문은 데스크톱이 click
  *  방 ② ADF — 2장 반사: 관문 라벨 '◇ 청동판으로 빛을 던져 ○쪽 기둥으로 마지막 신호 내기' · 관문은 휴대폰 360×740 이 tap
  *
- * 프로필(엔진은 모두 Chromium): 휴대폰 세로 360×740(Galaxy S8, DPR 3, isMobile·hasTouch), 390×844(iPhone 13 UA·DPR 3,
+ * 프로필(엔진은 모두 실행 엔진 — 기본 Chromium, --engine webkit 이면 WebKit): 휴대폰 세로 360×740(Galaxy S8, DPR 3, isMobile·hasTouch), 390×844(iPhone 13 UA·DPR 3,
  * 화면 크기 뷰포트, isMobile·hasTouch), 데스크톱 1280×800.
  * 잰다: 관문 버튼마다 낱말 중간 줄바꿈 0(auditMidWordBreaks), 가로 넘침 0(auditOverflow), 버튼 ≥44×44, 라벨 줄 수·버튼 높이(기록).
  * 도록: 3장 엔트리 사건이 과거형(마지막 신호 '울렸다'/'던졌다', 현재형 '울린다'/'던진다' 없음), 마지막 면 3장 시설에
@@ -231,7 +231,7 @@ export async function run(env) {
         const mon = monitor(page, `${room.route}-${prof.qa}`);
         mons.push(mon);
         const pages = [[`${room.route}-${prof.qa}`, page]];
-        const m = { profile: prof.qa, label: prof.label, viewport: prof.viewport, dpr: ctxOpts.deviceScaleFactor, isMobile: !!ctxOpts.isMobile, hasTouch: !!ctxOpts.hasTouch, userAgent: ctxOpts.userAgent ?? '(Chromium 기본)', profileDefaultEngine: _engineNote ?? 'chromium' };
+        const m = { profile: prof.qa, label: prof.label, viewport: prof.viewport, dpr: ctxOpts.deviceScaleFactor, isMobile: !!ctxOpts.isMobile, hasTouch: !!ctxOpts.hasTouch, userAgent: ctxOpts.userAgent ?? `(${env.engineLabel ?? 'Chromium'} 기본)`, profileDefaultEngine: _engineNote ?? 'chromium', engineUsed: env.engine ?? 'chromium' };
         rec.measures.push(m);
         try {
           await sc.step(`${room.route} ${prof.qa}: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면`, async () => {

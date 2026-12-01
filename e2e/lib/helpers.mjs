@@ -5,7 +5,8 @@
  * 어떤 전략으로 찾았는지 기록해(report.json 의 selectors) testid 변경을 추적한다.
  */
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
+import { isCoreCheck, scenarioStatus, tagsOf } from './summary.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +70,19 @@ export class Scenario {
     return !!ok;
   }
 
+  /**
+   * 건너뜀(7차): 이 엔진·이 프로필에서 뜻이 없거나 전제를 만들 수 없는 점검. 통과로 세지 않고 요약에 따로 센다(level 'skip').
+   * reason 은 왜 건너뛰었는지(예: 'Chromium 전용 감지 방법', '회전 전 화면 밖 전제를 만들지 못함').
+   * 건너뜀이 하나라도 있으면 시나리오 상태는 'pass' 가 아니라 'pass-skip'(R7-SKIP-HIDDEN-IN-SCENARIO-PASS — e2e/lib/summary.mjs).
+   * core: 핵심 흐름 점검인가. 기본은 이름의 태그로 판정([F1-…]~[F6-…]·[D7-…]) — 핵심 흐름 건너뜀은 실행 종료 코드 4.
+   */
+  skip(name, reason, detail, { core } = {}) {
+    const isCore = core ?? isCoreCheck(name);
+    this.checks.push({ name, ok: false, level: 'skip', reason, detail, core: isCore });
+    this.log(`–(건너뜀${isCore ? '·핵심 흐름' : ''}) ${name} — ${reason}`);
+    return false;
+  }
+
   note(text) {
     this.notes.push(text);
   }
@@ -78,7 +92,9 @@ export class Scenario {
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `${this.id}-${name}.png`.replace(/[^\w.\-가-힣]/g, '_'));
     await page.screenshot({ path: file, fullPage: !!opts.fullPage, animations: 'disabled', timeout: 15000 });
-    const rel = file.slice(this.ctx.root.length + 1);
+    // --out 이 저장소 밖이면 절대 경로로 남긴다
+    const r = relative(this.ctx.root, file);
+    const rel = r && !r.startsWith('..') && !isAbsolute(r) ? r : file;
     this.screens.push(rel);
     return rel;
   }
@@ -86,7 +102,8 @@ export class Scenario {
   finish(errorOrNull) {
     this.ms = Date.now() - this.t0;
     if (errorOrNull) this.error = String(errorOrNull?.message ?? errorOrNull).slice(0, 2000);
-    this.status = this.failed || errorOrNull ? 'fail' : 'pass';
+    // 실패 > 건너뜀 있음('pass-skip' — 통과로 세지 않음) > 통과
+    this.status = scenarioStatus({ failed: this.failed, error: errorOrNull, checks: this.checks });
     return this.toJSON();
   }
 
@@ -101,6 +118,7 @@ export class Scenario {
       checks: this.checks,
       notes: this.notes,
       knownIssues: this.checks.filter((c) => !c.ok && c.level === 'known').map((c) => ({ bugId: c.bugId, check: c.name })),
+      skipped: this.checks.filter((c) => c.level === 'skip').map((c) => ({ check: c.name, reason: c.reason, core: !!c.core, tags: tagsOf(c.name) })),
       screenshots: this.screens,
       ...(this.extra ?? {}),
     };
@@ -208,6 +226,19 @@ export async function pick(what, candidates, { timeout = 10000, visible = true }
       for (let i = 0; i < Math.min(n, 12); i++) {
         const el = loc.nth(i);
         if (!visible || (await el.isVisible().catch(() => false))) {
+          if (c !== candidates[0]) {
+            // 7차: 경쟁 상태 — 첫 후보(testid)가 앞서 잰 순간에만 없거나 안 보였을 수 있다(같은 요소가 막 그려지는 중).
+            // 첫 후보를 한 번 더 보고 지금 보이면 그것을 쓴다 — 대체 기록은 testid 가 정말 없을 때만 남긴다.
+            const first = candidates[0].loc;
+            const fn = await first.count().catch(() => 0);
+            for (let j = 0; j < Math.min(fn, 12); j++) {
+              const fe = first.nth(j);
+              if (!visible || (await fe.isVisible().catch(() => false))) {
+                selectorLog.push({ what, how: candidates[0].how, fallback: false, raced: true });
+                return fe;
+              }
+            }
+          }
           selectorLog.push({ what, how: c.how, fallback: c.how !== candidates[0].how });
           return el;
         }
@@ -494,7 +525,12 @@ export function consoleErrorsCheck(sc, mons, label = '콘솔·페이지 오류 0
   const fav = [...all.filter(isFavicon), ...favBadResponses];
   const bad = mons.flatMap((m) => m.badResponses.filter((r) => !/\/favicon\.ico(\?|$)/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
   sc.check(label, errs.length === 0 && bad.length === 0, [...errs, ...bad].slice(0, 10));
-  sc.check(`[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 ${fav.length}건)`, fav.length === 0, fav.slice(0, 3));
+  // 7차: 감지 방법(콘솔의 'Failed to load resource' 문장 + 브라우저가 따로 보내는 요청의 HTTP 응답)은 Chromium 에서만 확인했다.
+  // 다른 엔진에서 0건은 '요청 없음'인지 '못 잡음'인지 가를 수 없어 헛통과가 될 수 있으므로 건너뛴다 — 404 를 실제로 잡으면 실패로 남긴다.
+  const eng = sc.ctx?.engine ?? 'chromium';
+  const favName = `[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 ${fav.length}건)`;
+  if (eng === 'chromium' || fav.length > 0) sc.check(favName, fav.length === 0, fav.slice(0, 3));
+  else sc.skip(favName, `${eng}: 파비콘 404 감지 방법이 Chromium 에서만 확인됨 — 0건을 통과로 세지 않음`);
   return { errs, fav, bad };
 }
 
