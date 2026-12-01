@@ -164,12 +164,13 @@ function LineEditor({
                 onEnter();
               }}
             />
-            <span id={`${name}-count`} class={`counter${ev.length > ev.max ? ' over' : ''}`} aria-label={`${ev.length}자 / ${ev.max}자`}>
+            <span id={`${name}-count`} class={`counter${ev.length > ev.max && !ev.soft ? ' over' : ''}`} aria-label={`${ev.length}자 / ${ev.max}자`}>
               {ev.length}/{ev.max}
             </span>
           </div>
           <p id={`${name}-err`} class={`field-help${ev.error && !ev.soft ? ' error' : ''}`} aria-live="polite">
             {ev.error && !ev.soft ? ev.error : '선서 아님 · 공백·부호 포함 · 줄바꿈 불가'}
+            {ev.hint ? <span class="edge-hint"> {ev.hint}</span> : null}
           </p>
         </div>
       ) : null}

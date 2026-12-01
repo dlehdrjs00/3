@@ -96,7 +96,9 @@ export function useViewportInsets(): void {
       if (kbOpen) root.setAttribute('data-kb', '');
       else root.removeAttribute('data-kb');
       if (doEnsure && kbOpen && a instanceof HTMLElement) {
-        const dockH = parseFloat(getComputedStyle(root).getPropertyValue('--dock-h')) || 0;
+        // 고정 막대는 --dock-h, 넓은 화면의 붙는(sticky) 막대는 --dock-h가 0이라 실제 높이를 잰다(키보드 위에 붙어 입력란을 가림)
+        const dockEl = document.querySelector('.dock');
+        const dockH = parseFloat(getComputedStyle(root).getPropertyValue('--dock-h')) || (dockEl ? dockEl.getBoundingClientRect().height : 0);
         const r = a.getBoundingClientRect();
         const visibleTop = vv.offsetTop + 8;
         const visibleBottom = vv.offsetTop + vv.height - dockH - 8;

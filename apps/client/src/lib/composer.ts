@@ -3,7 +3,7 @@
  * 서버의 evaluateBundle 규칙을 ComposerConstraints(서버가 계산해 준 제약) 위에서 그대로 따라간다.
  * 최종 판정은 언제나 서버가 한다 — 여기서는 "보낼 수 없는 것을 미리 막고 이유를 보여 주는" 역할만.
  */
-import { ERROR_MESSAGES, FREE_LINE_MAX, MAX_QUESTIONS, TEXT_ERROR_MESSAGES, checkFreeLine } from '@de/devils-edit/client-safe';
+import { ERROR_MESSAGES, FREE_LINE_MAX, MAX_QUESTIONS, TEXT_ERROR_MESSAGES, checkFreeLine, graphemeLength } from '@de/devils-edit/client-safe';
 import type { ComposerConstraints, LineInput, QuestionCardView } from '@de/devils-edit/client-safe';
 
 export type LineMode = 'answer' | 'question' | 'free';
@@ -52,6 +52,12 @@ export interface LineEval {
   error: string | null;
   /** 오류가 "아직 안 씀" 수준이면 true (붉은 경고 대신 안내) */
   soft: boolean;
+  /**
+   * 오류 문구(서버와 같음)에 덧붙이는 화면 안내. 판정은 바꾸지 않는다.
+   * 예: 보이는 글자는 15자 이내인데 앞뒤 공백 때문에 16자 이상 → "끝 공백을 지우면 보낼 수 있어요"
+   * (모바일 키보드의 추천어 선택·마침표 두 번이 끝 공백을 자동으로 붙이는 경우 대비)
+   */
+  hint: string | null;
   /** 자유 줄 글자 수 (서버와 같은 checkFreeLine 기준: NFC, 앞뒤 공백·부호 포함) */
   length: number;
   max: number;
@@ -168,6 +174,7 @@ export function evaluateDraft(draft: Draft, ctx: ComposerContext): DraftEval {
       options,
       error: null,
       soft: false,
+      hint: null,
       length: 0,
       max: FREE_LINE_MAX,
       answerPreview: null,
@@ -201,6 +208,7 @@ export function evaluateDraft(draft: Draft, ctx: ComposerContext): DraftEval {
       if (!chk.ok) {
         ev.error = TEXT_ERROR_MESSAGES[chk.error];
         ev.soft = chk.error === 'empty';
+        if (chk.error === 'too-long') ev.hint = edgeSpaceHint(chk.text);
       } else {
         ev.input = { kind: 'free', text: chk.text };
       }
@@ -272,3 +280,16 @@ export const MODE_LABEL: Record<LineMode, string> = {
 };
 
 export { MODE_ORDER };
+
+/**
+ * 앞뒤 공백 때문에만 15자를 넘었을 때의 안내 (판정은 서버와 같은 checkFreeLine 그대로).
+ * 공백을 빼도 15자를 넘으면 null.
+ */
+export function edgeSpaceHint(nfcText: string): string | null {
+  if (graphemeLength(nfcText.trim()) > FREE_LINE_MAX) return null;
+  const lead = nfcText !== nfcText.trimStart();
+  const trail = nfcText !== nfcText.trimEnd();
+  if (!lead && !trail) return null;
+  const where = lead && trail ? '앞뒤' : trail ? '끝' : '앞';
+  return `${where} 공백도 1자로 세요. ${where} 공백을 지우면 보낼 수 있어요.`;
+}

@@ -1,0 +1,2141 @@
+{
+  "generatedAt": "2026-12-01T02:37:09.374Z",
+  "title": "《악마의 편집》 기기 점검 — Chromium 기기 에뮬레이션 결과 (실기기 결과 아님)",
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS (커널 6.18.44-fc-v1045)",
+    "platform": "linux",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "chromium": "158.0.8127.36",
+    "engines": "Chromium만 (WebKit·Firefox 미설치) — 모바일은 Playwright 기기 에뮬레이션, 실기기 아님",
+    "command": "cd /home/user/3 && node tests/e2e/device-checks.mjs --dist=/tmp/claude-0/-home-user-3/002069de-42fd-519f-92b2-98ca3c084e56/scratchpad/dist-device --out=artifacts/e2e-device/before-fix --port=19143",
+    "date": "2026-12-01T02:37:09.374Z",
+    "git": {
+      "head": "1811f1d",
+      "branch": "ccr-9706bb52-fwwnw2",
+      "uncommitted": [
+        " M apps/client/src/styles.css",
+        " M apps/client/src/ui/hooks.ts",
+        " M artifacts/e2e-device/01-lobby-desktop.png",
+        " M artifacts/e2e-device/01-lobby-ipad7.png",
+        " M artifacts/e2e-device/01-lobby-pixel7.png",
+        " M artifacts/e2e-device/D1-P-after-tap-while-composing-pixel7.png",
+        " M artifacts/e2e-device/D4-P1-debate-landscape-pixel7.png",
+        " M artifacts/e2e-device/D4-P2-cut-landscape-pixel7.png",
+        " M artifacts/e2e-device/D5a-P-after-return-pixel7.png",
+        " M artifacts/e2e-device/before-fix/D1-P-after-tap-while-composing-pixel7.png",
+        " M tests/e2e/device-checks.mjs",
+        "?? artifacts/e2e-device/09-r1-reveal-desktop.png",
+        "?? artifacts/e2e-device/09-r1-reveal-ipad7.png",
+        "?? artifacts/e2e-device/09-r1-reveal-pixel7.png",
+        "?? artifacts/e2e-device/14-r2-reveal-desktop.png",
+        "?? artifacts/e2e-device/14-r2-reveal-ipad7.png",
+        "?? artifacts/e2e-device/14-r2-reveal-pixel7.png",
+        "?? artifacts/e2e-device/D1-I-after-tap-while-composing-ipad7.png",
+        "?? artifacts/e2e-device/D3-I-keyboard-ios-sim-ipad7.png",
+        "?? artifacts/e2e-device/D3-I-keyboard-ios-sim-line2-ipad7.png",
+        "?? artifacts/e2e-device/D3-I-keyboard-resize-ipad7.png",
+        "?? artifacts/e2e-device/D3-I-keyboard-resize-line2-ipad7.png",
+        "?? artifacts/e2e-device/D3-P-keyboard-resize-line2-pixel7.png",
+        "?? artifacts/e2e-device/D4-I1-debate-landscape-ipad7.png",
+        "?? artifacts/e2e-device/D4-I2-cut-landscape-ipad7.png",
+        "?? artifacts/e2e-device/D4-P3-jury-landscape-pixel7.png",
+        "?? artifacts/e2e-device/D5a-I-after-return-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/01-lobby-desktop.png",
+        "?? artifacts/e2e-device/before-fix/01-lobby-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/01-lobby-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/09-r1-reveal-desktop.png",
+        "?? artifacts/e2e-device/before-fix/09-r1-reveal-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/09-r1-reveal-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/14-r2-reveal-desktop.png",
+        "?? artifacts/e2e-device/before-fix/14-r2-reveal-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/14-r2-reveal-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D1-I-after-tap-while-composing-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D3-I-keyboard-ios-sim-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D3-I-keyboard-ios-sim-line2-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D3-I-keyboard-resize-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D3-I-keyboard-resize-line2-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D3-P-keyboard-resize-line2-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D3-P-keyboard-resize-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D4-I1-debate-landscape-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D4-I2-cut-landscape-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D4-I3-jury-landscape-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D4-P1-debate-landscape-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D4-P2-cut-landscape-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D4-P3-jury-landscape-pixel7.png",
+        "?? artifacts/e2e-device/before-fix/D5a-I-after-return-ipad7.png",
+        "?? artifacts/e2e-device/before-fix/D5a-P-after-return-pixel7.png",
+        "?? artifacts/e2e-device/report.json"
+      ]
+    },
+    "server": "PORT=19143 HOST=127.0.0.1 DB_PATH=<임시> CLIENT_DIST=<별도 빌드 폴더> npx tsx apps/server/src/main.ts (startServer, 자식 프로세스 그룹)",
+    "clientBuild": {
+      "dir": "/tmp/claude-0/-home-user-3/002069de-42fd-519f-92b2-98ca3c084e56/scratchpad/dist-device",
+      "how": "--dist 지정",
+      "tail": null,
+      "servedMatches": true
+    },
+    "network": "기기별 TCP 중계: pixel7 127.0.0.1:19144, ipad7 127.0.0.1:19145 → 서버 19143 (끊김·좀비 소켓 흉내). context.setOffline은 열린 WebSocket을 끊지 않아(탐색 실험) 중계에서 끊는다",
+    "limits": [
+      "모든 기기는 Chromium 엔진이다. iPad 결과는 iPad 뷰포트·UA만 흉내 낸 것으로 WebKit(Safari) 동작이 아니다.",
+      "화면 키보드는 뜨지 않는다: (i) 뷰포트 높이를 줄여 Android resizes-content 방식을, (ii) iPad는 visualViewport 높이만 덮어써 iOS 방식을 JS로 흉내 냈다.",
+      "한글 IME는 CDP Input.imeSetComposition/insertText로 조합 이벤트만 만든다. Gboard·삼성 키보드·iOS 키보드의 실제 이벤트 순서와 다를 수 있다.",
+      "회전은 setViewportSize + orientationchange 디스패치다. 실제 방향 센서·주소창 접힘·safe-area 변화는 없다.",
+      "화면 잠금·앱 전환은 visibilityState 덮어쓰기 + CDP Page.setWebLifecycleState(frozen/active)로 흉내 냈다. OS가 소켓을 닫는 시점은 실기기마다 다르다."
+    ]
+  },
+  "devices": [
+    {
+      "name": "desktop",
+      "label": "데스크톱 1280×800 (마우스)",
+      "emulation": "Chromium 데스크톱",
+      "input": "mouse",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "isMobile": false,
+      "hasTouch": false,
+      "userAgent": null
+    },
+    {
+      "name": "pixel7",
+      "label": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "emulation": "Android Chrome 에뮬레이션 — Chromium, isMobile·hasTouch, Android UA (실기기 아님)",
+      "input": "touch",
+      "viewport": {
+        "width": 412,
+        "height": 839
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36"
+    },
+    {
+      "name": "ipad7",
+      "label": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "emulation": "iPad Safari 흉내 — 뷰포트·UA만 iPad, 엔진은 Chromium(WebKit 아님), isMobile·hasTouch (실기기 아님)",
+      "input": "touch",
+      "viewport": {
+        "width": 810,
+        "height": 1080
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1"
+    }
+  ],
+  "durationMs": 462310,
+  "summary": {
+    "checks": 48,
+    "passed": 40,
+    "failed": 8,
+    "failedIds": [
+      "D1-P-2@pixel7",
+      "D1-P-3@pixel7",
+      "D1-I-2@ipad7",
+      "D1-I-3@ipad7",
+      "D3-I-1@ipad7",
+      "D3-I-2@ipad7",
+      "D5a-I@ipad7",
+      "D6-I@ipad7"
+    ],
+    "fatal": null,
+    "rounds": 2
+  },
+  "checks": [
+    {
+      "id": "ENV-1",
+      "기기": "전체",
+      "항목": "서버가 이번 빌드(별도 폴더)를 내려 줌 (index.html 자산 해시 일치)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "ok": true,
+        "local": [
+          "assets/index-BND1HcJ6.js",
+          "assets/index-DgMyU3U9.css"
+        ],
+        "served": [
+          "assets/index-BND1HcJ6.js",
+          "assets/index-DgMyU3U9.css"
+        ]
+      }
+    },
+    {
+      "id": "L1",
+      "기기": "전체",
+      "항목": "방 ERK6: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19144, http://127.0.0.1:19145)로 입장",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "code": "ERK6",
+        "players": [
+          "하린",
+          "태오",
+          "나래"
+        ]
+      }
+    },
+    {
+      "id": "D5b-1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "로비: Pixel 연결 순간 끊김 → 551ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "cutConnections": 3,
+        "rejoinMs": 551,
+        "newSockets": 1,
+        "domOfflineSeen": {
+          "desktop": [],
+          "ipad7": []
+        },
+        "offlineFrames": {
+          "desktop": [],
+          "ipad7": []
+        },
+        "domSnippet": "●접속 중하린나👑 방장●접속 중태오●접속 중나래"
+      }
+    },
+    {
+      "id": "R1",
+      "기기": "전체",
+      "항목": "1판 배정: A=데스크톱(첫 발언) · B=Pixel 7 · 배심원=iPad",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "A": "desktop",
+        "B": "pixel7",
+        "J": [
+          "ipad7"
+        ],
+        "firstSpeaker": "A"
+      }
+    },
+    {
+      "id": "B0",
+      "기기": "전체",
+      "항목": "기준 빌드 고정값: 턴 15초 × 12턴, 연타 토큰 3/3, 남은 질문 5",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "turnMs": 15000,
+        "schedule": "ABABABABABAB",
+        "tokens": {
+          "A": 3,
+          "B": 3
+        },
+        "questionsLeft": 5
+      }
+    },
+    {
+      "id": "T1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "Pixel 턴 2 선서 답 탭 제출 → 2번 '응'",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "l": {
+          "seq": 2,
+          "turn": 1,
+          "speaker": "B",
+          "kind": "answer",
+          "text": "응",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D5b-2",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "공방 중 Pixel 연결 순간 끊김 → 509ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "cut": 1,
+        "rejoinMs": 509,
+        "deskOfflineFrames": [],
+        "jurorFramesDuringWindow": [],
+        "pixelConn": "●연결됨"
+      }
+    },
+    {
+      "id": "D5c-1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "공방 중 새로고침 → 50ms 만에 resume, 154ms 안에 작성기 — 같은 좌석·역할·단계·원문",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "seat": "s_yizmjxiesb",
+          "role": "B",
+          "lines": 2
+        },
+        "after": {
+          "seat": "s_yizmjxiesb",
+          "role": "B",
+          "stage": "debate",
+          "lines": 2,
+          "turnIndex": 2
+        },
+        "rejoinMs": 50,
+        "composerMs": 154
+      }
+    },
+    {
+      "id": "T3",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "Pixel 턴 4 강제 질문 탭 제출 → 4번 선서 질문",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "l": {
+          "seq": 4,
+          "turn": 3,
+          "speaker": "B",
+          "kind": "question",
+          "text": "영수증도 네가 버렸어?",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D3-P-1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "화면 키보드(뷰포트 412×839 → 412×500): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "viewport": {
+            "innerWidth": 412,
+            "innerHeight": 839,
+            "vvTop": 0,
+            "vvHeight": 839,
+            "vvWidth": 412,
+            "scrollY": 449
+          },
+          "kbAttr": false,
+          "kbVar": "0px",
+          "dockH": "96px",
+          "active": "line1-text",
+          "items": {
+            "input": "보임 top 422 bottom 472",
+            "submit": "보임 top 753 bottom 805",
+            "time": "보임 top 753 bottom 805",
+            "clock": "보임 top 10 bottom 52"
+          }
+        },
+        "line1": {
+          "viewport": {
+            "innerWidth": 412,
+            "innerHeight": 500,
+            "vvTop": 0,
+            "vvHeight": 500,
+            "vvWidth": 412,
+            "scrollY": 449
+          },
+          "kbAttr": true,
+          "kbVar": "0px",
+          "dockH": "68px",
+          "active": "line1-text",
+          "items": {
+            "input": "보임 top 279 bottom 329",
+            "submit": "보임 top 443 bottom 492",
+            "time": "보임 top 443 bottom 492",
+            "clock": "안 보임 top -349 bottom -308 가림:div.line.line-B"
+          }
+        },
+        "line2": {
+          "viewport": {
+            "innerWidth": 412,
+            "innerHeight": 500,
+            "vvTop": 0,
+            "vvHeight": 500,
+            "vvWidth": 412,
+            "scrollY": 763
+          },
+          "kbAttr": true,
+          "kbVar": "0px",
+          "dockH": "68px",
+          "active": "line2-text",
+          "items": {
+            "input": "보임 top 175 bottom 225",
+            "submit": "보임 top 443 bottom 492",
+            "time": "보임 top 443 bottom 492",
+            "clock": "안 보임 top -663 bottom -622 가림:div.free-row"
+          }
+        }
+      }
+    },
+    {
+      "id": "D1-P-1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "조합 중('까' 조합 중) Enter → 전송 안 됨, 입력 '내가 안 했다니까' 유지",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "enterNotSent": true,
+        "afterEnter": {
+          "value": "내가 안 했다니까",
+          "counter": "9/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": false,
+          "button": "제출 (1줄)",
+          "reason": "이번 턴 선서 질문 0개 · 남은 선서 질문 4/5",
+          "active": "line1-text"
+        }
+      }
+    },
+    {
+      "id": "D1-P-2",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '까' 보존 + 보이는 안내",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "tapNotSent": false,
+        "value": "",
+        "visibleNotice": false,
+        "srNotice": false,
+        "toasts": [],
+        "announcer": "이번 턴 제출 완료.",
+        "compositionEndedByTap": true,
+        "activeAfterTap": "div"
+      }
+    },
+    {
+      "id": "D1-P-3",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "조합 중 탭이 그대로 전송됨 → 커밋 원문 '내가 안 했다니까' (화면 표시 '내가 안 했다니까')",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "committedLine": {
+          "seq": 6,
+          "turn": 5,
+          "speaker": "B",
+          "kind": "free",
+          "text": "내가 안 했다니까",
+          "sworn": false,
+          "auto": false
+        },
+        "expectedShown": "내가 안 했다니까"
+      }
+    },
+    {
+      "id": "D5a-P",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 11ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "rejoinMs": 11,
+        "before": {
+          "seat": "s_yizmjxiesb",
+          "role": "B",
+          "stage": "debate",
+          "turnIndex": 6,
+          "turnDeadline": 1796092283219,
+          "startedAt": 1796092178219,
+          "lines": 6
+        },
+        "after": {
+          "seat": "s_yizmjxiesb",
+          "role": "B",
+          "stage": "debate",
+          "turnIndex": 8,
+          "turnDeadline": 1796092313219,
+          "startedAt": 1796092178219,
+          "lines": 8
+        },
+        "missed": [
+          "7A:silence(자동)",
+          "8B:silence(자동)"
+        ],
+        "deskSawOffline": true,
+        "screen": "r0-debate",
+        "conn": "●연결됨",
+        "freezeErr": null
+      }
+    },
+    {
+      "id": "D6-P",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "복귀 후 공방 마감이 다시 시작되지 않음: turnDeadline = startedAt + (턴 9) × 15초, 데스크톱과 같은 절대 시각, startedAt 불변",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "turnIndex": 6,
+          "turnDeadline": 1796092283219
+        },
+        "after": {
+          "turnIndex": 8,
+          "turnDeadline": 1796092313219,
+          "expected": 1796092313219
+        },
+        "desk": 1796092313219,
+        "domCountdown": "13초",
+        "remainingMs": 11964
+      }
+    },
+    {
+      "id": "D2-P-1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": "설거지만 했어. 지갑은 아냐 ",
+        "counter": "16/15",
+        "over": true,
+        "err": "자유 줄은 공백·부호 포함 15자까지예요.",
+        "disabled": true,
+        "button": "제출 (1줄)",
+        "reason": "줄 1: 자유 줄은 공백·부호 포함 15자까지예요.",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-P-2",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": "   ",
+        "counter": "3/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": true,
+        "button": "제출 (1줄)",
+        "reason": "줄 1: 빈 줄은 보낼 수 없어요.",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-P-3",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": " 지갑은 내가 안 가져갔어 ",
+        "counter": "15/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": false,
+        "button": "제출 (1줄)",
+        "reason": "이번 턴 선서 질문 0개 · 남은 선서 질문 4/5",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-P-4",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 '",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "seq": 10,
+        "sentPayload": {
+          "turnIndex": 9,
+          "lines": [
+            {
+              "kind": "free",
+              "text": " 지갑은 내가 안 가져갔어 "
+            }
+          ]
+        },
+        "myView": " 지갑은 내가 안 가져갔어 ",
+        "observerView": " 지갑은 내가 안 가져갔어 ",
+        "observerDom": {
+          "text": " 지갑은 내가 안 가져갔어 ",
+          "whiteSpace": "pre-wrap"
+        }
+      }
+    },
+    {
+      "id": "D4-P1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "공방 중 세로→가로 회전: 초안 '돌려도 그대로야' 유지(8/15) → 가로 상태로 다음 내 턴에 제출 성공",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "value": "돌려도 그대로야",
+          "counter": "8/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": true,
+          "button": "내 턴에 제출",
+          "reason": "상대 턴이에요. 초안은 미리 써 둘 수 있어요 (내 턴까지 14초).",
+          "active": "line1-text"
+        },
+        "after": {
+          "value": "돌려도 그대로야",
+          "counter": "8/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": true,
+          "button": "내 턴에 제출",
+          "reason": "상대 턴이에요. 초안은 미리 써 둘 수 있어요 (내 턴까지 14초).",
+          "active": "line1-text"
+        },
+        "committed": {
+          "seq": 12,
+          "turn": 11,
+          "speaker": "B",
+          "kind": "free",
+          "text": "돌려도 그대로야",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D4-P2",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "발췌 중 시작 줄 9 선택 후 세로→가로 회전 → 선택 유지(aria-selected·봉인 버튼 문구)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "selected": "true",
+          "button": "줄 9–11 봉인",
+          "preview": "내 캡처 · 줄 9–11"
+        },
+        "after": {
+          "selected": "true",
+          "button": "줄 9–11 봉인",
+          "preview": "내 캡처 · 줄 9–11"
+        }
+      }
+    },
+    {
+      "id": "D6-cut",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "발췌: Pixel이 끊긴 채 30초 마감 → 유예(+30초) 시작 후 복귀(27.2초 끊김) → deadline이 유예 시작 값 그대로·graceUsed 유지·2.5초 뒤에도 안 늘어남",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "origDeadline": 1796092388219,
+        "graceDeadline": 1796092418219,
+        "graceSeenAfterCutStartMs": 29989,
+        "offlineMs": 27190,
+        "rejoinMs": 49,
+        "v1": {
+          "deadline": 1796092418219,
+          "graceUsed": true,
+          "mySeal": null
+        },
+        "v2": {
+          "deadline": 1796092418219,
+          "graceUsed": true,
+          "desk": 1796092418219
+        },
+        "selectionKeptAfterReconnect": true,
+        "countdownLabel": "추가 유예 남은 시간",
+        "sealedStart": 9
+      }
+    },
+    {
+      "id": "D4-P2b",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "복귀 후 그대로 봉인 성공 (시작 줄 9, 선택 재접속 뒤에도 유지)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "sealed": 9,
+        "pixStart": 9,
+        "selectionKeptAfterReconnect": true
+      }
+    },
+    {
+      "id": "D4-I3",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "배심 중 쟁점 A 참·쟁점 B 보류 선택 후 세로→가로 회전 → 선택 유지",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "a": "true",
+          "b": "hold",
+          "apology": null
+        },
+        "after": {
+          "a": "true",
+          "b": "hold",
+          "apology": null
+        }
+      }
+    },
+    {
+      "id": "D6-jury",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "배심: iPad 배심원이 끊긴 채 45초 마감 → 유예(+30초) 시작 후 복귀(42.8초 끊김) → deadline 그대로·graceUsed 유지·안 늘어남",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "origDeadline": 1796092437556,
+        "graceDeadline": 1796092467556,
+        "offlineMs": 42834,
+        "rejoinMs": 49,
+        "v1": {
+          "deadline": 1796092467556,
+          "graceUsed": true,
+          "myBallot": null
+        },
+        "v2": {
+          "deadline": 1796092467556,
+          "graceUsed": true,
+          "desk": 1796092467556
+        },
+        "selectionKeptAfterReconnect": {
+          "a": "true",
+          "b": "hold",
+          "apology": null
+        }
+      }
+    },
+    {
+      "id": "D4-I3b",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "복귀 후 회전된(가로) 화면에서 투표 성공 — 선택 재접속 뒤에도 유지",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "ballot": {
+          "seatId": "s_h7pwuam2gg",
+          "issueA": "true",
+          "issueB": "hold"
+        },
+        "selectionKeptAfterReconnect": {
+          "a": "true",
+          "b": "hold",
+          "apology": null
+        }
+      }
+    },
+    {
+      "id": "D2-P5",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "원문 공개 후 배심원(iPad) 화면에도 10번 줄이 앞뒤 공백 포함 ' 지갑은 내가 안 가져갔어 ' 그대로",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "dom": " 지갑은 내가 안 가져갔어 ",
+        "view": " 지갑은 내가 안 가져갔어 ",
+        "status": "ranked"
+      }
+    },
+    {
+      "id": "R2",
+      "기기": "전체",
+      "항목": "2판 배정: 배역 = iPad(첫 발언)·데스크톱, 배심원 = Pixel 7 (역할 교대)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "A": "desktop",
+        "B": "ipad7",
+        "J": [
+          "pixel7"
+        ],
+        "first": "ipad7"
+      }
+    },
+    {
+      "id": "T2-0",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "iPad 턴 1 강제 질문 탭 제출 → 1번",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "l": {
+          "seq": 1,
+          "turn": 0,
+          "speaker": "B",
+          "kind": "question",
+          "text": "어젯밤 최종본 고쳤어?",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D1-I-1",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "조합 중('렸' 조합 중) Enter → 전송 안 됨, 입력 '난 영수증 안 버렸' 유지",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "enterNotSent": true,
+        "afterEnter": {
+          "value": "난 영수증 안 버렸",
+          "counter": "10/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": false,
+          "button": "제출 (1줄)",
+          "reason": "이번 턴 선서 질문 0개 · 남은 선서 질문 4/5",
+          "active": "line1-text"
+        }
+      }
+    },
+    {
+      "id": "D1-I-2",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '렸' 보존 + 보이는 안내",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "tapNotSent": false,
+        "value": "",
+        "visibleNotice": false,
+        "srNotice": false,
+        "toasts": [],
+        "announcer": "이번 턴 제출 완료.",
+        "compositionEndedByTap": true,
+        "activeAfterTap": "div"
+      }
+    },
+    {
+      "id": "D1-I-3",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "조합 중 탭이 그대로 전송됨 → 커밋 원문 '난 영수증 안 버렸' (화면 표시 '난 영수증 안 버렸')",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "committedLine": {
+          "seq": 3,
+          "turn": 2,
+          "speaker": "B",
+          "kind": "free",
+          "text": "난 영수증 안 버렸",
+          "sworn": false,
+          "auto": false
+        },
+        "expectedShown": "난 영수증 안 버렸"
+      }
+    },
+    {
+      "id": "T2-4",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "iPad 턴 5 선서 답 탭 제출 → 5번 '아니'",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "l": {
+          "seq": 5,
+          "turn": 4,
+          "speaker": "B",
+          "kind": "answer",
+          "text": "아니",
+          "sworn": true,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D2-I-1",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": "설거지만 했어. 지갑은 아냐 ",
+        "counter": "16/15",
+        "over": true,
+        "err": "자유 줄은 공백·부호 포함 15자까지예요.",
+        "disabled": true,
+        "button": "제출 (1줄)",
+        "reason": "줄 1: 자유 줄은 공백·부호 포함 15자까지예요.",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-I-2",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": "   ",
+        "counter": "3/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": true,
+        "button": "제출 (1줄)",
+        "reason": "줄 1: 빈 줄은 보낼 수 없어요.",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-I-3",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "value": " 지갑은 내가 안 가져갔어 ",
+        "counter": "15/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": false,
+        "button": "제출 (1줄)",
+        "reason": "이번 턴 선서 질문 0개 · 남은 선서 질문 4/5",
+        "active": "line1-text"
+      }
+    },
+    {
+      "id": "D2-I-4",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 '",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "seq": 7,
+        "sentPayload": {
+          "turnIndex": 6,
+          "lines": [
+            {
+              "kind": "free",
+              "text": " 지갑은 내가 안 가져갔어 "
+            }
+          ]
+        },
+        "myView": " 지갑은 내가 안 가져갔어 ",
+        "observerView": " 지갑은 내가 안 가져갔어 ",
+        "observerDom": {
+          "text": " 지갑은 내가 안 가져갔어 ",
+          "whiteSpace": "pre-wrap"
+        }
+      }
+    },
+    {
+      "id": "D3-I-1",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "화면 키보드(뷰포트 810×1080 → 810×700): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "viewport": {
+            "innerWidth": 810,
+            "innerHeight": 1080,
+            "vvTop": 0,
+            "vvHeight": 1080,
+            "vvWidth": 810,
+            "scrollY": 0
+          },
+          "kbAttr": false,
+          "kbVar": "0px",
+          "dockH": "0px",
+          "active": "line1-text",
+          "items": {
+            "input": "보임 top 528 bottom 578",
+            "submit": "보임 top 634 bottom 686",
+            "time": "안 보임 top 0 bottom 0 가림:div.statusbar-inner",
+            "clock": "보임 top 152 bottom 199"
+          }
+        },
+        "line1": {
+          "viewport": {
+            "innerWidth": 810,
+            "innerHeight": 700,
+            "vvTop": 0,
+            "vvHeight": 700,
+            "vvWidth": 810,
+            "scrollY": 0
+          },
+          "kbAttr": true,
+          "kbVar": "0px",
+          "dockH": "0px",
+          "active": "line1-text",
+          "items": {
+            "input": "보임 top 528 bottom 578",
+            "submit": "보임 top 634 bottom 684",
+            "time": "안 보임 top 0 bottom 0 가림:div.statusbar-inner",
+            "clock": "보임 top 152 bottom 199"
+          }
+        },
+        "line2": {
+          "viewport": {
+            "innerWidth": 810,
+            "innerHeight": 700,
+            "vvTop": 0,
+            "vvHeight": 700,
+            "vvWidth": 810,
+            "scrollY": 345
+          },
+          "kbAttr": true,
+          "kbVar": "0px",
+          "dockH": "0px",
+          "active": "line2-text",
+          "items": {
+            "input": "보임 top 394 bottom 444",
+            "submit": "보임 top 500 bottom 550",
+            "time": "안 보임 top 0 bottom 0",
+            "clock": "안 보임 top -193 bottom -146 가림:div.burst-row"
+          }
+        }
+      }
+    },
+    {
+      "id": "D3-I-2",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "iOS 방식 JS 흉내(레이아웃 1080px 유지, visualViewport 680px): 줄 1·줄 2(연타) 입력란 각각에서 입력란·[제출]·남은 시간이 보이는 영역(위 680px) 안",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "line1": {
+          "viewport": {
+            "innerWidth": 810,
+            "innerHeight": 1080,
+            "vvTop": 0,
+            "vvHeight": 680,
+            "vvWidth": 810,
+            "scrollY": 0
+          },
+          "kbAttr": true,
+          "kbVar": "400px",
+          "dockH": "0px",
+          "active": "line1-text",
+          "items": {
+            "input": "보임 top 528 bottom 578",
+            "submit": "보임 top 627 bottom 676",
+            "time": "안 보임 top 0 bottom 0 가림:div.statusbar-inner",
+            "clock": "보임 top 152 bottom 199"
+          }
+        },
+        "line2": {
+          "viewport": {
+            "innerWidth": 810,
+            "innerHeight": 1080,
+            "vvTop": 0,
+            "vvHeight": 680,
+            "vvWidth": 810,
+            "scrollY": 117
+          },
+          "kbAttr": true,
+          "kbVar": "400px",
+          "dockH": "0px",
+          "active": "line2-text",
+          "items": {
+            "input": "안 보임 top 622 bottom 672 가림:button.btn.btn-primary",
+            "submit": "보임 top 627 bottom 676",
+            "time": "안 보임 top 0 bottom 0",
+            "clock": "보임 top 35 bottom 82"
+          }
+        }
+      }
+    },
+    {
+      "id": "D4-I1",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "공방 중 세로→가로 회전: 초안 '가로로 봐도 같아' 유지 → 가로 상태로 다음 내 턴에 제출 성공",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "value": "가로로 봐도 같아",
+          "counter": "9/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": true,
+          "button": "내 턴에 제출",
+          "reason": "상대 턴이에요. 초안은 미리 써 둘 수 있어요 (내 턴까지 12초).",
+          "active": "line1-text"
+        },
+        "after": {
+          "value": "가로로 봐도 같아",
+          "counter": "9/15",
+          "over": false,
+          "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+          "disabled": true,
+          "button": "내 턴에 제출",
+          "reason": "상대 턴이에요. 초안은 미리 써 둘 수 있어요 (내 턴까지 12초).",
+          "active": "line1-text"
+        },
+        "committed": {
+          "seq": 9,
+          "turn": 8,
+          "speaker": "B",
+          "kind": "free",
+          "text": "가로로 봐도 같아",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "D5a-I",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 재연결 안 됨: 같은 좌석·역할·단계, 놓친 턴 자동 확정",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "rejoinMs": null,
+        "newSockets": 0,
+        "before": {
+          "seat": "s_h7pwuam2gg",
+          "role": "B",
+          "stage": "debate",
+          "turnIndex": 9,
+          "startedAt": 1796092446275,
+          "lines": 9
+        },
+        "after": {
+          "seat": "s_h7pwuam2gg",
+          "role": "B",
+          "stage": "debate",
+          "turnIndex": 9,
+          "turnDeadline": 1796092596275,
+          "startedAt": 1796092446275,
+          "lines": 9
+        },
+        "missed": [],
+        "connText": "●연결됨",
+        "domTitle": "턴 10/12"
+      }
+    },
+    {
+      "id": "D6-I",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "복귀 후 공방 마감 비교 — 재연결되지 않아 비교 불가",
+      "결과": "실패 (Chromium 에뮬레이션)",
+      "측정값": {
+        "connText": "●연결됨"
+      }
+    },
+    {
+      "id": "D4-I2",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "발췌 중 시작 줄 10 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 봉인 성공",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "selected": "true",
+          "button": "줄 10–12 봉인",
+          "preview": "내 캡처 · 줄 10–12"
+        },
+        "after": {
+          "selected": "true",
+          "button": "줄 10–12 봉인",
+          "preview": "내 캡처 · 줄 10–12"
+        },
+        "sealed": 10
+      }
+    },
+    {
+      "id": "D4-P3",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "배심 중 쟁점 A 거짓·쟁점 B 참 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 투표 성공",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "before": {
+          "a": "false",
+          "b": "true",
+          "apology": null
+        },
+        "after": {
+          "a": "false",
+          "b": "true",
+          "apology": null
+        },
+        "ballot": {
+          "seatId": "s_yizmjxiesb",
+          "issueA": "false",
+          "issueB": "true"
+        }
+      }
+    },
+    {
+      "id": "Q1",
+      "기기": "데스크톱 1280×800 (마우스)",
+      "항목": "콘솔 오류(망 끊김 흉내로 생긴 연결 오류 0개 제외) 0개 · 페이지 오류 0개",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "other": [],
+        "pageErrors": [],
+        "networkErrors": 0
+      }
+    },
+    {
+      "id": "Q1",
+      "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
+      "항목": "콘솔 오류(망 끊김 흉내로 생긴 연결 오류 11개 제외) 0개 · 페이지 오류 0개",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "other": [],
+        "pageErrors": [],
+        "networkErrors": 11
+      }
+    },
+    {
+      "id": "Q1",
+      "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
+      "항목": "콘솔 오류(망 끊김 흉내로 생긴 연결 오류 8개 제외) 0개 · 페이지 오류 0개",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": {
+        "other": [],
+        "pageErrors": [],
+        "networkErrors": 8
+      }
+    },
+    {
+      "id": "Q2",
+      "기기": "전체",
+      "항목": "가로 스크롤 없음 (전체 페이지 스크린샷 9장)",
+      "결과": "통과 (Chromium 에뮬레이션)",
+      "측정값": []
+    }
+  ],
+  "measures": {
+    "D5b_lobby": {
+      "cutConnections": 3,
+      "rejoinMs": 551,
+      "newSockets": 1,
+      "domOfflineSeen": {
+        "desktop": [],
+        "ipad7": []
+      },
+      "offlineFrames": {
+        "desktop": [],
+        "ipad7": []
+      }
+    },
+    "D1-P_tap": {
+      "btnEnabledBefore": true,
+      "tapNotSent": false,
+      "afterTap": {
+        "value": "",
+        "counter": "0/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": true,
+        "button": "제출 완료",
+        "reason": "이번 턴 제출 완료 — 다음 턴은 14초 후",
+        "active": "div"
+      },
+      "notices": {
+        "toasts": [],
+        "announcer": "이번 턴 제출 완료.",
+        "inline": []
+      },
+      "compositionEvents": [
+        {
+          "type": "compositionstart",
+          "at": 1796092253514,
+          "data": "",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionupdate",
+          "at": 1796092253514,
+          "data": "ㄲ",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionupdate",
+          "at": 1796092253517,
+          "data": "까",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionend",
+          "at": 1796092254180,
+          "data": "까",
+          "target": "line1-text"
+        }
+      ],
+      "focusEvents": [
+        {
+          "type": "focusout",
+          "at": 1796092254180,
+          "target": "line1-text"
+        },
+        {
+          "type": "focusin",
+          "at": 1796092254180,
+          "target": "btn btn-primary btn-large btn-block"
+        },
+        {
+          "type": "focusout",
+          "at": 1796092254193,
+          "target": "BUTTON"
+        },
+        {
+          "type": "focusin",
+          "at": 1796092254197,
+          "target": "locked-box"
+        }
+      ],
+      "endedByTap": true
+    },
+    "D5a_pixel": {
+      "t0": 1796092280723,
+      "tBack": 1796092300728,
+      "connections": 1,
+      "freezeErr": null,
+      "activeErr": null,
+      "rejoinMs": 11,
+      "before": {
+        "seat": "s_yizmjxiesb",
+        "role": "B",
+        "stage": "debate",
+        "turnIndex": 6,
+        "turnDeadline": 1796092283219,
+        "startedAt": 1796092178219,
+        "lines": 6
+      },
+      "after": {
+        "seat": "s_yizmjxiesb",
+        "role": "B",
+        "stage": "debate",
+        "turnIndex": 8,
+        "turnDeadline": 1796092313219,
+        "startedAt": 1796092178219,
+        "lines": 8
+      },
+      "missed": [
+        {
+          "seq": 7,
+          "turn": 6,
+          "speaker": "A",
+          "kind": "silence",
+          "text": "…",
+          "sworn": false,
+          "auto": true
+        },
+        {
+          "seq": 8,
+          "turn": 7,
+          "speaker": "B",
+          "kind": "silence",
+          "text": "…",
+          "sworn": false,
+          "auto": true
+        }
+      ],
+      "deskSawOffline": true,
+      "events": [
+        {
+          "type": "visibilitychange",
+          "at": 1796092280725,
+          "state": "hidden"
+        },
+        {
+          "type": "offline",
+          "at": 1796092280728
+        },
+        {
+          "type": "online",
+          "at": 1796092300728
+        },
+        {
+          "type": "visibilitychange",
+          "at": 1796092300729,
+          "state": "visible"
+        }
+      ]
+    },
+    "D2-P_commit": {
+      "seq": 10,
+      "sentPayload": {
+        "turnIndex": 9,
+        "lines": [
+          {
+            "kind": "free",
+            "text": " 지갑은 내가 안 가져갔어 "
+          }
+        ]
+      },
+      "myView": " 지갑은 내가 안 가져갔어 ",
+      "observerView": " 지갑은 내가 안 가져갔어 ",
+      "observerDom": {
+        "text": " 지갑은 내가 안 가져갔어 ",
+        "whiteSpace": "pre-wrap"
+      }
+    },
+    "D4_P2": {
+      "before": {
+        "selected": "true",
+        "button": "줄 9–11 봉인",
+        "preview": "내 캡처 · 줄 9–11"
+      },
+      "after": {
+        "selected": "true",
+        "button": "줄 9–11 봉인",
+        "preview": "내 캡처 · 줄 9–11"
+      }
+    },
+    "D6_cut": {
+      "origDeadline": 1796092388219,
+      "graceDeadline": 1796092418219,
+      "graceSeenAfterCutStartMs": 29989,
+      "offlineMs": 27190,
+      "rejoinMs": 49,
+      "v1": {
+        "deadline": 1796092418219,
+        "graceUsed": true,
+        "mySeal": null
+      },
+      "v2": {
+        "deadline": 1796092418219,
+        "graceUsed": true,
+        "desk": 1796092418219
+      },
+      "selectionKeptAfterReconnect": true,
+      "countdownLabel": "추가 유예 남은 시간",
+      "sealedStart": 9
+    },
+    "D6_jury": {
+      "origDeadline": 1796092437556,
+      "graceDeadline": 1796092467556,
+      "offlineMs": 42834,
+      "rejoinMs": 49,
+      "v1": {
+        "deadline": 1796092467556,
+        "graceUsed": true,
+        "myBallot": null
+      },
+      "v2": {
+        "deadline": 1796092467556,
+        "graceUsed": true,
+        "desk": 1796092467556
+      },
+      "selectionKeptAfterReconnect": {
+        "a": "true",
+        "b": "hold",
+        "apology": null
+      }
+    },
+    "D1-I_tap": {
+      "btnEnabledBefore": true,
+      "tapNotSent": false,
+      "afterTap": {
+        "value": "",
+        "counter": "0/15",
+        "over": false,
+        "err": "선서 아님 · 공백·부호 포함 · 줄바꿈 불가",
+        "disabled": true,
+        "button": "제출 완료",
+        "reason": "이번 턴 제출 완료 — 다음 턴은 14초 후",
+        "active": "div"
+      },
+      "notices": {
+        "toasts": [],
+        "announcer": "이번 턴 제출 완료.",
+        "inline": []
+      },
+      "compositionEvents": [
+        {
+          "type": "compositionstart",
+          "at": 1796092476571,
+          "data": "",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionupdate",
+          "at": 1796092476571,
+          "data": "ㄹ",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionupdate",
+          "at": 1796092476573,
+          "data": "렬",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionupdate",
+          "at": 1796092476576,
+          "data": "렸",
+          "target": "line1-text"
+        },
+        {
+          "type": "compositionend",
+          "at": 1796092477253,
+          "data": "렸",
+          "target": "line1-text"
+        }
+      ],
+      "focusEvents": [
+        {
+          "type": "focusout",
+          "at": 1796092477253,
+          "target": "line1-text"
+        },
+        {
+          "type": "focusin",
+          "at": 1796092477254,
+          "target": "btn btn-primary btn-large btn-block"
+        },
+        {
+          "type": "focusout",
+          "at": 1796092477270,
+          "target": "BUTTON"
+        },
+        {
+          "type": "focusin",
+          "at": 1796092477274,
+          "target": "locked-box"
+        }
+      ],
+      "endedByTap": true
+    },
+    "D2-I_commit": {
+      "seq": 7,
+      "sentPayload": {
+        "turnIndex": 6,
+        "lines": [
+          {
+            "kind": "free",
+            "text": " 지갑은 내가 안 가져갔어 "
+          }
+        ]
+      },
+      "myView": " 지갑은 내가 안 가져갔어 ",
+      "observerView": " 지갑은 내가 안 가져갔어 ",
+      "observerDom": {
+        "text": " 지갑은 내가 안 가져갔어 ",
+        "whiteSpace": "pre-wrap"
+      }
+    },
+    "D5a_ipad": {
+      "t0": 1796092593282,
+      "tBack": 1796092613288,
+      "connections": 1,
+      "freezeErr": null,
+      "activeErr": null,
+      "rejoinMs": null,
+      "newSockets": 0,
+      "before": {
+        "seat": "s_h7pwuam2gg",
+        "role": "B",
+        "stage": "debate",
+        "turnIndex": 9,
+        "startedAt": 1796092446275,
+        "lines": 9
+      },
+      "after": {
+        "seat": "s_h7pwuam2gg",
+        "role": "B",
+        "stage": "debate",
+        "turnIndex": 9,
+        "turnDeadline": 1796092596275,
+        "startedAt": 1796092446275,
+        "lines": 9
+      },
+      "connText": "●연결됨",
+      "domTitle": "턴 10/12"
+    }
+  },
+  "notes": [],
+  "proxies": {
+    "pixel": {
+      "stats": {
+        "accepted": 9,
+        "refused": 0,
+        "cut": 6,
+        "holed": 0
+      },
+      "events": [
+        {
+          "t": "3.3",
+          "what": "cut 3"
+        },
+        {
+          "t": "41.9",
+          "what": "cut 1"
+        },
+        {
+          "t": "113.6",
+          "what": "mode=refuse"
+        },
+        {
+          "t": "113.6",
+          "what": "cut 1"
+        },
+        {
+          "t": "133.6",
+          "what": "mode=pass"
+        },
+        {
+          "t": "195.2",
+          "what": "mode=refuse"
+        },
+        {
+          "t": "195.2",
+          "what": "cut 1"
+        },
+        {
+          "t": "222.4",
+          "what": "mode=pass"
+        }
+      ]
+    },
+    "ipad": {
+      "stats": {
+        "accepted": 6,
+        "refused": 0,
+        "cut": 1,
+        "holed": 1
+      },
+      "events": [
+        {
+          "t": "228.9",
+          "what": "mode=refuse"
+        },
+        {
+          "t": "228.9",
+          "what": "cut 1"
+        },
+        {
+          "t": "271.8",
+          "what": "mode=pass"
+        },
+        {
+          "t": "426.2",
+          "what": "mode=refuse"
+        },
+        {
+          "t": "426.2",
+          "what": "blackhole 1"
+        },
+        {
+          "t": "446.2",
+          "what": "mode=pass"
+        }
+      ]
+    }
+  },
+  "screenshots": [
+    {
+      "stage": "01-lobby",
+      "device": "desktop",
+      "file": "artifacts/e2e-device/before-fix/01-lobby-desktop.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-lobby",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/01-lobby-pixel7.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-lobby",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/01-lobby-ipad7.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "D3-P-keyboard-resize",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D3-P-keyboard-resize-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D3-P-keyboard-resize-line2",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D3-P-keyboard-resize-line2-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D1-P-after-tap-while-composing",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D1-P-after-tap-while-composing-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D5a-P-after-return",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D5a-P-after-return-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-P1-debate-landscape",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D4-P1-debate-landscape-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-P2-cut-landscape",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D4-P2-cut-landscape-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-I3-jury-landscape",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D4-I3-jury-landscape-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "09-r1-reveal",
+      "device": "desktop",
+      "file": "artifacts/e2e-device/before-fix/09-r1-reveal-desktop.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-r1-reveal",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/09-r1-reveal-pixel7.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "09-r1-reveal",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/09-r1-reveal-ipad7.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "D1-I-after-tap-while-composing",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D1-I-after-tap-while-composing-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D3-I-keyboard-resize",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D3-I-keyboard-resize-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D3-I-keyboard-resize-line2",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D3-I-keyboard-resize-line2-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D3-I-keyboard-ios-sim",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D3-I-keyboard-ios-sim-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D3-I-keyboard-ios-sim-line2",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D3-I-keyboard-ios-sim-line2-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-I1-debate-landscape",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D4-I1-debate-landscape-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D5a-I-after-return",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D5a-I-after-return-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-I2-cut-landscape",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/D4-I2-cut-landscape-ipad7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "D4-P3-jury-landscape",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/D4-P3-jury-landscape-pixel7.png",
+      "viewportOnly": true
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "desktop",
+      "file": "artifacts/e2e-device/before-fix/14-r2-reveal-desktop.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "pixel7",
+      "file": "artifacts/e2e-device/before-fix/14-r2-reveal-pixel7.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "14-r2-reveal",
+      "device": "ipad7",
+      "file": "artifacts/e2e-device/before-fix/14-r2-reveal-ipad7.png",
+      "screen": "r1-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    }
+  ],
+  "console": {
+    "desktop": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 1
+    },
+    "pixel7": {
+      "console": [
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092281232
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092282233
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092284235
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092288236
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092296239
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092362827
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092363832
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092365834
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092369836
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092377839
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19144/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092385840
+        }
+      ],
+      "pageErrors": [],
+      "sockets": 17
+    },
+    "ipad7": {
+      "console": [
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092396526
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092397528
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092399530
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092403532
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092411533
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092419537
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092427539
+        },
+        {
+          "type": "error",
+          "text": "WebSocket connection to 'ws://127.0.0.1:19145/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
+          "at": 1796092435541
+        }
+      ],
+      "pageErrors": [],
+      "sockets": 11
+    }
+  },
+  "commands": {
+    "desktop": [
+      {
+        "t": "3.2",
+        "type": "setRounds",
+        "status": "accepted"
+      },
+      {
+        "t": "7.9",
+        "type": "start",
+        "status": "accepted"
+      },
+      {
+        "t": "8.1",
+        "type": "ready",
+        "status": "accepted"
+      },
+      {
+        "t": "11.4",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "191.3",
+        "type": "sealCut",
+        "status": "accepted"
+      },
+      {
+        "t": "276.0",
+        "type": "nextRound",
+        "status": "accepted"
+      },
+      {
+        "t": "276.1",
+        "type": "ready",
+        "status": "accepted"
+      },
+      {
+        "t": "294.5",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "459.4",
+        "type": "sealCut",
+        "status": "accepted"
+      }
+    ],
+    "pixel7": [
+      {
+        "t": "8.1",
+        "type": "ready",
+        "status": "accepted"
+      },
+      {
+        "t": "26.5",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "56.5",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "87.1",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "146.6",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "176.4",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "225.5",
+        "type": "sealCut",
+        "status": "accepted"
+      },
+      {
+        "t": "461.1",
+        "type": "submitBallot",
+        "status": "accepted"
+      }
+    ],
+    "ipad7": [
+      {
+        "t": "274.8",
+        "type": "submitBallot",
+        "status": "accepted"
+      },
+      {
+        "t": "276.2",
+        "type": "ready",
+        "status": "accepted"
+      },
+      {
+        "t": "279.6",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "310.2",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "339.6",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "369.6",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "399.5",
+        "type": "submitTurn",
+        "status": "accepted"
+      },
+      {
+        "t": "460.0",
+        "type": "sealCut",
+        "status": "accepted"
+      }
+    ]
+  },
+  "serverLogTail": [
+    "ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "《악마의 편집》 방 서버가 시작되었어요.",
+    "================================================================",
+    "  휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
+    "================================================================",
+    "  다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
+    "  이 컴퓨터에서만: http://localhost:19143  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+    "  상태 확인:       http://localhost:19143/healthz",
+    "  데이터:          /tmp/de-e2e-19143-e9cTp1/e2e.sqlite (복원한 방 0개)",
+    "  접속이 안 될 때",
+    "   · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+    "   · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+    "   · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+    "  보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+    "  종료: Ctrl+C"
+  ],
+  "timeline": [
+    "[   0.5s] server 시작: http://127.0.0.1:19143 (DB /tmp/de-e2e-19143-e9cTp1/e2e.sqlite, pid 16855)",
+    "[   0.5s] ✔ [ENV-1] 서버가 이번 빌드(별도 폴더)를 내려 줌 (index.html 자산 해시 일치)",
+    "[   0.6s] Chromium 158.0.8127.36 · Playwright 1.63.0 · Node v22.23.5",
+    "[   3.1s] ✔ [L1] 방 ERK6: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19144, http://127.0.0.1:19145)로 입장",
+    "[   7.4s] ✔ [D5b-1] 로비: Pixel 연결 순간 끊김 → 551ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건 @pixel7",
+    "[   8.0s] 1판 브리핑",
+    "[   8.2s] ✔ [R1] 1판 배정: A=데스크톱(첫 발언) · B=Pixel 7 · 배심원=iPad",
+    "[   8.2s] ✔ [B0] 기준 빌드 고정값: 턴 15초 × 12턴, 연타 토큰 3/3, 남은 질문 5",
+    "[   8.2s] 1판 공방 시작 S=2026-12-01T02:29:38.219Z",
+    "[  26.6s] ✔ [T1] Pixel 턴 2 선서 답 탭 제출 → 2번 '응' @pixel7",
+    "[  45.5s] ✔ [D5b-2] 공방 중 Pixel 연결 순간 끊김 → 509ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지) @pixel7",
+    "[  45.7s] ✔ [D5c-1] 공방 중 새로고침 → 50ms 만에 resume, 154ms 안에 작성기 — 같은 좌석·역할·단계·원문 @pixel7",
+    "[  56.6s] ✔ [T3] Pixel 턴 4 강제 질문 탭 제출 → 4번 선서 질문 @pixel7",
+    "[  72.9s] ✔ [D3-P-1] 화면 키보드(뷰포트 412×839 → 412×500): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음 @pixel7",
+    "[  87.0s] ✔ [D1-P-1] 조합 중('까' 조합 중) Enter → 전송 안 됨, 입력 '내가 안 했다니까' 유지 @pixel7",
+    "[  88.0s] ✘ [D1-P-2] 조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '까' 보존 + 보이는 안내 @pixel7 — {\"tapNotSent\":false,\"value\":\"\",\"visibleNotice\":false,\"srNotice\":false,\"toasts\":[],\"announcer\":\"이번 턴 제출 완료.\",\"compositionEndedByTap\":true,\"activeAfterTap\":\"div\"}",
+    "[  88.0s] ✘ [D1-P-3] 조합 중 탭이 그대로 전송됨 → 커밋 원문 '내가 안 했다니까' (화면 표시 '내가 안 했다니까') @pixel7 — {\"committedLine\":{\"seq\":6,\"turn\":5,\"speaker\":\"B\",\"kind\":\"free\",\"text\":\"내가 안 했다니까\",\"sworn\":false,\"auto\":false},\"expectedShown\":\"내가 안 했다니까\"}",
+    "[ 134.2s] ✔ [D5a-P] 화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 11ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개) @pixel7",
+    "[ 134.2s] ✔ [D6-P] 복귀 후 공방 마감이 다시 시작되지 않음: turnDeadline = startedAt + (턴 9) × 15초, 데스크톱과 같은 절대 시각, startedAt 불변 @pixel7",
+    "[ 146.4s] ✔ [D2-P-1] 15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구 @pixel7",
+    "[ 146.5s] ✔ [D2-P-2] 공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15) @pixel7",
+    "[ 146.5s] ✔ [D2-P-3] ' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능 @pixel7",
+    "[ 146.7s] ✔ [D2-P-4] 서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 ' @pixel7",
+    "[ 176.9s] ✔ [D4-P1] 공방 중 세로→가로 회전: 초안 '돌려도 그대로야' 유지(8/15) → 가로 상태로 다음 내 턴에 제출 성공 @pixel7",
+    "[ 191.2s] 1판 발췌 시작 deadline=2026-12-01T02:33:08.219Z",
+    "[ 191.9s] ✔ [D4-P2] 발췌 중 시작 줄 9 선택 후 세로→가로 회전 → 선택 유지(aria-selected·봉인 버튼 문구) @pixel7",
+    "[ 225.6s] ✔ [D6-cut] 발췌: Pixel이 끊긴 채 30초 마감 → 유예(+30초) 시작 후 복귀(27.2초 끊김) → deadline이 유예 시작 값 그대로·graceUsed 유지·2.5초 뒤에도 안 늘어남 @pixel7",
+    "[ 225.6s] ✔ [D4-P2b] 복귀 후 그대로 봉인 성공 (시작 줄 9, 선택 재접속 뒤에도 유지) @pixel7",
+    "[ 226.4s] ✔ [D4-I3] 배심 중 쟁점 A 참·쟁점 B 보류 선택 후 세로→가로 회전 → 선택 유지 @ipad7",
+    "[ 274.7s] ✔ [D6-jury] 배심: iPad 배심원이 끊긴 채 45초 마감 → 유예(+30초) 시작 후 복귀(42.8초 끊김) → deadline 그대로·graceUsed 유지·안 늘어남 @ipad7",
+    "[ 274.9s] ✔ [D4-I3b] 복귀 후 회전된(가로) 화면에서 투표 성공 — 선택 재접속 뒤에도 유지 @ipad7",
+    "[ 275.3s] ✔ [D2-P5] 원문 공개 후 배심원(iPad) 화면에도 10번 줄이 앞뒤 공백 포함 ' 지갑은 내가 안 가져갔어 ' 그대로 @ipad7",
+    "[ 276.1s] 2판 브리핑",
+    "[ 276.3s] ✔ [R2] 2판 배정: 배역 = iPad(첫 발언)·데스크톱, 배심원 = Pixel 7 (역할 교대)",
+    "[ 276.3s] 2판 공방 시작 S=2026-12-01T02:34:06.275Z",
+    "[ 279.7s] ✔ [T2-0] iPad 턴 1 강제 질문 탭 제출 → 1번 @ipad7",
+    "[ 310.1s] ✔ [D1-I-1] 조합 중('렸' 조합 중) Enter → 전송 안 됨, 입력 '난 영수증 안 버렸' 유지 @ipad7",
+    "[ 311.1s] ✘ [D1-I-2] 조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '렸' 보존 + 보이는 안내 @ipad7 — {\"tapNotSent\":false,\"value\":\"\",\"visibleNotice\":false,\"srNotice\":false,\"toasts\":[],\"announcer\":\"이번 턴 제출 완료.\",\"compositionEndedByTap\":true,\"activeAfterTap\":\"div\"}",
+    "[ 311.1s] ✘ [D1-I-3] 조합 중 탭이 그대로 전송됨 → 커밋 원문 '난 영수증 안 버렸' (화면 표시 '난 영수증 안 버렸') @ipad7 — {\"committedLine\":{\"seq\":3,\"turn\":2,\"speaker\":\"B\",\"kind\":\"free\",\"text\":\"난 영수증 안 버렸\",\"sworn\":false,\"auto\":false},\"expectedShown\":\"난 영수증 안 버렸\"}",
+    "[ 339.7s] ✔ [T2-4] iPad 턴 5 선서 답 탭 제출 → 5번 '아니' @ipad7",
+    "[ 369.5s] ✔ [D2-I-1] 15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구 @ipad7",
+    "[ 369.5s] ✔ [D2-I-2] 공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15) @ipad7",
+    "[ 369.6s] ✔ [D2-I-3] ' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능 @ipad7",
+    "[ 369.7s] ✔ [D2-I-4] 서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 ' @ipad7",
+    "[ 385.9s] ✘ [D3-I-1] 화면 키보드(뷰포트 810×1080 → 810×700): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음 @ipad7 — {\"before\":{\"viewport\":{\"innerWidth\":810,\"innerHeight\":1080,\"vvTop\":0,\"vvHeight\":1080,\"vvWidth\":810,\"scrollY\":0},\"kbAttr\":false,\"kbVar\":\"0px\",\"dockH\":\"0px\",\"active\":\"line1-text\",\"items\":{\"input\":\"보임 top 528 bottom 578\",\"submit\":\"보임 top 634 bottom 686\",\"time\":\"안 보임 top 0 bottom 0 가림:div.statusbar-inner\",\"clock\":\"보임 top 152 bottom 199\"}},\"line1\":{\"viewport\":{\"innerWidth\":810,\"innerHeight\":700,\"vvTop\"",
+    "[ 387.4s] ✘ [D3-I-2] iOS 방식 JS 흉내(레이아웃 1080px 유지, visualViewport 680px): 줄 1·줄 2(연타) 입력란 각각에서 입력란·[제출]·남은 시간이 보이는 영역(위 680px) 안 @ipad7 — {\"line1\":{\"viewport\":{\"innerWidth\":810,\"innerHeight\":1080,\"vvTop\":0,\"vvHeight\":680,\"vvWidth\":810,\"scrollY\":0},\"kbAttr\":true,\"kbVar\":\"400px\",\"dockH\":\"0px\",\"active\":\"line1-text\",\"items\":{\"input\":\"보임 top 528 bottom 578\",\"submit\":\"보임 top 627 bottom 676\",\"time\":\"안 보임 top 0 bottom 0 가림:div.statusbar-inner\",\"clock\":\"보임 top 152 bottom 199\"}},\"line2\":{\"viewport\":{\"innerWidth\":810,\"innerHeight\":1080,\"vvTop\"",
+    "[ 399.9s] ✔ [D4-I1] 공방 중 세로→가로 회전: 초안 '가로로 봐도 같아' 유지 → 가로 상태로 다음 내 턴에 제출 성공 @ipad7",
+    "[ 456.8s] ✘ [D5a-I] 화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 재연결 안 됨: 같은 좌석·역할·단계, 놓친 턴 자동 확정 @ipad7 — {\"rejoinMs\":null,\"newSockets\":0,\"before\":{\"seat\":\"s_h7pwuam2gg\",\"role\":\"B\",\"stage\":\"debate\",\"turnIndex\":9,\"startedAt\":1796092446275,\"lines\":9},\"after\":{\"seat\":\"s_h7pwuam2gg\",\"role\":\"B\",\"stage\":\"debate\",\"turnIndex\":9,\"turnDeadline\":1796092596275,\"startedAt\":1796092446275,\"lines\":9},\"missed\":[],\"connText\":\"●연결됨\",\"domTitle\":\"턴 10/12\"}",
+    "[ 456.8s] ✘ [D6-I] 복귀 후 공방 마감 비교 — 재연결되지 않아 비교 불가 @ipad7 — {\"connText\":\"●연결됨\"}",
+    "[ 460.4s] ✔ [D4-I2] 발췌 중 시작 줄 10 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 봉인 성공 @ipad7",
+    "[ 461.6s] ✔ [D4-P3] 배심 중 쟁점 A 거짓·쟁점 B 참 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 투표 성공 @pixel7",
+    "[ 462.3s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 0개 제외) 0개 · 페이지 오류 0개 @desktop",
+    "[ 462.3s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 11개 제외) 0개 · 페이지 오류 0개 @pixel7",
+    "[ 462.3s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 8개 제외) 0개 · 페이지 오류 0개 @ipad7",
+    "[ 462.3s] ✔ [Q2] 가로 스크롤 없음 (전체 페이지 스크린샷 9장)"
+  ]
+}

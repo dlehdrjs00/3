@@ -289,3 +289,15 @@ describe('제출 버튼 상태', () => {
     expect(g.reason).toContain('줄 1');
   });
 });
+
+describe('자유 줄 앞뒤 공백 안내 (판정은 서버와 같음, 화면 안내만 추가)', () => {
+  it('보이는 글자 15자 + 끝 공백 → 서버와 같은 오류 + 끝 공백 안내', async () => {
+    const { edgeSpaceHint } = await import('../src/lib/composer');
+    expect(edgeSpaceHint('설거지만 했어. 지갑은 아냐 ')).toBe('끝 공백도 1자로 세요. 끝 공백을 지우면 보낼 수 있어요.');
+    expect(edgeSpaceHint(' 설거지만 했어. 지갑은 아냐')).toBe('앞 공백도 1자로 세요. 앞 공백을 지우면 보낼 수 있어요.');
+    expect(edgeSpaceHint(' 설거지만 했어. 지갑은 아냐 ')).toBe('앞뒤 공백도 1자로 세요. 앞뒤 공백을 지우면 보낼 수 있어요.');
+    // 공백을 빼도 넘으면 안내 없음, 공백이 없으면 안내 없음
+    expect(edgeSpaceHint('설거지만 했어. 지갑은 아냐! ')).toBeNull();
+    expect(edgeSpaceHint('설거지만 했어. 지갑은 아냐!')).toBeNull();
+  });
+});

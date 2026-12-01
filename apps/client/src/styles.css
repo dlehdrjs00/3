@@ -2000,6 +2000,10 @@ html[data-kb] .dock-reason {
 html[data-kb] .dock-main .btn-large {
   min-height: var(--tap);
 }
+/* 키보드가 떠 있으면 위 턴 막대가 고정을 풀고 스크롤되어 사라질 수 있으므로, 넓은 화면(iPad)에서도 막대에 남은 시간 칩을 보인다 */
+html[data-kb] .dock-time {
+  display: flex;
+}
 
 .wait-panel {
   display: flex;
@@ -2698,4 +2702,10 @@ html[data-kb] .dock-main .btn-large {
 }
 .line {
   contain: paint;
+}
+
+/* 앞뒤 공백 때문에만 15자를 넘었을 때의 안내 (보이지 않는 끝 공백) */
+.edge-hint {
+  display: block;
+  font-weight: 700;
 }

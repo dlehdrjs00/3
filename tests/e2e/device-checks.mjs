@@ -2,7 +2,7 @@
 /**
  * 《악마의 편집》 기기 점검 E2E — 실서버 + 실제 빌드 클라이언트, Chromium 기기 에뮬레이션 (실기기 아님)
  *
- *   cd /home/user/3 && node tests/e2e/device-checks.mjs          (약 9분: 실시간 2판)
+ *   cd /home/user/3 && node tests/e2e/device-checks.mjs          (약 8분: 실시간 2판, 포트 19140~19142)
  *   옵션: --rounds=1  1판만 (Pixel 배역 + iPad 배심원 항목만, 약 5분)
  *         --dist=<폴더>  이미 빌드한 클라이언트 폴더를 그대로 사용 (기본: 임시 폴더에 새로 vite build)
  *         --port=19140   서버 포트 (기기별 TCP 중계는 +1, +2). 19140~19149 안에서
@@ -30,6 +30,7 @@
 import path from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execSync } from 'node:child_process';
 import {
   REPO_ROOT,
   createRecorder,
@@ -476,7 +477,23 @@ async function freeLineContract(p, idp, observer) {
 
 /* ───────────── D3: 화면 키보드 ───────────── */
 
-const KB_SELS = { input: '#line1-text', submit: '.submit-row button', time: '.submit-row .dock-time' };
+/** 남은 시간은 폰(하단 고정 막대)에서는 막대의 시간 칩, 넓은 화면(iPad 세로·가로)에서는 위 턴 막대의 큰 시계로 보인다 */
+const kbSels = (line) => ({ input: `#line${line}-text`, submit: '.submit-row button', time: '.submit-row .dock-time', clock: '.turnbar .countdown' });
+const kbOk = (v) => v.items.input?.visible && v.items.submit?.visible && (v.items.time?.visible || v.items.clock?.visible);
+
+/** 연타를 켜고 줄 2(아래쪽 입력란)에 포커스 — 입력란이 화면 아래에 있을 때도 보이는지 */
+async function focusLine2(p) {
+  if (!(await p.page.isChecked('#burst-toggle'))) await p.page.locator('label[for="burst-toggle"]').tap();
+  await p.page.waitForSelector('fieldset.line-editor >> nth=1', { timeout: 3000 });
+  if (!(await ensureFree(p, 2))) throw new Error('줄 2 자유 줄 불가');
+  await p.page.locator('#line2-text').focus();
+  await p.page.keyboard.type('둘째 줄');
+}
+
+async function burstOff(p) {
+  await p.page.evaluate(() => document.activeElement?.blur?.());
+  if (await p.page.isChecked('#burst-toggle')) await p.page.locator('label[for="burst-toggle"]').tap();
+}
 
 async function keyboardCheck(p, idp) {
   if (!(await ensureFree(p, 1))) throw new Error('자유 줄을 고를 수 없음');
@@ -485,37 +502,47 @@ async function keyboardCheck(p, idp) {
   await inp.fill('');
   await p.page.keyboard.type('키보드 확인');
   const orig = p.page.viewportSize();
-  const before = await visibleInViewport(p.page, KB_SELS);
+  const before = await visibleInViewport(p.page, kbSels(1));
   // (i) Android Chrome 방식: index.html의 interactive-widget=resizes-content → 레이아웃 뷰포트 자체가 줄어든다
   await p.page.setViewportSize(p.kbViewport);
   await sleep(500);
-  const resized = await visibleInViewport(p.page, KB_SELS);
+  const resized = await visibleInViewport(p.page, kbSels(1));
   await viewportShot(p, `${idp}-keyboard-resize`);
-  const okResize = ['input', 'submit', 'time'].every((k) => resized.items[k]?.visible);
+  await focusLine2(p);
+  await sleep(500);
+  const resized2 = await visibleInViewport(p.page, kbSels(2));
+  await viewportShot(p, `${idp}-keyboard-resize-line2`);
   check(
     `${idp}-1`,
-    `화면 키보드(뷰포트 ${orig.width}×${orig.height} → ${p.kbViewport.width}×${p.kbViewport.height}, 입력란 포커스): 입력란·[제출]·남은 시간 모두 보이는 영역 안, 가려짐 없음`,
-    okResize,
-    { before: summarizeVis(before), resized: summarizeVis(resized) },
+    `화면 키보드(뷰포트 ${orig.width}×${orig.height} → ${p.kbViewport.width}×${p.kbViewport.height}): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음`,
+    kbOk(resized) && kbOk(resized2),
+    { before: summarizeVis(before), line1: summarizeVis(resized), line2: summarizeVis(resized2) },
     p.name,
   );
+  await burstOff(p);
   await p.page.setViewportSize(orig);
   await sleep(300);
+  await p.page.evaluate(() => window.scrollTo(0, 0));
   // (ii) iOS Safari 방식(JS 흉내): 레이아웃 뷰포트는 그대로, visualViewport만 줄어든다
   if (p.iosVisualHeight) {
     await inp.focus();
     await fakeVisualViewport(p.page, { height: p.iosVisualHeight, offsetTop: 0 });
     await sleep(500);
-    const ios = await visibleInViewport(p.page, KB_SELS);
+    const ios = await visibleInViewport(p.page, kbSels(1));
     await viewportShot(p, `${idp}-keyboard-ios-sim`);
-    const okIos = ['input', 'submit', 'time'].every((k) => ios.items[k]?.visible);
+    await focusLine2(p);
+    await fakeVisualViewport(p.page, { height: p.iosVisualHeight, offsetTop: 0 });
+    await sleep(500);
+    const ios2 = await visibleInViewport(p.page, kbSels(2));
+    await viewportShot(p, `${idp}-keyboard-ios-sim-line2`);
     check(
       `${idp}-2`,
-      `iOS 방식 JS 흉내(레이아웃 ${orig.height}px 유지, visualViewport ${p.iosVisualHeight}px): 하단 막대가 --kb만큼 올라가 입력란·[제출]·남은 시간이 보이는 영역 안`,
-      okIos,
-      summarizeVis(ios),
+      `iOS 방식 JS 흉내(레이아웃 ${orig.height}px 유지, visualViewport ${p.iosVisualHeight}px): 줄 1·줄 2(연타) 입력란 각각에서 입력란·[제출]·남은 시간이 보이는 영역(위 ${p.iosVisualHeight}px) 안`,
+      kbOk(ios) && kbOk(ios2),
+      { line1: summarizeVis(ios), line2: summarizeVis(ios2) },
       p.name,
     );
+    await burstOff(p);
     await restoreVisualViewport(p.page);
     await sleep(200);
     await p.page.evaluate(() => window.scrollTo(0, 0));
@@ -994,6 +1021,17 @@ async function round2() {
 
 /* ───────────── 실행 ───────────── */
 
+function gitInfo() {
+  try {
+    const head = execSync('git rev-parse --short HEAD', { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+    const dirty = execSync('git status --porcelain', { cwd: REPO_ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+    return { head, branch, uncommitted: dirty };
+  } catch (e) {
+    return { error: String(e?.message ?? e) };
+  }
+}
+
 async function main() {
   const started = Date.now();
   let fatal = null;
@@ -1050,6 +1088,7 @@ async function main() {
         ...(env ?? {}),
         command: COMMAND,
         date: new Date().toISOString(),
+        git: gitInfo(),
         server: server ? `PORT=${PORT} HOST=127.0.0.1 DB_PATH=<임시> CLIENT_DIST=<별도 빌드 폴더> npx tsx apps/server/src/main.ts (startServer, 자식 프로세스 그룹)` : null,
         clientBuild: { dir: tempBuild ? '<임시 폴더, 끝나면 삭제>' : buildDir, how: tempBuild ? 'npx vite build apps/client --outDir <임시> --emptyOutDir' : '--dist 지정', tail: buildTail, servedMatches: served?.ok ?? null },
         network: `기기별 TCP 중계: pixel7 127.0.0.1:${PORT + 1}, ipad7 127.0.0.1:${PORT + 2} → 서버 ${PORT} (끊김·좀비 소켓 흉내). context.setOffline은 열린 WebSocket을 끊지 않아(탐색 실험) 중계에서 끊는다`,
