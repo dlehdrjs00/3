@@ -98,6 +98,7 @@ import {
   diagSettled,
   failPanelStaleReason,
   fillFocusMove,
+  fillKeepFocusVisible,
   focusables,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
@@ -1444,7 +1445,8 @@ export class PlayScreen {
                 h('span', { class: 'ib-more' }, `${fb}박 실패 `),
                 '원인',
               );
-              b.addEventListener('click', () => this.showFailure(fb));
+              // 클릭 시각을 넘겨 계측(diagStats.shellMs·fillMs)이 '클릭 →'으로 재게(10단계 J7)
+              b.addEventListener('click', () => this.showFailure(fb, performance.now()));
               return b;
             })()
           : null,
@@ -2714,6 +2716,12 @@ export class PlayScreen {
         return;
       }
     }
+    // 줄을 채우는 동안 초점이 실패 패널 자체(alertdialog — 조작 요소 아님)면 Space 는 아무것도 하지 않는다(10단계 J7):
+    // 패널 안 스크롤(첫 고칠 것이 스크롤 밖으로 밀림)도 한 박도 아님. 채우면 초점이 첫 버튼으로 가 Space = 그 버튼(9단계와 같음)
+    if ((k === ' ' || k === 'Spacebar') && this.diagFill && document.activeElement === this.diagFill.card) {
+      e.preventDefault();
+      return;
+    }
     // 겹침 창이 떠 있으면 단축키를 막는다(Esc = 닫기만). 비모달 실패 원인 패널이면 Backspace(되감기)도 받는다 —
     // 되감아 커서가 실패 박 아래로 가면 낡은 패널이 닫힌다(G8-3, a11y.ts overlayKeyAllowed)
     if (this.elOverlay.firstChild && !overlayKeyAllowed(k, this.modalOpen() || !this.openFailShown())) return;
@@ -3174,9 +3182,13 @@ export class PlayScreen {
     this.diagFill = null;
     this.diagStats.fillMs = performance.now() - fill.t0;
     const settled = diagSettled(fill.slots.map((x) => this.slotLike(x)));
-    // 첫 버튼이 정해졌고 초점이 그대로 패널 자체면 그 버튼으로(지금 초점 규칙 — 패널 첫 버튼)
-    if (fillFocusMove(document.activeElement === fill.card, settled.button)) {
+    // 첫 버튼이 정해졌고 초점이 그대로 패널 자체면 그 버튼으로(지금 초점 규칙 — 패널 첫 버튼).
+    // 그 사이 사용자가 패널 안 버튼으로 옮겨 두었으면 초점은 그대로 두고, 끼어든 줄에 밀려 가려지지 않게 그 버튼만 보이게
+    const ae = document.activeElement as HTMLElement | null;
+    if (fillFocusMove(ae === fill.card, settled.button)) {
       fill.card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    } else if (fillKeepFocusVisible(ae === fill.card, !!ae && fill.card.contains(ae))) {
+      ae!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     // 패널을 열 때 첫 줄이 대기였으면 그 줄(첫 고칠 것)을 한 번 알림 — 같은 조작의 박 진행 알림이 아직 쓰이기 전이면 그 뒤에 잇는다
     if (fill.announce && settled.line !== null) {

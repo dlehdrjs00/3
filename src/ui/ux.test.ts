@@ -405,17 +405,21 @@ describe('4단계: 원인 줄·처방', () => {
     expect(handoverFixText(undefined)).toContain('레일');
   });
 
-  it('못 없는 집게(main-A 에서 2박 못 연결을 뺌): 처방은 "못·캠으로 연결", 고칠 박은 교대 전 박(7)', () => {
+  it('못 없는 집게(main-A 에서 2박 못 연결을 뺌): 처방은 연결 넣기, 고칠 박은 교대 전 박(7)', () => {
     const p = solPlan('main-A');
     p.entries = p.entries.filter((e) => !(e.beat === 2 && e.actor === 'maknae' && e.action.type === 'attach'));
     const lines = diag('main', p, (f) => f.reason === 'MISSED_BUS');
     const cause8 = lines.find((l) => l.kind === 'cause' && l.beat === 8)!;
     expect(cause8.text).toContain('연결 안 된 빨래집게(2레일·1열)(장치로 치지 않음)');
     const fx = lines.find((l) => l.kind === 'fix' && /교대/.test(l.text) && /손을 떼고/.test(l.text))!;
-    expect(fx.text).toContain('못·캠으로 바퀴에 연결');
+    // 10단계 J2: 빠진 연결 넣기를 계산으로 확인한 처방(9단계 '못·캠으로 바퀴에 연결' 일반 문구 대신 — 넣을 박·배우·도구·바퀴·작동기가 정해짐)
+    expect(fx.text).toContain('7박에 막내가 못을 턱 바퀴에 고정하고 빨래집게에 연결(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공(다시 계산해 확인)');
     expect(fx.text).not.toContain('레일(조명');
     expect(fx.beat).toBe(7);
     expect(fx.actorId).toBe('maknae');
+    // 따르기: 그 칸에 그 연결을 넣으면 끝까지 성공
+    const fixed = { ...p, entries: [...p.entries, { beat: 7, actor: 'maknae', action: { type: 'attach' as const, tool: 'jawNail', source: 'jawWheel', actuator: 'clamp' } }] };
+    expect(simulate(getLevel('main'), fixed).outcome.success).toBe(true);
   });
 
   it('바퀴가 멈춘 집게(main-frozen-jaw): 가동만으로는 교대가 성립하지 않음을 계산해 알린다(8단계 보완 B2 — "가동" 단정 없음)', () => {

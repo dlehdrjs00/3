@@ -17,7 +17,7 @@
  * (c = n mod 2 = 1 ⇔ 홀수 박 발화 = 꼬리 필수 박과 같음). 날개 = 맏이 1박 날개 회전팔 설치 → 4박 쌍못(pins [0,1]) 연결 → 5박 날개 바퀴 주기 4·위상 2
  * → 8박 가동 → 39박 교대(c = (n+2) mod 4 ∈ {0,1} ⇔ n ≡ 2,3 mod 4 = 날개 필수 박). 막내 11박·둘째 27박(아래 34·35박 변형)·맏이 43박 퇴장 → 잠금 43박.
  */
-import type { Action, CellRef, FailReason, Plan } from '../../src/core/index';
+import type { Action, CellRef, FailReason, HandoverChange, HandoverGroup, Plan } from '../../src/core/index';
 import { MAIN_A_ITEMS, MAIN_B_ITEMS, REH1_A_ITEMS, REH2_A_ITEMS, editItems, planOf, type Item } from '../../src/levels/solutions';
 import { CELLS } from '../../src/levels/stage';
 import { M1_ITEMS, M2_ITEMS, M3_TARGETS, O12_ITEMS, m3Items } from './o12Plans';
@@ -1856,5 +1856,653 @@ export const LATENCY9_CASES: ReadonlyArray<{ id: 'case117' | 'case174' | 'worst-
       [17, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 0, c: 3 } }],
     ]),
     failBeat: 45,
+  },
+];
+
+// ───────────── 10단계 [J1]·[J3]·[J4] 고정물(tests/core.rules10.test.ts) ─────────────
+
+/** J1 멈춘 바퀴 처방 사례: 연결 바퀴를 잘못 고른 실수 — 멈춘 바퀴 시험(probeWheelStart)이 원래 성공하던 날개 교대를 잃는 편집을 고쳐짐으로 내지 않아야 함 */
+export interface WheelSrc10Case {
+  id: 'WHEEL_A' | 'WHEEL_B' | 'Y210' | 'Y219' | 'Y236' | 'Y261';
+  title: string;
+  /** 계획 출처(검토관 9단계 wheelsrc.ts·wheelsrcB.ts, 새 적대 말뭉치 corpus9.json — 해법 A·B 를 바꾼 꼴로 옮김) */
+  source: string;
+  items: Item[];
+  firstFailure: { beat: number; reason: 'MISSED_BUS'; actorId: 'maknae' };
+  /** 원래 진행에서 성공하던 교대(역할@박) */
+  okHandovers: Array<[role: string, beat: number]>;
+  roleId: 'jaw';
+  handoverBeat: 8;
+  /** 턱 장치의 동력 바퀴(8박 시작에 멈춤) */
+  wheel: 'wingWheel';
+  /** 9단계 첫 고칠 것(멈춘 바퀴 retune): 5박 맏이 날개 바퀴 조정 → 4·0 + 7박 막내 날개 바퀴 가동 — 따르면 8박 턱 교대는 성공하지만 lost 를 잃음 */
+  oldFix: { tune: [beat: number, actor: string, period: number, phase: number]; start: [beat: number, actor: string] };
+  lost: [role: string, beat: number];
+  why: string[];
+}
+
+const attachW = (tool: string, source: string, actuator: string): Action => ({ type: 'attach', tool, source, actuator });
+
+const WHY_WHEELSRC_A =
+  '턱 장치의 못(pins [0], snap)을 날개 바퀴에 걸었다(R-6.3: 그 바퀴가 가동 중이고 c = (n + 위상) mod 4 = 0 일 때만 발화). 날개 바퀴는 5박 맏이 4·2·8박 가동(R-5.9 → 9박부터) — ' +
+  '8박(턱 필수) 시작에 멈춰 있어 발화 없음(걸쇠 유지) → 8박 턱 교대 실패 → 막내가 역할을 쥔 채 11박 퇴장 거부(STILL_BOUND) → 20박 MISSED_BUS';
+const WHY_WHEELSRC_RETUNE =
+  '멈춘 바퀴 시험(B2): 가동만 넣으면(어느 빈 박이든) 8박 c = (8 + 2) mod 4 = 2 ≠ 0 → 불발 → (i) 실패. 5박 조정 위상 p + 가동이면 8박 발화 ⇔ (8 + p) mod 4 = 0 ⇔ p = 0 뿐 →' +
+  ' (i) 8박 턱 교대 성공. 그러나 같은 날개 바퀴의 쌍못(pins [0,1], toggle)도 c = n mod 4 ∈ {0,1} ⇔ n ≡ 0,1(날개 빈 박)에 발화로 바뀌어 날개 필수 박(n ≡ 2,3)에 움직이지 않음 →' +
+  ' 원래 성공하던 날개 교대를 잃음 → J1 (ii) 교대 보존에 걸림(breaks). 위상 1·3 은 8박 불발 — 그래서 고쳐짐인 멈춘 바퀴 편집이 없음(start·retune = null)';
+
+export const WHEELSRC10_CASES: readonly WheelSrc10Case[] = [
+  {
+    id: 'WHEEL_A',
+    title: '해법 A 의 2박 막내 못 연결 동력원을 날개 바퀴로(엉뚱한 바퀴 연결 단일 실수)',
+    source: '검토관 9단계 wheelsrc.ts(main-A 2maknae → wingWheel)',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae']], [[2, 'maknae', attachW('jawNail', 'wingWheel', 'clamp')]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [
+      ['tail', 19],
+      ['wing', 39],
+    ],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 39],
+    why: [WHY_WHEELSRC_A, WHY_WHEELSRC_RETUNE, '진짜 고침: 2박 연결 동력원을 턱 바퀴로(= 해법 A) → 끝까지 성공(J2 후보 (a) 몫 — 이 단계에서는 다른 교대를 잃는 처방만 없으면 됨)'],
+  },
+  {
+    id: 'WHEEL_B',
+    title: '해법 B 의 3박 막내 하품 캠 연결 동력원을 날개 바퀴로',
+    source: '검토관 9단계 wheelsrcB.ts(main-B 3maknae → wingWheel)',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae']], [[3, 'maknae', attachW('jawCam', 'wingWheel', 'jawFan')]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [
+      ['tail', 15],
+      ['wing', 31],
+    ],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 31],
+    why: [
+      '하품 캠(절대 자세 profile[c], R-6.3)을 날개 바퀴에 걸었다. 날개 바퀴는 8박 시작에 멈춤(8박 가동 → 9박부터) → 턱 부채가 쉬는 자세 → 8박 턱 교대 실패 → 20박 MISSED_BUS',
+      '해법 B 의 8박 하품 자세는 c(8) = (8 + 0) mod 4 = 0(턱 바퀴 4·0)의 profile[0]. 날개 바퀴 위상 2 그대로 가동하면 c(8) = 2 → 다른 자세 → (i) 실패. 5박 위상 0 + 가동이면 c(8) = 0 → 성공,' +
+        ' 그러나 날개 캠도 c = n mod 4 로 해법 B 의 (n + 2) mod 4 에서 반 주기 어긋남 → 31박 날개 교대를 잃음 → (ii) breaks',
+    ],
+  },
+  {
+    id: 'Y210',
+    title: 'Y210: 해법 B + 2박 막내 턱 바퀴 4·3 + 3박 막내 못을 날개 바퀴로 턱 부채에 + 6박 둘째 꼬리 캠을 턱 바퀴로 머리 경첩에',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json Y210((y) 값 실수 3개)',
+    items: editItems(MAIN_B_ITEMS, [[2, 'maknae'], [3, 'maknae'], [6, 'dul']], [
+      [2, 'maknae', tuneW('jawWheel', 4, 3)],
+      [3, 'maknae', attachW('jawNail', 'wingWheel', 'jawFan')],
+      [6, 'dul', attachW('tailCam', 'jawWheel', 'headHinge')],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [['wing', 31]],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 31],
+    why: [
+      '3박 막내 못(pins [0])을 날개 바퀴에 걸어 턱 부채에 연결 → 날개 바퀴는 8박 시작에 멈춤 → 8박 턱 교대 실패 → 20박 MISSED_BUS. 6박 꼬리 캠은 머리 경첩에 걸려 꼬리 부채에 신호가 없음 → 15박 꼬리 교대도 실패',
+      WHY_WHEELSRC_RETUNE.replace('원래 성공하던 날개 교대를 잃음', '원래 성공하던 31박 날개 교대를 잃음(날개 캠 c = n mod 4 — 반 주기 어긋남)'),
+    ],
+  },
+  {
+    id: 'Y219',
+    title: 'Y219: 해법 A + 2박 막내 하품 캠을 날개 바퀴로 빨래집게에 + 4박 둘째 꼬리 회전팔 2레일·5열 + 6박 둘째 꼬리 캠을 턱 바퀴로',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json Y219',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae'], [4, 'dul'], [6, 'dul']], [
+      [2, 'maknae', attachW('jawCam', 'wingWheel', 'clamp')],
+      [4, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 2, c: 4 } }],
+      [6, 'dul', attachW('tailCam', 'jawWheel', 'tailArm')],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [['wing', 39]],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 39],
+    why: [
+      '2박 막내 하품 캠을 날개 바퀴에 걸어 빨래집게에 연결 → 8박 시작에 날개 바퀴가 멈춰 턱 교대 실패 → 20박 MISSED_BUS. 꼬리는 회전팔 칸·캠 동력원이 틀려 19박 교대 실패',
+      '9단계 처방(5박 날개 4·0 + 7박 가동)은 8박 턱은 살리지만 쌍못 발화를 날개 빈 박(n ≡ 0,1)으로 옮겨 39박 날개 교대를 잃음 → (ii) breaks',
+    ],
+  },
+  {
+    id: 'Y236',
+    title: 'Y236: 해법 B + 3박 막내 못을 날개 바퀴로 턱 부채에 + 6박 둘째 꼬리 못을 턱 바퀴로 꼬리 부채에',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json Y236',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [6, 'dul']], [
+      [3, 'maknae', attachW('jawNail', 'wingWheel', 'jawFan')],
+      [6, 'dul', attachW('tailNail', 'jawWheel', 'tailFan')],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [['wing', 31]],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 31],
+    why: ['Y210 과 같은 턱 실수(3박 못 → 날개 바퀴) — 멈춘 날개 바퀴 위상 0 + 가동은 8박 턱만 살리고 31박 날개 교대(캠 c = (n + 2) mod 4 → n mod 4)를 잃음 → (ii) breaks'],
+  },
+  {
+    id: 'Y261',
+    title: 'Y261: 해법 A + 2박 둘째 꼬리 바퀴 2·1 + 2박 막내 못을 날개 바퀴로 빨래집게에 + 6박 둘째 꼬리 캠을 턱 바퀴로 머리 경첩에',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json Y261',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae'], [2, 'dul'], [6, 'dul']], [
+      [2, 'dul', tuneTail(2, 1)],
+      [2, 'maknae', attachW('jawNail', 'wingWheel', 'clamp')],
+      [6, 'dul', attachW('tailCam', 'jawWheel', 'headHinge')],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [['wing', 39]],
+    roleId: 'jaw',
+    handoverBeat: 8,
+    wheel: 'wingWheel',
+    oldFix: { tune: [5, 'mat', 4, 0], start: [7, 'maknae'] },
+    lost: ['wing', 39],
+    why: [WHY_WHEELSRC_A, '9단계 처방(5박 날개 4·0 + 7박 가동)은 39박 날개 교대를 잃음(쌍못이 날개 빈 박에 발화) → (ii) breaks'],
+  },
+];
+
+/** J3 값 바꾸기 선택 사례 — 같은 항목의 고쳐진 값 가운데 잔여 없음 > 잔여 박이 가장 늦음 > 먼저 시험 */
+export interface Value10Case {
+  id: 'X74' | 'X105' | 'R149';
+  title: string;
+  source: string;
+  levelId: 'rehearsal1' | 'rehearsal2';
+  items: Item[];
+  firstFailure: { beat: number; reason: 'MISSED_BUS' | 'POST_EXIT_CUE'; actorId?: string; roleId?: string };
+  /** 지목 함수 — X74·X105 는 교대 실패(blameHandover 8박 턱), R149 는 역할 큐(blameRoleCue 턱 culpritChange) */
+  via: 'handover' | 'roleCue';
+  /** 기대 값 바꾸기: 그 (박, 배우) 조정을 주기·위상으로 */
+  expect: { beat: number; actor: string; period: number; phase: number };
+  /** 기대 잔여 박(없으면 null) — roleCue 는 그 역할 큐가 다시 어긋나는 박 */
+  residualBeat: number | null;
+  /** 9단계가 고르던 값(지금 주기 먼저 → 첫 고쳐짐) — 따르면 잔여가 더 이른 값 */
+  oldPick: { period: number; phase: number; residualBeat: number };
+  why: string[];
+}
+
+export const VALUE10_CASES: readonly Value10Case[] = [
+  {
+    id: 'X74',
+    title: 'X74: 리허설 1 해법 A + 6박 막내 턱 바퀴 4·1 + 7박 막내 턱 바퀴 2·1',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json X74(x74.ts)',
+    levelId: 'rehearsal1',
+    items: editItems(REH1_A_ITEMS, [], [
+      [6, 'maknae', tuneW('jawWheel', 4, 1)],
+      [7, 'maknae', tuneW('jawWheel', 2, 1)],
+    ]),
+    firstFailure: { beat: 16, reason: 'MISSED_BUS', actorId: 'maknae' },
+    via: 'handover',
+    expect: { beat: 7, actor: 'maknae', period: 4, phase: 0 },
+    residualBeat: null,
+    oldPick: { period: 2, phase: 0, residualBeat: 10 },
+    why: [
+      '7박 2·1 → 8박부터 c = (n + 1) mod 2 → 못(pins [0]) 발화 ⇔ n 홀수 → 8박(턱 필수) 불발 → 8박 턱 교대 실패 → 9박 퇴장 거부 → 16박 MISSED_BUS',
+      '후보(박 내림차순) 7박 조정: 빼기 → 6박 4·1 → c(8) = 9 mod 4 = 1 불발 ✗. 값(J3 주기 순서: 턱 필수 박 {n ≡ 0 mod 4} 의 최소 주기 4 → 4 의 배수인 주기 4 먼저, 지금 주기 2 는 뒤):',
+      '4·0 → c(8) = 0 발화 → 교대 성공, 그 뒤 발화 박 n ≡ 0 mod 4 = 턱 필수 박뿐 → 잠금(9박) 뒤에도 걸쇠 유지 → 끝까지 성공(잔여 없음) → 묶음의 첫 값이 잔여 없음 → culprit 7박 4·0',
+      '(4·1 = 그 박 시작 값 = 빼기와 같음 → 시험 안 함. 4·2·4·3 → c(8) = 2·3 불발.) 9단계 순서(지금 주기 2 먼저)였다면 2·0 → c(8) = 0 발화로 교대는 성공하지만 짝수 박마다 발화 → 10박(턱 빈 박, 잠금 뒤) 움직임 → 10박 POST_EXIT_CUE(잔여) — J3 순위로도 4·0(잔여 없음) > 2·0',
+    ],
+  },
+  {
+    id: 'X105',
+    title: 'X105: 리허설 1 해법 A + 6박 막내 4·2 + 7박 막내 2·1 + 13박 막내 4·1 + 15박 막내 빨래집게 옮기기(1레일·1열)',
+    source: '검토관 9단계 새 적대 말뭉치 corpus9.json X105(x74.ts)',
+    levelId: 'rehearsal1',
+    items: editItems(REH1_A_ITEMS, [], [
+      [6, 'maknae', tuneW('jawWheel', 4, 2)],
+      [7, 'maknae', tuneW('jawWheel', 2, 1)],
+      [13, 'maknae', tuneW('jawWheel', 4, 1)],
+      [15, 'maknae', { type: 'shift', actuator: 'clamp', cell: { r: 1, c: 1 } }],
+    ]),
+    firstFailure: { beat: 16, reason: 'MISSED_BUS', actorId: 'maknae' },
+    via: 'handover',
+    expect: { beat: 7, actor: 'maknae', period: 4, phase: 0 },
+    residualBeat: null,
+    oldPick: { period: 2, phase: 0, residualBeat: 10 },
+    why: [
+      'X74 와 같은 7박 2·1(8박 불발 → 교대 실패 → 막내가 무대에 남아 13·15박 행동도 받아들여짐 → 16박 MISSED_BUS). 7박 빼기 → 6박 4·2 → c(8) = 2 불발 ✗',
+      '7박 4·0 → 8박 교대 성공 → 9박 퇴장 → 13·15박 막내 행동은 퇴장 뒤라 효력 없음 → 끝까지 성공(잔여 없음) → culprit 7박 4·0. 2·0 이면 10박 POST_EXIT_CUE(잔여)',
+    ],
+  },
+  {
+    id: 'R149',
+    title: 'R149: 리허설 2 해법 A + 2박 막내 턱 바퀴 4·2 + 3박 막내 턱 바퀴 2·1 + 4박 막내 빨래집게 옮기기(1레일·1열 → 0레일·0열)',
+    source: '9단계 처방 따라하기 말뭉치 phase9/follow corpus9.json R149(r149.ts)',
+    levelId: 'rehearsal2',
+    items: [
+      ...REH2_A_ITEMS,
+      [2, 'maknae', tuneW('jawWheel', 4, 2)],
+      [3, 'maknae', tuneW('jawWheel', 2, 1)],
+      [4, 'maknae', { type: 'shift', actuator: 'clamp', cell: { r: 0, c: 0 } }],
+    ],
+    firstFailure: { beat: 8, reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    via: 'roleCue',
+    expect: { beat: 3, actor: 'maknae', period: 4, phase: 0 },
+    residualBeat: 8,
+    oldPick: { period: 2, phase: 0, residualBeat: 6 },
+    why: [
+      '리허설 2 턱은 사전 설치(H = 0, 턱 바퀴 4·0 가동 중). 2박 4·2 → 3박부터 c = (n + 2) mod 4, 3박 2·1 → 4박부터 c = (n + 1) mod 2 → 4박(턱 필수) 불발 → F = 4(required)',
+      '4박 옮기기는 5박부터 빨래집게를 0레일·0열로 → 막내 7박 퇴장 → 잠금 → 8박 턱 큐 실패(POST_EXIT_CUE) = 패널 실패 박',
+      '후보(박 < 4, 턱 장치에 닿음): 3 조정 빼기 → 4·2 → c(4) = 2 ✗, 2 조정 빼기 → 3박 2·1 그대로 ✗, 묶음 없음 → 값 바꾸기(3박 항목, J3 주기 순서 4 → 2):',
+      '4·0 → c(4) = 0 발화 → F 통과, 그 뒤 n ≡ 0 mod 4 발화지만 5박부터 옮긴 빨래집게 자리 때문에 8박 턱 큐 실패(잔여 8). 4·1·4·3 → c(4) 불발 ✗(4·2 = 그 박 시작 값 → 시험 안 함).',
+      '2·0 → c(4) = 0 발화 → F 통과, 짝수 박마다 발화 → 6박(턱 빈 박)에 움직여 걸쇠 유지 실패(잔여 6). J3 (2) 잔여 박이 가장 늦은 값 → 4·0(8) > 2·0(6) → culpritChange 3박 4·0, 잔여 8박 — 9단계는 2·0(지금 주기 먼저)',
+      '진짜 고침은 4박 옮기기 빼기(F 뒤 박이라 후보 밖) — 잔여 꼬리 "8박 턱 큐에서 다시 어긋남"이 그것을 예고',
+    ],
+  },
+];
+
+/** J4 같은 박 동반 실패 사례 */
+export const R80_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [], [
+  [12, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 0, c: 3 } }],
+  [16, 'mat', tuneW('jawWheel', 4, 2)],
+]);
+
+export const R80_CASE = {
+  id: 'R80' as const,
+  title: 'R80: 해법 B + 12박 둘째 꼬리 회전팔 설치(0레일·3열 — 신호 없는 예비 장치) + 16박 맏이 턱 바퀴 4·2',
+  source: '9단계 처방 따라하기 말뭉치 phase9/follow corpus9.json R80(p9_fix.txt §2)',
+  levelId: 'main' as const,
+  items: R80_ITEMS,
+  /** 패널 = 36박 실패 둘: 의심 한도 + 턱 퇴장 뒤 큐 */
+  panel: { beat: 36, reasons: ['SUSPICION', 'POST_EXIT_CUE'] as FailReason[] },
+  /** 의심 항목(I-c): 꼬리 역할 큐 culprit — 빼면 36박 의심 < 한도, 36박 턱 POST_EXIT_CUE 는 같은 박 동반 실패(그 패널의 다른 항목) */
+  tail: { handoverBeat: 15, failBeat: 17, culprit: { beat: 12, actor: 'dul', type: 'install' as BlameKind }, coFailure: { beat: 36, reason: 'POST_EXIT_CUE' as FailReason, roleId: 'jaw' } },
+  /** 턱 항목: 16박 맏이 조정 빼기 */
+  jaw: { handoverBeat: 8, failBeat: 18, culprit: { beat: 16, actor: 'mat', type: 'tune' as BlameKind } },
+  why: [
+    '12박 회전팔(연결 안 됨)은 13박부터 꼬리 창에 그림자 → 15박 꼬리 교대 뒤 17박(꼬리 필수)부터 꼬리 큐 실패(침입 장치 X) → 의심 +4 가 쌓임',
+    '16박 턱 바퀴 4·2 → 17박부터 하품 캠 c = (n + 2) mod 4 — 해법 B(위상 0)와 반 주기 어긋남: 하품 행(profile[0])이 n ≡ 2 로 옮겨 18박(턱 빈 박)에 하품 → 걸쇠 유지 실패(F = 18, hold), n ≡ 0(턱 필수)엔 쉬는 행',
+    '맏이 35박 퇴장 → 잠금 → 36박(턱 필수)에 틀린 자세 → POST_EXIT_CUE(턱), 같은 박 의심 100 → SUSPICION. 패널 = 두 항목',
+    '꼬리 지목: 12박 설치 빼기 → 꼬리 큐 통과·교대 보존, 36박 첫 실패는 턱 POST_EXIT_CUE(원래도 36박에 있던 같은 사유·역할 → J4 동반 실패, 새 실패 아님), 36박 의심 52 < 100 → I-c 고쳐짐',
+    '9단계는 동반 실패를 새 실패로 세어 꼬리 지목을 버리고 일반 문구로 떨어졌다(p9_fix.txt §2). 턱 지목: 16박 조정 빼기 → 4·0(해법 B) → 턱 큐 통과',
+  ],
+};
+
+/**
+ * J1 위상 처방(phaseFixAt) 사례: WHEEL_A·WHEEL_B 에 7박 막내 날개 바퀴 가동을 더한 꼴 — 8박 시작에 날개 바퀴가 돌고 있어 '바퀴가 멈춘' 갈래가 아니라
+ * 연결 다시 걸기(probeRelink, 같은 작동기)의 위상 처방 갈래로 간다. 가정(phaseFix)은 위상 0 으로 교대 성공이지만, 실제 편집(5박 조정 위상 0 · 빈 칸 조정 넣기)은
+ * 모두 원래 성공하던 날개 교대를 잃어 J1 (ii) 에 걸린다 → phaseFixAt = null, phaseFixRejected 에 이유(breaks).
+ */
+export interface PhaseFix10Case {
+  id: 'A_RUN' | 'B_RUN';
+  title: string;
+  items: Item[];
+  firstFailure: { beat: number; reason: 'MISSED_BUS'; actorId: 'maknae' };
+  okHandovers: Array<[role: string, beat: number]>;
+  /** 다시 걸어 볼 연결 예약(박, 배우) — 같은 작동기 */
+  attach: [beat: number, actor: string];
+  actuator: 'clamp' | 'jawFan';
+  /** 가정 위상(8박 시작에서만 위상을 바꿈) */
+  phaseFix: { wheel: 'wingWheel'; period: 4; phase: 0 };
+  /** (i) 은 통과했지만 (ii) 에 걸린 실제 편집(시험 순서) */
+  rejected: Array<{ beat: number; actor: string; kind: 'change' | 'insert'; phase: number }>;
+  lost: [role: string, beat: number];
+  why: string[];
+}
+
+export const PHASEFIX10_CASES: readonly PhaseFix10Case[] = [
+  {
+    id: 'A_RUN',
+    title: 'WHEEL_A + 7박 막내 날개 바퀴 가동(8박 시작에 날개 바퀴가 위상 2 로 돎)',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae']], [
+      [2, 'maknae', attachW('jawNail', 'wingWheel', 'clamp')],
+      [7, 'maknae', { type: 'start', wheel: 'wingWheel' }],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [
+      ['tail', 19],
+      ['wing', 39],
+    ],
+    attach: [2, 'maknae'],
+    actuator: 'clamp',
+    phaseFix: { wheel: 'wingWheel', period: 4, phase: 0 },
+    rejected: [
+      { beat: 5, actor: 'mat', kind: 'change', phase: 0 },
+      { beat: 6, actor: 'maknae', kind: 'insert', phase: 0 },
+    ],
+    lost: ['wing', 39],
+    why: [
+      '7박 가동 → 8박부터 날개 바퀴 가동(8박 맏이 가동은 이미 가동 중이라 거부). 8박 c = (8 + 2) mod 4 = 2 → 턱 못(pins [0]) 불발 → 8박 턱 교대 실패 → 20박 MISSED_BUS.' +
+        ' 쌍못은 8박 c = 2 ∉ {0,1} 불발이라 토글 홀짝은 해법 A 와 같음 → 39박 날개 교대 성공',
+      '가정 위상: 8박 시작에서 위상만 p 로 → c(8) = (8 + p) mod 4 = 0 ⇔ p = 0 → 교대 성공(phaseFix 0)',
+      '실제 편집 (a) 5박 맏이 조정 위상 0(1·3 은 c(8) = 1·3 불발) → 8박 턱 성공, 그러나 쌍못이 n ≡ 0,1(날개 빈 박)에 발화 → 39박 날개 교대를 잃음 → (ii) breaks.' +
+        ' (b) 교대 전 빈 칸 조정 넣기 위상 0 도 같은 이유로 breaks → 고쳐진 위상 편집 없음 → phaseFixAt = null(9단계는 5박 4·0 을 처방했을 것 — 따르면 날개 교대를 잃음)',
+    ],
+  },
+  {
+    id: 'B_RUN',
+    title: 'WHEEL_B + 7박 막내 날개 바퀴 가동(8박 시작에 날개 바퀴가 위상 2 로 돎)',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae']], [
+      [3, 'maknae', attachW('jawCam', 'wingWheel', 'jawFan')],
+      [7, 'maknae', { type: 'start', wheel: 'wingWheel' }],
+    ]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    okHandovers: [
+      ['tail', 15],
+      ['wing', 31],
+    ],
+    attach: [3, 'maknae'],
+    actuator: 'jawFan',
+    phaseFix: { wheel: 'wingWheel', period: 4, phase: 0 },
+    rejected: [
+      { beat: 5, actor: 'mat', kind: 'change', phase: 0 },
+      { beat: 6, actor: 'maknae', kind: 'insert', phase: 0 },
+    ],
+    lost: ['wing', 31],
+    why: [
+      '하품 캠 c(8) = (8 + 2) mod 4 = 2 → 쉬는 행(profile[2]) → 8박 턱 교대 실패. 가정 위상 0 → c(8) = 0 → 하품 행 → 성공(phaseFix 0)',
+      '실제 편집(5박 조정 위상 0 · 빈 칸 조정 넣기 위상 0)은 날개 캠도 c = n mod 4 로 반 주기 옮겨 31박 날개 교대를 잃음 → (ii) breaks → phaseFixAt = null',
+    ],
+  },
+];
+
+// ───────────── 10단계 [J2] 고정물(tests/core.rules10.test.ts — 엔진 담당 2: blameHandover 후보 확장) ─────────────
+//
+// 기대값은 엔진 출력을 베끼지 않고 규칙에서 손으로 셈했다(근거 why). 쓰인 규칙(위 목록에 더해):
+//  R-2.3 같은 열이면 레일과 무관하게 그림자 기준점이 같고 크기만 바뀜(배율 Zs/z — 조명 쪽 1레일이 가장 큼) · R-5.4 설치는 손 닿는 칸(체비셰프 ≤ 1)
+//  · R-5.5 연결: 못·캠은 손 닿는 바퀴에만, 작동기 하나에 신호 하나(ACTUATOR_ALREADY_LINKED), 캠 주기 = 바퀴 주기 · R-12.9 같은 박 같은 칸 설치는 배열 앞 배우가 이김
+//  · R-12.6 교대 장치 마스크 = 신호가 걸린 비고정 작동기(연결 안 된 장치는 교대를 맡지 못함) · R-12.1 거부된 행동은 대기.
+// 칸 표기: {r, c} = (r+1)레일·(c+1)열. 열: 1 턱(JAW)·2 어깨(SHOULDER)·3 통로(PASS)·4 엉덩이(HIP)·5 꼬리(TAIL). 부위 정본 칸(역할 소품 칸): 턱 3레일·1열, 꼬리 2레일·5열, 날개 2레일·2열.
+// 해법 A 장치 자리: 집게 2레일·1열 · 꼬리 회전팔 1레일·5열 · 날개 회전팔 1레일·2열. 해법 B: 턱 부채 3레일·1열 · 꼬리 부채 3레일·5열 · 날개 부채 3레일·2열(막내 자리).
+// 리허설 1: 집게가 3레일·1열에 사전 배치(작아서 그대로는 교대 실패) — 1박에 2레일·1열로 옮김.
+// 공통 근거: 기대 편집은 실수 하나를 저장 해법(main-A·main-B·reh1-A — npm run verify 로 통과 확인)으로 되돌리거나(바꾸기), 빠진 항목을 같은 효과로 채운다(넣기).
+// 처음부터 적용한 결과(교대 성공·교대 잃음 0·새 실패 0)는 테스트가 simulate 로 독립 확인한다.
+
+/** J2: WHEELSRC10(엉뚱한 바퀴 연결) 사례의 blameHandover 기대 — (1) 의심스러운 연결(공유 바퀴)의 동력원을 그 배우가 맞춘 턱 바퀴로. null = 단정 없음(실수 여럿) */
+export const WHEELSRC10_J2: Readonly<Record<WheelSrc10Case['id'], { beat: number; tool: string; actuator: string } | null>> = {
+  WHEEL_A: { beat: 2, tool: 'jawNail', actuator: 'clamp' },
+  WHEEL_B: { beat: 3, tool: 'jawCam', actuator: 'jawFan' },
+  Y210: null,
+  Y219: { beat: 2, tool: 'jawCam', actuator: 'clamp' },
+  Y236: { beat: 3, tool: 'jawNail', actuator: 'jawFan' },
+  Y261: { beat: 2, tool: 'jawNail', actuator: 'clamp' },
+};
+
+export const WHY_WHEELSRC10_J2 = [
+  '8박 시작 상태: 턱 장치(집게·턱 부채)는 날개 바퀴에 걸려 있고, 날개 바퀴는 날개 장치(쌍못→날개 회전팔 / 날개 캠→날개 부채)도 돌린다 — 공유 바퀴(G 바퀴가 G 밖 작동기를 돌림).' +
+    ' 막내는 T 전에 턱 바퀴를 조정(해법 A 3박·B 2박)·가동(5박)했다(그 배우가 맞춘 바퀴 = 턱 바퀴). 그래서 그 연결은 (1) 의심스러운 연결 — 맨 앞에서 빼기 → 연결 값 바꾸기.',
+  '연결 값 바꾸기: 연결 작동기가 이미 후보 장치(G)라 동력원 → 도구 → 작동기 순, 동력원 값은 그 배우가 맞춘 턱 바퀴 먼저 → 한 칸(동력원)만 바꾼 첫 값 = 턱 바퀴.' +
+    ' 막내는 그 박에 턱 바퀴(3레일·3열)에 손이 닿는다(해법 그대로). WHEEL_A·B 는 그 편집이 해법 A·B 그 자체 → 끝까지 성공. Y219·Y236·Y261 은 다른 실수가 남아 다른 박에서 멈춤(교대 잃음 0).',
+  'Y210 은 2박 턱 바퀴 조정(4·3)도 틀려 턱 바퀴로 옮겨도 8박 발화가 없다(c(8) = (8+3) mod 4 = 3 ≠ 0) — 편집 하나로는 고쳐지지 않음 → 시험 한도까지 단정 없음.',
+];
+
+/** J2: 검토관 새 적대 말뭉치(corpus9.json, gen.ts 같은 씨앗) 단일 실수 대표 — 9단계에는 일반 문구였던 것 */
+export interface J2Case {
+  /** 말뭉치 id */
+  id: string;
+  kind: '설치 칸' | '옮길 칸' | '연결 대상' | '빠뜨림';
+  title: string;
+  levelId: 'main' | 'rehearsal1';
+  items: Item[];
+  firstFailure: { beat: number; reason: 'MISSED_BUS'; actorId: string };
+  roleId: string;
+  handoverBeat: number;
+  /** 9단계 대상 G(위상 무관 교대 장치)의 작동기 */
+  G: string[];
+  /** 실수와 닿은 장치 — 후보 장치 C 에 들어야 함 */
+  device: string;
+  /** 처음 칸이 어느 자세로도 창에 닿지 않는가(설치·옮길 칸 실수 — deviceWindowCells 밖). 해당 없으면 undefined */
+  offWindowCell?: CellRef;
+  /** 9단계(검토관 results9-critic.json) 첫 고칠 것 규칙 */
+  phase9: 'NA 장치 일반' | 'NA 못·캠 연결(신호 없음)';
+  expect: { group: HandoverGroup; beat: number; actor: string; inserted: boolean; change: HandoverChange; action: Action };
+  why: string[];
+}
+
+const installW = (tool: string, cell: CellRef): Action => ({ type: 'install', tool, cell });
+const shiftW = (actuator: string, cell: CellRef): Action => ({ type: 'shift', actuator, cell });
+
+export const J2_CASES: readonly J2Case[] = [
+  {
+    id: 'Y127',
+    kind: '설치 칸',
+    title: '해법 A 4박 둘째 꼬리 회전팔 설치 칸 1레일·5열 → 2레일·3열',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[4, 'dul']], [[4, 'dul', installW('tailArm', { r: 1, c: 2 })]]),
+    firstFailure: { beat: 35, reason: 'MISSED_BUS', actorId: 'dul' },
+    roleId: 'tail',
+    handoverBeat: 19,
+    G: [],
+    device: 'tailArm',
+    offWindowCell: { r: 1, c: 2 },
+    phase9: 'NA 장치 일반',
+    expect: { group: 'outside', beat: 4, actor: 'dul', inserted: false, change: { kind: 'install', cell: { r: 0, c: 4 } }, action: installW('tailArm', { r: 0, c: 4 }) },
+    why: [
+      '2레일·3열(꼬리 정본 열 5열에서 두 열 왼쪽)에 둔 회전팔은 어느 자세로도 꼬리 창(스크린 오른쪽)에 그림자가 닿지 않는다(R-2.3) → 19박 장치 마스크 D∩W 가 비어 교대 실패 → 둘째가 꼬리를 쥔 채 27박 퇴장 거부 → 35박 MISSED_BUS.',
+      '9단계 G = 창에 닿는 연결 장치 = 없음 → 후보가 없어 "…바퀴 위상을 바꿔도 없음 — 계산해 봄" 일반 문구.',
+      'J2: 꼬리 회전팔은 둘째 처음 작업대·4박 설치 대상이고 창에 닿을 수 있는 칸이 있어 후보 장치 C. (3b) 그 역할 항목 중 자리가 틀린 장치(지금 칸이 창 밖)의 설치 칸을 먼저,' +
+        ' 정본 열(5열) 칸부터 지금 레일(2레일)에 가까운 순: 2레일·5열 → 1레일·5열(둘째 자리 2레일·4열에서 손 닿음). 1레일·5열 = 해법 A 그대로 → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Y54',
+    kind: '설치 칸',
+    title: '해법 B 1박 막내 턱 부채 설치 칸 3레일·1열 → 3레일·2열(막내 자리 = 날개 부채 자리)',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[1, 'maknae']], [[1, 'maknae', installW('jawFan', { r: 2, c: 1 })]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'jawFan',
+    offWindowCell: { r: 2, c: 1 },
+    phase9: 'NA 장치 일반',
+    expect: { group: 'outside', beat: 1, actor: 'maknae', inserted: false, change: { kind: 'install', cell: { r: 2, c: 0 } }, action: installW('jawFan', { r: 2, c: 0 }) },
+    why: [
+      '턱 부채가 2열(어깨)에 있어 턱 창에 닿지 않음 → 8박 턱 교대 실패 → 20박 MISSED_BUS. 같은 1박 맏이의 날개 부채 설치(3레일·2열)는 막내가 배열 앞이라 CELL_HAS_DEVICE 로 거부(R-12.9).',
+      '9단계 G 없음 → 일반 문구. J2: 맏이의 거부된 설치는 맏이 작업대 장치(날개 역할 몫, own3 아님)라 (0) 에서 보지 않는다.' +
+        ' (3b) 턱 부채(막내 작업대·1박 설치)는 창 밖 칸 → 설치 칸 바꾸기, 정본 열(1열) 먼저 지금 레일(3레일)부터 → 3레일·1열 = 해법 B → 맏이 설치도 받아들여져 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Y115',
+    kind: '설치 칸',
+    title: '해법 A 1박 막내 집게 설치 칸 2레일·1열 → 3레일·3열',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[1, 'maknae']], [[1, 'maknae', installW('clamp', { r: 2, c: 2 })]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'clamp',
+    offWindowCell: { r: 2, c: 2 },
+    phase9: 'NA 장치 일반',
+    expect: { group: 'outside', beat: 1, actor: 'maknae', inserted: false, change: { kind: 'install', cell: { r: 1, c: 0 } }, action: installW('clamp', { r: 1, c: 0 }) },
+    why: [
+      '3레일·3열의 집게는 턱 창에 닿지 않음 → 8박 턱 교대 실패 → 20박 MISSED_BUS. 9단계 G 없음 → 일반 문구.',
+      'J2 (3b): 집게(막내 작업대)는 창 밖 칸 → 설치 칸 바꾸기, 정본 열(1열)에서 지금 레일(3레일) 가까운 순: 3레일·1열 → 2레일·1열. 3레일·1열은 배율이 작아(R-2.3 — 리허설 1 의' +
+        ' "작은 집게"와 같은 자리) 교대 IoU 미달, 2레일·1열 = 해법 A → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Y51',
+    kind: '옮길 칸',
+    title: '리허설 1 1박 막내 집게 옮길 칸 2레일·1열 → 3레일·2열',
+    levelId: 'rehearsal1',
+    items: editItems(REH1_A_ITEMS, [[1, 'maknae']], [[1, 'maknae', shiftW('clamp', { r: 2, c: 1 })]]),
+    firstFailure: { beat: 16, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'clamp',
+    offWindowCell: { r: 2, c: 1 },
+    phase9: 'NA 장치 일반',
+    expect: { group: 'outside', beat: 1, actor: 'maknae', inserted: false, change: { kind: 'shift', cell: { r: 1, c: 0 } }, action: shiftW('clamp', { r: 1, c: 0 }) },
+    why: [
+      '사전 배치 집게(3레일·1열)를 같은 레일 이웃 열(3레일·2열)로 옮김(R-5.6 옮기기) → 창 밖 → 8박 턱 교대 실패 → 16박 MISSED_BUS.',
+      'J2 (3b): 집게는 사전 배치 장치(own3)·1박 옮기기 대상·창 밖 칸 → 옮길 칸 바꾸기: 그 박 합법 목적지(같은 열 다른 레일 · 같은 레일 이웃 열) 중 창에 닿는 칸, 정본 열(1열) 먼저 →' +
+        ' 2레일·1열 = 리허설 1 정답(R-12.12 튜토리얼 "조명 쪽으로") → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Y27',
+    kind: '연결 대상',
+    title: '해법 B 3박 막내 하품 캠 연결 대상 턱 부채 → 날개 부채',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae']], [[3, 'maknae', attachW('jawCam', 'jawWheel', 'wingFan')]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'jawFan',
+    phase9: 'NA 못·캠 연결(신호 없음)',
+    expect: {
+      group: 'outside',
+      beat: 3,
+      actor: 'maknae',
+      inserted: false,
+      change: { kind: 'attach', tool: 'jawCam', source: 'jawWheel', actuator: 'jawFan', changed: ['actuator'] },
+      action: attachW('jawCam', 'jawWheel', 'jawFan'),
+    },
+    why: [
+      '턱 부채에 신호가 없어 장치 마스크 밖(R-12.6) → 8박 턱 교대 실패. 날개 부채에 하품 캠이 먼저 걸려 4박 맏이 날개 캠 연결은 ACTUATOR_ALREADY_LINKED 로 거부(R-5.5).',
+      '9단계: G 없음 → I-g "신호가 없어 … 못·캠으로 바퀴에 연결" 일반 문구. J2: 맏이의 거부된 연결은 맏이 몫(own3 아님) → (0) 에서 보지 않음.' +
+        ' (3b) 막내의 연결은 그 역할 항목, 작동기(날개 부채)도 C(창에 닿을 수 있는 칸·계획 설치)·턱 바퀴는 막내가 맞춘 바퀴 → 일관된 연결이라 한 칸만: 동력원 → 도구 → 작동기 순 →' +
+        ' 작동기를 턱 부채로 = 해법 B → 4박 맏이 연결도 받아들여져 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Y184',
+    kind: '연결 대상',
+    title: '해법 B 3박 막내 하품 캠 연결 대상 턱 부채 → 머리 경첩(고정물)',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae']], [[3, 'maknae', attachW('jawCam', 'jawWheel', 'headHinge')]]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'jawFan',
+    phase9: 'NA 못·캠 연결(신호 없음)',
+    expect: {
+      group: 'outside',
+      beat: 3,
+      actor: 'maknae',
+      inserted: false,
+      change: { kind: 'attach', tool: 'jawCam', source: 'jawWheel', actuator: 'jawFan', changed: ['actuator'] },
+      action: attachW('jawCam', 'jawWheel', 'jawFan'),
+    },
+    why: [
+      '고정물(머리 경첩)에도 신호를 걸 수 있지만(R-12.10) 장치 마스크에는 들지 않음 → 턱 부채는 신호 없음 → 8박 턱 교대 실패. 9단계 I-g 일반 문구.',
+      'J2 (3b): 막내의 연결, 작동기(머리 경첩)가 C 밖 → 작동기 먼저 → C 의 턱 부채 = 해법 B → 끝까지 성공(9박 맏이 래치는 머리 경첩에 그대로 연결됨).',
+    ],
+  },
+  {
+    id: 'Y43',
+    kind: '연결 대상',
+    title: '해법 A 6박 둘째 꼬리 못 동력원 꼬리 바퀴 → 턱 바퀴',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[6, 'dul']], [[6, 'dul', attachW('tailNail', 'jawWheel', 'tailArm')]]),
+    firstFailure: { beat: 35, reason: 'MISSED_BUS', actorId: 'dul' },
+    roleId: 'tail',
+    handoverBeat: 19,
+    G: ['tailArm'],
+    device: 'tailArm',
+    phase9: 'NA 장치 일반',
+    expect: {
+      group: 'device',
+      beat: 6,
+      actor: 'dul',
+      inserted: false,
+      change: { kind: 'attach', tool: 'tailNail', source: 'tailWheel', actuator: 'tailArm', changed: ['source'] },
+      action: attachW('tailNail', 'tailWheel', 'tailArm'),
+    },
+    why: [
+      '꼬리 못(pins [1])을 턱 바퀴(4·0)에 걸면 c = n mod 4 = 1 ⇔ n ≡ 1(mod 4)에만 발화 — 꼬리 필수 박(홀수 박) 절반을 놓쳐 19박(c = 3) 불발 → 19박 꼬리 교대 실패 → 35박 MISSED_BUS.',
+      '9단계: 꼬리 회전팔은 G(위상 무관 — 턱 바퀴 위상을 바꾸면 창에 닿음)지만 후보는 6박 연결 빼기·턱 바퀴 조정(공유 — 막내 몫)뿐이라 못 찾음 → 일반 문구.',
+      'J2 (1): 턱 바퀴는 G 밖 집게도 돌리는 공유 바퀴이고 둘째가 맞춘 바퀴(2박 조정·8박 가동 = 꼬리 바퀴)도 아님 → 의심스러운 연결을 맨 앞에서: 빼기(신호 없음 → 실패) →' +
+        ' 동력원을 둘째가 맞춘 꼬리 바퀴로 = 해법 A → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Z50',
+    kind: '빠뜨림',
+    title: '해법 A 2박 막내 못 연결 빠뜨림',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae']]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'clamp',
+    phase9: 'NA 못·캠 연결(신호 없음)',
+    expect: {
+      group: 'insert',
+      beat: 7,
+      actor: 'maknae',
+      inserted: true,
+      change: { kind: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'clamp', changed: [] },
+      action: attachW('jawNail', 'jawWheel', 'clamp'),
+    },
+    why: [
+      '집게(2레일·1열)에 신호가 없어 장치 마스크 밖 → 8박 교대 실패. 9단계 I-g 일반 문구(G 없음).',
+      'J2 (4b) 빠진 연결: 8박 시작에 신호가 없는 후보 장치 = 집게 → 교대 전 가장 늦은 합법 빈 칸 = 7박 막내(6·7박 비어 있음) → 도구 = 막내 작업대의 못(먼저)·하품 캠,' +
+        ' 동력원 = 막내가 맞춘 턱 바퀴 먼저 → 7박 못 → 턱 바퀴 → 집게. 턱 바퀴 4·0 은 5박 가동 → 6박부터 돎, 7박 연결 → 8박부터 신호(R-5.9): c(8) = 0 ∈ pins → snap 발화 = 해법 A 의 8박과 같은 집게 →' +
+        ' 교대 성공. 못·snap 은 발화 박(c ≡ 0)만 정하고 홀짝 기억이 없어 8박 뒤는 해법 A 와 같음 → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Z150',
+    kind: '빠뜨림',
+    title: '해법 A 1박 막내 집게 설치 빠뜨림',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[1, 'maknae']]),
+    firstFailure: { beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: [],
+    device: 'clamp',
+    phase9: 'NA 장치 일반',
+    expect: { group: 'insert', beat: 1, actor: 'maknae', inserted: true, change: { kind: 'install', cell: { r: 1, c: 0 } }, action: installW('clamp', { r: 1, c: 0 }) },
+    why: [
+      '집게가 없어 2박 못 연결이 거부(NO_SUCH_ACTUATOR) → 턱 창에 장치 없음 → 8박 교대 실패. 9단계 G 없음 → 일반 문구.',
+      'J2: (0) 거부된 2박 연결의 값 바꾸기(그 박에 있는 다른 C 장치 날개 회전팔로)는 턱 창에 맞지 않아 실패. (4a) 빠진 설치: 2박 연결이 쓰는데 8박 시작에 없는 C 장치 = 집게 →' +
+        ' 그 연결 박(2) 전 빈 칸 = 1박 막내 → 창에 닿는 칸, 정본 열(1열)·정본 레일(3레일)부터: 3레일·1열(작음 — 실패) → 2레일·1열 = 해법 A → 2박 연결도 받아들여져 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Z241',
+    kind: '빠뜨림',
+    title: '해법 A 4박 둘째 꼬리 회전팔 설치 빠뜨림',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[4, 'dul']]),
+    firstFailure: { beat: 35, reason: 'MISSED_BUS', actorId: 'dul' },
+    roleId: 'tail',
+    handoverBeat: 19,
+    G: [],
+    device: 'tailArm',
+    phase9: 'NA 장치 일반',
+    expect: { group: 'insert', beat: 4, actor: 'dul', inserted: true, change: { kind: 'install', cell: { r: 0, c: 4 } }, action: installW('tailArm', { r: 0, c: 4 }) },
+    why: [
+      '꼬리 회전팔이 없어 6박 꼬리 못 연결 거부(NO_SUCH_ACTUATOR) → 19박 교대 실패 → 35박 MISSED_BUS. 9단계 G 없음 → 일반 문구.',
+      'J2 (4a): 6박 연결이 쓰는데 없는 C 장치 = 꼬리 회전팔 → 6박 전 둘째 빈 칸: 5박은 꼬리 필수 박(홀수 — REQUIRED_BEAT_CONFLICT)이라 4박 → 정본 열(5열)·정본 레일(2레일)부터:' +
+        ' 2레일·5열 → 1레일·5열 = 해법 A → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'Z66',
+    kind: '빠뜨림',
+    title: '리허설 1 1박 막내 집게 옮기기 빠뜨림(집게가 3레일·1열에 그대로)',
+    levelId: 'rehearsal1',
+    items: editItems(REH1_A_ITEMS, [[1, 'maknae']]),
+    firstFailure: { beat: 16, reason: 'MISSED_BUS', actorId: 'maknae' },
+    roleId: 'jaw',
+    handoverBeat: 8,
+    G: ['clamp'],
+    device: 'clamp',
+    phase9: 'NA 장치 일반',
+    expect: { group: 'insert', beat: 7, actor: 'maknae', inserted: true, change: { kind: 'shift', cell: { r: 1, c: 0 } }, action: shiftW('clamp', { r: 1, c: 0 }) },
+    why: [
+      '사전 배치 집게가 3레일·1열(배율이 작음)에 남아 8박 장치 IoU 미달 → 교대 실패 → 16박 MISSED_BUS(= reh1-small-clamp 대조군). 집게는 연결돼 창에 닿아 G 에 든다.',
+      '9단계: G 를 건드린 2박 연결·3박 조정·5박 가동의 빼기·값 바꾸기는 모두 그림자 크기를 못 바꿔 실패 → 일반 문구.',
+      'J2 (4c) 빠진 옮기기: 사전 배치 C 장치인데 T 전 받아들여진 옮기기가 없음 → 교대 전 가장 늦은 빈 칸 = 7박 막내 → 창에 닿는 목적지, 정본 열(1열) 먼저 지금 레일(3레일)에 가까운 순:' +
+        ' 2레일·1열 → 8박 시작에 2레일(R-5.9) = 리허설 1 정답 자리 → 8박 교대 성공, 9박 퇴장 → 끝까지 성공.',
+    ],
   },
 ];

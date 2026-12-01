@@ -769,7 +769,11 @@ describe('8단계 보완 I-c: blameRoleCue trackSuspicion — culprit 반사실�
     // trackSuspicion 이 없으면 계산하지 않음, 있어도 culprit·시험은 같음
     const plain = blameRoleCue(level, plan, sim, 'jaw', { untilBeat: 34 })!;
     expect(plain.culpritSuspicion).toBeNull();
-    expect({ ...bl, culpritSuspicion: null }).toEqual(plain);
+    // 10단계 [J4]: culprit 반사실의 34박 의심 한도 실패는 원래에도 있던 같은 사유 → 동반 실패(새 실패 아님). 의심 패널(trackSuspicion)에서는 그것이 고치려는 항목
+    // 자신이라 coFailures 에서 빼고 culpritSuspicion(ok false)이 알린다 — coFailures 만 다르다
+    expect(plain.coFailures).toEqual([{ beat: 34, reason: 'SUSPICION' }]);
+    expect(bl.coFailures).toEqual([]);
+    expect({ ...bl, culpritSuspicion: null, coFailures: plain.coFailures }).toEqual(plain);
   });
 
   it('U6: 꼬리 culprit 9박 우산(교대 전 박) — 판정 진행으로 다시 세어 32박 의심 8 < 100 ok(독립: 9박을 빼고 처음부터)', () => {

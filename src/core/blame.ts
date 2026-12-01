@@ -35,6 +35,8 @@ import type {
   FailRecord,
   LevelData,
   Plan,
+  PlanEntry,
+  RejectReason,
   RoleId,
   RoleSpec,
   Scene,
@@ -46,7 +48,7 @@ import type {
 } from './types';
 import { HANDOVER_IOU_MIN, REACH } from './constants';
 import { cloneState, legalActions, stepBeat, validateAction } from './engine';
-import { chebyshev } from './geom';
+import { cellAnchor, chebyshev, inGrid, placeShape } from './geom';
 import { actionsForBeat, indexPlan } from './plan';
 import { designatedOf, levelIndex, resolveBeat } from './resolve';
 import { sceneFromResolved, sceneOfState } from './scene';
@@ -175,6 +177,12 @@ export interface BlameResult {
    * opts.residual = false 라 F 에서 멈춤. 이때 지목은 (i)~(iii)(F 까지)으로만 확인된 것이다. 지목이 없거나 끝까지 확인했으면 false.
    */
   raisedUnchecked: boolean;
+  /**
+   * 10단계 [J1]: 지목의 (iii)(편집 첫 박..F 판정 진행에 새 실패 없음)을 확인하지 못함 — opts.residual = false(원인 줄용 가벼운 확인)이고 지목이 교대 전 박의 편집이라
+   * 교대 전 박을 판정 없이만 진행함. 이때 지목은 (i)(그 역할 큐 통과)·(ii)(교대 보존)만 확인된 것이다(UI 는 원인 행동을 짚되 '그러면 …' 류 단정은 그 역할 큐까지만).
+   * residual·trackSuspicion 을 요청한 호출은 늘 (iii) 을 확인한 지목만 낸다(못 하면 그 후보는 fixes = null·exhausted). 지목이 없으면 false.
+   */
+  failureUnchecked: boolean;
 }
 
 export interface BlameOptions {
@@ -191,7 +199,11 @@ export interface BlameOptions {
    * residual 이어 가기(F 뒤 ≤ untilBeat − F 박)는 이 예산에 넣지 않는다.
    */
   maxSimBeats?: number;
-  /** 8단계 보완: false 면 residual 을 찾지 않는다(F 에서 멈춤 — '다른 부위도' 줄처럼 residual 을 쓰지 않는 곳의 지연을 줄임). 기본 true */
+  /**
+   * 8단계 보완: false 면 residual 을 찾지 않는다(F 에서 멈춤 — '다른 부위도' 줄처럼 residual 을 쓰지 않는 곳의 지연을 줄임). 기본 true.
+   * 10단계 [J1]: false(이고 trackSuspicion 아님)면 원인 줄용 가벼운 확인 — (iv) 는 보지 않고(raisedUnchecked), 교대 전 박의 편집은 (iii) 을 판정 진행으로 다시 하지 않는다
+   * (failureUnchecked). (i)·(ii) 와 이미 판정 진행한 박의 (iii) 은 늘 본다.
+   */
   residual?: boolean;
   /** 8단계 보완(I-c): true 면 culprit 반사실을 untilBeat 까지 이어 가며 의심·실패를 셈(culpritSuspicion). 기본 false */
   trackSuspicion?: boolean;
@@ -312,6 +324,12 @@ export type SuspicionChange = { kind: 'tune'; period: number; phase: number } | 
 
 /** 넣기 가정 시험 후보 수: 교대 장치 바퀴마다 빈 칸(박, 배우) 최대 이만큼(가장 늦은 박부터) */
 const INSERT_SLOTS = 2;
+/** 10단계 [J2] blameHandover 후보 수 상한(예산·시험 수 한도 안에서 '하기 쉬운 단일 실수'를 먼저 보도록 항목·칸마다 앞에서부터) */
+const ATTACH_VARIANTS = 6; // 연결 항목 하나의 값 바꾸기(1~2칸)
+const CELL_VARIANTS = 4; // 설치·옮기기 항목 하나의 칸 바꾸기
+const INSERT_CELLS = 3; // 빠진 설치·옮기기 넣기: 빈 칸 하나의 칸 후보
+const INSERT_OPTIONS = 4; // 빠진 연결 넣기: 빈 칸 하나의 (못·캠, 바퀴) 후보
+const MOVE_SLOTS = 2; // 박 옮기기: 항목 하나의 옮길 박 후보
 
 /** 8단계 보완(B1): 교대 보존 검사 대상 — 그 역할의 교대 박 */
 export interface RoleBeat {
@@ -1176,6 +1194,23 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
  *  - [9단계 H2] opts.budget(패널 공유 예산): 시험마다 최대 비용(후보 박..F, 교대 전 박 structural·뒤 박 judged)이 남은 예산을 넘으면 그 시험을 하지 않고
  *    exhausted. 교대 보존 검사도 예산 안에서(못 하면 그 후보 fixes = null·exhausted — 단정하지 않음). residual·의심 이어 가기(F 뒤)는 박마다 예산을 쓰고,
  *    모자라면 멈춘다 — residual 을 끝까지 찾지 못했으면 residualExhausted = true(residual = null 은 '없음'이 아니라 '모름'), 의심 셈은 culpritSuspicion = null.
+ *  - [10단계 J1] '고쳐짐'(culprit·culpritGroup·culpritChange 공통) = 다음을 모두 계산으로 확인한 것:
+ *    (i) 위 '고쳐짐'(그 역할 교대가 F 이하에 성공하고 새 교대 뒤 F 까지 그 역할 부위 큐 통과),
+ *    (ii) 교대 보존 검사(위 [9단계 H1] — handoverGuard, 대상 역할 제외. 걸리면 breaks),
+ *    (iii) 편집 첫 박 b..F 판정 진행(judge=true, 시작 의심 = 원래 판정 보고서 suspicionAfter(b − 1))에 새 실패(FailRecord)가 없음. 걸리면 failure.
+ *          교대 전 박을 판정 없이 진행한 시험(H ≥ b)은 F 에서 고쳐졌을 때만 b 부터 판정 진행으로 다시 해 확인한다(confirm — 예산 (F − b + 1) × judged 를 미리 확인,
+ *          모자라면 fixes = null·exhausted — 단정하지 않음),
+ *    (iv) F 뒤 패널 실패 박 Fp(untilBeat 이하 원래 판정의 첫 실패 박)까지 이어 간 첫 새 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다 높으면
+ *         고쳐짐 아님(raised). 원래 진행과 상태가 같아지면 남은 박은 원래 보고서와 의심 차이로 셈한다.
+ *    (iv) 는 opts.residual = false 이면 F 에서 멈춰 확인하지 않고(지연 — '다른 부위도' 줄), 예산이 모자라 Fp 전에 멈춰도 확인하지 못한다 — 그때
+ *    raisedUnchecked = true(그 지목은 (i)~(iii) 만 확인된 것 — UI 는 F 뒤 결과를 단정하지 않는다).
+ *  - [10단계 J4] '새 실패'에서 Fp 박의 같은 박 동반 실패(원래 판정에도 Fp 박에 있던 같은 사유·역할·배우의 실패 — 이 역할 자신의 퇴장 뒤 큐 실패 제외, 그 패널의 다른 항목)는
+ *    빼고 coFailures 로 알린다(trackSuspicion 이면 Fp 박 의심 한도 실패는 목록에서 뺌 — culpritSuspicion 이 따로 알림). Fp 전 박의 실패는 모두 새 실패.
+ *    I-c 의심 셈(culpritSuspicion.ok)도 동반 실패 때문에 false 가 되지 않는다(R80: 꼬리 culprit 반사실의 36박 턱 퇴장 뒤 큐 실패는 같은 패널의 다른 항목).
+ *  - [10단계 J3] culpritChange 는 후보 순서대로 항목마다 값 후보(조정 주기 순서 = tunePeriodOrder — 그 역할 필수 박 최소 주기의 배수 먼저, 무리마다 지금 주기 먼저,
+ *    주기마다 위상 오름차순)를 시험해, 처음으로 고쳐진 값이 나온 항목 안에서 (1) Fp 까지 잔여(그 역할 큐 다시 어긋남·새 실패 중 이른 박) 없음 > Fp 동반 실패뿐 >
+ *    (2) 잔여 박이 가장 늦음 > (3) 먼저 시험한 것을 고른다. 잔여를 끝까지 보지 못한 값(예산·residual false)이 나오면 거기서 멈추고 그때까지 확인한 것 중에서 고른다
+ *    (확인하지 못한 '잔여 없음'은 단정하지 않음). R149: 3박 조정 2·1 → 4·0(8박 잔여)을 2·0(6박 잔여)보다 먼저·나은 값으로.
  *
  * sim: 같은 계획의 시뮬레이션. reports 는 판정한 것(judge=true — cueChecks 가 있어야 F 를 찾는다)이어야 하고,
  * states 는 판정 없는 구조 시뮬레이션(judge=false)의 states 여도 된다(의심·인사 누적만 다르고 부위 큐·교대 판정에는 쓰이지 않음).
@@ -1275,8 +1310,8 @@ export function blameRoleCue(
   const needBow = !!level.bow && limit === level.totalBeats;
   const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
   // 10단계 [J1]·[J4]: 패널 실패 박 Fp(limit 이하 원래 판정의 첫 실패 박)와 새 실패·동반 실패 가르기. 대상 자신의 실패 = 이 역할 부위 큐 실패(퇴장 뒤 큐).
-  // Fp 박 의심 한도 실패가 원래에도 있었으면 동반 실패다 — 의심 패널(trackSuspicion)에서 그것이 고쳐졌는지는 culpritSuspicion(Fp 의심 < 한도)이 따로 본다
-  // (그래서 trackSuspicion 유무가 지목·동반 실패를 바꾸지 않는다).
+  // Fp 박 의심 한도 실패가 원래에도 있었으면 동반 실패로 센다(새 실패가 아님) — 의심 패널(trackSuspicion)에서 그것이 고쳐졌는지는 culpritSuspicion(Fp 의심 < 한도)이
+  // 따로 본다. 그래서 trackSuspicion 유무가 지목(culprit·묶음·culpritChange)을 바꾸지 않는다(결과의 coFailures 만 의심 패널에서 의심 한도 실패를 뺌).
   const verifier = makeVerifier(level, sim, idx, limit);
   const Fp = verifier.Fp;
   const own: OwnFail = (f) => f.reason === 'POST_EXIT_CUE' && f.roleId === roleId;
@@ -1442,8 +1477,10 @@ export function blameRoleCue(
    * [J1] (i)·(ii) 를 통과한 반사실 r 의 (iii)·(iv): r 이 편집 첫 박부터 판정 진행이었으면 그대로, 아니면(교대 전 박을 판정 없이 진행) 판정 진행으로
    * 다시(교대·역할 큐 결과는 같고 의심·실패를 더 셈 — 교대 보존 검사는 이미 통과). 다시 할 예산((F − b + 1) × judged)이 없으면 'unknown'.
    */
+  const light = !wantResidual && !track;
   const confirm = (r: CF, removed: readonly BlameStepCandidate[], put: PlanEdit['put'] = []): CF | 'unknown' => {
-    if (r.verified) return r;
+    // 가벼운 확인(residual false — 원인 줄): 교대 전 박 편집의 (iii) 을 다시 하지 않는다(failureUnchecked)
+    if (r.verified || light) return r;
     const b = editFirst({ drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put });
     if (!meter.can(worstToF(b, true))) {
       meter.miss();
@@ -1626,10 +1663,13 @@ export function blameRoleCue(
   let culpritSuspicion: BlameResult['culpritSuspicion'] = null;
   let coFailures: CoFailure[] = [];
   let raisedUnchecked = false;
+  let failureUnchecked = false;
   if (pointed) {
+    failureUnchecked = !pointed.verified;
     residual = wantResidual ? pointed.residual : null;
     residualExhausted = wantResidual && pointed.cut && !pointed.residual;
-    coFailures = pointed.co;
+    // trackSuspicion(의심 패널): Fp 박 의심 한도 실패는 이 지목이 고치려는 항목 자신이라 동반 실패 목록에서 뺀다 — 고쳐졌는지는 culpritSuspicion 이 알린다
+    coFailures = track ? pointed.co.filter((f) => f.reason !== 'SUSPICION') : pointed.co;
     raisedUnchecked = !pointed.ivDone;
     const sx = pointed.susp;
     if (track && sx && (sx.after !== null || sx.failed)) {
@@ -1660,6 +1700,7 @@ export function blameRoleCue(
     culpritSuspicion,
     coFailures,
     raisedUnchecked,
+    failureUnchecked,
   };
 }
 
@@ -2028,18 +2069,47 @@ export function probeWheelStart(
    * 편집을 넣은 계획으로 교대 박까지 진행 → (i) 넣은 행동이 모두 받아들여지고 교대 성공? 성공이면 (ii)~(iv) 확인.
    * 'ok' = 고쳐짐(check), 'no' = (i) 실패, reject = (ii)~(iv) 에 걸림, null = 한도·예산으로 시험·확인 못 함.
    */
-  const test = (e: PlanEdit): { ok: EditCheck } | { reject: EditReject } | 'no' | null => {
+  type Step = { state: SimState; report: BeatReport };
+  /**
+   * 10단계: 같은 앞 편집(조정 위상 바꾸기·옮겨 걸기 — 가동 칸만 다른 시험들)의 판정 없는 진행을 한 번만 계산해 나눠 쓴다. 가동 칸 s 가 앞 편집 박보다 뒤면
+   * 앞 편집 박..s − 1 박 상태는 가동 칸과 무관하게 같다(결정적 stepBeat) — 결과는 같고 예산만 덜 쓴다(그 박들은 처음 계산할 때 한 번만 structural 로 셈).
+   */
+  const prefixes = new Map<string, { trace: Step[]; bad: boolean }>();
+  const test = (e: PlanEdit, head: { key: string; put: PlanEdit['put'][number] } | null = null): { ok: EditCheck } | { reject: EditReject } | 'no' | null => {
     const b = editFirst(e);
-    if (simBeats + (Ha - b + 1) > maxSimBeats) return null;
-    if (!meter.can((Ha - b + 1) * W_S)) {
+    const sl = e.put[e.put.length - 1]!.beat; // 가동 칸(늘 마지막 put)
+    const share = !!head && head.put.beat < sl;
+    const pf = share ? prefixes.get(head!.key) ?? { trace: [], bad: false } : null;
+    if (pf?.bad) return 'no';
+    // 새로 진행할 박: 공유 앞부분 중 아직 없는 박 + 가동 칸..Ha
+    const fresh = share ? Math.max(0, sl - b - pf!.trace.length) + (Ha - sl + 1) : Ha - b + 1;
+    if (simBeats + fresh > maxSimBeats) return null;
+    if (!meter.can(fresh * W_S)) {
       meter.miss();
       return null;
     }
     tries++;
+    const trace: Step[] = [];
     let state = sim.states[b - 1]!;
-    const trace: Array<{ state: SimState; report: BeatReport }> = [];
+    let n = b;
+    if (share) {
+      const he: PlanEdit = { drop: [], put: [head!.put] };
+      for (let k = b + pf!.trace.length; k < sl; k++) {
+        const from = k === b ? sim.states[b - 1]! : pf!.trace[k - b - 1]!.state;
+        meter.take(W_S);
+        simBeats++;
+        const st = stepBeat(level, from, editedActs(idx, he, k), { judge: false });
+        pf!.trace.push(st);
+        if (!putsAccepted(he, k, st.report)) pf!.bad = true;
+      }
+      prefixes.set(head!.key, pf!);
+      if (pf!.bad) return 'no';
+      for (let k = b; k < sl; k++) trace.push(pf!.trace[k - b]!);
+      state = trace.length ? trace[trace.length - 1]!.state : state;
+      n = sl;
+    }
     let ok = false;
-    for (let n = b; n <= Ha; n++) {
+    for (; n <= Ha; n++) {
       meter.take(W_S);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
       simBeats++;
@@ -2113,13 +2183,8 @@ export function probeWheelStart(
       if (p === tn.phase) continue;
       for (const sl of slots) {
         if (sl.beat === tn.beat && sl.actor === tn.actor) continue;
-        const r = test({
-          drop: [],
-          put: [
-            { beat: tn.beat, actor: tn.actor, action: { ...base, phase: p } },
-            { beat: sl.beat, actor: sl.actor, action: startAct },
-          ],
-        });
+        const tunePut = { beat: tn.beat, actor: tn.actor, action: { ...base, phase: p } };
+        const r = test({ drop: [], put: [tunePut, { beat: sl.beat, actor: sl.actor, action: startAct }] }, { key: `tune|${p}`, put: tunePut });
         if (r === null) {
           exhausted = true;
           return done();
@@ -2145,13 +2210,8 @@ export function probeWheelStart(
       if (act === la.actuator) continue;
       for (const sl of slots) {
         if (sl.beat === le.beat && sl.actor === le.actor) continue;
-        const r = test({
-          drop: [],
-          put: [
-            { beat: le.beat, actor: le.actor, action: { ...la, actuator: act } },
-            { beat: sl.beat, actor: sl.actor, action: startAct },
-          ],
-        });
+        const linkPut = { beat: le.beat, actor: le.actor, action: { ...la, actuator: act } };
+        const r = test({ drop: [], put: [linkPut, { beat: sl.beat, actor: sl.actor, action: startAct }] }, { key: `relink|${act}`, put: linkPut });
         if (r === null) {
           exhausted = true;
           return done();
@@ -2236,6 +2296,10 @@ export function replayBowTrack(reports: readonly BeatReport[], upto: number): Bo
  *    같은 주기·다른 위상 조정을 넣은 후보(inserted = true, entryIndex = −1)를 focus 무리 끝에 둔다.
  *  - 바꾼·넣은 행동이 받아들여지지 않으면 시험하지 않음(fixes = false). opts.maxProbeBeats = 교대 보존 검사 진행 박 예산(기본 없음).
  *  - opts.prefer: 그 (박, 배우) drop 후보를 맨 앞에서 시험(I-c — 실패 패널이 역할 큐 culprit 이 의심도 내리는지 확인할 때).
+ *  - [10단계 J1] 이 함수의 '고쳐짐'은 공통 기준 (i) 목표(failBeat 의심 < 한도) (ii) 교대 보존 검사(위 B1 — (a)·(b)) (iii) 편집 박..failBeat 판정 진행에
+ *    새 실패 없음을 모두 본다. 목표 박이 곧 패널 실패 박이라 (iv)(목표 뒤 패널 실패 박까지의 의심 상승)는 따로 볼 박이 없다.
+ *  - [10단계 J4] failBeat 박의 같은 박 동반 실패(원래 판정에도 failBeat 에 있던 같은 사유·역할·배우의 실패 — 의심 한도 실패 자신은 제외, 그 패널의 다른 항목)는
+ *    '실패 박까지 실패 없음'에서 새 실패로 세지 않고 coFailures 로 알린다. failBeat 전 박의 실패는 모두 새 실패.
  *
  * sim: 같은 계획. reports 는 판정한 것(judge=true)이어야 하고 failBeat 까지 있어야 한다. states 는 구조 시뮬레이션(judge=false)이어도 된다
  * (failBeat 뒤 교대 박의 원래 교대 판정은 states 에서 그 박만 다시 진행해 얻는다 — states 는 계획 끝까지 있어야 한다).
@@ -2568,14 +2632,223 @@ export function blameSuspicion(
   };
 }
 
+// ───────────── 10단계 [J2]: 교대를 맡을 수 있는 후보 장치 · [J5] 연결 도우미 ─────────────
+
+/** 작동기 자세 표본(R-2.4 p ∈ [0, 1]) — 못 발화(snap 0→1→0, toggle 한쪽 끝→다른 끝)·캠 profile 값이 지나는 범위를 고르게 덮는다 */
+const POSE_SAMPLES: readonly number[] = [0, 0.25, 0.5, 0.75, 1];
+
+/** deviceWindowCells 캐시(레벨 객체별 — 레벨 데이터만의 함수라 결정적) */
+const winCellCache = new WeakMap<LevelData, Map<string, CellRef[]>>();
+
+/**
+ * 10단계 [J2] 순수 도우미(정적 기하 — 시뮬레이션이 아니라 예산을 쓰지 않음): 작동기 도구 toolId 를 칸 (r, c)에 두면 자세 p ∈ {0, ¼, ½, ¾, 1} 중
+ * 하나에서라도 그 그림자가 부위 partId 의 창(W)에 닿는 칸들(level.rails × level.columns, 레일·열 순).
+ * 근거: R-2.3·R-2.4(칸 기준점 + 피벗 회전 → 투영) — 그림자 자리는 칸과 자세만으로 정해진다. R-5.8·R-12.6 — 교대는 장치 마스크 D ∩ W 로 판정하므로
+ * 어느 칸·자세로도 창에 닿지 않는 작동기는 그 역할 교대를 맡을 수 없다. 작동기 도구가 아니거나 창이 없는 부위면 [].
+ */
+export function deviceWindowCells(level: LevelData, toolId: ToolId, partId: string): CellRef[] {
+  let m = winCellCache.get(level);
+  if (!m) winCellCache.set(level, (m = new Map()));
+  const key = `${toolId}|${partId}`;
+  const hit = m.get(key);
+  if (hit) return hit;
+  const ix = levelIndex(level);
+  const tool = ix.tool.get(toolId);
+  const part = ix.part.get(partId);
+  const out: CellRef[] = [];
+  if (tool && tool.type === 'actuator' && part?.window) {
+    for (let r = 0; r < level.rails.length; r++)
+      for (let c = 0; c < level.columns.length; c++) {
+        if (!inGrid(level, { r, c })) continue;
+        const anchor = cellAnchor(level, { r, c });
+        for (const p of POSE_SAMPLES) {
+          const scene: Scene = {
+            beat: 0,
+            q: null,
+            casters: [{ id: `dev:${toolId}`, kind: 'device', label: tool.name, toolId, screen: placeShape(level, tool.shape, anchor, p), depth: anchor.z }],
+            target: {},
+            targetP: {},
+          };
+          if (devicesInWindow(level, scene, partId).length) {
+            out.push({ r, c });
+            break;
+          }
+        }
+      }
+  }
+  m.set(key, out);
+  return out;
+}
+
+/** 칸 정렬: from 에서 가까운 순(행·열 차 합, 레일·열 순) — nearCells 와 같은 잣대(from 이 없으면 레일·열 순) */
+function nearFirst(cells: readonly CellRef[], from: CellRef | null): CellRef[] {
+  return from ? nearCells([...cells], from) : cells.map((c) => ({ r: c.r, c: c.c }));
+}
+
+/**
+ * 10단계 [J2] 창에 닿는 칸 순서(설치·옮기기 칸 후보): 부위 정본 칸(part.cell — 역할 소품이 걸린 칸, R-12.3)과 같은 열 먼저, 그다음 열 거리 순.
+ * 근거 R-2.3: 같은 열이면 레일과 무관하게 그림자 기준점이 역할 소품과 같고(크기만 달라짐) 열이 다르면 기준점이 옮겨진다 — 역할 그림자를 대신할 장치는
+ * 정본 열에 둘 때 목표와 겹치기 쉽다. 같은 열 안에서는 지금 칸(from — 없으면 정본 칸) 레일에서 가까운 순, 그다음 레일·열 순.
+ */
+function canonFirst(cells: readonly CellRef[], canon: CellRef, from: CellRef | null): CellRef[] {
+  const f = from ?? canon;
+  return cells
+    .map((c) => ({ r: c.r, c: c.c }))
+    .sort((u, v) => Math.abs(u.c - canon.c) - Math.abs(v.c - canon.c) || Math.abs(u.r - f.r) - Math.abs(v.r - f.r) || Math.abs(u.c - f.c) - Math.abs(v.c - f.c) || u.r - v.r || u.c - v.c);
+}
+
+/**
+ * 10단계 [J2] 교대 박 T 의 '그 교대를 맡을 수 있는 후보 장치' C(R, T) (blameHandover 가 씀 — 정의·근거):
+ *  작동기 a 가 후보 ⇔ (가) 비고정 작동기이고 어떤 칸·자세로 그 역할 부위 창에 그림자가 닿을 수 있다(deviceWindowCells ≠ ∅ — R-5.8 장치 마스크 D ∩ W 에
+ *  들 수 있는 것만 교대를 맡는다) 그리고 (나) 다음 중 하나:
+ *    1) G(위상 무관 교대 장치 — T 박 시작에 연결돼 있고 어떤 위상으로든 창에 닿음),
+ *    2) T 전 계획 항목이 설치·옮기기·연결 대상으로 삼은 작동기(받아들여짐 여부 무관 — 거부된 항목도 계획이 그 장치를 쓰려 한 증거),
+ *    3) T 박 시작에 그 역할을 쥔 배우의 처음 작업대 작동기(R-10·작업대 — 그 역할을 넘기라고 그 배우에게 준 장치),
+ *    4) 사전 배치된 비고정 작동기(level.preinstalled — 처음부터 무대에 있어 옮기고 연결할 수 있음).
+ *  창에 닿을 수 없는 작동기는 칸·연결·위상을 어떻게 바꿔도 교대를 맡지 못하고, 계획·그 배우가 대지 않는 작동기(다른 배우 작업대에만 있는 것)는
+ *  '계획의 단일 실수'를 고치는 편집의 대상이 아니다(빠뜨린 설치·연결은 그 장치를 쓰는 다른 계획 항목 — 2) — 이나 그 배우 작업대 — 3) — 로 잡힌다).
+ *  순서: G 의 작동기(level.tools 순) 먼저, 그다음 level.tools 순. signals·wheels = T 박 시작에 그 작동기들에 걸린 못·캠과 그 동력 바퀴 ∪ G 의 바퀴.
+ */
+function candidateDevicesOf(level: LevelData, plan: Plan, prev: SimState, roleId: RoleId, T: number, G: BlameDevices, holder: ActorId | null): BlameDevices {
+  const ix = levelIndex(level);
+  const role = ix.role.get(roleId);
+  if (!role) return { ...EMPTY_DEVICES };
+  const want = new Set<ToolId>();
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
+  plan.entries.forEach((e, i) => {
+    if (lastIdx.get(keyOf(e.beat, e.actor)) !== i || !Number.isInteger(e.beat) || e.beat < 1 || e.beat >= T) return;
+    const a = e.action;
+    const id = a?.type === 'install' ? a.tool : a?.type === 'shift' ? a.actuator : a?.type === 'attach' ? a.actuator : null;
+    if (id) want.add(id);
+  });
+  if (holder) for (const t of ix.actor.get(holder)?.workbench ?? []) want.add(t);
+  for (const p of level.preinstalled) if (!p.fixed) want.add(p.toolId);
+  const fixed = new Set(level.preinstalled.filter((p) => p.fixed).map((p) => p.toolId));
+  const acts = [...G.actuators];
+  for (const t of level.tools) {
+    if (t.type !== 'actuator' || acts.includes(t.id) || !want.has(t.id) || fixed.has(t.id) || prev.actuators[t.id]?.fixed) continue;
+    if (!deviceWindowCells(level, t.id, role.partId).length) continue;
+    acts.push(t.id);
+  }
+  const has = new Set(acts);
+  const sigs = new Set<ToolId>(G.signals);
+  const wheels = new Set<SourceId>(G.wheels);
+  for (const sg of Object.values(prev.signals)) {
+    if (!has.has(sg.actuatorId) || sg.type === 'latch') continue;
+    sigs.add(sg.toolId);
+    if (ix.wheel.has(sg.sourceId)) wheels.add(sg.sourceId);
+  }
+  return { actuators: acts, signals: byTools(level, sigs), wheels: level.wheels.filter((w) => wheels.has(w.id)).map((w) => w.id) };
+}
+
+/**
+ * 10단계 [J2] 공개 도우미: 교대 박 beat 의 후보 장치 C(R, T)(정의는 candidateDevicesOf — blameHandover 결과의 candidateDevices 와 같다).
+ * states = 같은 계획의 진행 상태(구조 시뮬레이션이어도 됨). 역할·박이 범위 밖이면 빈 묶음.
+ */
+export function handoverCandidateDevices(level: LevelData, plan: Plan, states: readonly SimState[], roleId: RoleId, beat: number): BlameDevices {
+  const prev = states[beat - 1];
+  if (!prev || !levelIndex(level).role.has(roleId) || !Number.isInteger(beat) || beat < 1) return { ...EMPTY_DEVICES };
+  const G = phaseFreeDevices(level, plan, prev, roleId, beat, new Meter());
+  const holder = level.actors.find((a) => prev.actors[a.id]?.boundRole === roleId)?.id ?? null;
+  return candidateDevicesOf(level, plan, prev, roleId, beat, G, holder);
+}
+
+/**
+ * 10단계 [J5 도우미] 연결 합법성(엔진 validateAction 재사용 — 순수): 배우 actorId 가 박 beat 에(그 박 시작 상태 state) 신호 도구 tool(못·캠·래치)을
+ * 동력원 source 에 고정해 작동기 actuator 에 연결할 수 있는 (동력원, 작동기) 쌍 전부 — 동력원은 level.wheels → level.cues 순, 작동기는 level.tools 순.
+ * 거부 사유(손 닿음 R-5.5·캠 주기·이미 연결됨·필수 박 충돌·잠금 등)는 validateAction 이 정한다. opts.source·opts.actuator 로 한쪽을 고정할 수 있다.
+ * 같은 박 다른 배우의 행동(R-12.9 같은 박 충돌)은 보지 않는다 — 그 박 시작 상태 기준.
+ */
+export function attachTargets(
+  level: LevelData,
+  state: SimState,
+  actorId: ActorId,
+  beat: number,
+  tool: ToolId,
+  opts?: { source?: SourceId; actuator?: ToolId },
+): Array<{ source: SourceId; actuator: ToolId }> {
+  const out: Array<{ source: SourceId; actuator: ToolId }> = [];
+  const sources = [...level.wheels.map((w) => w.id), ...level.cues.map((q) => q.id)].filter((s) => !opts?.source || s === opts.source);
+  const acts = level.tools.filter((t) => t.type === 'actuator' && state.actuators[t.id] && (!opts?.actuator || t.id === opts.actuator)).map((t) => t.id);
+  for (const source of sources)
+    for (const actuator of acts) if (validateAction(level, state, actorId, { type: 'attach', tool, source, actuator }, beat).ok) out.push({ source, actuator });
+  return out;
+}
+
+/** 10단계 [J5 도우미]: 작동기에 걸린 신호를 건 연결(signalLinkOf 결과) */
+export interface SignalLink {
+  /** 'plan' = 받아들여진 계획 연결 항목이 건 신호, 'preinstalled' = 레벨 사전 연결(level.preinstalledSignals) */
+  kind: 'plan' | 'preinstalled';
+  tool: ToolId;
+  type: 'nail' | 'cam' | 'latch';
+  source: SourceId;
+  actuator: ToolId;
+  /** kind 'plan' 이면 그 연결 항목의 plan.entries 위치(못 찾으면 −1)·박·배우. 'preinstalled' 면 −1·0·null */
+  entryIndex: number;
+  beat: number;
+  actor: ActorId | null;
+}
+
+/**
+ * 10단계 [J5 도우미]: 박 beat 시작 상태(sim.states[beat − 1])에서 작동기 actuatorId 에 걸린 신호(R-5.5 작동기 하나에 신호 하나)를 건 연결.
+ * 예: 인사 래치 연결이 ACTUATOR_ALREADY_LINKED 로 거부된 박 L 에 signalLinkOf(…, 'headHinge', L) → 머리 경첩에 먼저 신호를 건 연결 항목(박·배우·도구).
+ * 신호가 없으면 null. 결정적(level.tools 순으로 찾음).
+ */
+export function signalLinkOf(level: LevelData, plan: Plan, sim: BlameSim, actuatorId: ToolId, beat: number): SignalLink | null {
+  const st = sim.states[beat - 1];
+  if (!st || !Number.isInteger(beat) || beat < 1) return null;
+  const tid = level.tools.map((t) => t.id).find((id) => st.signals[id]?.actuatorId === actuatorId) ?? Object.keys(st.signals).find((id) => st.signals[id]!.actuatorId === actuatorId);
+  const sg = tid ? st.signals[tid] : undefined;
+  if (!sg) return null;
+  const base = { tool: sg.toolId, type: sg.type, source: sg.sourceId, actuator: actuatorId };
+  if (!(sg.attachedAtBeat >= 1)) return { kind: 'preinstalled', ...base, entryIndex: -1, beat: 0, actor: null };
+  const b = sg.attachedAtBeat;
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
+  let found = -1;
+  plan.entries.forEach((e, i) => {
+    const a = e.action;
+    if (found >= 0 || e.beat !== b || lastIdx.get(keyOf(e.beat, e.actor)) !== i || a?.type !== 'attach' || a.tool !== sg.toolId || a.actuator !== actuatorId) return;
+    if (sim.reports[b - 1] && !accepted(sim.reports[b - 1], e.actor, 'attach')) return;
+    found = i;
+  });
+  return { kind: 'plan', ...base, entryIndex: found, beat: b, actor: found >= 0 ? plan.entries[found]!.actor : null };
+}
+
 // ───────────── 9단계 [H3]: 교대 실패 반사실 지목 ─────────────
 
-/** blameHandover 편집의 값: 조정 값(바꾸기·넣기), 설치·옮기기 칸 바꾸기, 가동 넣기(멈춘 바퀴 — probeWheelStart 재사용) */
+/**
+ * blameHandover 편집의 값: 조정 값(바꾸기·넣기), 설치·옮기기 칸(바꾸기·넣기), 가동 넣기(멈춘 바퀴 — probeWheelStart 재사용),
+ * 10단계 [J2] 연결 값(바꾸기·넣기)·박 옮기기.
+ *  - tune    : 조정 주기·위상(바꾸기 = 그 항목 값, 넣기 = 넣을 값)
+ *  - install : 설치 칸(바꾸기 = 그 설치 항목의 칸, 넣기(inserted) = 빠진 설치를 그 칸에)
+ *  - shift   : 옮길 칸(바꾸기 = 그 옮기기 항목의 칸, 넣기(inserted) = 빠진 옮기기를 그 칸으로)
+ *  - start   : 가동 넣기
+ *  - attach  : 10단계 [J2] 연결(못·캠 고정 + 작동기 연결) 값 — 바꾸기면 바꾼 뒤 값 전부와 바꾼 칸(changed: 'tool' 못·캠 · 'source' 동력 바퀴 ·
+ *              'actuator' 연결 작동기, 1~2개), 넣기(inserted)면 넣을 연결 값(changed = []). 지금 값은 원래 계획 항목(entryIndex)의 행동.
+ *  - move    : 10단계 [J2] 박 옮기기 — 원래 항목(entryIndex·beat·actor·action)을 같은 배우의 toBeat 박 빈 칸으로(그 박에 그 행동, 원래 박은 대기)
+ */
 export type HandoverChange =
   | { kind: 'tune'; period: number; phase: number }
   | { kind: 'install'; cell: CellRef }
   | { kind: 'shift'; cell: CellRef }
-  | { kind: 'start' };
+  | { kind: 'start' }
+  | { kind: 'attach'; tool: ToolId; source: SourceId; actuator: ToolId; changed: Array<'tool' | 'source' | 'actuator'> }
+  | { kind: 'move'; toBeat: number };
+
+/**
+ * 10단계 [J2]: blameHandover 후보 무리(시험 순서 = 아래 순서 — 함수 머리 주석 '후보 순서'):
+ *  - 'rejected'  : (0) 엔진이 거부한 계획 항목(대상이 후보 장치)을 그 배우가 그 박에 할 수 있는 값으로 바꾸거나 빈 박으로 옮기기
+ *  - 'device'    : (1) 대상 G 에 닿는 받아들여진 항목 빼기·값 바꾸기(9단계) — 의심스러운 연결(공유 바퀴·그 배우가 맞추지 않은 바퀴)은 맨 앞에서 연결 값 바꾸기까지
+ *  - 'insertTune': (2) 조정이 없는 G 바퀴에 조정 넣기(9단계)
+ *  - 'wheelStart': (5) 멈춘 G 바퀴 가동(probeWheelStart 재사용 — 9단계)
+ *  - 'link'      : (3a) 일관된 G 연결(그 배우가 맞춘 바퀴에 혼자 걸린 연결)의 연결 값 바꾸기
+ *  - 'outside'   : (3b) G 밖 후보 장치(창 밖에 둔 장치·신호 없는 장치·엉뚱한 연결)의 설치·옮기기 칸·연결 값 바꾸기
+ *  - 'insert'    : (4) 빠진 설치·연결·옮기기 넣기
+ *  - 'move'      : (6) 후보 장치 항목을 교대 전 빈 박으로 옮기기(예산이 남을 때만)
+ */
+export type HandoverGroup = 'rejected' | 'device' | 'insertTune' | 'wheelStart' | 'link' | 'outside' | 'insert' | 'move';
 
 /**
  * blameHandover 후보(시험 순서대로) — 계획 항목 하나의 편집.
@@ -2608,6 +2881,14 @@ export interface HandoverCandidate extends BlameStepCandidate {
    */
   residual?: HandoverResidual | null;
   residualCut?: boolean;
+  /** 10단계 [J2]: 이 후보의 무리(HandoverGroup — 시험 순서). 엔진은 늘 채운다(선택 필드는 UI 테스트 손 값 호환) */
+  group?: HandoverGroup;
+  /**
+   * 10단계 [J2]: 원래 계획 항목(entryIndex)이 엔진에 거부됐으면 그 사유(그 박 보고서 — R-12.1 거부된 행동은 대기). group 'rejected' 의 그 항목 값 바꾸기·옮기기에만 있다
+   * (캠 주기 불일치로 거부된 연결 때문에 시험하는 그 바퀴 조정 값 바꾸기·넣기는 group 'rejected' 지만 그 조정 자체는 거부되지 않았으므로 없음).
+   * UI 문구 예: '2박 못 연결의 바퀴를 턱 바퀴로 바꾸기(지금 꼬리 바퀴 — 손이 닿지 않아 거부됨)'.
+   */
+  rejectedReason?: RejectReason | null;
 }
 
 /** culprit 편집을 넣은 반사실을 교대 박 뒤 untilBeat 까지 판정 진행해 처음 난 실패 */
@@ -2631,6 +2912,12 @@ export interface HandoverBlame {
   actorId: ActorId | null;
   /** 대상 = 그 교대의 위상 무관 교대 장치(phaseFreeHandoverDevices) + 신호·바퀴 */
   devices: BlameDevices;
+  /**
+   * 10단계 [J2]: 그 교대를 맡을 수 있는 후보 장치(handoverCandidateDevices — G ∪ 창 밖·신호 없는 장치 중 계획·그 배우 작업대·사전 배치가 대는 것).
+   * actuators = G 의 작동기 먼저, 그다음 level.tools 순. signals·wheels = T 박 시작에 그 작동기에 걸린 못·캠과 그 동력 바퀴(+ G 의 바퀴).
+   * 엔진은 늘 채운다(선택 필드는 UI 테스트 손 값 호환).
+   */
+  candidateDevices?: BlameDevices;
   /** 시험 순서(아래 계약). noop 빼기도 들어 있다(시험 안 함, fixes = false) */
   candidates: HandoverCandidate[];
   /** 처음으로 '고쳐짐'이 확인된 후보(없으면 null) */
@@ -2672,17 +2959,59 @@ export interface HandoverBlameOptions {
  *    T 박에 그 역할 교대 판정(HandoverCheck)이 없거나(거부·예약 없음) 성공했으면.
  *  - 대상 G = phaseFreeHandoverDevices(T)(H1 — 위상 무관 교대 장치: T 박 시작에 연결된 비고정 작동기 중 그 장치 바퀴 위상 0..주기−1 가정 장면까지
  *    보아 부위 창에 닿는 것) + 그 못·캠·동력 바퀴.
- *  - 후보(= candidates 배열 순서 = 시험 순서):
- *    (1) 계획에서 받아들여진 유효 항목((박, 배우) 키의 마지막) 중 박 < T 이고 stop·start·tune·shift·install·attach 이며 대상이 G 에 닿는 것,
- *        박 내림차순(같은 박이면 계획 순서). 항목마다: 빼기(noop 이면 시험 안 함) → 값 바꾸기 가정 시험
- *        - 조정: 같은 주기·위상 0..주기−1 오름차순(지금 값·그 박 시작 값 제외 — 그 박 시작 값으로 바꾸기는 빼기와 같음), 그다음 다른 허용 주기
- *          (level.wheels[].allowedPeriods 순)·위상 오름차순(같은 제외) — '필요하면 주기도'.
+ *  - 10단계 [J2] 후보 장치 C = candidateDevices(handoverCandidateDevices — 정의·근거는 candidateDevicesOf 머리 주석): G ∪ {어떤 칸·자세로 그 부위 창에
+ *    그림자가 닿을 수 있는(deviceWindowCells, R-2.3·R-2.4·R-5.8) 비고정 작동기 중 T 전 계획 항목이 설치·옮기기·연결 대상으로 삼았거나(거부된 항목 포함)
+ *    그 역할을 쥔 배우의 처음 작업대에 있거나 사전 배치된 것}. 창 밖에 잘못 둔 장치·신호 없는 장치·엉뚱한 바퀴에 연결된 장치가 여기서 후보가 된다.
+ *  - 후보(= candidates 배열 순서 = 시험 순서, HandoverCandidate.group). 순서의 원리 = '하기 쉬운 단일 실수'를 증거가 강한 것부터 —
+ *    (0) 엔진이 거부한 행동(확실한 어긋남) → (1) 교대를 맡은 장치(G)를 건드린 행동(의심스러운 연결 — 공유 바퀴·그 배우가 맞추지 않은 바퀴 — 을 맨 앞에서
+ *    연결 값까지) → (2) 빠뜨린 조정 → (5) 멈춘 바퀴 가동 → (3a) 일관된 G 연결 값 → (3b) 창 밖·신호 없는 후보 장치를 건드린 행동 → (4) 빠뜨린 설치·연결·옮기기 →
+ *    (6) (예산이 남으면) 박 옮기기. (1)(2)(5) 는 9단계 순서 그대로라 9단계가 찾던 처방은 그대로 먼저 나온다. 각 무리 안은 박 내림차순(교대에 가까운 행동이
+ *    교대 자세를 직접 정함), 같은 박이면 계획 순서. 실제 시험은 [(0),(1),(2)] → (5) → [(3a),(3b),(4)] → (6) 의 네 번으로 나눠, 앞에서 고쳐짐이 나오면 뒤는 만들지
+ *    않거나 시험하지 않는다(candidates 에는 시험 단계에 이른 것만 들어 있다).
+ *    (0) 'rejected' [J2]: T 전 유효 항목 중 그 박 보고서에서 거부된 것(R-12.1 — 대기로 처리됨) 가운데 대상이 C 에 닿는 것(설치·옮기기 = 그 작동기 ∈ C,
+ *        연결 = 작동기 ∈ C 또는 그 역할을 쥔 배우의 연결·그 배우 처음 작업대의 못·캠, 바퀴 행동 = G·C 의 바퀴)이면서 G 에 닿거나 그 역할의 항목(own3 — 그 배우의
+ *        장치·연결·사전 배치 장치; 다른 배우 작업대 장치의 항목은 그 배우 역할 교대의 몫이라 그 항목으로 따로 짚인다)인 것. 항목마다: 그 배우가 그 박 시작 상태에서
+ *        할 수 있는 값으로 바꾸기(연결 = 아래 (a), 설치·옮기기 = (b) — G 장치면 창 밖 칸도, 조정 = 아래 (1) 순서 중 받아들여지는 값) → 같은 배우의
+ *        교대 전 빈 박으로 옮기기(원래 박에서 가까운 순 최대 MOVE_SLOTS — 거부된 행동은 대기라 원래 진행 상태에서 합법성을 미리 확인). rejectedReason = 거부 사유.
+ *        캠 주기 불일치(CAM_PERIOD_MISMATCH — R-5.5 캠 주기 = 바퀴 주기)로 거부된 연결은 어긋난 것이 바퀴 주기이므로, 연결 값보다 먼저 연결 박 전 그 바퀴의
+ *        마지막 받아들여진 조정을 캠 주기로 바꾸는 값(위상 오름차순)을, 그런 조정이 없으면 연결 박 전 가장 늦은 합법 빈 칸에 캠 주기 조정 넣기를 시험한다.
+ *    (1) 'device': 계획에서 받아들여진 유효 항목((박, 배우) 키의 마지막) 중 박 < T 이고 stop·start·tune·shift·install·attach 이며 대상이 G 에 닿는 것,
+ *        박 내림차순(같은 박이면 계획 순서). 단 [J2] 의심스러운 연결 — G 장치를 건 연결인데 그 동력 바퀴가 T 박 시작에 G 밖 작동기도 돌리거나(공유 바퀴 —
+ *        R-6.2 카운터 하나를 두 장치가 나눔: 그 바퀴 조정을 이 역할에 맞추면 다른 장치 박자가 바뀜) 그 역할을 쥔 배우가 T 전에 조정·가동한 바퀴가 아닌 것 — 을
+ *        맨 앞에 두고 그 항목은 빼기 → 연결 값 바꾸기((a))까지 여기서 시험한다(그 밖의 G 연결 값 바꾸기는 (3a)). 항목마다: 빼기(noop 이면 시험 안 함) → 값 바꾸기 가정 시험
+ *        - 조정: 주기 순서 = tunePeriodOrder(10단계 [J3] — 대상 역할 필수 박 집합의 최소 주기의 배수인 허용 주기 먼저, 무리마다 지금 주기 먼저, 그다음
+ *          level.wheels[].allowedPeriods 순), 주기마다 위상 0..주기−1 오름차순(지금 값·그 박 시작 값 제외 — 그 박 시작 값으로 바꾸기는 빼기와 같음).
  *        - 설치·옮기기: 그 배우가 그 박 시작 상태에서 그 도구를 놓을(옮길) 수 있는 다른 칸(legalActions) — 지금 칸에서 가까운 순.
- *    (2) 넣기: G 의 바퀴 중 (1) 에 조정 항목이 없는 바퀴(T 전 조정을 빠뜨림) — T 전 가장 늦은 합법 빈 칸 최대 2곳(박 내림차순: 그 박에 항목이 없고
+ *        - [J2](a) 연결: 그 배우가 그 박 시작 상태에서 실제로 할 수 있는(validateAction) 값 중 도구·동력원·작동기 1~2칸만 바꾼 것(최대 ATTACH_VARIANTS).
+ *          쓸모 있는 값만 — 못·캠이면 작동기 ∈ C, 래치면 작동기 ∉ C(R-6.3 래치는 한 번만 발화해 역할 장치를 돌리지 못하고 C 장치에 걸면 그 신호 자리 R-5.5 를 막음).
+ *          값 순서: 작동기 = C(G 먼저) → (래치) C 밖, 동력원 = 동력 바퀴 선호 순(그 역할을 쥔 배우가 T 전에 조정·가동한 바퀴 → G 바퀴 → 레벨 순, 단 T 박 시작에
+ *          G 밖 작동기를 돌리는 바퀴는 맨 뒤 — R-6.2 박자는 그 바퀴의 조정·가동이 정하고 바퀴 하나는 카운터 하나), 도구 = 그 배우 그 박 작업대의 못·캠
+ *          (그 역할 배우 처음 작업대 것 먼저). 칸 순서(맞는 칸은 두고 어긋난 칸부터): 연결 작동기가 C 이고 못·캠이면 동력원 → 도구 → 작동기, C 장치에 래치를
+ *          걸었으면 도구 → 동력원 → 작동기, 작동기가 C 밖이면 작동기 → 동력원 → 도구. 바꾼 칸 수가 적은 것 먼저. change = { kind: 'attach', …, changed }.
+ *    (2) 'insertTune' 넣기: G 의 바퀴 중 (1) 에 조정 항목이 없는 바퀴(T 전 조정을 빠뜨림) — T 전 가장 늦은 합법 빈 칸 최대 2곳(박 내림차순: 그 박에 항목이 없고
  *        무대에 있으며 손이 닿고 그 박 시작 상태에서 조정이 받아들여지는 배우 — 그 바퀴를 다룬 배우 먼저, 그다음 레벨 배우 순)에
- *        그 박 시작 상태의 주기·위상 0..주기−1(오름차순, 그 박 위상 제외) 조정 넣기.
- *    (3) 멈춘 바퀴: T 박 시작에 멈춘 G 의 바퀴는 probeWheelStart(opts.wheelStart 재사용, 없으면 같은 예산으로 계산) 결과 — start → 그 칸에 가동 넣기,
+ *        그 박 시작 상태의 주기·위상 0..주기−1(오름차순, 그 박 위상 제외) 조정 넣기. 10단계: 그 뒤 다른 허용 주기의 위상도(tunePeriodOrder — [J3] 역할 필수 박
+ *        최소 주기의 배수 먼저 — 빠뜨린 조정이 주기 조정일 때). 같은 빈 칸의 값들은 J3 묶음.
+ *    (3a) 'link' [J2]: (1) 에서 미룬 일관된 G 연결(그 배우가 맞춘 바퀴에 혼자 걸린 연결)의 연결 값 바꾸기((a)) — 한 칸만 바꾼 값만(일관된 연결의 두 칸이
+ *         함께 틀린 단일 실수는 드물다).
+ *    (3b) 'outside' [J2]: G 에 닿지 않지만 대상이 C 에 닿는 받아들여진 항목 중 그 역할의 항목(own3 — 그 역할을 쥔 배우의 장치·연결과 사전 배치 장치의 것; 다른 배우
+ *        작업대 장치는 그 배우 역할의 교대 장치라 그 값이 틀렸으면 그 역할 교대가 따로 실패해 자기 항목으로 짚인다). 순서: 자리가 틀린 장치(T 박 시작 칸이 어느 자세로도
+ *        창에 닿지 않는 칸 — R-5.8 D ∩ W 에 들 수 없으니 연결·박자보다 자리가 먼저)의 설치·옮기기 먼저, 그다음 나머지(각각 박 내림차순). 일관된 연결(작동기 ∈ C,
+ *        그 배우가 맞춘 바퀴, 공유 아님)은 한 칸만 바꾼 값만. 설치·옮기기 = [J2](b) 칸 바꾸기 — 그 장치 그림자가 창에 닿을 수 있는 칸만(deviceWindowCells ∩
+ *        그 배우가 놓을 수 있는 칸, 부위 정본 칸과 같은 열 먼저 — canonFirst, R-2.3 — 최대 CELL_VARIANTS), 연결 = (a). 빼기는 하지 않는다(창에 닿지 않는 장치·
+ *        G 밖 연결을 빼서는 그 교대의 장치 마스크가 늘지 않음).
+ *    (4) 'insert' [J2](c) 빠진 행동 넣기 — T 전 가장 늦은 합법 빈 칸(박 내림차순, 그 역할을 쥔 배우 먼저 → 레벨 배우 순) 최대 INSERT_SLOTS 곳:
+ *        (4a) 빠진 설치: T 전 계획 항목(연결·옮기기)이 쓰는데 T 박 시작에 없는 C 장치 — 그 항목들의 첫 박 전 빈 칸에(그 도구를 가진 배우) 창에 닿는 칸
+ *             (부위 정본 칸과 같은 열 먼저 — canonFirst, 최대 INSERT_CELLS)으로 설치. (4b) 빠진 연결: T 박 시작에 신호가 하나도 없는 C 장치 — 빈 칸에 그 배우 작업대의 못·캠
+ *             (그 역할 배우 것 먼저)을 동력 바퀴 선호 순 바퀴에 걸어 연결(받아들여지는 것만, 최대 INSERT_OPTIONS). (4c) 빠진 옮기기: 사전 배치된 C 장치인데
+ *             T 전 받아들여진 설치·옮기기가 없는 것 — 빈 칸에 창에 닿는 칸(정본 열 먼저 — canonFirst)으로 옮기기.
+ *    (5) 'wheelStart' 멈춘 바퀴: T 박 시작에 멈춘 G 의 바퀴는 probeWheelStart(opts.wheelStart 재사용, 없으면 같은 예산으로 계산) 결과 — start → 그 칸에 가동 넣기,
  *        retune → 그 조정 값 바꾸기 + 그 칸에 가동 넣기(alsoStart). relinked(못·캠 옮겨 걸기)는 쓰지 않는다(교대 처방의 옮겨 걸기 갈래가 맡음).
+ *    (6) 'move' [J2](d) 박 옮기기 — 앞 무리로 못 찾았을 때만(예산이 남을 때 — 시험마다 최대 비용을 미리 확인): G·C 에 닿는 받아들여진 항목(T 이상으로 밀린 것
+ *        먼저 — 이른 박부터, 그다음 T 전 항목 박 내림차순)을 같은 배우의 교대 전 빈 박으로(원래 박에서 가까운 순, 같으면 늦은 박, 최대 MOVE_SLOTS).
+ *        옮길 박의 합법성은 그 박 시작 상태로 미리 거른다 — 앞 박이면 원래 진행 상태 그대로라 정확히, 뒤 박이면 옮긴 행동의 효과와 무관한 거부(필수 박 충돌·잠금·퇴장·
+ *        손 닿음)만(나머지는 진행으로 확인).
+ *        change = { kind: 'move', toBeat } — 원래 박은 대기.
  *  - '고쳐짐'(셋 다 계산으로 확인):
  *    (i) 판정 없는 반사실(편집 첫 박 − 1 상태부터 T 까지, judge=false — 교대 판정은 늘 계산됨)에서 넣은·바꾼 행동이 모두 받아들여지고
  *        그 역할 교대가 T 이하에서 성공(handoverOk). 마지막 편집 박 뒤 원래 진행과 상태가 같아지면 T 에서 원래처럼 실패 — 일찍 '안 됨'.
@@ -2694,7 +3023,16 @@ export interface HandoverBlameOptions {
  *        원리: 의심은 두 진행 모두에 있는 누적 값이라 '편집이 만든 실패'인지 같은 박 값 비교로 계산해 가린다. 부위 큐·퇴장 뒤 큐 실패는 원래 진행에선 교대 실패에
  *        가려 판정되지 않은(교대 전이라 검사하지 않은) 것일 수 있어 가리지 않는다 — residual(G3 꼬리)로 예고만 한다.
  *        예산이 모자라 이어 가기를 끝까지 못 하면(residualExhausted) (iv) 는 확인하지 못한 채 (i)~(iii) 로 culprit — 처방 문구는 교대 성공만 단정한다.
+ *    10단계 [J1]: (iii)·(iv) 는 makeVerifier(probeWheelStart·phaseFixAt 와 같은 확인기)로 본다. 패널 실패 박 Fp = untilBeat 이하 원래 판정의 첫 실패 박.
+ *    [J4] Fp 박의 같은 박 동반 실패(원래 판정에도 Fp 에 있던 같은 사유·역할·배우 실패 — 그 역할을 쥔 배우의 막차 놓침 제외, 그 패널의 다른 항목)는 (iii)·(iv) 에서
+ *    새 실패로 세지 않는다 — 남으면 residual.coFailure = true 와 coFailures 로 알린다.
  *  - 첫 '고쳐짐' = culprit. 그 반사실을 T 뒤 untilBeat 까지 판정 진행으로 이어 가 처음 난 실패 = residual(예산이 모자라 멈추면 residualExhausted).
+ *    10단계 [J3]: 같은 항목의 값 후보(같은 계획 항목의 조정 주기·위상·설치·옮기기 칸, 같은 빈 칸에 넣는 조정 위상)는 묶음 — 그 묶음에서 처음 고쳐진 값이 나오면
+ *    묶음의 남은 값도 시험해 (1) 잔여 없음 > Fp 동반 실패뿐 > (2) 잔여 박이 가장 늦음 > (3) 먼저 시험 순으로 고른다. 잔여를 끝까지 보지 못한 값(예산 cut)이나
+ *    예산·한도로 시험하지 못한 값이 나오면 거기서 멈추고 그때까지 확인한 것 중에서 고른다. 빼기·가동 넣기·박 옮기기는 묶음 없이 처음 고쳐진 것.
+ *    [J2] 새 무리의 값 후보(연결 값·창에 닿는 칸, 같은 빈 칸에 넣는 연결·설치·옮기기)도 같은 묶음 규칙(묶음 열쇠 = 항목·빈 칸 + 행동 종류 + 무리).
+ *    [J2] 모든 새 후보도 (i)~(iv)·J4 를 똑같이 거친다(tryCand) — 다른 교대를 잃거나 새 실패·의심 앞당김을 만드는 편집은 처방하지 않는다.
+ *    X74(리허설 1, 7박 턱 조정 2·1): 주기 4(턱 최소 주기 4 의 배수)를 먼저 — 4·0 이 잔여 없이 고쳐 곧바로 culprit(2·0 은 10박 퇴장 뒤 큐 실패 잔여).
  *  - 한도: opts.maxSims(기본 24 — (i) 시험 수), opts.budget(패널 공유 예산 — (i)·(ii) 박 = structural, (iii)·residual 박 = judged). 단계마다
  *    그 단계의 최대 비용((i) (T − b + 1)·structural, (iii) (T − b + 1)·judged)이 남은 예산을 넘으면 그 후보를 건너뛴다(뒤 후보는 더 짧을 수 있어 계속 봄).
  *    culprit 없이 건너뛴 후보가 있으면 exhausted. (ii) 는 (i) 이 이미 진행한 박(같은 편집·같은 시작 상태)을 다시 진행하지 않는다(그 박은 예산도 쓰지 않음).
@@ -2727,12 +3065,19 @@ export function blameHandover(
   // H2: 남은 예산으로 가장 짧은 판정 확인(교대 박 − 1 ..교대 박)도 못 하면 대상 장치 계산부터 하지 않는다(exhausted)
   if (opts?.budget && !meter.can(2 * (W_S + W_J))) {
     meter.miss();
-    return { roleId, handoverBeat: T, actorId, devices: { ...EMPTY_DEVICES }, candidates: [], culprit: null, handoverOk: false, residual: null, residualExhausted: false, sims: 0, judgedSims: 0, simBeats: 0, judgedBeats: 0, exhausted: true, coFailures: [] };
+    return { roleId, handoverBeat: T, actorId, devices: { ...EMPTY_DEVICES }, candidateDevices: { ...EMPTY_DEVICES }, candidates: [], culprit: null, handoverOk: false, residual: null, residualExhausted: false, sims: 0, judgedSims: 0, simBeats: 0, judgedBeats: 0, exhausted: true, coFailures: [] };
   }
   const devices = phaseFreeDevices(level, plan, prevT, roleId, T, meter);
   const gset = setsOf(devices);
+  const role = ix.role.get(roleId)!;
+  // [J2] 후보 장치 C(R, T)(candidateDevicesOf — G ∪ 창 밖·신호 없는 장치 중 계획·그 배우 작업대·사전 배치가 대는 것)
+  const candDev = candidateDevicesOf(level, plan, prevT, roleId, T, devices, actorId);
+  const cAct = new Set(candDev.actuators);
+  const cWheels = new Set(candDev.wheels);
+  const holderBench = new Set<ToolId>(actorId ? ix.actor.get(actorId)?.workbench ?? [] : []);
   const build = stepBuilder(plan, sim);
-  const base = build(1, T, (a) => touchesDevices(a, gset)).sort((x, y) => y.beat - x.beat || x.entryIndex - y.entryIndex);
+  const byBeatDesc = (x: { beat: number; entryIndex: number }, y: { beat: number; entryIndex: number }) => y.beat - x.beat || x.entryIndex - y.entryIndex;
+  const base = build(1, T, (a) => touchesDevices(a, gset)).sort(byBeatDesc);
   const blank = (c: BlameStepCandidate, over: Partial<HandoverCandidate>): HandoverCandidate => ({
     ...c,
     tested: false,
@@ -2748,15 +3093,266 @@ export function blameHandover(
     raised: null,
     ...over,
   });
+  const lastI = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastI.set(keyOf(e.beat, e.actor), i));
+  const effective = (i: number): boolean => {
+    const e = plan.entries[i];
+    return !!e && !!e.action && Number.isInteger(e.beat) && e.beat >= 1 && lastI.get(keyOf(e.beat, e.actor)) === i;
+  };
+  const busy = (n: number, a: ActorId) => lastI.has(keyOf(n, a));
+  /** 그 박 보고서에서 계획 항목의 판정: 받아들여짐 true · 거부 사유 · 보고서 없음 null */
+  const verdict = (e: PlanEntry): true | RejectReason | null => {
+    const r = reports[e.beat - 1]?.actions.find((x) => x.actorId === e.actor && !x.auto);
+    if (!r) return null;
+    return r.ok ? true : r.reason ?? 'BAD_ACTION';
+  };
+  /** 항목 박 시작 상태의 대상 값(BlameBefore) */
+  const beforeOf = (e: { beat: number; action: Action }): BlameBefore => {
+    const st = states[e.beat - 1]!;
+    const wid = wheelTarget(e.action);
+    if (wid !== null) {
+      const w = st.wheels[wid];
+      return { kind: 'wheel', wheel: wid, period: w?.period ?? 0, phase: w?.phase ?? 0, running: w?.running ?? false };
+    }
+    const a = e.action;
+    const id = a.type === 'shift' ? a.actuator : a.type === 'install' ? a.tool : a.type === 'attach' ? a.actuator : '';
+    const cur = st.actuators[id];
+    return { kind: 'actuator', actuator: id, cell: cur ? { r: cur.cell.r, c: cur.cell.c } : null };
+  };
+  const stepOf = (i: number, action: Action = plan.entries[i]!.action): BlameStepCandidate => {
+    const e = plan.entries[i]!;
+    return { entryIndex: i, beat: e.beat, actor: e.actor, action, noop: false, tested: false, fixes: null, before: beforeOf(e) };
+  };
+  /**
+   * [J2] 동력 바퀴 선호 순서(원리 — R-6.2: 신호의 박자는 동력 바퀴의 조정·가동이 정한다): 그 역할을 쥔 배우가 T 전에 받아들여진 조정·가동으로 맞춘 바퀴
+   * (늦은 박부터 — 그 배우가 그 역할 장치를 돌리려고 준비한 바퀴) → G 의 바퀴 → level.wheels 순. 단 T 박 시작에 G 밖 작동기(다른 역할 장치 등)를 못·캠으로
+   * 돌리고 있는 바퀴는 맨 뒤로 — 바퀴 하나는 카운터 하나라 그 바퀴에 이 역할 장치를 더 걸면 두 장치가 한 박자를 나눠 써야 한다(9단계 topGap 1 의 '엉뚱한 바퀴').
+   */
+  const wheelPref: SourceId[] = [];
+  /** T 박 시작에 G 밖 작동기를 못·캠으로 돌리는 바퀴 */
+  const busyWheels = new Set(Object.values(prevT.signals).filter((sg) => sg.type !== 'latch' && !gset.actuators.has(sg.actuatorId)).map((sg) => sg.sourceId));
+  {
+    const add = (w: SourceId) => {
+      if (ix.wheel.has(w) && !busyWheels.has(w) && !wheelPref.includes(w)) wheelPref.push(w);
+    };
+    plan.entries
+      .map((e, i) => ({ e, i }))
+      .filter(({ e, i }) => effective(i) && e.beat < T && e.actor === actorId && (e.action.type === 'tune' || e.action.type === 'start') && verdict(e) === true)
+      .sort((x, y) => y.e.beat - x.e.beat || x.i - y.i)
+      .forEach(({ e }) => add((e.action as { wheel: SourceId }).wheel));
+    for (const w of devices.wheels) add(w);
+    for (const w of level.wheels) add(w.id);
+    for (const w of level.wheels) if (!wheelPref.includes(w.id)) wheelPref.push(w.id);
+  }
+  /**
+   * [J2] 항목이 후보 장치에 닿는가: 설치·옮기기 = 그 작동기 ∈ C, 연결 = 작동기 ∈ C 이거나 그 역할을 쥔 배우의 연결·그 배우 처음 작업대의 못·캠,
+   * 바퀴 행동(조정·가동·정지) = G 바퀴·후보 장치의 동력 바퀴.
+   */
+  const related = (e: { actor: ActorId; action: Action }): boolean => {
+    const a = e.action;
+    switch (a?.type) {
+      case 'install':
+        return cAct.has(a.tool);
+      case 'shift':
+        return cAct.has(a.actuator);
+      case 'attach':
+        return cAct.has(a.actuator) || e.actor === actorId || holderBench.has(a.tool);
+      case 'tune':
+      case 'start':
+      case 'stop':
+        return gset.wheels.has(a.wheel) || cWheels.has(a.wheel);
+      default:
+        return false;
+    }
+  };
+  /**
+   * [J2](a) 연결 값 바꾸기 후보(그 배우가 그 박 시작 상태에서 실제로 할 수 있는 것만 — validateAction): 도구·동력원·작동기 중 1~2칸만 바꾼 값(최대 ATTACH_VARIANTS).
+   *  - 쓸모 있는 값만: 못·캠이면 작동기 ∈ C(그 역할 교대를 맡을 장치), 래치면 작동기 ∉ C(R-6.3 래치는 한 번만 발화해 역할 장치를 돌리지 못하고, C 장치에 걸면
+   *    그 장치의 신호 자리를 막는다 — R-5.5). 그 밖의 조합은 이 교대를 고칠 수 없어 시험하지 않는다.
+   *  - 값 순서: 도구 = 지금 도구 → 그 배우 그 박 작업대의 못·캠(그 역할 배우 처음 작업대 것 먼저), 동력원 = 지금 → 동력 바퀴 선호 순(wheelPref),
+   *    작동기 = 지금 → C(G 먼저) → (래치일 때) C 밖 작동기(레벨 순).
+   *  - 칸 순서(원리 — 이미 맞는 칸은 두고 어긋난 칸을 먼저 바꾼다): 연결 작동기가 C 이고 못·캠이면 동력원 → 도구 → 작동기, C 장치에 래치를 걸었으면
+   *    도구 → 동력원 → 작동기, 작동기가 C 밖이면 작동기 → 동력원 → 도구. 정렬: 바꾼 칸 수 → 바꾼 칸 순위 합 → 각 칸 값 순서.
+   */
+  const attachVariants = (c: { beat: number; actor: ActorId; action: Action }): Array<{ action: Action; change: HandoverChange }> => {
+    const a = c.action;
+    const st = states[c.beat - 1];
+    if (a.type !== 'attach' || !st) return [];
+    const isLatch = (t: ToolId) => ix.tool.get(t)?.type === 'latch';
+    const wb = st.workbench[c.actor] ?? [];
+    const sigTools = level.tools.filter((t) => (t.type === 'nail' || t.type === 'cam') && t.id !== a.tool && wb.includes(t.id)).map((t) => t.id);
+    const tools = [a.tool, ...sigTools.filter((t) => holderBench.has(t)), ...sigTools.filter((t) => !holderBench.has(t))];
+    const sources = [a.source, ...wheelPref.filter((w) => w !== a.source)];
+    const others = level.tools.filter((t) => t.type === 'actuator' && t.id !== a.actuator && !cAct.has(t.id) && st.actuators[t.id]).map((t) => t.id);
+    const acts = [a.actuator, ...candDev.actuators.filter((x) => x !== a.actuator && st.actuators[x]), ...others];
+    const own = cAct.has(a.actuator);
+    const rank = !own ? { actuator: 0, source: 1, tool: 2 } : isLatch(a.tool) ? { tool: 0, source: 1, actuator: 2 } : { source: 0, tool: 1, actuator: 2 };
+    const out: Array<{ action: Action; change: HandoverChange; key: number[] }> = [];
+    tools.forEach((tool, ti) =>
+      sources.forEach((source, si) =>
+        acts.forEach((actuator, ai) => {
+          if (isLatch(tool) ? cAct.has(actuator) : !cAct.has(actuator)) return;
+          const changed = (['tool', 'source', 'actuator'] as const).filter((f) => ({ tool, source, actuator })[f] !== a[f]);
+          if (!changed.length || changed.length > 2) return;
+          const action: Action = { type: 'attach', tool, source, actuator };
+          if (!validateAction(level, st, c.actor, action, c.beat).ok) return;
+          const idx = { tool: ti, source: si, actuator: ai };
+          const order = (['tool', 'source', 'actuator'] as const).slice().sort((x, y) => rank[x] - rank[y]);
+          out.push({
+            action,
+            change: { kind: 'attach', tool, source, actuator, changed: order.filter((f) => changed.includes(f)) },
+            key: [changed.length, changed.reduce((sum, f) => sum + rank[f], 0), ...order.map((f) => idx[f])],
+          });
+        }),
+      ),
+    );
+    out.sort((x, y) => {
+      for (let k = 0; k < x.key.length; k++) if (x.key[k] !== y.key[k]) return x.key[k]! - y.key[k]!;
+      return 0;
+    });
+    return out.slice(0, ATTACH_VARIANTS).map(({ action, change }) => ({ action, change }));
+  };
+  /** 부위 정본 칸(역할 소품 칸 — canonFirst 기준) */
+  const canon: CellRef = ix.part.get(role.partId)?.cell ?? role.post;
+  /**
+   * [J2](b) 설치·옮기기 칸 바꾸기(그 배우가 그 박 시작 상태에서 놓을·옮길 수 있는 칸 — legalActions): 그 장치 그림자가 그 역할 창에 닿을 수 있는 칸
+   * (deviceWindowCells)을 정본 열 먼저(canonFirst — R-2.3) 앞에, windowOnly 가 아니면 나머지 칸을 지금 칸에서 가까운 순으로 뒤에. 최대 CELL_VARIANTS 개.
+   */
+  const cellVariants = (c: { beat: number; actor: ActorId; action: Action }, windowOnly: boolean): Array<{ action: Action; change: HandoverChange }> => {
+    const a = c.action;
+    const st = states[c.beat - 1];
+    if ((a.type !== 'install' && a.type !== 'shift') || !st) return [];
+    const id = a.type === 'install' ? a.tool : a.actuator;
+    const legal = legalActions(level, st, c.actor, c.beat)
+      .filter((x): x is Extract<Action, { type: 'install' | 'shift' }> => x.type === a.type && (x.type === 'install' ? x.tool : x.actuator) === id)
+      .map((x) => x.cell)
+      .filter((x) => !(x.r === a.cell.r && x.c === a.cell.c));
+    const win = deviceWindowCells(level, id, role.partId);
+    const inWin = (x: CellRef) => win.some((w) => w.r === x.r && w.c === x.c);
+    const cells = [...canonFirst(legal.filter(inWin), canon, a.cell), ...(windowOnly ? [] : nearFirst(legal.filter((x) => !inWin(x)), a.cell))];
+    return cells
+      .slice(0, CELL_VARIANTS)
+      .map((cell) => ({ action: { ...a, cell }, change: a.type === 'install' ? { kind: 'install' as const, cell } : { kind: 'shift' as const, cell } }));
+  };
+  /** 같은 배우의 교대 전 빈 박(b' < T, 무대에 있음) — 원래 박에서 가까운 순(같으면 늦은 박 먼저), pre 통과만, 최대 MOVE_SLOTS 개 */
+  const moveSlots = (e: PlanEntry, pre: (n: number) => boolean): number[] => {
+    const out: number[] = [];
+    const ds: number[] = [];
+    for (let n = 1; n < T; n++) if (n !== e.beat && !busy(n, e.actor) && states[n - 1]?.actors[e.actor]?.cell) ds.push(n);
+    ds.sort((x, y) => Math.abs(x - e.beat) - Math.abs(y - e.beat) || y - x);
+    for (const n of ds) {
+      if (out.length >= MOVE_SLOTS) break;
+      if (pre(n)) out.push(n);
+    }
+    return out;
+  };
   const cands: HandoverCandidate[] = [];
-  for (const c of base) {
-    cands.push(blank(c, { removed: true, fixes: c.noop ? false : null }));
-    for (const v of valueVariants(level, states, c, roleId)) cands.push(blank(c, { noop: false, action: v.action, change: v.change }));
+  const head: HandoverCandidate[] = [];
+  /**
+   * [J2] 그 역할의 항목인가: 그 역할을 쥔 배우의 장치·연결(처음 작업대 작동기 · 그 배우의 연결 · 그 배우 작업대 못·캠 — 그 역할을 넘기라고 준 도구, R-10 작업대)과
+   * 사전 배치 장치(주인 없음). 다른 배우 작업대 장치·그 배우의 연결은 그 배우 역할의 교대 장치라, 그 값이 틀렸으면 그 역할 교대가 따로 실패해 자기 항목으로 짚인다 —
+   * (0)·(3b) 에서 이 교대의 '단일 실수' 후보로 보지 않는다(G 에 닿는 항목은 (0)·(1) 에서 늘 본다). 그 장치를 빌리는 편집은 그 역할 교대를 깨뜨려 (ii) 에 걸린다.
+   */
+  const preIds = new Set(level.preinstalled.filter((q) => !q.fixed).map((q) => q.toolId));
+  const own3 = (x: { actor: ActorId; action: Action }): boolean => {
+    const a = x.action;
+    if (a.type === 'install') return holderBench.has(a.tool) || preIds.has(a.tool);
+    if (a.type === 'shift') return holderBench.has(a.actuator) || preIds.has(a.actuator);
+    if (a.type === 'attach') return holderBench.has(a.actuator) || preIds.has(a.actuator) || x.actor === actorId || holderBench.has(a.tool);
+    return x.actor === actorId;
+  };
+  // (0) 거부된 항목: 그 배우가 그 박에 할 수 있는 값으로 바꾸기 · 빈 박으로 옮기기(거부된 행동은 대기라 원래 진행 상태 그대로 — 옮길 박에서 합법성 미리 확인)
+  {
+    const rej = plan.entries
+      .map((e, i) => ({ e, i }))
+      .filter(({ e, i }) => effective(i) && e.beat < T && BLAME_KINDS.has(e.action.type) && related(e) && (own3(e) || touchesDevices(e.action, gset)) && states[e.beat - 1] && typeof verdict(e) === 'string')
+      .sort((x, y) => y.e.beat - x.e.beat || x.i - y.i);
+    for (const { e, i } of rej) {
+      const reason = verdict(e) as RejectReason;
+      const sc = stepOf(i);
+      const st = states[e.beat - 1]!;
+      const a = e.action;
+      const vs =
+        a.type === 'attach'
+          ? attachVariants(e)
+          : a.type === 'install' || a.type === 'shift'
+            ? cellVariants(e, !gset.actuators.has(a.type === 'install' ? a.tool : a.actuator))
+            : a.type === 'tune'
+              ? valueVariants(level, states, sc, roleId).filter((v) => validateAction(level, st, e.actor, v.action, e.beat).ok)
+              : [];
+      // 캠 주기 불일치(R-5.5 캠 주기 = 바퀴 주기)로 거부된 연결: 어긋난 것은 그 바퀴 주기이므로 연결 박 전 그 바퀴의 마지막 받아들여진 조정을
+      // 캠 주기로 바꾸는 값(위상 오름차순)을 연결 값 바꾸기보다 먼저 — 그런 조정이 없으면 연결 박 전 가장 늦은 합법 빈 칸에 캠 주기 조정을 넣는다
+      if (a.type === 'attach' && reason === 'CAM_PERIOD_MISMATCH') {
+        const cam = ix.tool.get(a.tool);
+        const P = cam?.type === 'cam' ? cam.period : 0;
+        const tn = plan.entries
+          .map((x, j) => ({ x, j }))
+          .filter(({ x, j }) => effective(j) && x.beat < e.beat && x.action.type === 'tune' && x.action.wheel === a.source && verdict(x) === true)
+          .sort((u, v) => v.x.beat - u.x.beat || v.j - u.j)[0];
+        if (P > 0 && tn) {
+          const tsc = stepOf(tn.j);
+          for (let p = 0; p < P; p++) {
+            const action: Action = { type: 'tune', wheel: a.source, period: P, phase: p };
+            if (validateAction(level, states[tn.x.beat - 1]!, tn.x.actor, action, tn.x.beat).ok)
+              head.push(blank(tsc, { action, change: { kind: 'tune', period: P, phase: p }, group: 'rejected' }));
+          }
+        } else if (P > 0) {
+          const w = ix.wheel.get(a.source);
+          let k = 0;
+          for (let n = e.beat - 1; n >= 1 && k < INSERT_SLOTS && w; n--) {
+            const stn = states[n - 1];
+            if (!stn) continue;
+            for (const y of [...(actorId ? [actorId] : []), ...level.actors.map((q) => q.id).filter((q) => q !== actorId)]) {
+              if (k >= INSERT_SLOTS) break;
+              const cell = stn.actors[y]?.cell;
+              if (!cell || busy(n, y) || chebyshev(cell, w.cell) > REACH) continue;
+              const ws = stn.wheels[a.source]!;
+              const opts = [...Array(P).keys()].map((p): Action => ({ type: 'tune', wheel: a.source, period: P, phase: p })).filter((x) => validateAction(level, stn, y, x, n).ok);
+              if (!opts.length) continue;
+              k++;
+              const before: BlameBefore = { kind: 'wheel', wheel: a.source, period: ws.period, phase: ws.phase, running: ws.running };
+              for (const action of opts)
+                head.push(
+                  blank(
+                    { entryIndex: -1, beat: n, actor: y, action, noop: false, tested: false, fixes: null, before },
+                    { inserted: true, change: { kind: 'tune', period: P, phase: (action as { phase: number }).phase }, group: 'rejected' },
+                  ),
+                );
+            }
+          }
+        }
+      }
+      for (const v of vs) head.push(blank(sc, { action: v.action, change: v.change, group: 'rejected', rejectedReason: reason }));
+      for (const n of moveSlots(e, (n) => validateAction(level, states[n - 1]!, e.actor, a, n).ok))
+        head.push(blank(sc, { change: { kind: 'move', toBeat: n }, group: 'rejected', rejectedReason: reason }));
+    }
+  }
+  // (1) G 에 닿는 받아들여진 항목: 빼기 → 값 바꾸기(조정·설치·옮기기 — 9단계).
+  // [J2] 의심스러운 연결 먼저(1a): G 장치를 건 연결 중 동력 바퀴가 (가) T 박 시작에 G 밖 작동기(다른 역할 장치 등)도 못·캠으로 돌리고 있거나(공유 바퀴)
+  // (나) 그 역할을 쥔 배우가 T 전에 조정·가동으로 맞춘 바퀴가 있는데 그 어느 것도 아닌 것 — 빼기 → 연결 값 바꾸기([J2](a))를 맨 앞에서 시험한다.
+  // 근거(R-6.2·R-6.3): 바퀴 하나는 카운터 하나 — 공유 바퀴의 조정·가동을 이 역할에 맞추면 다른 장치의 박자가 함께 바뀌고(9단계 검토관 topGap 1: 해법 A 2박 못을
+  // 날개 바퀴에 → 날개 바퀴 조정을 바꾸면 8박 턱은 되지만 날개 박자를 잃음), 그 배우가 맞춘 바퀴와 다른 바퀴에 건 연결은 그 배우 자신의 조정과 어긋난다.
+  // 그 밖의 G 연결(그 배우가 맞춘 바퀴에 혼자 걸린 연결)의 값 바꾸기는 9단계 후보·멈춘 바퀴 가동 뒤(3)로 미룬다 — 일관된 연결은 마지막에 의심한다.
+  const shared = new Set(devices.wheels.filter((w) => busyWheels.has(w)));
+  const prepared = new Set(
+    plan.entries
+      .filter((e, i) => effective(i) && e.beat < T && e.actor === actorId && (e.action.type === 'tune' || e.action.type === 'start') && verdict(e) === true)
+      .map((e) => (e.action as { wheel: SourceId }).wheel),
+  );
+  const suspectLink = (c: BlameStepCandidate) => c.action.type === 'attach' && (shared.has(c.action.source) || (prepared.size > 0 && !prepared.has(c.action.source)));
+  const laterLinks: HandoverCandidate[] = [];
+  for (const c of [...base.filter(suspectLink), ...base.filter((x) => !suspectLink(x))]) {
+    head.push(blank(c, { removed: true, fixes: c.noop ? false : null, group: 'device' }));
+    for (const v of valueVariants(level, states, c, roleId)) head.push(blank(c, { noop: false, action: v.action, change: v.change, group: 'device' }));
+    // 일관된 연결(3a)은 한 칸만 바꾼 값만 — 그 배우가 맞춘 바퀴에 혼자 걸린 연결의 두 칸이 함께 틀린 '단일 실수'는 드물다
+    const av = attachVariants(c)
+      .filter((v) => suspectLink(c) || (v.change.kind === 'attach' && v.change.changed.length === 1))
+      .map((v) => blank(c, { noop: false, action: v.action, change: v.change, group: suspectLink(c) ? 'device' : 'link' }));
+    if (suspectLink(c)) head.push(...av);
+    else laterLinks.push(...av);
   }
   // (2) 넣기: T 전 조정이 없는 대상 바퀴
   {
-    const lastI = new Map<string, number>();
-    plan.entries.forEach((e, i) => lastI.set(keyOf(e.beat, e.actor), i));
     for (const w of level.wheels) {
       if (!gset.wheels.has(w.id)) continue;
       if (base.some((c) => c.action.type === 'tune' && c.action.wheel === w.id)) continue;
@@ -2770,21 +3366,167 @@ export function blameHandover(
         for (const ac of order) {
           if (k >= INSERT_SLOTS) break;
           const cell = st.actors[ac.id]?.cell;
-          if (!cell || lastI.has(keyOf(n, ac.id)) || chebyshev(cell, w.cell) > REACH) continue;
+          if (!cell || busy(n, ac.id) || chebyshev(cell, w.cell) > REACH) continue;
           if (!validateAction(level, st, ac.id, { type: 'tune', wheel: w.id, period: ws.period, phase: (ws.phase + 1) % ws.period }, n).ok) continue;
           k++;
           const before: BlameBefore = { kind: 'wheel', wheel: w.id, period: ws.period, phase: ws.phase, running: ws.running };
-          for (let p = 0; p < ws.period; p++) {
-            if (p === ws.phase) continue;
-            const action: Action = { type: 'tune', wheel: w.id, period: ws.period, phase: p };
-            cands.push(blank({ entryIndex: -1, beat: n, actor: ac.id, action, noop: false, tested: false, fixes: null, before }, { inserted: true, change: { kind: 'tune', period: ws.period, phase: p } }));
-          }
+          // 10단계 [J3·J2]: 지금 주기의 다른 위상(9단계) 뒤에 다른 허용 주기의 위상도(tunePeriodOrder — 그 역할 필수 박 최소 주기의 배수 먼저) — 빠뜨린 조정이 주기 조정일 때
+          for (const P of tunePeriodOrder(level, w.id, ws.period, roleId))
+            for (let p = 0; p < P; p++) {
+              if (P === ws.period && p === ws.phase) continue;
+              const action: Action = { type: 'tune', wheel: w.id, period: P, phase: p };
+              if (P !== ws.period && !validateAction(level, st, ac.id, action, n).ok) continue;
+              head.push(
+                blank({ entryIndex: -1, beat: n, actor: ac.id, action, noop: false, tested: false, fixes: null, before }, { inserted: true, change: { kind: 'tune', period: P, phase: p }, group: 'insertTune' }),
+              );
+            }
         }
       }
     }
   }
-  // (3) 멈춘 대상 바퀴: probeWheelStart 결과 재사용 — 필요할 때(앞 후보로 못 찾았을 때) 계산
+  // (3) G 밖 후보 장치에 닿는 받아들여진 그 역할 항목(own3): 설치·옮기기 칸을 창에 닿는 칸으로([J2](b)) · 연결 값 바꾸기([J2](a)).
+  // 순서: 자리가 틀린 장치(T 박 시작 칸이 어느 자세로도 창에 닿지 않는 칸 — deviceWindowCells 밖: R-5.8 D ∩ W 에 들 수 없으니 연결·박자보다 자리가 먼저)의 설치·옮기기 먼저,
+  // 그다음 나머지(각각 박 내림차순). 일관된 연결(작동기 ∈ C, 그 배우가 맞춘 바퀴, 공유 아님)은 한 칸만 바꾼 값만.
+  const offWindow = (id: ToolId): boolean => {
+    const at = prevT.actuators[id];
+    return !!at && !deviceWindowCells(level, id, role.partId).some((w) => w.r === at.cell.r && w.c === at.cell.c);
+  };
+  const posFirst = (x: BlameStepCandidate): number => ((x.action.type === 'install' && offWindow(x.action.tool)) || (x.action.type === 'shift' && offWindow(x.action.actuator)) ? 0 : 1);
+  const tail: HandoverCandidate[] = [...laterLinks];
+  for (const c of build(1, T, (a) => !touchesDevices(a, gset))
+    .filter((x) => related(x) && own3(x))
+    .sort((x, y) => posFirst(x) - posFirst(y) || byBeatDesc(x, y))) {
+    const a = c.action;
+    const consistent = a.type === 'attach' && cAct.has(a.actuator) && !busyWheels.has(a.source) && (prepared.size === 0 || prepared.has(a.source));
+    const vs = a.type === 'attach' ? attachVariants(c).filter((v) => !consistent || (v.change.kind === 'attach' && v.change.changed.length === 1)) : a.type === 'install' || a.type === 'shift' ? cellVariants(c, true) : [];
+    for (const v of vs) tail.push(blank(c, { noop: false, action: v.action, change: v.change, group: 'outside' }));
+  }
+  // (4) 빠진 행동 넣기([J2](c)) — 교대 전 가장 늦은 합법 빈 칸(박 내림차순, 그 역할을 쥔 배우 먼저 → 레벨 배우 순) 최대 INSERT_SLOTS 곳
+  {
+    const actorOrder = [...(actorId ? [actorId] : []), ...level.actors.map((a) => a.id).filter((a) => a !== actorId)];
+    const nearPart = (cells: CellRef[]) => canonFirst(cells, canon, null);
+    const slotsFor = (hi: number, each: (n: number, y: ActorId, st: SimState) => HandoverCandidate[]): HandoverCandidate[] => {
+      const out: HandoverCandidate[] = [];
+      let k = 0;
+      for (let n = hi - 1; n >= 1 && k < INSERT_SLOTS; n--) {
+        const st = states[n - 1];
+        if (!st) continue;
+        for (const y of actorOrder) {
+          if (k >= INSERT_SLOTS) break;
+          if (busy(n, y) || !st.actors[y]?.cell) continue;
+          const got = each(n, y, st);
+          if (!got.length) continue;
+          k++;
+          out.push(...got);
+        }
+      }
+      return out;
+    };
+    // (4a) 빠진 설치: T 전 계획 항목(연결·옮기기)이 쓰는데 T 박 시작에 없는 후보 장치 — 그 항목들 첫 박 전 빈 칸에 창에 닿는 칸(부위 정본 칸 가까운 순)으로 설치
+    for (const id of candDev.actuators) {
+      if (prevT.actuators[id]) continue;
+      const refs = plan.entries.filter((e, i) => effective(i) && e.beat < T && ((e.action.type === 'attach' && e.action.actuator === id) || (e.action.type === 'shift' && e.action.actuator === id)));
+      if (!refs.length) continue;
+      const f = Math.min(...refs.map((e) => e.beat));
+      const win = deviceWindowCells(level, id, role.partId);
+      tail.push(
+        ...slotsFor(f, (n, y, st) => {
+          if (!(st.workbench[y] ?? []).includes(id)) return [];
+          const cells = legalActions(level, st, y, n)
+            .filter((x): x is Extract<Action, { type: 'install' }> => x.type === 'install' && x.tool === id)
+            .map((x) => x.cell)
+            .filter((x) => win.some((w) => w.r === x.r && w.c === x.c));
+          return nearPart(cells)
+            .slice(0, INSERT_CELLS)
+            .map((cell) =>
+              blank(
+                { entryIndex: -1, beat: n, actor: y, action: { type: 'install', tool: id, cell }, noop: false, tested: false, fixes: null, before: { kind: 'actuator', actuator: id, cell: null } },
+                { inserted: true, change: { kind: 'install', cell }, group: 'insert' },
+              ),
+            );
+        }),
+      );
+    }
+    // (4b) 빠진 연결: T 박 시작에 신호가 하나도 없는 후보 장치 — 교대 전 빈 칸에 못·캠 연결(도구 = 그 배우 그 박 작업대의 못·캠, 그 역할 배우 것 먼저 · 동력원 wheelPref 순)
+    for (const id of candDev.actuators) {
+      const cur = prevT.actuators[id];
+      if (!cur || cur.fixed || Object.values(prevT.signals).some((s) => s.actuatorId === id)) continue;
+      tail.push(
+        ...slotsFor(T, (n, y, st) => {
+          if (!st.actuators[id]) return [];
+          const wb = st.workbench[y] ?? [];
+          const sig = level.tools.filter((t) => (t.type === 'nail' || t.type === 'cam') && wb.includes(t.id)).map((t) => t.id);
+          const tools = [...sig.filter((t) => holderBench.has(t)), ...sig.filter((t) => !holderBench.has(t))];
+          const out: HandoverCandidate[] = [];
+          for (const tool of tools)
+            for (const source of wheelPref) {
+              if (out.length >= INSERT_OPTIONS) break;
+              const action: Action = { type: 'attach', tool, source, actuator: id };
+              if (!validateAction(level, st, y, action, n).ok) continue;
+              out.push(
+                blank(
+                  { entryIndex: -1, beat: n, actor: y, action, noop: false, tested: false, fixes: null, before: { kind: 'actuator', actuator: id, cell: { r: st.actuators[id]!.cell.r, c: st.actuators[id]!.cell.c } } },
+                  { inserted: true, change: { kind: 'attach', tool, source, actuator: id, changed: [] }, group: 'insert' },
+                ),
+              );
+            }
+          return out;
+        }),
+      );
+    }
+    // (4c) 빠진 옮기기: 사전 배치된 후보 장치인데 T 전 받아들여진 설치·옮기기 항목이 없는 것 — 교대 전 빈 칸에 창에 닿는 칸(지금 칸 가까운 순)으로 옮기기
+    for (const id of candDev.actuators) {
+      const cur = prevT.actuators[id];
+      if (!cur || cur.fixed || !cur.preinstalled) continue;
+      if (plan.entries.some((e, i) => effective(i) && e.beat < T && ((e.action.type === 'shift' && e.action.actuator === id) || (e.action.type === 'install' && e.action.tool === id)) && verdict(e) === true)) continue;
+      const win = deviceWindowCells(level, id, role.partId);
+      tail.push(
+        ...slotsFor(T, (n, y, st) => {
+          const here = st.actuators[id];
+          if (!here) return [];
+          const cells = legalActions(level, st, y, n)
+            .filter((x): x is Extract<Action, { type: 'shift' }> => x.type === 'shift' && x.actuator === id)
+            .map((x) => x.cell)
+            .filter((x) => win.some((w) => w.r === x.r && w.c === x.c));
+          return canonFirst(cells, canon, here.cell)
+            .slice(0, INSERT_CELLS)
+            .map((cell) =>
+              blank(
+                { entryIndex: -1, beat: n, actor: y, action: { type: 'shift', actuator: id, cell }, noop: false, tested: false, fixes: null, before: { kind: 'actuator', actuator: id, cell: { r: here.cell.r, c: here.cell.c } } },
+                { inserted: true, change: { kind: 'shift', cell }, group: 'insert' },
+              ),
+            );
+        }),
+      );
+    }
+  }
+  cands.push(...head);
+  // (5) 멈춘 대상 바퀴: probeWheelStart 결과 재사용 — 필요할 때(앞 후보로 못 찾았을 때) 계산
   const stopped = level.wheels.filter((w) => gset.wheels.has(w.id) && prevT.wheels[w.id] && !prevT.wheels[w.id]!.running).map((w) => w.id);
+  /**
+   * (6) [J2](d) 박 옮기기(예산이 남을 때만 — 앞 무리로 못 찾았을 때): G·후보 장치에 닿는 받아들여진 항목을 같은 배우의 교대 전 빈 박으로.
+   * 항목 순서: 교대 박 뒤로 밀린 것(T 이상, 이른 박부터 — 너무 늦어 교대를 돕지 못함) → 교대 전 항목(박 내림차순). 옮길 박은 원래 박에서 가까운 순.
+   */
+  const moveCands = (): HandoverCandidate[] => {
+    const out: HandoverCandidate[] = [];
+    const ents = plan.entries
+      .map((e, i) => ({ e, i }))
+      .filter(({ e, i }) => effective(i) && e.beat <= untilBeat && BLAME_KINDS.has(e.action.type) && (touchesDevices(e.action, gset) || related(e)) && verdict(e) === true)
+      .sort((x, y) => (x.e.beat >= T ? 0 : 1) - (y.e.beat >= T ? 0 : 1) || (x.e.beat >= T ? x.e.beat - y.e.beat : y.e.beat - x.e.beat) || x.i - y.i);
+    // 원래 박보다 앞 박으로 옮기면 그 박 시작 상태는 원래 진행과 같다 — 합법성을 미리 확인. 뒤 박은 옮긴 행동이 아직 안 된 상태라 정확히 알 수 없어
+    // 그 행동의 효과와 무관한 거부(필수 박 충돌·잠금·퇴장 — 배우 상태, 손 닿음 — 장치 행동은 배우 자리를 바꾸지 않음)만 미리 거른다(나머지는 진행으로 확인)
+    const MOVE_STATIC: ReadonlySet<string> = new Set(['REQUIRED_BEAT_CONFLICT', 'LOCKED', 'EXITED', 'OUT_OF_REACH']);
+    const movable = (e: PlanEntry, n: number): boolean => {
+      const v = validateAction(level, states[n - 1]!, e.actor, e.action, n);
+      return v.ok || (n > e.beat && !MOVE_STATIC.has(v.reason ?? ''));
+    };
+    for (const { e, i } of ents) {
+      if (!states[e.beat - 1]) continue;
+      for (const n of moveSlots(e, (n) => movable(e, n)))
+        out.push(blank(stepOf(i), { change: { kind: 'move', toBeat: n }, group: 'move' }));
+    }
+    return out;
+  };
 
   const verifier = makeVerifier(level, sim, idx, untilBeat);
   /** 이 지목의 대상 실패 = 그 역할을 쥔 배우의 막차 놓침(패널 박에 다시 나면 동반 실패가 아니라 잔여) */
@@ -2793,6 +3535,8 @@ export function blameHandover(
   let guard: HandoverGuard | null = null;
   const guardOf = () => (guard ??= handoverGuard(level, plan, sim, idx, meter));
   const editOf = (c: HandoverCandidate): PlanEdit => {
+    // [J2](d) 박 옮기기: 원래 (박, 배우) 항목을 빼고 같은 배우의 toBeat 박에 같은 행동
+    if (c.change?.kind === 'move') return { drop: [{ beat: c.beat, actor: c.actor }], put: [{ beat: c.change.toBeat, actor: c.actor, action: c.action }] };
     const put: Array<{ beat: number; actor: ActorId; action: Action }> = [];
     if (!c.removed) put.push({ beat: c.beat, actor: c.actor, action: c.action });
     if (c.alsoStart) put.push({ beat: c.alsoStart.beat, actor: c.alsoStart.actor, action: { type: 'start', wheel: (c.action as { wheel: SourceId }).wheel } });
@@ -2905,7 +3649,9 @@ export function blameHandover(
    * 잔여 없음 > Fp 동반 실패뿐 > 잔여 박이 가장 늦음 > 먼저 시험 순으로 고른다. 빼기·가동 넣기(alsoStart 포함)는 묶음 없이 처음 고쳐진 것.
    */
   const itemKey = (c: HandoverCandidate): string | null =>
-    !c.removed && c.change && c.change.kind !== 'start' && !c.alsoStart ? `${c.inserted ? 'ins' : c.entryIndex}|${c.beat}|${c.actor}` : null;
+    !c.removed && c.change && c.change.kind !== 'start' && c.change.kind !== 'move' && !c.alsoStart
+      ? `${c.inserted ? `ins:${c.action.type}` : c.entryIndex}|${c.beat}|${c.actor}|${c.group ?? ''}`
+      : null;
   /** 지목을 고르는 시험 루프(시험 순서 = list 순서). 고른 것이 있으면 culprit·residual·동반 실패를 채움 */
   const runList = (list: readonly HandoverCandidate[]): void => {
     let best: { c: HandoverCandidate; v: VerifyRun } | null = null;
@@ -2931,7 +3677,7 @@ export function blameHandover(
       coFailures = best.v.coFailures;
     }
   };
-  runList(cands);
+  runList(head);
   if (!culprit) {
     for (const w of stopped) {
       let p: WheelStartProbe | null | undefined = opts?.wheelStart;
@@ -2946,7 +3692,7 @@ export function blameHandover(
         extra.push(
           blank(
             { entryIndex: -1, beat: p.start.beat, actor: p.start.actor, action: { type: 'start', wheel: w }, noop: false, tested: false, fixes: null, before: { kind: 'wheel', wheel: w, period: ws.period, phase: ws.phase, running: ws.running } },
-            { inserted: true, change: { kind: 'start' } },
+            { inserted: true, change: { kind: 'start' }, group: 'wheelStart' },
           ),
         );
       } else if (p.retune) {
@@ -2956,7 +3702,7 @@ export function blameHandover(
         extra.push(
           blank(
             { entryIndex: rt.entryIndex, beat: rt.beat, actor: rt.actor, action: { ...orig, period: rt.period, phase: rt.phase }, noop: false, tested: false, fixes: null, before: { kind: 'wheel', wheel: w, period: ws.period, phase: ws.phase, running: ws.running } },
-            { change: { kind: 'tune', period: rt.period, phase: rt.phase }, alsoStart: rt.start },
+            { change: { kind: 'tune', period: rt.period, phase: rt.phase }, alsoStart: rt.start, group: 'wheelStart' },
           ),
         );
       }
@@ -2978,12 +3724,24 @@ export function blameHandover(
       if (culprit) break;
     }
   }
+  // (3)·(4) [J2] G 밖 후보 장치·일관된 G 연결의 값 바꾸기, 빠진 설치·연결·옮기기 넣기 — 9단계 후보·멈춘 바퀴 가동으로 못 찾았을 때
+  if (!culprit) {
+    cands.push(...tail);
+    runList(tail);
+  }
+  // (6) [J2](d) 박 옮기기 — 앞 무리로 못 찾았고 예산이 남을 때만(시험마다 tryCand 가 최대 비용을 미리 확인 — 모자라면 건너뛰고 exhausted)
+  if (!culprit) {
+    const mv = moveCands();
+    cands.push(...mv);
+    runList(mv);
+  }
   if (culprit) exhausted = false;
   return {
     roleId,
     handoverBeat: T,
     actorId,
     devices,
+    candidateDevices: candDev,
     candidates: cands,
     culprit,
     handoverOk: !!culprit,

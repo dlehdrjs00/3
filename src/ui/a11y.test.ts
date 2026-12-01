@@ -24,6 +24,7 @@ import {
   failPanelStale,
   failPanelStaleReason,
   fillFocusMove,
+  fillKeepFocusVisible,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
   menuKeysText,
@@ -544,6 +545,21 @@ describe('10단계 J7 실패 패널 먼저 표시·줄 나중 채움(초점·알
     expect(fillFocusMove(true, 'row')).toBe(true);
     expect(fillFocusMove(true, null)).toBe(false);
     for (const b of [0, 1, 'row', null] as const) expect(fillFocusMove(false, b)).toBe(false);
+  });
+
+  it('fillKeepFocusVisible: 채우기 전에 패널 안 버튼으로 옮겨 둔 초점만 보이게(패널 자체·패널 밖이면 패널 스크롤을 건드리지 않음)', () => {
+    // 껍데기에서 Tab → '⏮ 직전 박'(패널 안): 줄이 끼어 밀려도 초점 요소가 가려지지 않게
+    expect(fillKeepFocusVisible(false, true)).toBe(true);
+    // 초점이 패널 자체: 첫 버튼으로 옮길 차례(fillFocusMove) — 스크롤하지 않음(첫 고칠 것이 보이는 scrollTop 0 유지)
+    expect(fillKeepFocusVisible(true, true)).toBe(false);
+    // 초점이 패널 밖(뒤 화면으로 Tab·클릭): 패널을 건드리지 않음
+    expect(fillKeepFocusVisible(false, false)).toBe(false);
+    // 패널 자체와 패널 밖을 함께 만족하는 경우는 없지만, 있어도 하지 않음
+    expect(fillKeepFocusVisible(true, false)).toBe(false);
+    // 두 판단은 함께 참이 되지 않는다(초점을 옮기거나, 보이게 하거나, 아무것도 안 하거나)
+    for (const onCard of [true, false]) for (const inCard of [true, false]) for (const b of [0, 'row', null] as const) {
+      expect(fillFocusMove(onCard, b) && fillKeepFocusVisible(onCard, inCard)).toBe(false);
+    }
   });
 
   it('diagReadyText: 그 항목의 첫 표시 줄(첫 고칠 것, 없으면 첫 원인)', () => {

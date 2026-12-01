@@ -474,6 +474,15 @@ export function fillFocusMove(focusOnCard: boolean, button: number | 'row' | nul
 }
 
 /**
+ * 줄을 채운 뒤 초점 요소를 패널 안에서 보이게 스크롤할까(10단계 J7): 채우기 전에 사용자가 Tab·클릭으로 패널 안 버튼(예: 껍데기의 '⏮ 직전 박')으로
+ * 옮겨 두었으면, 줄이 그 위에 끼어 버튼이 패널 스크롤 밖(아래)으로 밀릴 수 있다 — 초점 요소가 가려지지 않게 그 버튼만 가장 가깝게 보이게(초점은 그대로).
+ * 초점이 패널 자체(곧 첫 버튼으로 옮김)이거나 패널 밖(뒤 화면)이면 하지 않는다 — 패널 스크롤은 그대로 0(첫 고칠 것이 보임, O-16).
+ */
+export function fillKeepFocusVisible(focusOnCard: boolean, focusInCard: boolean): boolean {
+  return !focusOnCard && focusInCard;
+}
+
+/**
  * 줄을 채운 뒤 #sr-live 한 번(10단계 J7): 패널을 열 때 첫 줄이 아직 대기였으면(그래서 alertdialog 를 열 때 읽히지 않았으면)
  * 그 항목의 첫 표시 줄(diagDisplayOrder — 첫 고칠 것, 없으면 첫 원인)을 '고칠 것: …' / '원인: …'으로. 줄이 없으면 ''(알리지 않음).
  * 화면의 '고칠 것'·'원인' 표시(dmark)는 aria-hidden 이라 알림 머리말로 붙인다.
