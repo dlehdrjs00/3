@@ -3,6 +3,8 @@
  * 계산은 순수 함수로 두어 단위 테스트(ux.test.ts)가 화면 없이 확인한다.
  */
 import { josa } from '../core/messages';
+import { normalizePlan } from '../core/plan';
+import type { Plan } from '../core/types';
 
 /** 타임라인 격자(0 줄 = 박 머리 칸, 1..rows-1 = 배우 줄)에서 키 하나로 옮겨 갈 칸. 해당 없는 키는 null. */
 export function gridMove(key: string, row: number, beat: number, rows: number, total: number): { row: number; beat: number } | null {
@@ -548,3 +550,161 @@ export function diagResponseValid(lines: unknown, expected: number): boolean {
       ),
   );
 }
+
+// ───────────────────────────── 12단계 L7: 미리 진단·Worker 복구 ─────────────────────────────
+
+/**
+ * '계속 보기'로 받아들인 실패의 키(사유·배우) — play.ts afterBeat 가 같은 실패에서 다시 멈추지 않게 쓰는 키와 같다.
+ * 미리 진단(Worker)도 같은 키로 '다음에 패널이 뜨는 박'을 고른다(panelStops·nextPanel).
+ */
+export function failAckKey(f: { reason: string; actorId?: string | null }): string {
+  return `${f.reason}:${f.actorId ?? ''}`;
+}
+
+/** 그 박의 실패가 실패 패널을 띄우나(play.ts afterBeat 규칙): 받아들인 키 밖의 실패가 하나라도 있으면. 패널 항목은 그 박의 실패 전부 */
+export function panelStops(failures: ReadonlyArray<{ reason: string; actorId?: string | null }>, acked: ReadonlySet<string> | ReadonlyArray<string>): boolean {
+  const has = (k: string) => (acked instanceof Set ? acked.has(k) : (acked as ReadonlyArray<string>).includes(k));
+  return failures.some((f) => !has(failAckKey(f)));
+}
+
+/**
+ * 실패 패널의 대기 항목(10단계 J7·11단계 K1 — 줄을 미뤄 채울 항목): 패널 순서(그 박 보고서의 실패 순서) 그대로, 진단 캐시에 없는 것.
+ * 주 스레드 패널(showFailure)과 미리 진단(Worker — 계획이 바뀐 뒤라 캐시가 비어 있음: cached = 늘 false)이 같은 함수로 목록을 만든다.
+ */
+export function panelPending<F>(failures: ReadonlyArray<F>, cached: (f: F) => boolean): F[] {
+  return failures.filter((f) => !cached(f));
+}
+
+/**
+ * 다음 실패 패널(12단계 L7 미리 진단): from 박부터 판정 보고서를 차례로 보아 처음 패널이 뜨는 박(panelStops)과 그 박의 대기 항목(캐시 없음 — panelPending).
+ * reports[i] = (i+1)박 보고서. 그런 박이 없으면 null. Worker 는 계획을 판정하며 이 함수로 멈추고, 주 스레드는 계산 중인 미리 진단이 지금 패널과
+ * 같은 패널을 계산하는지(기다릴지) 이 함수로 본다 — 같은 함수라 어긋나지 않는다.
+ */
+export function nextPanel<F extends { reason: string; actorId?: string | null }>(
+  reports: ReadonlyArray<{ beat: number; failures: ReadonlyArray<F> }>,
+  from: number,
+  acked: ReadonlySet<string> | ReadonlyArray<string>,
+): { beat: number; failures: F[] } | null {
+  for (let i = Math.max(0, from - 1); i < reports.length; i++) {
+    const r = reports[i]!;
+    if (panelStops(r.failures, acked)) return { beat: r.beat, failures: panelPending(r.failures, () => false) };
+  }
+  return null;
+}
+
+/**
+ * 미리 진단 계획 키(정규화): 같은 계획이면 같은 키. 계획 편집(setAction)·불러오기(parsePlan)·복원(truncatePlan)은 모두 normalizePlan 꼴(같은 (박·배우)는 마지막 하나,
+ * 박·배우 순)이라 그 꼴의 항목 JSON 이 키다(진단 캐시 키 diagnose.ts planKeyOf 와 같은 글). 정규화 꼴이 아닌 계획(항목 순서·중복이 다름)은 null —
+ * 키가 같아도 진단 입력이 달라질 수 있으니 미리 진단을 쓰지 않는다(지금 경로).
+ */
+export function prefetchPlanKey(plan: Plan): string | null {
+  if (!plan || !Array.isArray(plan.entries)) return null;
+  const raw = JSON.stringify(plan.entries);
+  return JSON.stringify(normalizePlan(plan).entries) === raw ? `${plan.levelId}|${raw}` : null;
+}
+
+/** 대기 항목 키(실패 기록의 박·사유·배우·역할·문구 — 진단 캐시 키와 같은 필드, 패널 순서) */
+export function failuresKey(fs: ReadonlyArray<{ beat: number; reason: string; actorId?: string | null; roleId?: string | null; message: string }>): string {
+  return JSON.stringify(fs.map((f) => [f.beat, f.reason, f.actorId ?? null, f.roleId ?? null, f.message]));
+}
+
+/**
+ * 미리 진단 키(12단계 L7): 레벨 id·정규화한 계획(prefetchPlanKey)·실패 박·대기 항목(패널 순서)·예산(덮어쓰기 없으면 'd' = DIAG_PANEL_BUDGET).
+ * 패널이 열릴 때 이 키가 미리 진단 결과와 같으면 그 줄로 바로 채운다. 진단 입력(판정 보고서 1..실패 박·구조 시뮬레이션·계획 점검)은 모두 계획에서 나오므로
+ * 계획·박·항목·예산이 같으면 같은 줄이다(결정적 — diagnoseFailure 에 시계·난수 없음).
+ */
+export function prefetchKey(o: {
+  levelId: string;
+  planKey: string;
+  beat: number;
+  failures: ReadonlyArray<{ beat: number; reason: string; actorId?: string | null; roleId?: string | null; message: string }>;
+  budget?: number | null;
+}): string {
+  return `${o.levelId}\n${o.planKey}\n${o.beat}\n${failuresKey(o.failures)}\n${typeof o.budget === 'number' ? o.budget : 'd'}`;
+}
+
+/**
+ * 패널이 열릴 때 미리 진단을 쓰나(12단계 L7): 키가 없으면(정규화 꼴이 아닌 계획 등) 'miss', 결과가 있으면 'hit'(그 줄로 바로 채움),
+ * 계산 중인 미리 진단이 같은 키를 계산하는 중이면 'wait'(새 요청 없이 그 응답을 기다림), 아니면 'miss'(지금 경로 — 패널 Worker 요청).
+ */
+export function prefetchUse(key: string | null, ready: (k: string) => boolean, inflightKey: string | null): 'hit' | 'wait' | 'miss' {
+  if (key === null) return 'miss';
+  if (ready(key)) return 'hit';
+  return inflightKey !== null && inflightKey === key ? 'wait' : 'miss';
+}
+
+/**
+ * 미리 진단 예측이 낡았나(12단계 L7): 예측 = 그 미리 진단을 보낼 때의 시작 박(from = 커서 + 1)·받아들인 실패 키·찾은 패널 박(beat — 아직 응답 전이면 undefined,
+ * 패널이 없으면 null). 커서가 from 앞으로 되감겼거나(그 앞 박에서 패널이 뜰 수 있음), 찾은 패널 박을 지났거나('계속 보기'·박 건너뛰기),
+ * 받아들인 실패가 바뀌었으면 낡음 — 다시 미리 진단한다.
+ */
+export function prefetchStale(pred: { from: number; ackKey: string; beat?: number | null }, now: { cursor: number; ackKey: string }): boolean {
+  const next = now.cursor + 1;
+  if (now.ackKey !== pred.ackKey) return true;
+  if (next < pred.from) return true;
+  return typeof pred.beat === 'number' && next > pred.beat;
+}
+
+/** 계획이 바뀐 뒤 미리 진단을 보내기까지(ms) — 편집 연타·끌기 중 바뀜은 마지막 것만 계산. '편집 → 1초 뒤 실패 박'(O-52 실제 흐름)보다 충분히 짧게 */
+export const PREFETCH_DEBOUNCE_MS = 150;
+
+/** 미리 진단 결과를 이만큼(키 수)까지만 둔다(가장 오래 쓰지 않은 것부터 버림) — 되돌리기·복원으로 같은 계획에 돌아오면 다시 쓰되 메모리는 작게 */
+export const PREFETCH_CACHE_MAX = 8;
+
+/** 작은 LRU(Map 삽입 순서): get 은 쓴 것을 맨 뒤로, put 은 넣고 max 를 넘으면 가장 앞(가장 오래 쓰지 않은 것)부터 버린다. 버린 키 목록을 돌려줌 */
+export function lruGet<K, V>(m: Map<K, V>, k: K): V | undefined {
+  const v = m.get(k);
+  if (v !== undefined) {
+    m.delete(k);
+    m.set(k, v);
+  }
+  return v;
+}
+export function lruPut<K, V>(m: Map<K, V>, k: K, v: V, max: number): K[] {
+  m.delete(k);
+  m.set(k, v);
+  const out: K[] = [];
+  while (m.size > Math.max(1, max)) {
+    const first = m.keys().next().value as K;
+    m.delete(first);
+    out.push(first);
+  }
+  return out;
+}
+
+/**
+ * 진단 Worker 상태(12단계 L7 (b) 복구): 'ready' = 요청을 보냄, 'probing' = 응답 확인(ping) 중 — 동기 경로, 'down' = ping 에도 답이 없음 — 동기 경로
+ * (다음 무대에 들어올 때 다시 확인), 'broken' = 만들기 실패·스크립트 오류 — 이 페이지는 동기 경로(11단계 K1 그대로).
+ */
+export type WorkerHealth = 'ready' | 'probing' | 'down' | 'broken';
+/**
+ * 상태 바꿈 사건: timeout = 이 Worker 가 응답 기한(DIAG_WORKER_TIMEOUT_MS)을 넘김(버리고 새로 만들어 ping), suspect = 짝 Worker 가 기한을 넘김
+ * (같은 스크립트 — 이 Worker 도 ping 으로 확인), pong = ping 응답, probeTimeout = ping 에 기한 안에 답이 없음, retry = 'down' 에서 다시 확인(무대 들어오기),
+ * error = 스크립트 적재 실패·messageerror·만들기 실패.
+ */
+export type WorkerHealthEvent = 'timeout' | 'suspect' | 'pong' | 'probeTimeout' | 'retry' | 'error';
+
+/** Worker 상태 전이(12단계 L7 (b)) — 무응답 뒤에는 새 Worker 가 ping 에 답할 때까지 동기 경로(패널마다 5초씩 기다리지 않음) */
+export function workerHealthNext(h: WorkerHealth, ev: WorkerHealthEvent): WorkerHealth {
+  if (h === 'broken' || ev === 'error') return 'broken';
+  switch (ev) {
+    case 'pong':
+      return 'ready';
+    case 'timeout':
+    case 'suspect':
+      return h === 'down' ? 'down' : 'probing';
+    case 'probeTimeout':
+      return h === 'probing' ? 'down' : h;
+    case 'retry':
+      return h === 'down' ? 'probing' : h;
+  }
+  return h;
+}
+
+/** 이 상태에서 Worker 로 요청을 보내나(아니면 동기 경로 — 미리 진단은 보내지 않음) */
+export function workerUsable(h: WorkerHealth): boolean {
+  return h === 'ready';
+}
+
+/** 'down' 에서 무대에 들어올 때 다시 확인(retry)하는 최대 횟수(한 페이지) — 멈춘 환경에서 Worker 를 끝없이 만들지 않게 */
+export const WORKER_RETRY_MAX = 2;

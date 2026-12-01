@@ -14,10 +14,20 @@
  *
  * 한 번에 한 요청: 주 스레드는 패널마다 줄 채우기를 하나만 두고(새 요청 전에 옛 요청 취소), Worker 는 받은 요청을 바로 계산하지 않고 다음 작업으로
  * 미뤄 그 사이 들어온 더 새 요청·취소가 있으면 낡은 요청을 건너뛴다(가장 새 요청만 계산).
+ *
+ * 12단계 L7 (a) 미리 진단(같은 스크립트의 둘째 Worker — play.ts prefetchWorker. 패널 Worker 와 따로 두어 낡은 미리 진단이 패널 요청을 막지 않음):
+ *  - { type: 'prefetch', id, levelId, plan, from, acked, budget? }  계획이 바뀌면(편집·복원·무대 들어오기 — 짧은 디바운스 뒤) 주 스레드가 보낸다.
+ *    Worker 가 계획을 0박부터 한 박씩 판정해(play.ts Session.computeNext 와 같은 식 — stepBeat·actionsForBeat) from 박 이후 처음 실패 패널이 뜨는 박
+ *    (a11y.ts nextPanel — afterBeat 와 같은 규칙: acked = '계속 보기'로 받아들인 실패 키)을 찾고, 그 박의 대기 항목(panelPending — 캐시 없음)을
+ *    패널 Worker 와 같은 입력(판정 보고서 1..실패 박·구조 시뮬레이션·계획 점검·예산)으로 진단한다.
+ *    응답 { type: 'prefetch', id, ok, beat(null = 패널 없음), failures, key(a11y.ts prefetchKey), lines, ms, simMs, structMs, diagMs }.
+ *    단계(판정 16박·구조·항목 하나)마다 다음 작업으로 넘겨, 그 사이 온 취소·더 새 미리 진단이면 낡은 계산을 버린다(응답 없음). 패널 요청(diag)이 오면 먼저 계산한다.
+ *  - { type: 'ping', id } → { type: 'pong', id }  (12단계 L7 (b)) 응답 기한을 넘긴 뒤 새 Worker 가 살아 있는지 확인 — 답할 때까지 주 스레드는 동기 경로.
  */
-import { emptyPlan, planIssues, simulate } from '../core';
+import { actionsForBeat, emptyPlan, initialState, planIssues, simulate, stepBeat } from '../core';
 import type { BeatReport, FailRecord, Plan, PlanIssue, SimResult } from '../core/types';
 import { getLevel } from '../levels';
+import { nextPanel, prefetchKey, prefetchPlanKey } from './a11y';
 import { diagnoseFailure, type DiagLine } from './diagnose';
 
 export interface DiagWarmRequest {
@@ -44,7 +54,27 @@ export interface DiagCancel {
   id: number;
 }
 
-export type DiagWorkerIn = DiagWarmRequest | DiagRequest | DiagCancel;
+/** (12단계 L7 (a)) 미리 진단 요청 — 계획의 from 박 이후 첫 실패 패널을 판정·진단해 둔다 */
+export interface DiagPrefetchRequest {
+  type: 'prefetch';
+  id: number;
+  levelId: string;
+  plan: Plan;
+  /** 이 박부터(보낼 때의 커서 + 1) 패널이 뜨는 첫 박을 찾는다 */
+  from: number;
+  /** '계속 보기'로 받아들인 실패 키(a11y.ts failAckKey) — 그 실패만 있는 박에서는 멈추지 않음(afterBeat) */
+  acked: string[];
+  /** 패널 예산 덮어쓰기(검수 훅) — 패널 요청과 같음 */
+  budget?: number;
+}
+
+/** (12단계 L7 (b)) 살아 있는지 확인 */
+export interface DiagPing {
+  type: 'ping';
+  id: number;
+}
+
+export type DiagWorkerIn = DiagWarmRequest | DiagRequest | DiagCancel | DiagPrefetchRequest | DiagPing;
 
 export interface DiagResponse {
   type: 'diag';
@@ -57,6 +87,32 @@ export interface DiagResponse {
   /** 그중 구조 시뮬레이션·계획 점검(같은 계획이면 0에 가까움) — 계측만 */
   structMs?: number;
 }
+
+/** (12단계 L7 (a)) 미리 진단 응답. beat = null 이면 from 이후 패널이 뜨지 않음(줄 없음) */
+export interface DiagPrefetchResponse {
+  type: 'prefetch';
+  id: number;
+  ok: boolean;
+  beat: number | null;
+  /** 그 박의 대기 항목(패널 순서) */
+  failures?: FailRecord[];
+  /** a11y.ts prefetchKey — 주 스레드가 같은 식으로 다시 만들어 맞춰 봄(어긋나면 쓰지 않음) */
+  key?: string;
+  lines?: DiagLine[][];
+  error?: string;
+  /** Worker 안 시간(ms, 계측만): 전체(단계 사이 쉼 제외)·판정·구조·진단 */
+  ms: number;
+  simMs?: number;
+  structMs?: number;
+  diagMs?: number;
+}
+
+export interface DiagPong {
+  type: 'pong';
+  id: number;
+}
+
+export type DiagWorkerOut = DiagResponse | DiagPrefetchResponse | DiagPong;
 
 /** 같은 계획의 구조 시뮬레이션·계획 점검(마지막 하나만 둠 — '계속 보기' 뒤 다음 패널은 같은 계획) */
 let structMemo: { key: string; struct: SimResult; issues: PlanIssue[] } | null = null;
@@ -118,30 +174,152 @@ export function nextPending(next: DiagRequest | null, m: DiagWorkerIn): DiagRequ
   return next;
 }
 
+/** (12단계 L7 (a)) 미리 진단 자리 갱신(순수 — 테스트): 새 미리 진단이 옛 것을 밀어내고, 취소는 같은 id 만. 패널 요청·예열·ping 은 건드리지 않음 */
+export function nextPrefetch(next: DiagPrefetchRequest | null, m: DiagWorkerIn): DiagPrefetchRequest | null {
+  if (m.type === 'prefetch') return m;
+  if (m.type === 'cancel') return next && next.id === m.id ? null : next;
+  return next;
+}
+
+/**
+ * 미리 진단 계산(12단계 L7 (a)) — 단계마다 yield(판정 16박마다·구조·항목 하나마다): Worker 는 그 사이 온 취소·새 요청을 보고 낡은 계산을 버린다.
+ * 판정은 play.ts Session.computeNext 와 같은 식(0박 상태부터 stepBeat(level, prev, actionsForBeat(plan, b), { judge: true }) 한 박씩) — 패널의 판정 보고서와 같은 값.
+ * 진단 입력도 패널(computeDiag·play.ts diag)과 같다: 판정 보고서 1..실패 박, 구조 시뮬레이션·계획 점검(structFor = Session.recomputeStruct 와 같은 식), 예산.
+ */
+export function* prefetchSteps(req: DiagPrefetchRequest): Generator<void, DiagPrefetchResponse, void> {
+  let busy = 0;
+  let t = performance.now();
+  const lap = () => {
+    const now = performance.now();
+    const d = now - t;
+    busy += d;
+    return d;
+  };
+  const pause = () => {
+    lap();
+  };
+  const resume = () => {
+    t = performance.now();
+  };
+  try {
+    const level = getLevel(req.levelId);
+    const planKey = prefetchPlanKey(req.plan);
+    if (planKey === null) return { type: 'prefetch', id: req.id, ok: false, beat: null, error: '정규화 꼴이 아닌 계획', ms: lap() };
+    const acked = new Set(req.acked);
+    let st = initialState(level);
+    const reports: BeatReport[] = [];
+    let found: { beat: number; failures: FailRecord[] } | null = null;
+    let simMs = 0;
+    for (let b = 1; b <= level.totalBeats; b++) {
+      const t0 = performance.now();
+      const { state, report } = stepBeat(level, st, actionsForBeat(req.plan, b), { judge: true });
+      st = state;
+      reports.push(report);
+      simMs += performance.now() - t0;
+      if (b >= req.from) {
+        found = nextPanel([report], 1, acked);
+        if (found) break;
+      }
+      if (b % 16 === 0) {
+        pause();
+        yield;
+        resume();
+      }
+    }
+    if (!found) return { type: 'prefetch', id: req.id, ok: true, beat: null, ms: busy + lap(), simMs };
+    const { beat, failures } = found;
+    const key = prefetchKey({ levelId: level.id, planKey, beat, failures, budget: req.budget });
+    pause();
+    yield;
+    resume();
+    const t1 = performance.now();
+    const { struct, issues } = structFor(level.id, req.plan);
+    const structMs = performance.now() - t1;
+    const opts = typeof req.budget === 'number' ? { budget: req.budget } : {};
+    const lines: DiagLine[][] = [];
+    let diagMs = 0;
+    for (const f of failures) {
+      pause();
+      yield;
+      resume();
+      const t2 = performance.now();
+      try {
+        lines.push(diagnoseFailure(level, f, { reports, struct, plan: req.plan, issues }, opts));
+      } catch {
+        lines.push([]);
+      }
+      diagMs += performance.now() - t2;
+    }
+    return { type: 'prefetch', id: req.id, ok: true, beat, failures, key, lines, ms: busy + lap(), simMs, structMs, diagMs };
+  } catch (e) {
+    return { type: 'prefetch', id: req.id, ok: false, beat: null, error: String(e), ms: busy + lap() };
+  }
+}
+
+/** 미리 진단을 한 번에 끝까지(순수 — 테스트·비교용, Worker 는 단계마다 쉼) */
+export function computePrefetch(req: DiagPrefetchRequest): DiagPrefetchResponse {
+  const it = prefetchSteps(req);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
 // ── Worker 안에서만: 메시지 처리 ──
 interface WorkerScope {
-  postMessage(m: DiagResponse): void;
+  postMessage(m: DiagWorkerOut): void;
   onmessage: ((e: MessageEvent<DiagWorkerIn>) => void) | null;
 }
 const scope = globalThis as unknown as WorkerScope & { WorkerGlobalScope?: unknown; document?: unknown };
 if (typeof scope.WorkerGlobalScope !== 'undefined' && typeof scope.document === 'undefined') {
   let next: DiagRequest | null = null;
+  /** (12단계 L7) 아직 시작하지 않은 미리 진단(가장 새 것 하나)·계산 중인 미리 진단(단계 사이) */
+  let nextPf: DiagPrefetchRequest | null = null;
+  let running: { id: number; it: Generator<void, DiagPrefetchResponse, void>; canceled: boolean } | null = null;
   let scheduled = false;
+  const kick = () => {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(run, 0);
+  };
   const run = () => {
     scheduled = false;
+    // 패널 요청이 먼저(11단계 K1 그대로 — 한 번에 계산)
     const req = next;
     next = null;
-    if (req) scope.postMessage(computeDiag(req));
+    if (req) {
+      scope.postMessage(computeDiag(req));
+      if (running || nextPf) kick();
+      return;
+    }
+    // 계산 중인 미리 진단: 취소됐거나 더 새 미리 진단이 와 있으면 버림(응답 없음 — 주 스레드는 이미 그 요청을 놓음)
+    if (running && (running.canceled || nextPf)) running = null;
+    if (!running && nextPf) {
+      running = { id: nextPf.id, it: prefetchSteps(nextPf), canceled: false };
+      nextPf = null;
+    }
+    if (!running) return;
+    const r = running.it.next();
+    if (r.done) {
+      running = null;
+      scope.postMessage(r.value);
+      if (nextPf) kick();
+      return;
+    }
+    kick();
   };
   scope.onmessage = (e) => {
     const m = e.data;
     if (!m || typeof m !== 'object') return;
+    if (m.type === 'ping') {
+      scope.postMessage({ type: 'pong', id: m.id });
+      return;
+    }
     if (m.type === 'warm') warmUp(m.levelId);
+    if (m.type === 'cancel' && running && running.id === m.id) running.canceled = true;
     // 가장 새 요청만 — 아직 시작하지 않은 옛 요청은 버린다(주 스레드에는 패널 줄 채우기가 하나뿐)
     next = nextPending(next, m);
-    if (m.type === 'diag' && !scheduled) {
-      scheduled = true;
-      setTimeout(run, 0);
-    }
+    nextPf = nextPrefetch(nextPf, m);
+    if (m.type === 'diag' || m.type === 'prefetch') kick();
   };
 }
