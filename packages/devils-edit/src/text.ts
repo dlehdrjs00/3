@@ -3,13 +3,14 @@
  *
  * 규칙
  *  1. NFC 정규화 (분해형 한글 자모도 조합형과 같은 결과)
- *  2. 앞뒤 공백 제거
+ *  2. 앞뒤 공백: 자유 줄(checkFreeLine)은 **보존하고 길이에 포함**한다(브리프: 공백과 부호 포함 15자).
+ *     닉네임 등 다른 입력(checkText 기본)은 지금처럼 앞뒤 공백을 잘라 낸 뒤 센다(서버 닉네임 규칙과 일치).
  *  3. 줄바꿈(\n, \r, U+2028, U+2029, U+0085) 거절
  *  4. 숨은 제어문자 거절: Cc·Co·Cs·Cn, Cf와 기본 무시 문자(변형 선택자·CGJ·한글 채움·제로폭 등 —
  *     이모지 ZWJ 결합과 그림 문자 뒤 VS16만 예외), 점자 빈칸 U+2800
  *  4-1. 한 글자 안 비정상 겹쳐 쓰기 거절(코드 포인트 상한, 한글 첫가끝 자모 중복)
  *  5. 길이는 Intl.Segmenter 'grapheme' 기준 사용자 인식 글자 수 (공백·부호 포함)
- *  6. 빈 줄(공백만) 거절
+ *  6. 빈 줄(공백만) 거절 — 두 방식 모두 같은 판정
  */
 
 import { FREE_LINE_MAX } from './config';
@@ -110,22 +111,34 @@ function hasMalformedCluster(n: string): boolean {
   return false;
 }
 
+export interface CheckTextOptions {
+  /**
+   * true: 앞뒤 공백을 잘라 내지 않고 그대로 보존하며 길이에 포함한다(자유 줄).
+   * false(기본): 앞뒤 공백을 잘라 낸 뒤 센다(닉네임·고정 질문 검사).
+   */
+  preserveEdges?: boolean;
+}
+
 /** 공통 텍스트 검사기 */
-export function checkText(raw: string, max: number): TextCheck {
+export function checkText(raw: string, max: number, opts: CheckTextOptions = {}): TextCheck {
   const nfc = normalizeText(raw);
   if (NEWLINE_RE.test(nfc)) return { ok: false, error: 'newline', length: graphemeLength(nfc), text: nfc };
   if (hasHiddenChar(nfc)) return { ok: false, error: 'control-char', length: graphemeLength(nfc), text: nfc };
   if (hasMalformedCluster(nfc)) return { ok: false, error: 'malformed', length: graphemeLength(nfc), text: nfc };
-  const text = nfc.trim();
+  const text = opts.preserveEdges ? nfc : nfc.trim();
   const length = graphemeLength(text);
-  if (length === 0) return { ok: false, error: 'empty', length, text };
+  // 공백만 있는 입력은 어느 방식이든 빈 줄
+  if (nfc.trim().length === 0) return { ok: false, error: 'empty', length, text };
   if (length > max) return { ok: false, error: 'too-long', length, text };
   return { ok: true, text, length };
 }
 
-/** 자유 줄 검사 (15자) */
+/**
+ * 자유 줄 검사 (15자): NFC 정규화한 입력을 앞뒤 공백·부호까지 포함해 세고, 허용되면 앞뒤 공백을 포함해 그대로 보존한다.
+ * 클라이언트 작성기(글자 수·전송 가능 여부)와 서버 엔진(submitTurn)이 이 함수 하나를 함께 쓴다.
+ */
 export function checkFreeLine(raw: string): TextCheck {
-  return checkText(raw, FREE_LINE_MAX);
+  return checkText(raw, FREE_LINE_MAX, { preserveEdges: true });
 }
 
 export const TEXT_ERROR_MESSAGES: Record<TextError, string> = {

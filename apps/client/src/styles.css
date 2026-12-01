@@ -2693,6 +2693,8 @@ html[data-kb] .dock-main .btn-large {
 .line-text {
   overflow: hidden;
   overflow-wrap: anywhere;
+  /* 자유 줄의 앞뒤 공백은 15자에 포함되어 그대로 저장된다 → 화면에서도 접지 않고 그대로 보여 준다 */
+  white-space: pre-wrap;
 }
 .line {
   contain: paint;

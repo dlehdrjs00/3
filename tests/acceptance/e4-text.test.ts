@@ -14,6 +14,9 @@ import { answerFor } from '../../packages/devils-edit/src/engine/rules';
 import { checkFreeLine, graphemeLength } from '../../packages/devils-edit/src/text';
 import type { GameState, RoleDebateView } from '../../packages/devils-edit/src/types';
 import { emptyDraft, evaluateDraft } from '../../apps/client/src/lib/composer';
+import { normalizeNickname } from '../../packages/room-core/src/nickname';
+import { checkText } from '../../packages/devils-edit/src/text';
+import { NICKNAME_MAX_GRAPHEMES } from '../../packages/room-core/src/contract';
 import { T0, closeTurn, play, rejCmd, startGame, submit, timeoutRest, toDebate, turnOpen, view } from './helpers/engine';
 
 const NICKS = ['민지', '준호', '배심원'];
@@ -122,7 +125,8 @@ describe('E4 · 분해형·자모 조합형 한글: 양 끝에서 같은 길이�
     ['NFD 16자', nfd(S16)],
     ['자모 조합형 16자', jamoOf(S16)],
     ['NFD 짧은 답', nfd('응 진짜야')],
-    ['앞뒤 공백 + NFD', `  ${nfd(S15)}  `],
+    ['앞뒤 공백 + NFD (공백 포함 19자 → 거절)', `  ${nfd(S15)}  `],
+    ['앞뒤 공백 + NFD (공백 포함 정확히 15자 → 통과)', ` ${nfd('설거지만 했어. 지갑은?')} `],
     ['옛한글 자모열(완성형 없음)', '\u{1112}\u{119E}\u{11AB}글 맞아'],
   ];
   for (const [name, raw] of samples) {
@@ -130,11 +134,12 @@ describe('E4 · 분해형·자모 조합형 한글: 양 끝에서 같은 길이�
       expect(raw.length).toBeGreaterThan(0);
       const sv = serverVerdict(raw);
       const cv = clientVerdict(raw);
-      const serverLen = graphemeLength(raw.normalize('NFC').trim());
+      // 자유 줄은 NFC 정규화한 입력을 앞뒤 공백까지 포함해 센다(브리프 불일치 수정 후 계약)
+      const serverLen = graphemeLength(raw.normalize('NFC'));
       expect(cv.length).toBe(serverLen);
       expect(cv.ok).toBe(sv.ok);
       if (sv.ok) {
-        expect(sv.text).toBe(raw.normalize('NFC').trim());
+        expect(sv.text).toBe(raw.normalize('NFC'));
         expect(cv.text).toBe(sv.text);
       }
     });
@@ -282,5 +287,54 @@ describe('E4 · 사용자 인식 글자 수의 우회 (검수 발견)', () => {
     const r = checkFreeLine(line);
     const accepted = r.ok && r.length <= FREE_LINE_MAX;
     expect(accepted, `length=${r.length}, ok=${r.ok}`).toBe(false);
+  });
+});
+
+describe('E4 · 자유 줄 앞뒤 공백 계약 (브리프 불일치 수정 회귀)', () => {
+  // 브리프: "자유 줄은 NFC 정규화·사용자 인식 글자 기준 공백과 부호 포함 15자"
+  // 수정 전에는 앞뒤 공백을 잘라 낸 뒤 셌기 때문에 15자 본문 + 공백이 통과했다.
+  const B13 = '설거지만 했어. 지갑은?'; // 13자
+  it('15자 본문에 앞이나 뒤 공백을 붙여 우회 → 16자로 거절 (클라이언트·서버 동일)', () => {
+    for (const raw of [` ${S15}`, `${S15} `, `\u{3000}${S15}`, `${S15}\u{A0}`]) {
+      expect(graphemeLength(raw), JSON.stringify(raw)).toBe(16);
+      expect(clientVerdict(raw)).toMatchObject({ ok: false, length: 16 });
+      expect(serverVerdict(raw)).toEqual({ ok: false, code: 'text-too-long' });
+    }
+  });
+  it('공백을 포함한 전체 길이가 정확히 15자 → 통과, 앞뒤 공백까지 그대로 저장되고 배역 뷰에도 그대로 간다', () => {
+    for (const raw of [` ${B13} `, `  ${B13.slice(0, 12)} `, `${B13}  `, `\u{3000}${B13}\u{3000}`]) {
+      expect(graphemeLength(raw), JSON.stringify(raw)).toBe(15);
+      const cv = clientVerdict(raw);
+      expect(cv).toMatchObject({ ok: true, length: 15, text: raw });
+      expect(serverVerdict(raw)).toEqual({ ok: true, text: raw });
+    }
+    // 배역 뷰(상대가 보는 원문)에도 앞뒤 공백이 남는다
+    const s = aFreeTurn();
+    const n = submit(s, [{ kind: 'free', text: ` ${B13} ` }]);
+    const lines = (view(n, seatOfRole(n, 'B')).round!.debate as RoleDebateView).lines;
+    expect(lines.at(-1)!.text).toBe(` ${B13} `);
+  });
+  it('공백만 있는 입력은 계속 거절 (일반·전각·줄 없는 공백 모두)', () => {
+    for (const raw of [' ', '   ', '\u{3000}\u{3000}', '\u{A0} \u{A0}']) {
+      expect(checkFreeLine(raw)).toMatchObject({ ok: false, error: 'empty' });
+      expect(clientVerdict(raw).ok).toBe(false);
+      expect(serverVerdict(raw)).toEqual({ ok: false, code: 'text-empty' });
+    }
+  });
+  it('줄바꿈·금지 제어문자·비정상 결합 문자는 앞뒤 공백과 무관하게 계속 거절', () => {
+    expect(checkFreeLine(` ${B13}\n`)).toMatchObject({ ok: false, error: 'newline' });
+    expect(checkFreeLine(` ${B13}\u{200B}`)).toMatchObject({ ok: false, error: 'control-char' });
+    expect(checkFreeLine(` 응${'\u{301}'.repeat(20)} `)).toMatchObject({ ok: false, error: 'malformed' });
+    expect(serverVerdict(` ${B13}\u{200B}`)).toEqual({ ok: false, code: 'text-control-char' });
+  });
+  it('닉네임·고정 질문 검사 정책은 그대로: 앞뒤 공백을 잘라 낸 뒤 센다 (클라이언트 checkText 기본 = 서버 닉네임 규칙)', () => {
+    const nick12 = '가나다라마바사아자차카타'; // 12자
+    const padded = `  ${nick12}  `;
+    expect(checkText(padded, NICKNAME_MAX_GRAPHEMES)).toMatchObject({ ok: true, length: 12, text: nick12 });
+    expect(normalizeNickname(padded)).toEqual({ ok: true, nickname: nick12 });
+    expect(checkText(`${nick12}하`, NICKNAME_MAX_GRAPHEMES)).toMatchObject({ ok: false, error: 'too-long' });
+    expect(normalizeNickname(`${nick12}하`).ok).toBe(false);
+    // 고정 질문 문구 검사(콘텐츠)도 기본 방식 그대로
+    for (const c of CASES) for (const q of c.questions) expect(checkText(q.text, 15).ok, q.id).toBe(true);
   });
 });

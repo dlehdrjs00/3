@@ -52,7 +52,7 @@ export interface LineEval {
   error: string | null;
   /** 오류가 "아직 안 씀" 수준이면 true (붉은 경고 대신 안내) */
   soft: boolean;
-  /** 자유 줄 글자 수 (서버와 같은 graphemeLength 기준, 앞뒤 공백 제외) */
+  /** 자유 줄 글자 수 (서버와 같은 checkFreeLine 기준: NFC, 앞뒤 공백·부호 포함) */
   length: number;
   max: number;
   /** 선서 답 미리보기 */

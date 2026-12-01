@@ -51,10 +51,11 @@ describe('E4: 15자 경계·조합형/분해형', () => {
     expect(graphemeLength(x.round!.debate!.lines.at(-1)!.text)).toBe(15);
   });
 
-  it('[확인] 앞뒤 공백은 잘라 낸 뒤 센다 — 저장·표시되는 줄은 언제나 15자 이하', () => {
-    const r = checkFreeLine(' 가나다라마바사아자차카타파하거');
-    expect(r.ok).toBe(true);
-    expect(r.ok && graphemeLength(r.text)).toBeLessThanOrEqual(FREE_LINE_MAX);
+  it('앞뒤 공백도 15자에 포함하고 그대로 보존한다 (검수 R8 → 브리프 계약에 맞춰 수정)', () => {
+    // 수정 전: 앞뒤 공백을 잘라 낸 뒤 세어 ' ' + 15자가 통과했다
+    expect(checkFreeLine(' 가나다라마바사아자차카타파하거')).toMatchObject({ ok: false, error: 'too-long', length: 16 });
+    const r = checkFreeLine(' 가나다라마바사아자차카타파 ');
+    expect(r).toMatchObject({ ok: true, length: FREE_LINE_MAX, text: ' 가나다라마바사아자차카타파 ' });
   });
 });
 
