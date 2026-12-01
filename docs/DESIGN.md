@@ -482,6 +482,14 @@ A/B × C/D × E/F = 8. 각 경로는 엉뚱한 곳 사용 → resetTrial → 회
 | D6 | 사소한 오검출·우회 | '이 겨우·이 겨우내·이 겨루' 승리 오검출 해소, '어디 든든한 곳'·'마스터 키우기' 오검출 해소, '서리'가 '모서리를 이겼다'를 허용하는 것 막기, `OVERCOME_BEFORE` 앞붙이가 '의'를 품은 어절('적군의공포를')을 받는 것 막기 | 넷 모두 해소. 작업자 판단으로 같은 짜임인 "뭐 든든한 게"·"언제 든든한"도 함께 풀었다. 잡음 꼴 "어디든든"·"마스터키우"·"이겨우쭐했다"는 금지 그대로. **6차 최종**: '서리' 합성어(찬서리·새벽서리·가을서리·겨울서리·흰서리·밤서리)는 다시 허용(`(?<!모)서리`). 대가: "갱도의추위를"(띄어쓰기 빠뜨림)도 금지. 남은 nit: 붙여 쓴 "이겨우"·"마스터키워"도 풀림(§11) | lexicon.ts '이겨' `notNext`·`DEUNDEUN`·`MASTER_KEY`·`OVERCOME_MULTI_RE`·`OVERCOME_OBJ`(`[^\s의]*`). `wave6.parser` D6, `wave6.final` R6-D6-SEORI-COMPOUND-FP |
 | D7 | 회전 뒤 초점 요소 스크롤 | 회전으로 배치가 바뀐 뒤 초점을 되살린 요소(`useKeepFocusAcross`)가 화면 밖이면 보이도록 스크롤(block 'nearest', 동작 줄이기 설정 존중). 초점을 옮기지 않은 경우(body 등)는 스크롤하지 않는다 | 회전 직후 초점 요소가 화면 밖이던 경우가 개발 하네스 24경우 중 22경우(999cbce) → 0경우, 세로로 되돌린 뒤 4 → 0. 초점이 body 면 `scrollIntoView` 0회. 동작 줄이기면 behavior 'auto'. **6차 최종**: 회전 전에 이미 화면 밖이던 초점 요소로는 끌려가지 않는다(`FocusSight`). **6차 팀장 통합**: 배치 값이 그대로인 회전(태블릿 810×1080 ↔ 1080×810 — 두 방향 모두 넓은 배치)에서도 같은 규칙 — 창 크기 변화가 가라앉으면(`SIGHT_SETTLE_MS` 500 + 50ms) 크기가 바뀌기 직전 화면 안이던 초점 요소가 지금 화면 밖일 때만 보이게 스크롤한다(`FocusSight.shownBeforeResize` — 표본 없음·다른 요소·같은 차수 표본이면 하지 않음). E2E S4 `[D7-ROTATE-REVEAL]` 첫 실행이 iPad 세로 → 가로에서 이동 버튼이 화면 밖(888/949 > 810)으로 남는 것을 찾아 고쳤다(수정 뒤 749/810). 배치 전환 경로(`useKeepFocusAcross` 의 세 갈래)는 그대로. 실기기·WebKit 미검증 | `apps/client/src/ui/keepFocus.ts` `isOutOfView`·`scrollPaddingPx`·`revealOptions`·`FocusSight`(`shownBeforeResize`)·`watchSight` 의 `settled`·`revealSoon`(대상 `Element` — SVG 조작 요소 포함). `apps/client/test/focus-keep.test.ts`(26), `wave6.final` R6-D7-STALE-FOCUS-SCROLL-JUMP·D7-SAME-LAYOUT-ROTATE(6개), E2E S4 `[D7-ROTATE-REVEAL]` error 2개(Pixel 7·iPad 세로 프로필 — 회전 전·가로·세로 복귀 모두 초점 이동 버튼이 화면 안, docs/E2E.md) |
 
+### 7차 — 파서 사례 처리 방침
+
+7차에는 규칙·엔진·파서·사전을 바꾸지 않았다(`git diff 527c1a2 -- packages apps scripts` 0줄 — 7차 코드 커밋 `83972a1`). 알려진 오검출·우회 사례를 어떻게 다룰지만 정했다.
+
+| # | 항목 | 결정 | 최종 동작 | 근거 · 회귀 테스트 |
+|---|---|---|---|---|
+| P7 | 알려진 파서 오검출·우회 사례의 처리 | 사례를 영향으로 나눈다. **(B) 규칙 위반** — 허용되지 않은 기능·대상의 실제 실행, 현장 행동 없이 관문 통과, 금지 범주(사람·탈출·승리·무한·순간이동·만능 열쇠)가 대상·행동이 됨, 제목이 게임 상태를 바꿈, 숨은 정보가 상대 역할에 전달됨 — 은 **먼저 고친다**. **(A) 표현 경계** — 문장 해석·후보·전시 표현 — 은 바로 고치지 않고 C6 에서 참가자의 원문·혼란·진행 영향을 모아 다음 수정 근거로 삼는다. 6차까지 정한 관찰 목록(docs/PLAYTEST.md §7)은 근거 없이 늘리지 않는다 | 7차 측정(실제 방 서버 + 두 WebSocket 좌석, 80사례 + 장 밖 문장 7개 + 제목 11개)에서 (B) 0건 → 고친 것 없음. 우회 문장은 자동 채택·승인돼도 부여 기능이 그 장 허용 목록 안이고, 과거 뷰는 같은 기능을 기준 문장으로 받은 방과 바이트 단위로 같으며, 관문은 현장 행동 뒤에만 열린다 — 영향은 도록의 전시 문장과 고착 전 표시 이름뿐(§10·§12·§13 규칙 그대로). 오검출 문장은 다시 쓰거나 타일로 확정해 그 장을 끝낼 수 있다 | `test/regression/wave7.impact.test.ts`(54 — 불변식 I1 장 허용 기능 · I2 과거 상태가 문장 표현과 무관 · I3 관문은 현장 행동 필요·되감기/가설 수정 뒤 재잠금 · I4 제목 불변 · I5 원문 비전달 · I6 장 밖·금지 슬롯·금지 op 거부), docs/QA.md §12.9.3(분류표), docs/PLAYTEST.md §4.5·§7 |
+
 ## 16. 방 서버 운영 규칙 (room-core · apps/server · RoomClient)
 
 `packages/room-core/src/protocol.ts` 머리말과 같은 내용이다. 충돌하면 protocol.ts 를 따른다.

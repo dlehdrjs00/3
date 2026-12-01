@@ -1,8 +1,9 @@
 # 브라우저 E2E · 모바일 에뮬레이션 점검
 
 > `npm run e2e` (= `node e2e/run.mjs`)의 준비·실행 방법과 마지막 실행 결과를 적는다. 원자료는 실행할 때마다 다시 써지는 `e2e/out/report.json`(git 제외)이다.
-> 이 문서의 표는 **2026-11-30 5차 실행 결과**를 옮긴 것이다(S4·합계 점검 수와 `[D7-ROTATE-REVEAL]` 값은 아래 6차 팀장 통합 실행) — `npm run e2e -- --ports 8831-8839` 를 기본 헤드리스 셸로 1회(14:32:48~14:33:59 UTC, 종료 코드 0), 같은 명령을 전체 Chrome 실행 파일(`E2E_CHROMIUM_PATH`)로 1회(14:34:11~14:35:23 UTC, 종료 코드 0). 그 뒤 예전 빌드 비교(§7, S4 만)로 `e2e/out` 이 덮여서 헤드리스 셸로 같은 명령을 1회 더 돌렸다(14:39:38~14:40:48 UTC, 종료 코드 0). 세 번 모두 빌드부터 다시 했고 단계·점검·경고·셀렉터 숫자가 같다. 그 뒤 하네스 재실행(15:12:52~15:14:02 UTC, `--ports 8841-8849`)과 파서 최종 수정 뒤 문서 재실행(15:44:12~15:45:22 UTC, `--ports 8861-8869`), 6차 하네스(16:40:54~16:42:06 UTC, `--ports 8871-8879`)·6차 최종 수정 작업자(`--ports 8881-8889`)·6차 문서 재실행(17:31:26~17:32:37 UTC, `--ports 8891-8899`, 헤드리스 셸, 빌드부터)도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0·관찰 5, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4). **6차 팀장 통합**: S4 회전 단계에 `[D7-ROTATE-REVEAL]` error 점검 2개(세로 프로필 Pixel 7·iPad 각 1개)를 넣어 S4 점검 109 → 111, 합계 273 → 275. 첫 실행(`--ports 8901-8909`)은 iPad 세로 → 가로에서 초점 이동 버튼이 화면 밖으로 남는 결함을 찾아 6/7·점검 274/275(§6·§7), 클라이언트 수정 뒤 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8911-8919`(헤드리스 셸, 빌드부터, 17:53:37~17:54:51 UTC — report.json startedAt·finishedAt, **지금 `e2e/out` 의 산출물**)로 7/7, 단계 142/142, 점검 275/275, 경고 0·관찰 5, 알려진 문제 0, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4, `[D7-ROTATE-REVEAL]` 2/2. 4차(12:29~12:37 UTC) 결과와 다른 곳은 그 자리에 '4차' 값을 함께 적었다. 다시 실행해 숫자가 달라지면 report.json 을 기준으로 고친다.
-> 모든 결과는 **헤드리스 Chromium 에뮬레이션**이다. 실기기·WebKit(Safari) 엔진은 검증하지 않았다(§5).
+> **7차(2026-12-01) — 대상: 7차 코드 커밋 `83972a1`.** 하네스가 브라우저 엔진을 고를 수 있게 되었다(`--engine chromium` / `--engine webkit`, §1). 마지막 Chromium 실행은 팀장 통합 최종 재실행 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8961-8969`(헤드리스 셸, 빌드부터, report.json startedAt 03:12:45.712Z ~ finishedAt 03:14:18.938Z, 코드·테스트는 `83972a1` 과 같음, **지금 `e2e/out` 의 산출물** — 그 전 7차/fix7 실행 `--ports 8951-8959` 02:47:37~02:49:10Z 도 같은 숫자): 7/7 시나리오, 단계 151/151, error 점검 292/292, 경고 0·관찰 5, 알려진 문제 0, 건너뜀 0, 셀렉터 337번·대체 0, 종료 코드 0, 약 93초. 같은 명령에 `--engine webkit` 을 붙인 실행(03:14:19 UTC, 결과 `e2e/out/webkit/report.json`)은 이 환경에 WebKit 실행 파일이 없어(설치 금지 — 설치 시도는 권한 정책으로 거부) **환경 준비 실패, 종료 코드 3, 시나리오 7개 모두 미실행**이다 — WebKit 의 단계·점검 숫자는 없고 통과로 세지 않는다. 7차의 다른 실행(e2e7·harness7·review7)과 새 점검은 §3·§7, 검수 기록은 docs/QA.md §11·§12.9.
+> 이전 기록(6차까지): 이 문서의 '4차'·'5차'·'6차' 표기 값은 **2026-11-30 5차 실행 결과**를 옮긴 것이다(S4·합계 점검 수와 `[D7-ROTATE-REVEAL]` 값은 아래 6차 팀장 통합 실행) — `npm run e2e -- --ports 8831-8839` 를 기본 헤드리스 셸로 1회(14:32:48~14:33:59 UTC, 종료 코드 0), 같은 명령을 전체 Chrome 실행 파일(`E2E_CHROMIUM_PATH`)로 1회(14:34:11~14:35:23 UTC, 종료 코드 0). 그 뒤 예전 빌드 비교(§7, S4 만)로 `e2e/out` 이 덮여서 헤드리스 셸로 같은 명령을 1회 더 돌렸다(14:39:38~14:40:48 UTC, 종료 코드 0). 세 번 모두 빌드부터 다시 했고 단계·점검·경고·셀렉터 숫자가 같다. 그 뒤 하네스 재실행(15:12:52~15:14:02 UTC, `--ports 8841-8849`)과 파서 최종 수정 뒤 문서 재실행(15:44:12~15:45:22 UTC, `--ports 8861-8869`), 6차 하네스(16:40:54~16:42:06 UTC, `--ports 8871-8879`)·6차 최종 수정 작업자(`--ports 8881-8889`)·6차 문서 재실행(17:31:26~17:32:37 UTC, `--ports 8891-8899`, 헤드리스 셸, 빌드부터)도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0·관찰 5, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4). **6차 팀장 통합**: S4 회전 단계에 `[D7-ROTATE-REVEAL]` error 점검 2개(세로 프로필 Pixel 7·iPad 각 1개)를 넣어 S4 점검 109 → 111, 합계 273 → 275. 첫 실행(`--ports 8901-8909`)은 iPad 세로 → 가로에서 초점 이동 버튼이 화면 밖으로 남는 결함을 찾아 6/7·점검 274/275(§6·§7), 클라이언트 수정 뒤 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8911-8919`(헤드리스 셸, 빌드부터, 17:53:37~17:54:51 UTC — report.json startedAt·finishedAt, 6차 마지막 산출물)로 7/7, 단계 142/142, 점검 275/275, 경고 0·관찰 5, 알려진 문제 0, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4, `[D7-ROTATE-REVEAL]` 2/2. 4차(12:29~12:37 UTC) 결과와 다른 곳은 그 자리에 '4차' 값을 함께 적었다. 다시 실행해 숫자가 달라지면 report.json 을 기준으로 고친다.
+> 나온 결과는 모두 **헤드리스 Chromium 에뮬레이션**이다. Playwright WebKit 은 이 환경에서 미실행(환경 준비 실패)이고, 실기기(Android Chrome·iPad Safari)는 미검증이다(§5). Playwright WebKit 결과는 iPad Safari 실기기 결과와 따로 적는다.
 
 ## 1. 준비와 실행
 
@@ -16,10 +17,12 @@
 | 전역에 이미 설치됨 | `NODE_PATH="$(npm root -g)" npm run e2e` |
 | 브라우저가 다른 폴더에 미리 깔림(설치 금지 환경) | 내려받지 말고 위치만 알린다: `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e` |
 | chrome 실행 파일을 직접 지정(전체 Chrome) | `E2E_CHROMIUM_PATH=/경로/chrome npm run e2e` (또는 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`) |
+| WebKit 으로 돌리기(7차) | WebKit 을 받을 수 있는 기계에서 `npx playwright@1.63.0 install webkit`(리눅스는 `npx playwright@1.63.0 install-deps webkit` 도 — root 권한) 뒤 `npm run e2e -- --engine webkit`(= `npm run e2e:webkit`, `E2E_ENGINE=webkit` 도 같음). 이미 받은 WebKit 이 다른 폴더에 있으면 `PLAYWRIGHT_BROWSERS_PATH=<폴더>`, 실행 파일을 직접 주려면 `E2E_WEBKIT_PATH=/경로/pw_run.sh` |
 
 - 이 문서의 실행 환경은 전역 `NODE_PATH`(`/usr/local/lib/node_modules_global`)로 `playwright` 를, `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers` 로 브라우저를 찾았다. **여기서 `npx playwright install` 을 돌리면 안 된다**(다른 폴더에 받아 기존 브라우저를 못 찾게 된다).
 - 전체 Chrome 실행 파일: `/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 셸이 아닌 판). 기본 실행은 같은 판의 헤드리스 셸(`chromium_headless_shell-1243`)을 쓴다. 둘의 차이는 §6 FAV-1(전체 Chrome 만 `/favicon.ico` 를 요청).
-- 실행 파일 경로가 틀리거나 브라우저를 띄우지 못하면, 기대한 실행 파일 경로와 `PLAYWRIGHT_BROWSERS_PATH` 값을 보이고 종료 코드 2 로 끝난다(3차에 확인한 실패 경로: `NODE_PATH=` 비움, `E2E_CHROMIUM_PATH=/nonexistent/chrome`, 빈 `PLAYWRIGHT_BROWSERS_PATH` → 모두 exit 2).
+- 실행 파일 경로가 틀리거나 브라우저를 띄우지 못하면, 기대한 실행 파일 경로와 `PLAYWRIGHT_BROWSERS_PATH` 값을 보이고 종료 코드 2 로 끝난다(3차에 확인한 실패 경로: `NODE_PATH=` 비움, `E2E_CHROMIUM_PATH=/nonexistent/chrome`, 빈 `PLAYWRIGHT_BROWSERS_PATH` → 모두 exit 2. 7차에 다시 확인: `E2E_CHROMIUM_PATH=/nonexistent/chrome` → chromium-path-missing 2, `NODE_PATH=` 비움 → playwright-missing 2).
+- **WebKit 이 없을 때(7차)**: `--engine webkit` 인데 실행 파일이 없거나(engine-missing) 띄우지 못하면(engine-launch-failed) 기대한 경로·있는 브라우저 목록·준비 방법을 보이고 **종료 코드 3** 으로 끝난다. 빌드·서버는 띄우지 않고, 고른 시나리오를 모두 `status: 'not-run'` 으로 적어 `summary.notRun`·`summary.setupFailed: true` 로 따로 센다(통과로 세지 않음). report.json 에 `setupError = { kind: 'engine-missing' | 'engine-launch-failed', engine, detail }` 이 남는다. 스크립트는 **아무것도 설치하지 않는다**(설치 명령은 안내로 출력만). 이 문서의 실행 환경(`/opt/pw-browsers` 에 chromium·chromium_headless_shell·ffmpeg 뿐, 설치 금지)에서는 7차의 WebKit 실행 다섯 번이 모두 engine-missing·종료 코드 3 이었다(기대 실행 파일 `/opt/pw-browsers/webkit-2359/pw_run.sh`). 7차에 확인한 실패 경로: 기본 위치에 없음 → engine-missing, `E2E_WEBKIT_PATH=/nonexistent/...` → engine-missing, `E2E_WEBKIT_PATH=/bin/true`·`/bin/false` → engine-launch-failed(모두 3), `--engine firefox` → 알 수 없는 엔진 2(Firefox 는 `devices` 의 isMobile 을 지원하지 않아 고를 수 없게 했다).
 
 ### 실행
 
@@ -31,23 +34,40 @@ node e2e/run.mjs --dist <폴더>       # 빌드하지 않고 이미 만든 다�
 node e2e/run.mjs --only S1,S7        # 일부 시나리오만
 node e2e/run.mjs --quiet             # 단계 로그 줄이기
 node e2e/run.mjs --help              # 사용법
+npm run e2e -- --engine webkit       # 7차: WebKit 으로 같은 S1~S7(E2E_ENGINE=webkit 도 같음). 결과는 e2e/out/webkit/ — Chromium 결과(e2e/out)를 덮지 않는다
+npm run e2e:webkit                   # 위와 같음(package.json scripts)
+node e2e/run.mjs --out <폴더>        # 결과 폴더 지정: report.json·screens·downloads·dist·build.log·server.log 모두 그 아래
+E2E_WEBKIT_PATH=/경로/pw_run.sh npm run e2e -- --engine webkit   # WebKit 실행 파일 직접 지정
 ```
 
-종료 코드: **0** 모두 통과 · **1** 시나리오 실패(또는 빌드·서버 실패, 빈 포트 없음) · **2** 환경 준비 안 됨(playwright·브라우저 없음).
+종료 코드: **0** 모두 통과(핵심 흐름이 아닌 건너뜀만 있으면 0 — 상태와 요약에는 드러남) · **1** 시나리오 실패(또는 빌드·서버 실패, 빈 포트 없음) · **2** 환경 준비 안 됨(playwright·Chromium 없음, 알 수 없는 엔진, `--only` 에 없는 시나리오 ID·고른 시나리오 0개 — 7차 팀장 통합) · **3** 고른 엔진(chromium 밖, 예: webkit)의 실행 파일이 없거나 띄우지 못함 — 시나리오는 모두 '미실행' · **4** 실패는 없지만 핵심 흐름 점검(`[F1-…]`~`[F6-…]`·`[D7-…]`)이 건너뜀(전제 불성립 등) — 핵심 흐름 미검증(7차/fix7). 여러 사람이 동시에 돌릴 때는 `--ports` 와 `--out` 을 서로 다르게 준다.
 
 순서:
 
 1. **전용 빌드** — `vite build --config apps/client/vite.config.ts --outDir <저장소>/e2e/out/dist --emptyOutDir`. `apps/client/dist` 는 건드리지 않는다. (vite 설정의 `root` 가 `apps/client` 라서 상대 `outDir` 은 `apps/client` 기준이 된다 → 절대 경로로 넘긴다.)
 2. **방 서버** — `CAGE_PORT=<포트 범위 중 빈 포트> CAGE_HOST=127.0.0.1 CAGE_DB=:memory: CAGE_STATIC=e2e/out/dist tsx apps/server/src/main.ts` 를 자식 프로세스(별도 프로세스 그룹)로 띄우고 `/healthz` 가 200 이 될 때까지 기다린다. 끝나면 그룹 전체에 SIGTERM(5초 뒤 SIGKILL). E2E 프로세스가 중간에 죽어도 `exit`·신호 처리기가 서버를 끈다.
-3. **시나리오** — Playwright Chromium 하나를 띄우고 시나리오마다 새 브라우저 컨텍스트를 만든다(컨텍스트 = 기기 하나, localStorage 분리). S7 은 시작 전에 `tsx e2e/lib/ch3-prep.ts <ws 주소> <경로>` 자식 프로세스(WS 봇 두 좌석)로 방을 3장 관문 직전까지 진행한다(§3 S7).
-4. **산출물** — `e2e/out/report.json`(시나리오별 단계·점검·측정값, `summary.counts` 에 등급별 합계, `env.browserMode` 에 헤드리스 셸/전체 Chrome 구분), `e2e/out/screens/*.png`(실패 단계는 `FAIL-*`), `e2e/out/downloads/`(도록 HTML/JSON), `e2e/out/build.log`, `e2e/out/server.log`.
+3. **시나리오** — 고른 엔진(기본 Chromium, 7차부터 `--engine webkit` 이면 WebKit — `playwright[engine].launch`)의 브라우저 하나를 띄우고 시나리오마다 새 브라우저 컨텍스트를 만든다(컨텍스트 = 기기 하나, localStorage 분리). S7 은 시작 전에 `tsx e2e/lib/ch3-prep.ts <ws 주소> <경로>` 자식 프로세스(WS 봇 두 좌석)로 방을 3장 관문 직전까지 진행한다(§3 S7).
+4. **산출물** — 결과 폴더(기본 `e2e/out`, WebKit 은 `e2e/out/webkit`, `--out` 이면 그 폴더) 아래 report.json(시나리오별 단계·점검·측정값, `summary.counts` 에 등급별 합계, `env.browserMode` 에 헤드리스 셸/전체 Chrome 구분. 7차부터 `command`·`target`(HEAD·브랜치·작업 트리 변경 파일)·`outDir`·`env.engine`·`env.browserVersion`·`env.browserExecutable`·`setupError`·`summary.notRun`·`summary.passedWithSkips`·`summary.counts.skip`·`selectors.racedRechecks`), `e2e/out/screens/*.png`(실패 단계는 `FAIL-*`), `e2e/out/downloads/`(도록 HTML/JSON), `e2e/out/build.log`, `e2e/out/server.log`.
 
-전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다). 6차 팀장 통합 실행은 약 74초(빌드 0.8초, S4 39.7초 — `[D7-ROTATE-REVEAL]` 의 위치 측정 대기가 늘었다).
+전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다). 6차 팀장 통합 실행은 약 74초(빌드 0.8초, S4 39.7초 — `[D7-ROTATE-REVEAL]` 의 위치 측정 대기가 늘었다). 7차 마지막 실행(fix7)은 약 93초(S4 51.3초 — `[D7-NO-DRAG]` 의 회전 대기 1300ms × 2, S1 14.6초 — F1~F3 점검).
+
+### WebKit 이 있는 기계에서 돌리기 (사람에게 넘기는 절차)
+
+이 저장소를 만든 환경에는 WebKit 이 없어(설치 금지) WebKit 결과가 한 번도 나오지 않았다. WebKit 을 받을 수 있는 기계(맥, 또는 설치가 허용된 리눅스)에서 아래를 한다.
+
+1. 저장소를 받고 기준 커밋(7차 코드 커밋 `83972a1` — docs/PLAYTEST.md '인계 상태')으로 맞춘다: 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet 83972a1 -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0 인지, `git status --short` 가 비었는지 본다. 그다음 `npm install`.
+2. Playwright 1.63.0 을 준비한다: `npm i -D playwright@1.63.0`(또는 전역 설치 뒤 `NODE_PATH="$(npm root -g)"`). 이 판이 이 문서의 Chromium 결과를 낸 판이다.
+3. WebKit 을 받는다: `npx playwright@1.63.0 install webkit`(리눅스는 `npx playwright@1.63.0 install-deps webkit` 도 — root 권한). 이 스크립트는 설치를 하지 않는다.
+4. 같은 커밋에서 Chromium 과 WebKit 을 차례로 돌린다(결과 폴더가 나뉜다): `npm run e2e -- --ports 8811-8819` → `npm run e2e -- --ports 8811-8819 --engine webkit`. 종료 코드를 적는다(3 = WebKit 을 못 찾음 — 3단계를 다시 본다, 4 = 핵심 흐름 점검이 건너뜀 — 통과 아님).
+5. `e2e/out/webkit/report.json` 에서 `env.browserVersion`(WebKit 판), `env.os`, `target`(커밋·작업 트리 변경), `summary`(시나리오 n/7·단계·error 점검·건너뜀·`passedWithSkips`)와 실패·건너뜀 점검 이름을 옮겨 적는다 — docs/PLAYTEST.md §8.1 'Playwright WebKit (자동)' 열과 §8.2 표, 그리고 docs/QA.md §10(M-ipad-safari-engine)·§12.9.2(F1~F6 표의 WebKit 칸). 실기기 칸에는 옮기지 않는다.
+6. 실패가 나오면 바로 점검을 느슨하게 하지 않는다. 엔진 차이일 수 있는 곳(docs/QA.md §14 'WebKit 첫 실행 때…' — 맥 WebKit 의 Tab 키보드 탐색 설정, 포인터로 연 대화의 초점, `[FAV-1]` 건너뜀)인지, 진행·입력·복구 결함인지 스크린숏(`e2e/out/webkit/screens/S?-FAIL-*.png`)과 함께 가려 적고, 결함이면 재현 → 수정 → 같은 명령으로 다시 확인한다.
+7. Playwright WebKit 은 컴퓨터에서 도는 WebKit 이다 — iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 다르다. 그 결과로 iPad Safari 실기기 점검(docs/PLAYTEST.md §8.3)을 대신하지 않는다.
 
 ### 파일
 
 ```
-e2e/run.mjs                       진입점(Playwright 찾기·안내, 빌드·서버·시나리오·보고서·종료 코드, --ports)
+e2e/run.mjs                       진입점(Playwright 찾기·안내, 엔진 선택 --engine·환경 준비 실패 처리, 빌드·서버·시나리오·보고서·종료 코드, --ports·--out)
+e2e/lib/summary.mjs               7차: 집계 규칙 — 시나리오 상태(fail > pass-skip > pass), 요약 줄, 핵심 흐름 태그, 종료 코드(0·1·3·4)
 e2e/lib/proc.mjs                  전용 빌드, 빈 포트 고르기, 서버 자식 프로세스 시작·종료
 e2e/lib/helpers.mjs               기록기(Scenario), 콘솔·페이지 오류·HTTP 오류·WebSocket 프레임 감시, 견고한 셀렉터,
                                   넘침·터치 목표·초점 링·배지 점검, 낱말 중간 줄바꿈·상단 막대·첫 행동 버튼·tick 표기,
@@ -67,7 +87,9 @@ e2e/scenarios/s7-garden.mjs       S7 3장(정원) 관문 긴 버튼(360×740·39
 ### 판정 규칙
 
 - **단계(step)** 가 실패하면 그 시나리오는 멈추고 `fail`. 실패 단계의 스크린숏을 남긴다.
-- **점검(check)** 은 세 등급: `error`(실패로 집계), `warn`(관찰만 — 종료 코드에 넣지 않음), `known`(이미 보고한 제품 버그 — 버그 ID 를 달고 기록만). 5차 실행에서 `known` 은 0개다.
+- **점검(check)** 은 세 등급: `error`(실패로 집계), `warn`(관찰만 — 종료 코드에 넣지 않음), `known`(이미 보고한 제품 버그 — 버그 ID 를 달고 기록만). 5차·6차·7차 실행에서 `known` 은 0개다.
+- **건너뜀(skip, 7차)**: 점검의 전제를 만들지 못하면(예: `[D7-NO-DRAG]` 의 '회전 전 화면 밖' 전제, WebKit 에서 0건인 `[FAV-1]`) 사유와 함께 건너뜀으로 적는다. 건너뜀은 통과로 세지 않는다 — 건너뜀이 있는 시나리오의 상태는 `pass-skip` 이고 `summary.passed` 가 아니라 `summary.passedWithSkips` 에 들어가며, 요약 줄 첫머리에 건너뛴 태그를 먼저 적는다. 핵심 흐름 태그(`[F1-…]`~`[F6-…]`·`[D7-…]`, 또는 `skip(…, {core: true})`)가 건너뜀이면 실패가 없어도 종료 코드 4(fix7, `test/regression/wave7.e2e-harness.test.ts`).
+- **미실행(not-run, 7차)**: 고른 엔진의 실행 파일이 없거나 띄우지 못하면 시나리오를 하나도 돌리지 않고 모두 `not-run` 으로 적는다(종료 코드 3). 통과로 세지 않는다.
 - 해결이 확인된 지적은 **회귀 점검(`error`)** 으로 올린다. 점검 이름 앞에 ID 를 붙인다: `[E2E-n]`(2차 관찰), `[LAND-1]`·`[FAV-1]`·`[R3-CLIENT-ROTATE-MOVE-FOCUS]`·`[R3-CLIENT-SPARSE-STATUS]`·`[NEG-CONTRACTION]`·`[E2E-ch3]`·`[TENSE]`(4차), `[LAND-FIT]`(5차 결정 7 — 휴대폰 가로 첫 행동 버튼이 첫 화면 안)·`[JUMP-ROTATE]`(5차 결정 9 — 빠른 이동 회전 초점, R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검), `[D7-ROTATE-REVEAL]`(6차 팀장 통합, 결정 D7 — 회전 전·가로·세로 복귀 모두 초점 이동 버튼이 화면 안).
 - 명령을 보내는 모든 조작은 화면 변화가 아니라 **그 좌석 소켓이 받은 영수증**(`{t:'receipt', receipt.status:'committed'}`)으로 확인한다.
 - 부드러운 스크롤(`scrollIntoView({behavior:'smooth'})`)을 쓰는 곳(로비 오류 끌어오기, 바로 가기 링크)은 위치가 100ms 간격으로 세 번 같아질 때까지 기다린 뒤 잰다. `[D7-ROTATE-REVEAL]` 의 초점 요소 위치(`focusSight`)는 회전 뒤 `settle(400)` 에 더해 400ms 를 먼저 기다리고(클라이언트가 창 크기 변화가 가라앉은 뒤 `SIGHT_SETTLE_MS` 500 + 50ms 에 보이게 하므로), 그 뒤 위치·scrollY 가 120ms 간격으로 세 번 같아질 때까지(최대 25회 ≈ 3초) 잰다.
@@ -76,23 +98,23 @@ e2e/scenarios/s7-garden.mjs       S7 3장(정원) 관문 긴 버튼(360×740·39
 ### 셀렉터 정책
 
 `data-testid` 를 먼저 찾고, 없거나 바뀌면 **역할·접근성 이름(글자)** 으로 대체한다(`e2e/lib/helpers.mjs` 의 `pick`). 어떤 전략으로 찾았는지는 report.json `selectors.byStrategy` 에 남는다.
-5차 실행: 조회 329번, **대체(fallback) 0번**(두 번 모두, 4차와 같음). 빠른 이동 회전 점검(`[JUMP-ROTATE]`)은 `[data-testid=past-jump|future-jump] a` 를 바로 찾는다(조회 기록에 넣지 않음 — 없으면 단계 실패). 4차에 클라이언트가 붙인 testid 를 후보 맨 앞에 넣었다 — `future-raw`, `future-title`, `future-save-review`, `future-submit`(`data-paper-id`), `future-advance`, `future-verdict`(`data-verdict`, 안의 `.fx-verdict-main` 글자를 읽음), `future-face-<면 id>`(면 이름 → id 표 `FACE_ID`: 앞면 front · 안쪽 들여다보기 inside · 윗면 top · 밑면 bottom · 출토 맥락 site · 안쪽 면 back · 동/북/서쪽 면 east/north/west), `catalog-back`. 그 밖에 testid 로 찾는 곳: `room-code`, `seat-switch-past|future`, `future-screen`, `future-part-<부위 이름>`, `catalog`, `catalog-print`, `catalog-save-html|json`, `catalog-reopen`, `lobby-*`, `past-*`(`past-action-<type>` + `data-payload`, `past-move-<칸>`), `tut-guide`·`tut-now`·`tut-switch`, `past-jump`, `future-review-optional`, `future-preserve`, `conn-banner`, `[data-parse-kind]`.
-testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `region "실시간 해석"`, `region "≡ 증거 보드"`, `region "⚖ 심사서"`(S6), 전시실 `tab`, 빚 `.past-debts`·`.fx-debts`.
+7차 마지막 실행(fix7): 조회 337번, **대체 0번**, 경쟁 재확인(`selectors.racedRechecks` — testid 가 그려지는 순간을 놓친 첫 조회를 다시 확인해 바로잡은 횟수, 7차/e2e7 신설) 1번. 5차 실행: 조회 329번, **대체(fallback) 0번**(두 번 모두, 4차와 같음). 빠른 이동 회전 점검(`[JUMP-ROTATE]`)은 `[data-testid=past-jump|future-jump] a` 를 바로 찾는다(조회 기록에 넣지 않음 — 없으면 단계 실패). 4차에 클라이언트가 붙인 testid 를 후보 맨 앞에 넣었다 — `future-raw`, `future-title`, `future-save-review`, `future-submit`(`data-paper-id`), `future-advance`, `future-verdict`(`data-verdict`, 안의 `.fx-verdict-main` 글자를 읽음), `future-face-<면 id>`(면 이름 → id 표 `FACE_ID`: 앞면 front · 안쪽 들여다보기 inside · 윗면 top · 밑면 bottom · 출토 맥락 site · 안쪽 면 back · 동/북/서쪽 면 east/north/west), `catalog-back`. 그 밖에 testid 로 찾는 곳: `room-code`, `seat-switch-past|future`, `future-screen`, `future-part-<부위 이름>`, `catalog`, `catalog-print`, `catalog-save-html|json`, `catalog-reopen`, `lobby-*`, `past-*`(`past-action-<type>` + `data-payload`, `past-move-<칸>`), `tut-guide`·`tut-now`·`tut-switch`, `past-jump`, `future-review-optional`, `future-preserve`, `conn-banner`, `[data-parse-kind]`.
+testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `region "실시간 해석"`, `region "≡ 증거 보드"`, `region "⚖ 심사서"`(S6), 전시실 `tab`, 빚 `.past-debts`·`.fx-debts`. 7차 S1 B 의 뜻 확정 방식 라디오(`meaning-tiles-radio`)·타일(`tile`)은 역할로 찾는다.
 
 ## 2. 환경
 
 | 항목 | 값 |
 |---|---|
-| OS | Linux 6.18.44-fc-v880 (linux/x64), 헤드리스 |
+| OS | Linux 6.18.44 (linux/x64), 헤드리스 — 7차 report.json `env.os` 는 `Linux 6.18.44-fc-v1045`(5차 기록은 `-fc-v880`) |
 | Node | v22.23.5 |
 | Playwright | 1.63.0 (`/opt/node-tools/node_modules/playwright`, 5차 실행은 `NODE_PATH=/opt/node22/lib/node_modules` — 같은 폴더로 가는 심볼릭 링크 — 로 찾음) |
-| 브라우저 엔진 | Chromium 158.0.8127.36 (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). 기본 = 헤드리스 셸(`chromium_headless_shell-1243`), 전체 Chrome 실행 = `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 모드) |
-| WebKit | **설치 안 됨** → iPad·iPhone Safari 엔진 동작은 미검증 |
-| 방 서버 | `apps/server/src/main.ts`, 127.0.0.1:8831(`--ports 8831-8839`), `CAGE_DB=:memory:`, 정적 파일 `e2e/out/dist` |
+| 브라우저 엔진 | 7차부터 `--engine` 으로 고름(기본 chromium). Chromium 158.0.8127.36 (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). 기본 = 헤드리스 셸(`chromium_headless_shell-1243`), 전체 Chrome 실행 = `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 모드) |
+| WebKit | **설치 안 됨**(설치 금지 — 7차에 팀장의 설치 시도는 권한 정책으로 거부) → 7차 `--engine webkit` 실행은 환경 준비 실패(종료 코드 3, 미실행). iPad·iPhone Safari 엔진 동작은 미검증 |
+| 방 서버 | `apps/server/src/main.ts`, 127.0.0.1:8951(7차 마지막 실행 `--ports 8951-8959`, 5차 8831), `CAGE_DB=:memory:`, 정적 파일 `e2e/out/dist`(결과 폴더 아래 `dist`) |
 | 로케일 | `ko-KR` |
-| 클라이언트·엔진 | 작업 트리(기준 커밋 c227de2 + 5차 파서·사전(parser5)·과거 화면 낮은 배치(client5) 수정, 커밋 전) |
+| 클라이언트·엔진 | 7차: 7차 코드 커밋 `83972a1` 과 같은 소스(실행 당시 작업 트리 `527c1a2` + 7차 변경 — report.json `target.dirty: true`, 7차는 apps·packages 변경 0줄). 5차 기록 당시: 작업 트리(기준 커밋 c227de2 + 5차 파서·사전(parser5)·과거 화면 낮은 배치(client5) 수정, 그때 커밋 전) |
 
-### 에뮬레이션 프로필 (Playwright `devices`, 엔진은 모두 Chromium)
+### 에뮬레이션 프로필 (Playwright `devices` — 지금까지 나온 결과의 엔진은 모두 Chromium)
 
 | 검수 ID | 쓰는 곳 | 프로필 | 뷰포트(CSS px) | DPR | isMobile / hasTouch | User-Agent | 프로필 기본 엔진 |
 |---|---|---|---|---|---|---|---|
@@ -105,10 +127,28 @@ testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `regio
 | (S5·S7) | S5·S7 | 데스크톱 | 1280×800 | 1 | ✗ / ✗ | Chromium 기본 | chromium |
 | (S6) | S6 | 데스크톱 ×2 | 1280×860 | 1 | ✗ / ✗ | Chromium 기본 | chromium |
 
+'프로필 기본 엔진' 열은 Playwright 프로필의 기본값이다. 하네스는 프로필의 엔진을 따르지 않고 `--engine` 으로 고른 엔진 하나로 모든 프로필을 돌린다 — 기본(chromium)이면 iPad·iPhone 프로필도 Chromium 으로, `--engine webkit` 이면 Pixel·Galaxy 프로필도 WebKit 으로 돈다.
 회전은 같은 컨텍스트에서 `page.setViewportSize` 로 세로 ↔ 같은 기기 가로 프로필의 뷰포트(Pixel 7: 412×839 ↔ 863×360, iPad: 810×1080 ↔ 1080×810)를 오간다. 실제 기기 회전(방향 이벤트·주소창 변화)과는 다르다.
 iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이다. Safari(WebKit)의 레이아웃·`100dvh`·가상 키보드·입력 확대·`<dialog>` 동작은 이 결과로 보장되지 않는다. M-phone-390 의 844px 높이는 주소창·도구 막대가 없는 화면 전체 높이라 실제 Safari 보다 세로가 넉넉하다.
 
-## 3. 시나리오 결과 (2026-11-30 5차, `npm run e2e -- --ports 8831-8839` 전체 7/7 통과, 종료 코드 0 — S4·합계 점검 수는 6차 팀장 통합 `--ports 8911-8919`)
+## 3. 시나리오 결과 (7차 마지막 Chromium 실행 — 7차/fix7 2026-12-01 02:47:37~02:49:10 UTC, `npm run e2e -- --ports 8951-8959` 7/7 통과, 종료 코드 0 · WebKit 은 미실행)
+
+| ID | 내용 | 결과 | 단계 | 점검(error) | 경고(warn) | 알려진 문제 | 건너뜀 | 시간 |
+|---|---|---|---|---|---|---|---|---|
+| S1 | 두 사람 실플레이 — 과거 = Pixel 7 에뮬, 미래 = iPad (gen 7) 에뮬, 분리된 컨텍스트 2개(`[F1-CTX]`), A 자유 문장·시험 되감기 대화(`[F3-*]`), B 타일 뜻 확정(`[F2-TILES]`) | **통과** | 36/36 | 40/40 | 0 | 0 | 0 | 14.6초 |
+| S2 | 1인 연습(연습 안내) → 1장 관문 → 도록(표시·인쇄·HTML/JSON 저장 — `[F6-*]`) | **통과** | 15/15 | 11/11 | 0 | 0 | 0 | 4.6초 |
+| S3 | 재접속(이어하기) + 로비 오류 문구 | **통과** | 9/9 | 14/14 | 0 | 0 | 0 | 4.0초 |
+| S4 | 기기 매트릭스 4프로필 × 5화면 + 회전(상태·초점·빠른 이동·초점 요소 화면 안·화면 밖이던 초점으로 끌려가지 않음) + LAND-1·LAND-FIT | **통과** | 52/52 | 113/113 | 0 (관찰 3) | 0 | 0 | 51.3초 |
+| S5 | 키보드 전용(Tab/Shift+Tab/Enter/Space/화살표) | **통과** | 12/12 | 27/27 | 0 | 0 | 0 | 4.3초 |
+| S6 | 색 비의존 + 심사서·해석 상태 | **통과** | 17/17 | 31/31 | 0 | 0 | 0 | 5.9초 |
+| S7 | 3장(정원) 관문 긴 버튼 + 관문 통과 + 도록 마지막 면 | **통과** | 10/10 | 56/56 | 0 (관찰 2) | 0 | 0 | 6.7초 |
+| 합계 | | **7/7** | **151/151** | **292/292** | **0** (관찰 5) | **0** | **0** | 약 93초 |
+
+같은 명령에 `--engine webkit`(02:49:21 UTC): **환경 준비 실패 — S1~S7 모두 미실행**, 단계·점검 0, 종료 코드 3(`e2e/out/webkit/report.json` `setupError.kind = engine-missing`). WebKit 칸을 채울 값이 없다.
+7차 앞선 Chromium 실행 — e2e7 실행 1·2(02:04:43~02:06:15 · 02:06:53~02:08:25, `--ports 8921-8929`)와 harness7(02:27:04~02:28:40, `--ports 8931-8939`) — 은 S1 `[F3-RESET-FOCUS-APP]`(2점검·2단계, fix7)이 들어가기 전이라 단계 149/149·점검 290/290(S1 34/38)이고 나머지는 같다. e2e7 실행 1 만 셀렉터 대체 1번(경쟁 상태 — 고침).
+6차 대비 늘어난 것: 단계 142 → 151(S1 +7, S4 +2), 점검 275 → 292(S1 +10 — `[F1-CTX]` 1·`[F3-RESET-FOCUS]` 3·`[F3-RESET]` 2·`[F2-TILES]` 2·`[F3-RESET-FOCUS-APP]` 2, S2 +5 — `[F6-CATALOG]` 1·`[F6-PRINT]` 2·`[F6-SAVE-HTML]` 1·`[F6-SAVE-JSON]` 1, S4 +2 — `[D7-NO-DRAG]` 2). 6차 팀장 통합 실행의 시나리오별(단계/점검) 값: S1 29/30 · S2 15/6 · S3 9/14 · S4 50/111 · S5 12/27 · S6 17/31 · S7 10/56, 합계 142/275, 시간 S1 10.5 · S2 4.0 · S3 3.4 · S4 39.7 · S5 3.9 · S6 5.2 · S7 5.8초.
+
+이전 기록 — 5차 실행(2026-11-30, `npm run e2e -- --ports 8831-8839`)·6차 팀장 통합(`--ports 8911-8919`) 표(합계 7/7 · 142/142 · 275/275 · 관찰 5 · 약 71초, 6차 통합 약 74초):
 
 | ID | 내용 | 결과 | 단계 | 점검(error) | 경고(warn) | 알려진 문제 | 시간 |
 |---|---|---|---|---|---|---|---|
@@ -127,12 +167,25 @@ iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이�
 
 4차(2026-11-30 12:29) 대비: S4 단계 46 → 50(`[JUMP-ROTATE]` 과거·미래 × 두 회전 쌍 = 4단계), 점검 103 → 109(`[JUMP-ROTATE]` 4, `[LAND-FIT]` 2 — 863×360 은 warn 에서 error 로 옮겼고 844×390 은 새로 잼), warn 4(실패 1) → 3(실패 0). 다른 시나리오는 단계·점검 수가 4차와 같다.
 
+### 7차 — 핵심 흐름 F1~F6 대응표
+
+7차 지시의 WebKit 확인 흐름을 어느 점검이 덮는지. 'Chromium' 은 위 실행의 결과, 'WebKit' 은 이 환경에서 미실행이다. 실기기 대응은 docs/PLAYTEST.md §8.2·§8.3.
+
+| 흐름 | 시나리오 · 점검 | Chromium | WebKit |
+|---|---|---|---|
+| F1 서로 분리된 두 브라우저 컨텍스트로 방 생성·입장·역할별 진행 | S1 A·B 단계(로비 방 만들기 → 코드 입장 → 1장 → 2장), `[F1-CTX]`(각 컨텍스트의 좌석 표에 자기 좌석만), 정보 분리 프레임 검사·상대 접속 배지 | ✓ | 미실행 |
+| F2 자유 문장 입력·타일 선택·심사·기능 제출 | S1 A(원문 입력 → 해석 후보 자동 채택 → 인용 3 → 저장·심사 승인 → 제출 → 과거 기능 사용), S1 B `[F2-TILES]` 2(타일 4칸 `aria-pressed`·미리보기 → `meaningSource=tiles` 저장 → 승인·제출 → 과거 takeEmber·releaseBird) | ✓ | 미실행 |
+| F3 시험 되감기와 확인 대화상자의 초점 복귀 | S1 A `[F3-RESET-FOCUS]` 3(키보드로 연 대화 → `취소`·Esc·확인 뒤 초점이 `past-action-resetTrial`, 취소·Esc 명령 0), `[F3-RESET]` 2(resetTrial committed·드러난 정보 0·되감기 1회 → 같은 기능으로 같은 표식), `[F3-RESET-FOCUS-APP]` 2(브라우저 기본 복귀를 지운 채 앱 복귀만), S4 회전 중 대화 보존 | ✓ | 미실행 |
+| F4 세로↔가로 전환 시 입력값·인용·초점 유지 | S4 회전: 미래 원문·제목·인용 보존, 원문 칸 같은 DOM·초점 유지, `[R3-CLIENT-ROTATE-MOVE-FOCUS]`, `[JUMP-ROTATE]` | ✓ | 미실행 |
+| F5 회전 전 보이던 조작의 화면 내 복귀 / 원래 화면 밖이던 조작으로 끌려가지 않음 | S4 `[D7-ROTATE-REVEAL]` 2 / S4 `[D7-NO-DRAG]` 2(건너뜀 0) | ✓ | 미실행 |
+| F6 좌석 재접속과 도록 표시·저장 | S3 이어하기(`resume`·같은 좌석·최신 뷰), S1 'A 재접속'(확정 직후), S7 이어하기 / S2 `[F6-CATALOG]`·`[F6-PRINT]` 2·`[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` | ✓ | 미실행 |
+
 ### S1 두 사람 실플레이 — 단계
 
 A) 어둠 경로 (방 1)
 
 1. 과거(Pixel 7): 로비에서 역할 라벨 `과거 · 광부` → `방 만들기` → 상단 방 코드(`room-code`, 5자리) 읽기.
-2. 미래(iPad): 역할 라벨 `미래 · 고고학자` → 방 코드 입력 → `들어가기`.
+2. 미래(iPad): 역할 라벨 `미래 · 고고학자` → 방 코드 입력 → `들어가기`. **`[F1-CTX]`(7차)**: 두 컨텍스트의 좌석 표(localStorage `cage-scholars:tickets:v1`)에 과거 기기는 past 만, 미래 기기는 future 만(재접속 키 있음).
 3. **상대 접속 표시**: 미래가 입장하자 과거 화면이 명령 없이 바로 `● 미래 접속 중`, 미래 화면은 `● 과거 접속 중`.
 4. **인물(SA-R51)**: 과거 '지금 칸'(갱도 입구)에 `☺ 동료 광부 — … (사람은 기능의 대상이 아니다)`. 미래 좌석이 받은 모든 프레임에 `person:`·`☺`·인물 라벨이 없음.
 5. **1장 과거 소개문(SA-R10)**: 역할 소개에 `빗장 있는 속 빈 새장` 과 `쓰임은 미래의 설명이 정한다`.
@@ -140,13 +193,14 @@ A) 어둠 경로 (방 1)
 7. 과거: `등잔 심지를 새장 안쪽에 문지르기` → 이동 목록 `좁은 통로로` → `어두운 갈림길로` → `갈림길 옆 받침대에 물건 올려 두기`.
 8. 미래: 면 `앞면`(`future-face-front`)→부위 `빗장`, `안쪽 들여다보기`(`future-face-inside`)→`안쪽 바닥`, `출토 맥락`→`출토 맥락` 조사 → 원문 칸(`future-raw`)에 `광부들은 이 새장에 어둠을 잡아두었다`(뜻 확정 칸 `어둠 담기`) → 인용 3 → `저장하고 심사 받기`(`future-save-review`) → 판정 `승인`(`future-verdict` `data-verdict=approved`) → `제출 — 과거에게 기능 부여`(`future-submit`).
 9. 과거: `◐ 새장을 열어 어둠 담기 → 지금 칸` → 드러난 표식 → 같은 이름의 발판 → `관문 통과 — 발판을 밟아 관문 열기`. 두 화면 모두 `관문이 열렸다`.
+   **7차 — 시험 되감기(`[F3-*]`)**: 표식이 드러난 뒤 관문 전에 `시험 되감기 — 시험 시작 상태로 처음부터` 버튼에 초점을 두고 Enter 로 확인 대화를 연다(포인터로 열면 맥·iOS Safari 는 버튼에 초점을 주지 않아 엔진마다 결과가 달라지므로 키보드로 연다). 열면 초점이 대화 안(`confirm-cancel`). `취소` / Esc 로 닫으면 초점이 `past-action-resetTrial` 로 돌아오고 명령 0(`[F3-RESET-FOCUS]` 2). 같은 두 조작을 `HTMLDialogElement.prototype.close` 를 감싸 close 직후 초점을 빼(blur) 브라우저 기본 복귀를 지운 채 다시 한다 — 앱(ConfirmDialog)이 되돌린 초점만 남는다(`[F3-RESET-FOCUS-APP]` 2, fix7. 이 실행에서 Chromium 의 기본 복귀 대상도 `past-action-resetTrial` 이었다 — report notes). 마지막으로 `↺ 되감기` 로 확인 → resetTrial committed·드러난 정보 0개·되감기 1회·초점이 body 로 빠지지 않음(`[F3-RESET]`·`[F3-RESET-FOCUS]`) → 같은 기능을 다시 써서 같은 표식(세모 → 세모 — `[F3-RESET]`).
 10. **E2E-4**: 미래 화면 글자에 영문 `tick` 0곳, `시각 N` 15곳.
 11. **확정 직후 재접속**: 과거 페이지를 닫고 같은 컨텍스트 새 페이지 → 로비 `이어하기` → 관문 배너, `joined` 뷰가 같은 좌석·단계 `gate`·지층 1개, 미래 전시품 수 변화 없음.
 12. 과거 `다음 장으로` → 두 화면 `2장 · 종루`. 종루 마당에 `☺ … 아이 … (사람은 기능의 대상이 아니다)`, 미래 프레임에 인물 정보 없음.
 13. 과거: 빚 `열림 — 관문 전에 회수` → 종루 마당(햇빛)에서 `새장의 어둠 풀어 주기` → `회수함` + `종루 마당에서 풀었다 — 한낮에 잠깐 어둑해졌다가 흩어졌다.` / 미래 `회수됨`.
 14. 두 사람 화면 넘침·터치 목표: 과거 Pixel 7 조작 요소 14개, 미래 iPad 22개 — 넘침 0, 44px 미만 0.
 
-B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 → 미래 같은 세 부위·`광부들은 불이 죽으면 그 혼을 새에 담아 데리고 다녔다`(`불의 혼 나르기`) → 승인·제출 → 과거 `화로에서 불씨 담기` → 입구 → 통로 → 갈림길 → `빛새 놓아주기` → 표식 → 관문 → 미래 `다음 장으로`(`future-advance`) → 전시실 탭 `그을린 벽돌` → `윗면` 조사로 가리키는 면(이번 실행 `동쪽`) 읽기 → 그 면(`future-face-east`) 조사 → 빚 `회수됨`(`벽돌 동쪽 면에서 지난 지층의 빛새 자국을 확인했다.`) / 과거 `회수함`. A 와 B 의 회수 문장이 서로 다름.
+B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 → 미래 같은 세 부위·`광부들은 불이 죽으면 그 혼을 새에 담아 데리고 다녔다`(후보 `불의 혼 나르기` 확인) → **7차 `[F2-TILES]`**: 뜻 확정을 `타일로 직접 조립` 으로 바꿔 타일 `새장`·`나르다·데리고 다니다`·`불의 혼`·`불이 죽으면` 을 누름(click — 4칸 `aria-pressed` true, 미리보기 `광부들은 불이 죽으면 새장에 불의 혼을 담아 데리고 다녔다.`) → 저장한 뜻 `meaningSource=tiles` → 승인·제출 → 과거 `화로에서 불씨 담기` → 입구 → 통로 → 갈림길 → `빛새 놓아주기` → 표식 → 관문 → 미래 `다음 장으로`(`future-advance`) → 전시실 탭 `그을린 벽돌` → `윗면` 조사로 가리키는 면(이번 실행 `동쪽`) 읽기 → 그 면(`future-face-east`) 조사 → 빚 `회수됨`(`벽돌 동쪽 면에서 지난 지층의 빛새 자국을 확인했다.`) / 과거 `회수함`. A 와 B 의 회수 문장이 서로 다름.
 
 정보 분리(각 방): 좌석 소켓이 받은 모든 뷰(`joined`·`receipt`·`view`)를 깊이 우선으로 훑어 미래 뷰에 `secrets / revealed / map / resources / hand / position / vessel / world`, 과거 뷰에 `papers / evidence / citedEvidenceIds / rawText / museum / exhibits / usedEvidence / knowledge / secrets` 키가 **0개**(A: 미래 16·과거 3+14, B: 20·20). 받은 뷰의 `role` 도 모두 자기 좌석.
 **입장 멱등 비밀(RR-13)**: 방마다 `create`·`join` 3건이 모두 `claimNonce`(소문자 hex 64자, 서로 다름)를 보냈고, 두 좌석이 받은 모든 프레임 어디에도 그 원문이 없다.
@@ -155,7 +209,8 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 
 `1인 연습 시작`(소켓 2개) → **연습 안내**(`tut-guide`) 시작 단계 `data-step="trace"`(흔적 남기기, 과거 차례) → 1장 조작. 좌석 교대는 연습 안내의 `…좌석으로 바꾸기`(`tut-switch`)를 썼다: 2회(단계 `investigate`, `use`), 위쪽 교대 막대 0회.
 관문 직후 도록: `도판 1`·`마지막 면`·`연습 도록`, 아이의 일기 `아빠가 갱도에서 밤 한 줌을 새장에 담아 왔다.`, 연습 안내 `data-step="complete"` + `연습 완료`.
-`⎙ 인쇄`(`catalog-print`) → `window.print` 1회. `⇩ HTML로 저장` → `cage-catalog-<방코드>.html`(4,635자, `<script>` 없음). `⇩ JSON으로 저장` → `.json`(1,831자, 키 `format, schema, roomCode, catalog, savedAt`, `catalog.entries` 1개). print 매체에서 도구 막대 `display:none`. `◀ 게임 화면으로`(`catalog-back`) → `도록 다시 보기`(`catalog-reopen`) 왕복.
+7차에 이 흐름의 점검을 `[F6-CATALOG]`(도판 1·마지막 면·연습 도록·아이의 일기)·`[F6-PRINT]` 2·`[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` error 점검으로 이름 붙였다(S2 점검 6 → 11). 7차/fix7 실행의 파일 크기는 HTML 4,639자·JSON 1,835자(실행마다 방 코드·저장 시각 때문에 몇 자 다르다 — harness7 4,635·1,831).
+`⎙ 인쇄`(`catalog-print`) → `window.print` 1회. `⇩ HTML로 저장` → `cage-catalog-<방코드>.html`(5차 4,635자, `<script>` 없음). `⇩ JSON으로 저장` → `.json`(5차 1,831자, 키 `format, schema, roomCode, catalog, savedAt`, `catalog.entries` 1개). print 매체에서 도구 막대 `display:none`. `◀ 게임 화면으로`(`catalog-back`) → `도록 다시 보기`(`catalog-reopen`) 왕복.
 
 ### S3 재접속 · 로비 오류
 
@@ -199,6 +254,7 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 |---|---|---|
 | **[R3-CLIENT-ROTATE-MOVE-FOCUS]** 과거 탐색 이동 버튼 `past-move-furnace`(→ 화로 방으로 이동)에 초점 | 가로·세로 복귀 모두 초점 요소 `data-testid=past-move-furnace` (배치 `narrow → is-wide is-short → narrow`) | 같음 (`is-wide` 그대로) |
 | **[D7-ROTATE-REVEAL]**(6차 팀장 통합, 결정 D7) 같은 단계에서 그 이동 버튼의 위치 — top/bottom ≤ 창 높이(1px 여유), 스크롤이 멈춘 뒤 | 세로 389/450 ≤ 839 → 가로 299/360 ≤ 360 → 세로 복귀 334/395 ≤ 839 (배치 값이 바뀌는 회전 — `useKeepFocusAcross` 경로) | 세로 877/939 ≤ 1080 → 가로 749/810 ≤ 810 → 세로 복귀 738/800 ≤ 1080, scrollY 0 → 139 → 139 (배치 값이 그대로인 회전 — 창 크기 변화가 가라앉은 뒤 경로). 첫 실행(수정 전): 가로 888/949 > 810 으로 **실패**(§6·§7) |
+| **[D7-NO-DRAG]**(7차) 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 — 초점 조작을 문서 아래 끝 스크롤로 120px 넘게 화면 밖에 둔 뒤(전제, 못 만들면 건너뜀) 회전 → 1300ms → 되돌림 → 1300ms, `addInitScript` 로 `scrollIntoView` 호출 계수 | `past-move-furnace` 전 -1252/-1191(화면 밖) → 가로 -291/-230·scrollY 986 → 세로 복귀 -330/-269·scrollY 1290, scrollIntoView 0회·같은 초점·화면 밖 그대로 | 이동 버튼은 문서 높이가 모자라(maxScroll 872) 전제를 못 만들어 지도 칸 `past-node-entrance` 로 잼: 전 -278/-205 → 가로 -224/-141·scrollY 795 → 세로 복귀 -257/-184·scrollY 851, scrollIntoView 0회 |
 | **[JUMP-ROTATE]**(5차) 과거 빠른 이동(`past-jump`) 첫 링크 `▸ 행동` 에 초점 — 412×839 ↔ 863×360 | 가로: 빠른 이동이 사라지고 초점 `h1#past-chapter-title`(`1장 · 갱도`) → 세로 복귀: 빠른 이동은 다시 그려지고 초점은 `#past-chapter-title` 에 남음 | 해당 없음(810px 는 넓은 배치라 빠른 이동을 그리지 않음) |
 | **[JUMP-ROTATE]** 같은 점검 — 뷰포트만 390×844 ↔ 844×390 | 같음(`#past-chapter-title` → `#past-chapter-title`) | 해당 없음 |
 | **[JUMP-ROTATE]** 미래 빠른 이동(`future-jump`) 첫 링크 `⌕ 유물 뷰어` 에 초점 — 412×839 ↔ 863×360 (논문 작성 회전 직후 같은 미래 화면) | 가로: `h1#fx-chapter-title` → 세로 복귀: 빠른 이동 다시 그려짐, 초점 `#fx-chapter-title` 유지 | 해당 없음 |
@@ -301,9 +357,14 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | M-ipad-landscape | 같은 엔진, `iPad (gen 7) landscape` (1080×810) | 같음(회전 제외) | 넘침 0·미달 0·줄바꿈 0, 13/13, 오류 0. 첫 행동 버튼 733~777px = 0.90화면(LAND-1 ≤1.0 통과, 첫 화면 안) | 통과(에뮬레이션) | emulation |
 | M-phone-360 | 같은 엔진, `Galaxy S8` (360×740, DPR 3, isMobile, hasTouch, Android 7 Chrome 153 UA) | S7: 이어하기로 3장 시험 → 관문 버튼 측정(두 방) → tap 으로 관문 → 도록 | 관문 버튼 298×61~78, 라벨 2줄, 낱말 중간 줄바꿈 0, 넘침 0, 터치 미달 0, 도록 넘침·미달·줄바꿈 0 | 통과(에뮬레이션) | emulation |
 | M-phone-390 | 같은 엔진, `iPhone 13` UA·DPR 3, 뷰포트 390×844(화면 크기), isMobile, hasTouch — 엔진은 Chromium | S7: 이어하기 → 관문 버튼 측정(두 방) | 328×61~78, 라벨 2줄, 줄바꿈 0, 넘침 0, 미달 0 | 통과(에뮬레이션) | emulation |
-| M-ipad-safari-engine | WebKit 미설치 | — | Safari(WebKit) 엔진에서 실행하지 못함 | **미검증** | unverified |
+| M-ipad-safari-engine (Playwright WebKit) | 7차: WebKit 미설치(설치 금지 — 설치 시도는 권한 정책으로 거부), Playwright 1.63.0 | `npm run e2e -- --ports 8951-8959 --engine webkit`(7차/fix7 02:49:21 UTC, 같은 결과 다섯 번) | 종료 코드 3, `engine-missing`, S1~S7 not-run, 단계·점검 0 — WebKit 엔진에서 한 번도 돌지 않음 | **미실행(환경 준비 실패)** | not-run |
 | M-android-chrome-real | 실기기 없음 | — | — | **미검증** | unverified |
 | M-ipad-safari-real | 실기기 없음 | — | — | **미검증** | unverified |
+| E2E-F1-CTX (7차) | Chromium 158, 과거 Pixel 7 · 미래 iPad 컨텍스트 2개 | S1 A 방 만들기·코드 입장 뒤 각 컨텍스트 좌석 표 | 과거 기기 past 만, 미래 기기 future 만(재접속 키 있음) | 통과 | emulation |
+| E2E-F2-TILES (7차) | 같음, S1 B | `타일로 직접 조립` 네 칸 click → 저장·심사 → 제출 | `aria-pressed` 4/4, `meaningSource=tiles`(cage·carry·fire_spirit·on_fire_dies), 승인·제출 → 과거 takeEmber·releaseBird | 통과 | emulation |
+| E2E-F3-RESET (7차) | 같음, S1 A 시험 단계(Pixel 7 과거) | 키보드로 연 되감기 확인 대화 → `취소` / Esc / `↺ 되감기`, 그리고 브라우저 기본 초점 복귀를 지운 채 `취소` / Esc | 닫힌 뒤 초점 `past-action-resetTrial`(세 경우 + 앱 복귀만 두 경우, 앱 `focus()` 각 1회), 취소·Esc 명령 0, 확인 뒤 resetTrial committed·드러난 정보 0·되감기 1회, 다시 쓴 기능 표식 같음 — `[F3-RESET-FOCUS]` 3·`[F3-RESET]` 2·`[F3-RESET-FOCUS-APP]` 2 | 통과 | emulation |
+| E2E-F5-NO-DRAG (7차) | Chromium 158, Pixel 7·iPad 세로 에뮬, `setViewportSize`, `scrollIntoView` 계수 | 회전 전 120px 넘게 화면 밖인 초점 조작 → 회전 → 되돌림 | 두 프로필 scrollIntoView 0회·같은 초점·화면 밖 그대로(값은 §3 S4 회전 표) | 통과(에뮬레이션) | emulation |
+| E2E-F6-CATALOG (7차) | Chromium 158, iPad 에뮬(S2) | 도록 표시·`⎙ 인쇄`·print 매체·`⇩ HTML로 저장`·`⇩ JSON으로 저장` | 도판 1·마지막 면·연습 도록·아이의 일기, `window.print` 1회, 도구 막대 숨김, HTML 4,639자(script 없음)·JSON 1,835자·엔트리 1 — `[F6-*]` 5개 | 통과 | automated-test |
 | A11Y-keyboard | Chromium 158 데스크톱 1280×800, 포인터 없음 | S5 표 | 목표 19곳 도달·명령 9개 커밋, 초점 링 19/19, 초점 유실 0, 가림 0, Tab 89회 | 통과 | automated-test |
 | A11Y-focus-not-obscured | 같음 + S4 iPad(sticky) | 지도 칸 초점, scroll-padding 측정 | 가린 초점 0, `scroll-padding-top 76px ≥ 막대 61px` | 통과 | automated-test |
 | A11Y-focus-rotation | Chromium 158, Pixel 7·iPad 세로 에뮬, `setViewportSize` | 과거 이동 버튼 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS) | 가로·세로 복귀 모두 같은 `past-move-furnace` (3차 빌드: body 로 빠짐, §7) | 통과(에뮬레이션) | emulation |
@@ -339,33 +400,24 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 |---|---|---|
 | Android Chrome **실기기** | 미검증 | 이 환경에 기기 없음 |
 | iPad·iPhone Safari **실기기** | 미검증 | 이 환경에 기기 없음 |
-| WebKit(Safari) **엔진** | 미검증 | Playwright WebKit 미설치(설치 금지) |
+| Playwright WebKit(자동 — 실기기 아님) | **미실행(환경 준비 실패)** | 7차 하네스는 `--engine webkit` 으로 준비됨. 이 환경에는 WebKit 실행 파일이 없고 설치 금지(설치 시도는 권한 정책으로 거부) → 다섯 번 모두 종료 코드 3·S1~S7 not-run. WebKit 이 있는 기계에서 돌리는 절차는 §1. Linux·맥용 Playwright WebKit 은 iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 달라, 결과가 나와도 iPad Safari 실기기 줄을 채우지 않는다 |
 | Android Chrome 크기·DPR·터치·UA (412×839·863×360·360×740) | 에뮬레이션 통과(5차: 가로 휴대폰 첫 행동 버튼 경고 해소) | S4 M-android-*, S7 M-phone-360 (엔진은 데스크톱 Chromium 158 이라 실제 Chrome 153 모바일과 다를 수 있음) |
 | iPad·iPhone 크기·DPR·터치·UA (810×1080·1080×810·390×844) | 에뮬레이션 통과 | S4 M-ipad-*, S7 M-phone-390 (엔진은 Chromium) |
 | 3장 관문 긴 버튼·도록 마지막 면 | 에뮬레이션 통과 | S7 (준비는 WS 봇, 관문·도록은 브라우저 조작). 1·2장을 화면으로 이어서 하는 3장 전체 화면 흐름은 S1(1·2장)과 S7(3장)로 나눠 본다 |
-| 회전 중 상태·초점 유지(이동 버튼·빠른 이동·작성 칸·확인 대화), 회전 뒤 초점 이동 버튼이 화면 안(6차 통합 `[D7-ROTATE-REVEAL]` — 배치가 바뀌는 Pixel 7 회전과 배치가 그대로인 iPad 회전) | 에뮬레이션 통과 | `setViewportSize` 로 뷰포트만 바꿈. 실제 방향 전환 이벤트·주소창 높이 변화·Safari 의 회전 재배치는 미검증. 390×844↔844×390 은 Pixel 7 컨텍스트에서 크기만 바꾼 것(iPhone UA·DPR 아님) |
+| 회전 중 상태·초점 유지(이동 버튼·빠른 이동·작성 칸·확인 대화), 회전 뒤 초점 이동 버튼이 화면 안(6차 통합 `[D7-ROTATE-REVEAL]` — 배치가 바뀌는 Pixel 7 회전과 배치가 그대로인 iPad 회전), 회전 전 화면 밖이던 초점 조작으로 끌려가지 않음(7차 `[D7-NO-DRAG]`) | 에뮬레이션 통과 | `setViewportSize` 로 뷰포트만 바꿈. 실제 방향 전환 이벤트·주소창 높이 변화·Safari 의 회전 재배치는 미검증. 390×844↔844×390 은 Pixel 7 컨텍스트에서 크기만 바꾼 것(iPhone UA·DPR 아님) |
 | `/favicon.ico` 요청 | 전체 Chrome 헤드리스로 확인 | 실기기 브라우저(탭 아이콘·홈 화면 추가)는 미검증 |
 | 가상 키보드가 화면을 가릴 때 배치, 핀치 줌, 실제 손가락 크기·제스처 | 미검증 | 에뮬레이션으로 재현 불가 |
-| 실제 인쇄 미리보기·종이 쪽 나눔 | 미검증 | `window.print` 호출과 print 매체 CSS(도구 막대 숨김)만 확인 |
+| 실제 인쇄 미리보기·종이 쪽 나눔, 기기의 실제 파일 저장 | 미검증 | `window.print` 호출과 print 매체 CSS(도구 막대 숨김), Playwright 다운로드 이벤트의 파일 내용만 확인(7차 `[F6-*]`). 화면의 `… 파일로 저장했습니다.` 는 내려받기 요청이 예외 없이 끝났다는 뜻일 뿐이다 |
+| 한글 입력기 조합·자동 수정·가상 키보드 | 미검증 | E2E 는 `fill` 로 문장을 한 번에 넣어 입력기 조합을 거치지 않는다 |
 | 네트워크 끊김 → 자동 재연결·입장 재시도(RR-13) | 미검증(E2E) | 서버·클라이언트 단위 테스트 범위. E2E 는 `claimNonce` 형식·비공개와 페이지 닫기 → '이어하기'만 시험 |
 | 방이 사라진 뒤 안내(`✕ 방 사라짐`) | 미검증(E2E) | 서버 재시작이 필요해 이 E2E 에 넣지 않음. 클라이언트 테스트(session-errors)로 확인됨 |
 | 사람 대상 재미·균형(C6) | 자동 테스트 대상 아님 | `docs/PLAYTEST.md` 로 인계 |
 
 ### 사람이 실기기에서 볼 점검 목록 (인계)
 
-iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 들어가 끝까지(3장 도록) 해 본다.
+실기기 점검표는 [`PLAYTEST.md`](PLAYTEST.md) §8 하나로 관리한다(7차에 이 문서의 예전 9항목 목록 — 확인 대화·주소창·가상 키보드·입력 확대·회전·인쇄·터치·3장 긴 버튼·탭 아이콘 — 을 그쪽 1~17번(9-1~9-4 회전 나눔, 16 한글 입력, 17 도록 파일 저장)으로 합쳤다). 그 표는 Android Chrome·iPad Safari 실기기 칸과 Playwright WebKit(자동) 칸을 따로 두고, 각 항목에 비교용 자동 점검 이름을 적어 두었다. 실기기가 없으면 칸을 비워 미검증으로 남긴다.
 
-1. **`<dialog>` 확인 대화** — 과거 시험 단계에서 `되감기` → 대화가 화면 가운데 뜨고 뒤 화면이 눌리지 않는지, Esc(외장 키보드)·`취소`로 닫히고 초점이 `되감기` 버튼으로 돌아오는지. iPad Safari 의 `showModal` 동작.
-2. **`100dvh`·주소창** — 휴대폰 세로에서 스크롤할 때 주소창이 줄었다 늘었다 해도 상단 막대·토스트·연결 배너가 겹치거나 튀지 않는지. 가로(높이 360 안팎)에서 상단 막대가 따라 내려오지 않는지.
-3. **가상 키보드 가림** — 미래 `과거형 문장`·`전시 제목` 입력 중 키보드가 `저장하고 심사 받기`·실시간 해석을 가리는지, 로비 방 코드 입력 중 `들어가기`가 가려지는지.
-4. **입력 확대** — iPad Safari 에서 입력 칸에 초점이 갈 때 화면이 확대되지 않는지(에뮬레이션 측정은 모든 입력 글꼴 ≥16px).
-5. **회전 중 상태·초점 유지** — 문장·제목을 쓰고 인용을 체크한 채 기기를 돌렸다 되돌려 값·인용·초점이 남는지. 외장 키보드로 과거 이동 버튼에 초점을 둔 채 돌려 초점이 같은 버튼에 남고 그 버튼이 화면 안에 보이는지(6차 D7 — 휴대폰과 iPad 처럼 돌려도 배치가 그대로인 기기 모두), `바로 가기` 링크에 초점을 둔 채 가로로 돌리면 초점이 화면 제목으로 가는지(빠른 이동은 가로에서 사라짐). 휴대폰 가로에서 첫 행동 버튼이 스크롤 없이 첫 화면 안에 보이는지 — 에뮬레이션은 863×360·844×390 에서 버튼 아래 끝이 332px(0.92·0.85화면)로 여유가 28~58px 뿐이고, 실제 기기는 주소창·도구 막대가 화면 높이를 더 줄일 수 있다(LAND-FIT).
-6. **인쇄 미리보기** — 도록 `⎙ 인쇄` → 미리보기에서 도구 막대·연습 안내·토스트가 빠지고 도판이 쪽 중간에서 잘리지 않는지, 저장한 HTML 을 다른 기기에서 열어 같은 내용인지.
-7. **터치** — 지도 칸·이동 버튼·면 바로 가기·증거 체크박스를 실제 손가락으로 눌러 잘못 눌림이 없는지. `바로 가기` 링크가 해당 패널로 부드럽게 내려가는지.
-8. **3장 긴 버튼** — 관문 선택지(`◎ 청동판을 울려 …` / `◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기`)가 실제 휴대폰 글꼴(삼성·iOS 한글 글꼴)에서도 낱말 중간에서 끊기지 않고 2줄 안팎인지(에뮬레이션은 이 환경의 글꼴로만 잼).
-9. **탭 아이콘** — 브라우저 탭·홈 화면 추가에서 등잔 빛 새장 아이콘이 보이고, 서버 로그에 `/favicon.ico` 404 가 없는지.
-
-## 6. 알려진 문제 · 관찰 (5차 실행 기준)
+## 6. 알려진 문제 · 관찰 (5차 실행 기준 — 6차·7차 행 더함)
 
 | ID | 심각도 | 위치 | 재현 | 상태 |
 |---|---|---|---|---|
@@ -376,6 +428,10 @@ iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 
 | R3-CLIENT-ROTATE-MOVE-FOCUS | minor(a11y) | `apps/client/src/ui/keepFocus.ts` | 3차: 휴대폰 세로에서 이동 버튼에 초점 → 가로 → 세로 뒤 초점이 body | **해결 확인** — S4 Pixel 7·iPad 세로에서 같은 `past-move-furnace`. 3차 빌드: Pixel 7 에서 body(§7) |
 | R4-CLIENT-JUMPNAV-ROTATE-FOCUS (빠른 이동 회전 초점) | minor(a11y) | `apps/client/src/ui/JumpNav.tsx`(`data-focus-fallback`)·`ui/keepFocus.ts` | 4차 후속 지적: 좁은 배치 전용 빠른 이동 링크에 초점을 둔 채 가로로 돌리면 링크가 사라져 초점이 body | **해결 확인(5차 E2E 회귀 점검 신설, 결정 9)** — S4 `[JUMP-ROTATE]` 4개(과거·미래 × 412×839↔863×360·390×844↔844×390): 가로에서 `#past-chapter-title`/`#fx-chapter-title`, 세로 복귀 뒤에도 같은 제목. 3차 빌드로 같은 S4 를 돌리면 4개 모두 가로·세로 복귀 body 로 실패(§7) |
 | D7-SAME-LAYOUT-ROTATE (6차 팀장 통합 — `[D7-ROTATE-REVEAL]` 첫 실행이 찾음) | minor(a11y) | `apps/client/src/ui/keepFocus.ts`(`FocusSight.shownBeforeResize`, `watchSight` 의 `settled`) | 첫 실행(`--ports 8901-8909`): M-ipad-portrait 810×1080 → 1080×810 은 두 방향 모두 넓은 배치(`is-wide`)라 배치 값이 바뀌지 않아 `useKeepFocusAcross` 의 D7 스크롤이 돌지 않았고, 초점 이동 버튼이 세로 877/939 ≤ 1080 → 가로 888/949 > 810 으로 화면 밖에 남음 — 6/7, 점검 274/275 | **해결 확인** — 창 크기 변화가 가라앉은 뒤(`SIGHT_SETTLE_MS` 500 + 50ms) 크기가 바뀌기 전 화면 안이던 초점 요소가 지금 화면 밖이면 보이게 스크롤. 재실행(`--ports 8911-8919`) iPad 가로 749/810 ≤ 810, 7/7·275/275. 회귀 테스트 `test/regression/wave6.final.test.ts` D7-SAME-LAYOUT-ROTATE 6개 |
+| WebKit 미실행 (7차) | 검증 공백 | 이 환경(설치 금지) | `--engine webkit` 다섯 번 모두 종료 코드 3·engine-missing | **미실행 — 환경 준비 실패**(제품 결함 아님). F1~F6 의 WebKit 결과 없음. 처음 돌릴 때 엔진 차이로 실패할 수 있는 곳: 맥 WebKit 의 Tab 키보드 탐색 설정(S5), 포인터로 연 대화의 초점(맥·iOS Safari), `[FAV-1]` 건너뜀 — 결함인지 따로 판정(§1 'WebKit 이 있는 기계에서') |
+| R7-F3-FOCUS-NATIVE-MASK (7차 review7) | minor(점검 공백) | `e2e/scenarios/s1-two-player.mjs` | `ConfirmDialog.tsx` 의 초점 복귀 줄을 지운 빌드로도 S1 38/38 — Chromium `<dialog>` 가 닫힐 때 초점을 스스로 되돌림 | **해결(점검 보강, fix7)** — `[F3-RESET-FOCUS-APP]` 2개: 같은 변이 빌드 38/40 실패, 정상 빌드 40/40(§7). Chromium 에서 흉내 낸 것이라 WebKit·Safari 결과를 대신하지 않음 |
+| R7-SKIP-HIDDEN-IN-SCENARIO-PASS (7차 review7) | minor(집계) | `e2e/lib/helpers.mjs`·`e2e/run.mjs` | 핵심 흐름 점검이 건너뛰어져도 시나리오 '통과'·종료 코드 0 | **해결(fix7)** — `e2e/lib/summary.mjs`: `pass-skip`·`passedWithSkips`·요약 첫머리 태그·종료 코드 4. 회귀 `test/regression/wave7.e2e-harness.test.ts` 9개 |
+| E2E 하네스 nit (7차 review7, 미수정) | nit | `e2e/scenarios/s4-devices.mjs`·`e2e/run.mjs` | S4 '되감기 확인 대화 연 채 회전' 단계가 버튼이 없으면 건너뜀으로 세지 않고 성공 처리 · `--only` 에 없는 ID 면 '0/0 통과'·종료 코드 0 · 머리 주석의 엔진 문구 | 보고만(7차 실행에서는 해당 경로를 타지 않음) — docs/QA.md §12.9.5 |
 | R3-CLIENT-SPARSE-STATUS | minor | `apps/client/src/screens/future/statusText.ts` | 3차: 읽은 칸 부족 문장이 `? 사전에 없는 표현` 으로 보이고 메모는 '읽은 것은 ‘넣었다’…' 라 서로 어긋남 | **해결 확인** — `△ 읽은 뜻이 모자람`(`data-parse-kind="sparse"`), `사전에 없는 표현` 동시 표시 없음 |
 | R3-PARSER-NEG-CONTRACTION (화면) | minor | 파서 | 3차: `새장에 어둠을 담진 않았다` 가 후보 1개 | **해결 확인(화면)** — `≠ 부정문`, 후보 줄 없음 |
 | 데스크톱 3장 비활성 관문 버튼 높이 | 관찰 | `past.css` 넓은 배치 행동 열(257px) | 1280×800 에서 `◇ 청동판으로 빛을 던져 동쪽 기둥으로 …` 비활성 버튼이 라벨 3줄 + 이유 2줄 = 116px | 보고만(결함 아님 — 줄바꿈·넘침 없음). 휴대폰(298·328px)보다 데스크톱 행동 열이 좁다 |
@@ -420,11 +476,27 @@ iPad(Safari)와 Android Chrome 휴대폰 각각에서, 두 기기로 한 방에 
 
 즉 `[D7-ROTATE-REVEAL]` 는 배치 전환 경로만 보이게 하던 6차 최종 클라이언트를 잡는다. 999cbce(5차) 빌드로는 돌리지 않았다.
 
+### 7차 — 새 점검과 집계 규칙이 결함을 잡는가 (변이 빌드·강제 건너뜀)
+
+저장소 파일은 고치지 않고, 스크래치 사본에서 클라이언트를 한 곳만 되돌려 빌드한 뒤 `--dist` 로 돌렸다(헤드리스 셸).
+
+| 실험 | 명령 · 시각(UTC) | 결과 |
+|---|---|---|
+| `keepFocus.ts` 의 R6-D7-STALE 수정만 되돌린 클라이언트(회전 전 화면 밖이던 초점으로 끌려가는 빌드) | `node e2e/run.mjs --only S4 --dist <변이 빌드> --out <스크래치>`(7차/e2e7 02:03:30~02:04:23) | 종료 코드 1 — `[D7-NO-DRAG]` 2개 모두 실패(Pixel 7 가로 0/61 화면 안·scrollIntoView 1회, iPad 가로 77/160·1회), `[D7-ROTATE-REVEAL]` 2개는 통과. review7 도 keepFocus 를 '늘 보이게 스크롤'로 바꾼 빌드로 S4 111/113·종료 코드 1 확인 |
+| `ConfirmDialog.tsx` 의 `returnFocus.current?.focus?.();` 줄을 지운 클라이언트 | `node e2e/run.mjs --only S1 --dist <변이 빌드> --out <스크래치>` — 점검 추가 전(review7 02:35:22~02:35:37, fix7 재현 02:40:52~02:41:07) / 추가 뒤(fix7 02:42:17~02:42:32), 정상 빌드(02:42:37~02:42:53) | 추가 전: S1 38/38·종료 코드 0(Chromium 이 초점을 스스로 되돌려 가려짐). 추가 뒤: 38/40·종료 코드 1 — `[F3-RESET-FOCUS-APP]` 2개 실패(초점 body, 앱 `focus()` 0회). 정상 빌드: 40/40(앱 `focus()` 1회) |
+| `[D7-NO-DRAG]` 전제를 일부러 깨뜨림(스크래치 사본 `NO_DRAG_MARGIN_PX=100000`) | `node e2e/run.mjs --only S4 --dist <빌드> --out <스크래치>`(fix7 02:45:28~02:46:13) | 종료 코드 4, S4 상태 `pass-skip`(단계 52/52·점검 111/111, 건너뜀 2건 — 핵심 흐름 2), `passed` 0·`passedWithSkips` [S4], 요약 첫머리 '건너뜀 2건(통과로 세지 않음: [D7-NO-DRAG] — S4), 그중 핵심 흐름 2건 → 핵심 흐름 미검증'. 고치기 전 하네스는 같은 상황에서 '통과'·종료 코드 0 이었다 |
+
+즉 `[D7-NO-DRAG]` 는 R6-D7-STALE 규칙이 빠진 클라이언트를, `[F3-RESET-FOCUS-APP]` 은 앱의 초점 복귀 코드가 빠진 클라이언트를 Chromium 에서 잡고, 핵심 흐름 점검이 건너뛰어지면 '통과'로 보이지 않는다.
+
 ## 8. 다른 작업자가 화면을 바꿀 때
 
 - testid 가 바뀌어도 역할·글자 대체로 대부분 계속 돈다. 대체로도 못 찾으면 그 단계가 `찾지 못함: <무엇> (시도: testid, role…)` 로 실패하고 `e2e/out/screens/S?-FAIL-*.png` 가 남는다. report.json `selectors.fallbackCount` 가 0 이 아니면 testid 가 바뀐 곳이 있다는 뜻이다.
 - 버튼 글자(접근성 이름)를 바꿀 때는 `e2e/lib/flows.mjs` 의 대체 정규식(예: `/저장하고 심사 받기/`, `/제출 — 과거에게 기능 부여/`, `/면 바로 가기/`, `'새 논문으로 시작'`, `/인용 모두 해제/`)과 면 이름 → id 표 `FACE_ID` 를 함께 고친다.
 - E2E 가 기대는 표시: 과거 `.past-grid > .past-slot-*`(칸 순서)·`.past-grid.is-wide/.is-short`, `#past-actions .pa-btn`·`.pa-btn-text`·`.pa-btn-reason`, `[data-testid=past-here] .feat-sym`, `.past-intro`, `.past-head-badges`, 미래 `.fx-chips`, `#fx-composer`, `.fx-evidence input[type=checkbox]`, `.fx-ev-group-title`, `[data-parse-kind]`(화면에 하나)·`.fx-parse-count`·`.fx-parse-notes li`, `[data-testid=future-preserve]`, `[data-testid=future-review-optional]`, `.fx-review`, `.fx-verdict-main`, 도록 `.cat-entry`·`.cat-plate`·`h3.cat-h`('사용 시설'·'그날의 사건')·`.cat-last`·`.cat-route li`·`.cat-closing`, 로비 `.lobby-field-error`·`#lobby-code-err`·`[data-testid=lobby-error]`·`[data-testid=lobby-tickets]`, 공통 `.topbar`, `dialog[open]`·`[data-testid=confirm-cancel]`, `<head> link[rel~=icon]`, 빠른 이동 `[data-testid=past-jump|future-jump] a`·`data-focus-fallback` 과 화면 제목 `h1#past-chapter-title`·`h1#fx-chapter-title`(S4 `[JUMP-ROTATE]` — 제목 id 를 바꾸면 `e2e/scenarios/s4-devices.mjs` 의 `JUMP_NAV` 를 함께 고친다).
 - `[D7-ROTATE-REVEAL]`(S4 `focusSight`)은 클라이언트가 창 크기 변화가 가라앉은 뒤(`apps/client/src/ui/keepFocus.ts` `SIGHT_SETTLE_MS` 500 + 50ms) 보이게 한다는 시간에 기대어 회전 뒤 800ms 부터 잰다 — `SIGHT_SETTLE_MS` 를 늘리면 `focusSight` 의 첫 대기(400ms)도 함께 늘린다.
+- `[D7-NO-DRAG]`(S4)은 `addInitScript` 로 `Element.prototype.scrollIntoView` 호출을 세고, 회전마다 1300ms 기다린 뒤 잰다. 전제(회전 전 초점 조작이 120px 넘게 화면 밖 — `NO_DRAG_MARGIN_PX`)를 못 만들면 건너뜀(핵심 흐름 → 종료 코드 4)이다 — 문서 높이가 줄어 전제가 깨지면 후보 조작(이동 버튼 → 지도 칸)을 바꾸고, 기준을 느슨하게 하지 않는다.
+- `[F3-RESET-FOCUS-APP]`(S1)은 `HTMLDialogElement.prototype.close` 를 감싸 close 직후 blur 한다 — 확인 대화를 `<dialog>` 가 아닌 것으로 바꾸면 이 점검이 '감싼 close 를 거치지 않음'으로 실패한다(판정 조건에 `neutralized` 가 들어 있음). 되감기 버튼 testid(`past-action-resetTrial`)·대화 testid(`confirm-cancel`)를 바꾸면 S1·S4 를 함께 고친다.
+- `[F2-TILES]`(S1 B)는 타일 글자(`새장`·`나르다·데리고 다니다`·`불의 혼`·`불이 죽으면` — `packages/game-cage/src/content/labels.ts`)와 `타일로 직접 조립` 라디오를 역할·글자로 찾는다 — 타일 라벨을 바꾸면 `e2e/scenarios/s1-two-player.mjs` 의 `TILES_B` 를 함께 고친다.
+- 같은 기계에서 여러 실행을 동시에 돌리면 `--ports` 와 `--out` 을 서로 다르게 준다(`--out` 없이 같은 엔진으로 두 번 돌리면 `e2e/out` 을 서로 덮는다).
 - 로비 좌석 표 저장 키(`cage-scholars:tickets:v1`, `{gameId, roomId, roomCode, seatId, reconnectKey}` 배열)를 바꾸면 S7 의 이어받기가 깨진다 — `e2e/scenarios/s7-garden.mjs` 의 `TICKETS_KEY` 를 함께 고친다.
 - 3장 관문·마지막 신호 문구(`FINAL_SIGNAL_TEXT`)를 바꾸면 S7 의 `FINAL` 표(기호·choice·action·facility·diary)를 함께 고친다 — 일부러 상수를 가져오지 않고 글자를 적어 두어, 문구가 바뀌면 E2E 가 알린다.
