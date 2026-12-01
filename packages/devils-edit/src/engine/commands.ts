@@ -6,6 +6,7 @@
  */
 import { GRACE_MS, MAX_PLAYERS, MAX_ROUNDS, MIN_PLAYERS, MIN_ROUNDS } from '../config';
 import type { CommandType, ErrorCode, GameState, Role, SeatId } from '../types';
+import { archiveCurrentRound } from './archive';
 import { allJurorsVoted, bundleContext, commitBundle, enterReveal, startDebate, startJury, turnWindow } from './flow';
 import { lookupRole } from './lookup';
 import { isEmptyPayload, isLineInputShape, readObject } from './payload';
@@ -154,8 +155,11 @@ const submitBallot: Handler = (s, seatId, payload, now) => {
   return DONE;
 };
 
-/** 공개 후 사과표 변경. 마지막 판 공개 화면이 'ended'에서도 남아 있으므로 거기서도 허용한다. 점수는 바꾸지 않는다. */
-const reviseApology: Handler = (s, seatId, payload) => {
+/**
+ * 공개 후 사과표 변경. 마지막 판 공개 화면이 'ended'에서도 남아 있으므로 거기서도 허용한다. 점수는 바꾸지 않는다.
+ * 같은 판의 서버 전용 보관본(s.archive)도 최종본으로 다시 쓴다(engine/archive.ts).
+ */
+const reviseApology: Handler = (s, seatId, payload, now) => {
   const bad = requireJuror(s, seatId, true);
   if (bad) return bad;
   const r = s.round!;
@@ -164,6 +168,7 @@ const reviseApology: Handler = (s, seatId, payload) => {
   if (!p || !isApology(p.apology)) return fail('bad-payload');
   if (!Object.prototype.hasOwnProperty.call(r.reveal.apologyFirst, seatId)) return fail('not-voted');
   r.reveal.apologyRevised[seatId] = p.apology;
+  archiveCurrentRound(s, now);
   return DONE;
 };
 
@@ -201,6 +206,7 @@ const rematch: Handler = (s, seatId, payload) => {
   if (s.phase !== 'ended') return fail('wrong-phase');
   if (!canActAsHost(s, seatId)) return fail('not-host');
   if (!isEmptyPayload(payload)) return fail('bad-payload');
+  // 서버 전용 보관(s.archive)은 지우지 않는다 — 판마다 match 번호가 있어 경기별로 구분된다.
   s.phase = 'lobby';
   s.totals = {};
   s.history = [];

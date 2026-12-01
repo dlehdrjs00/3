@@ -266,6 +266,20 @@ export interface GameOptions {
   variantOverride?: Record<number, string>;
 }
 
+/**
+ * 서버 전용 보관: 끝난 판(공개 단계에 들어간 판) 전체의 깊은 복사본. 관찰자 기록 도구(tools/playtest-report.ts)용.
+ * 원문·답변 연결키·변형 id·개별 배심표·사과표가 모두 들어 있으므로 어떤 뷰·내보내기에도 넣지 않는다
+ * (views/는 화이트리스트 투영이라 이 필드를 읽지 않는다). 게임 흐름·판정은 이 필드를 읽지 않는다.
+ */
+export interface ArchivedRound {
+  /** 그 판이 속한 경기 번호(GameState.match, 재경기마다 +1) */
+  match: number;
+  /** 공개 단계 진입 시점의 판 상태 깊은 복사본. 공개 후 사과표 변경(reviseApology)도 반영된 최종본 */
+  round: RoundState;
+  /** 공개 단계에 들어간 시각(reveal.at) */
+  closedAt: number;
+}
+
 export interface GameState {
   schema: 1;
   roomId: string;
@@ -284,6 +298,11 @@ export interface GameState {
   /** 재경기 횟수 (시드 분리용) */
   match: number;
   options: GameOptions;
+  /**
+   * 서버 전용: 끝난 판 보관(오래된 것부터, 최대 ARCHIVE_MAX판). 재경기 때도 지우지 않는다(match로 구분).
+   * 보관 기능 이전에 저장된 방에는 없다(선택 필드).
+   */
+  archive?: ArchivedRound[];
 }
 
 /* ═════════════════════════ 3. 명령 payload (클라이언트 → 서버) ═════════════════════════ */

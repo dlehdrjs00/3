@@ -19,10 +19,12 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "sim": "tsx sim/run.ts",
+    "playtest:report": "tsx tools/playtest-report.ts",
     "validate:content": "tsx packages/devils-edit/src/content/cli.ts",
     "test:e2e": "node tests/e2e/full-round.mjs",
     "test:layouts": "node tests/e2e/layouts.mjs",
-    "shots": "node apps/client/scripts/shots.mjs"
+    "shots": "node apps/client/scripts/shots.mjs",
+    "test:lan": "node tests/e2e/lan-path.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

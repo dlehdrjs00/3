@@ -18,6 +18,7 @@ import {
 import { pick, rngFor } from '../rng';
 import type { DebateState, GameState, Role, RoundStatus } from '../types';
 import { evaluateAuto, other, scoreRound, speakerOf, type BundleContext, type BundleResult } from './rules';
+import { archiveCurrentRound } from './archive';
 import { assertDebateInvariants } from './invariants';
 import { lookupCase, lookupIssueTruth, lookupTruth } from './lookup';
 
@@ -143,7 +144,8 @@ export function allJurorsVoted(s: GameState): boolean {
 }
 
 /**
- * 공개 단계 진입(모든 경로 공통): 1차 사과표 잠금, 점수 계산, 판 상태 확정, ranked면 totals 반영, history 추가.
+ * 공개 단계 진입(모든 경로 공통): 1차 사과표 잠금, 점수 계산, 판 상태 확정, ranked면 totals 반영, history 추가,
+ * 끝난 판 전체를 서버 전용 보관(s.archive)에 추가.
  *  - score = (두 창 봉인 && 유효표 ≥ 1) ? scoreRound : null
  *  - 상태: incompleteReason 있음 → incomplete / unrankedReason 'absence' → incomplete('absence')
  *          / 'no-manual-line' → practice / 그 외 ranked
@@ -189,6 +191,9 @@ export function enterReveal(s: GameState, at: number): void {
     ranked: status === 'ranked',
     firstSpeaker: r.firstSpeaker,
   });
+
+  // 서버 전용 보관(관찰자 기록 도구용): 이 판의 최종 상태 깊은 복사본. 흐름·판정·뷰는 읽지 않는다(engine/archive.ts).
+  archiveCurrentRound(s, at);
 }
 
 /* ───────────── 시간 이벤트 ───────────── */

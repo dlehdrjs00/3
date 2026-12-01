@@ -3,7 +3,7 @@
  *
  * 환경 변수
  *  - PORT        기본 8787
- *  - HOST        기본 0.0.0.0 (같은 Wi-Fi의 휴대폰·태블릿에서 접속 가능)
+ *  - HOST        기본 0.0.0.0 (같은 Wi-Fi의 휴대폰·태블릿에서 접속 가능). 127.0.0.1이면 이 컴퓨터 전용
  *  - DB_PATH     기본 data/devils-edit.sqlite (저장소 루트 기준, 디렉터리 자동 생성)
  *  - CLIENT_DIST 기본 apps/client/dist
  *
@@ -13,6 +13,7 @@ import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { devilsEditAdapter } from '@de/devils-edit/adapter';
 import { createServerApp, DEFAULT_CLIENT_DIST, REPO_ROOT, hasClientBuild } from './app';
+import { startupBanner } from './banner';
 
 function envPort(raw: string | undefined, fallback: number): number {
   if (raw == null || raw.trim() === '') return fallback;
@@ -22,18 +23,6 @@ function envPort(raw: string | undefined, fallback: number): number {
     process.exit(1);
   }
   return n;
-}
-
-/** 외부(LAN)에서 접속 가능한 IPv4 주소 목록 */
-function lanAddresses(): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
-    for (const addr of list ?? []) {
-      const isV4 = addr.family === 'IPv4' || (addr.family as unknown) === 4;
-      if (isV4 && !addr.internal) out.push(addr.address);
-    }
-  }
-  return out;
 }
 
 async function main(): Promise<void> {
@@ -54,29 +43,24 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const lines = [
-    '',
-    '《악마의 편집》 방 서버가 시작되었어요.',
-    `  이 컴퓨터:   http://localhost:${listening.port}`,
-  ];
-  const wildcard = host === '0.0.0.0' || host === '::' || host === '';
-  if (wildcard) {
-    const lan = lanAddresses();
-    if (lan.length > 0) {
-      lines.push('  같은 Wi-Fi: ' + lan.map((ip) => `http://${ip}:${listening.port}`).join('\n               '));
-    } else {
-      lines.push('  같은 Wi-Fi: (LAN IPv4 주소를 찾지 못했어요)');
-    }
-  } else if (host !== 'localhost' && host !== '127.0.0.1') {
-    lines.push(`  지정 주소:   http://${host}:${listening.port}`);
+  // 시작 안내: 휴대폰·태블릿용 LAN 주소를 맨 위에, localhost는 '이 컴퓨터에서만' (문구는 banner.ts)
+  let interfaces: ReturnType<typeof networkInterfaces> = {};
+  try {
+    interfaces = networkInterfaces();
+  } catch (err) {
+    console.error('네트워크 인터페이스 목록을 읽지 못했어요.', err);
   }
-  lines.push(`  상태 확인:   http://localhost:${listening.port}/healthz`);
-  lines.push(`  데이터:      ${dbPath} (복원한 방 ${app.manager.roomCount()}개)`);
-  if (!hasClientBuild(clientDist)) {
-    lines.push(`  ※ 클라이언트 빌드가 없어요(${clientDist}). 먼저 npm run build 를 실행해 주세요.`);
-  }
-  lines.push('  종료: Ctrl+C', '');
-  console.log(lines.join('\n'));
+  console.log(
+    startupBanner({
+      host,
+      port: listening.port,
+      interfaces,
+      dbPath,
+      restoredRooms: app.manager.roomCount(),
+      clientBuilt: hasClientBuild(clientDist),
+      clientDist,
+    }),
+  );
 
   let shuttingDown = false;
   const shutdown = (signal: string) => {

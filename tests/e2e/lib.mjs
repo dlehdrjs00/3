@@ -73,14 +73,23 @@ export function buildClient(rec) {
   return tail;
 }
 
-/** PORT/HOST/DB_PATH로 실서버를 띄운다. detached=새 프로세스 그룹 → stop()이 npx·tsx·node를 모두 끈다. */
-export async function startServer({ port, rec, label = 'server' }) {
+/**
+ * PORT/HOST/DB_PATH로 실서버를 띄운다. detached=새 프로세스 그룹 → stop()이 npx·tsx·node를 모두 끈다.
+ *
+ * 선택 옵션 (생략하면 기존과 같다: HOST=127.0.0.1, base=http://127.0.0.1:<port>)
+ *  - host:       서버 HOST 환경 변수 (예: '0.0.0.0' — 같은 Wi-Fi 기기처럼 LAN 주소로 접속시킬 때)
+ *  - publicHost: base URL·상태 확인에 쓸 주소 (예: 컨테이너의 비루프백 IPv4). 루프백이 아니면 서버의 IP별 한도·Origin 검사가 그대로 적용된다
+ *  - clientDist: CLIENT_DIST 환경 변수 (다른 작업자의 apps/client/dist와 겹치지 않게 별도 빌드를 쓸 때)
+ */
+export async function startServer({ port, rec, label = 'server', host = '127.0.0.1', publicHost = '127.0.0.1', clientDist } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), `de-e2e-${port}-`));
   const dbPath = path.join(dir, 'e2e.sqlite');
   const logLines = [];
+  const env = { ...process.env, PORT: String(port), HOST: host, DB_PATH: dbPath };
+  if (clientDist) env.CLIENT_DIST = clientDist;
   const child = spawn('npx', ['tsx', 'apps/server/src/main.ts'], {
     cwd: REPO_ROOT,
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DB_PATH: dbPath },
+    env,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -90,7 +99,7 @@ export async function startServer({ port, rec, label = 'server' }) {
   child.on('exit', () => {
     exited = true;
   });
-  const base = `http://127.0.0.1:${port}`;
+  const base = `http://${publicHost.includes(':') ? `[${publicHost}]` : publicHost}:${port}`;
   const deadline = Date.now() + 30_000;
   let healthy = false;
   while (Date.now() < deadline && !exited) {

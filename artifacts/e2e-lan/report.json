@@ -1,0 +1,1192 @@
+{
+  "generatedAt": "2026-12-01T02:12:45.039Z",
+  "command": "cd /home/user/3 && node tests/e2e/lan-path.mjs",
+  "purpose": "루프백이 아닌 주소(http://<컨테이너 비루프백 IPv4>:<포트>)로 접속해, 실기기와 같은 경로(IP별 한도·Origin 검사·Host 헤더·비보안 컨텍스트)에서 방 만들기→입장→시작→완주가 되는지",
+  "limitations": [
+    "시험 주소는 이 클라우드 컨테이너의 내부 IPv4다. 사용자의 Wi-Fi가 아니며 사용자 망의 기기에서 접근할 수 없다 — 실기기 접속은 미검증.",
+    "브라우저와 서버가 같은 컨테이너에 있어 무선 구간·공유기·방화벽·게스트망/단말 격리는 재현하지 않는다.",
+    "모바일은 Chromium 기기 에뮬레이션(Pixel 7, iPad gen 7)이다. 실기기·WebKit·실제 한글 IME가 아니다."
+  ],
+  "lan": {
+    "ip": "192.0.2.2",
+    "iface": "eth0"
+  },
+  "browserProxyNote": "Chromium은 ws://에도 HTTPS 프록시를 쓴다. 이 컨테이너의 https_proxy(http://127.0.0.1:36845)가 192.0.2.2로의 WebSocket을 403으로 막아, 브라우저만 no_proxy에 192.0.2.2를 더해 실행했다(앱 변경 없음).",
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS (커널 6.18.44-fc-v1045)",
+    "platform": "linux",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "chromium": "158.0.8127.36",
+    "engines": "Chromium만 (WebKit·Firefox 미설치) — 모바일은 Playwright 기기 에뮬레이션, 실기기 아님"
+  },
+  "build": {
+    "tail": "../../../../../tmp/de-lan-dist-n4jTQW/dist/assets/fixtures-Bu93gQd5.js   10.28 kB │ gzip:  3.47 kB | ../../../../../tmp/de-lan-dist-n4jTQW/dist/assets/index-C00u-7_x.js     125.18 kB │ gzip: 41.54 kB |  | ✓ built in 108ms",
+    "clientDist": "/tmp/de-lan-dist-n4jTQW/dist",
+    "assets": [
+      "assets/index-C00u-7_x.js",
+      "assets/index-DgMyU3U9.css"
+    ]
+  },
+  "server": {
+    "base": "http://192.0.2.2:19150",
+    "how": "HOST=0.0.0.0 PORT=19150 DB_PATH=<임시 디렉터리> CLIENT_DIST=/tmp/de-lan-dist-n4jTQW/dist npx tsx apps/server/src/main.ts",
+    "banner": [
+      "《악마의 편집》 방 서버가 시작되었어요.",
+      "================================================================",
+      "  휴대폰·태블릿에서 열 주소:  http://192.0.2.2:19150",
+      "================================================================",
+      "  같은 Wi-Fi에 연결한 휴대폰·태블릿의 브라우저(Chrome·Safari) 주소창에 위 주소를 그대로 입력하세요.",
+      "  이 컴퓨터에서만: http://localhost:19150  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+      "  상태 확인:       http://localhost:19150/healthz",
+      "  데이터:          /tmp/de-e2e-19150-NQbQJw/e2e.sqlite (복원한 방 0개)",
+      "  접속이 안 될 때",
+      "   · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+      "   · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+      "   · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+      "  보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+      "  종료: Ctrl+C"
+    ]
+  },
+  "devices": [
+    {
+      "name": "desktop",
+      "label": "데스크톱 1280×800 (마우스)",
+      "emulation": "Chromium 데스크톱",
+      "input": "mouse",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "isMobile": false,
+      "hasTouch": false,
+      "secureContext": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    },
+    {
+      "name": "pixel7",
+      "label": "Pixel 7 세로 (devices['Pixel 7'])",
+      "emulation": "Android Chrome 에뮬레이션 (Chromium, isMobile·hasTouch) — 실기기 아님",
+      "input": "touch",
+      "viewport": {
+        "width": 412,
+        "height": 839
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "secureContext": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    },
+    {
+      "name": "ipad",
+      "label": "iPad (gen 7) 세로 (devices['iPad (gen 7)'])",
+      "emulation": "iPad 뷰포트·UA 에뮬레이션 — Chromium 엔진, iPad Safari(WebKit) 아님",
+      "input": "touch",
+      "viewport": {
+        "width": 810,
+        "height": 1080
+      },
+      "isMobile": true,
+      "hasTouch": true,
+      "secureContext": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    }
+  ],
+  "durationMs": 192971,
+  "summary": {
+    "checks": 35,
+    "passed": 35,
+    "failed": 0,
+    "failedIds": [],
+    "screenshots": 24,
+    "fatal": null
+  },
+  "checks": [
+    {
+      "id": "LN1",
+      "step": "시작 안내 맨 위 '휴대폰·태블릿에서 열 주소'가 시험 주소 http://192.0.2.2:19150 · localhost는 '이 컴퓨터에서만'",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "deviceLine": "  휴대폰·태블릿에서 열 주소:  http://192.0.2.2:19150",
+        "localLine": "  이 컴퓨터에서만: http://localhost:19150  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요"
+      }
+    },
+    {
+      "id": "LN2",
+      "step": "/healthz: LAN 주소로는 {ok:true}만(서버가 요청을 비루프백으로 봄), 127.0.0.1로는 방 수 포함",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "lan": {
+          "status": 200,
+          "body": {
+            "ok": true
+          }
+        },
+        "loopback": {
+          "status": 200,
+          "body": {
+            "ok": true,
+            "rooms": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "LN3",
+      "step": "/ → index.html(200) + 자산 2개 200, CSP connect-src에 ws: 허용",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "assets": [
+          {
+            "path": "/assets/index-C00u-7_x.js",
+            "status": 200,
+            "type": "text/javascript; charset=utf-8"
+          },
+          {
+            "path": "/assets/index-DgMyU3U9.css",
+            "status": 200,
+            "type": "text/css; charset=utf-8"
+          }
+        ],
+        "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      }
+    },
+    {
+      "id": "LN4",
+      "step": "/ws Origin 검사: 같은 출처(http://192.0.2.2:19150) → 101, 다른 출처 → 403",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "sameOrigin": 101,
+        "evilOrigin": 403,
+        "localhostOriginToLanHost": 403
+      }
+    },
+    {
+      "id": "LB1",
+      "step": "페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    },
+    {
+      "id": "LB1",
+      "step": "페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    },
+    {
+      "id": "LB1",
+      "step": "페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건",
+      "device": "ipad",
+      "ok": true,
+      "detail": {
+        "origin": "http://192.0.2.2:19150",
+        "secure": false,
+        "randomUUID": "undefined"
+      }
+    },
+    {
+      "id": "LL1",
+      "step": "LAN 주소에서 방 만들기 → 로비, 방 코드 VWU3",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "code": "VWU3"
+      }
+    },
+    {
+      "id": "LL2",
+      "step": "방 코드로 입장 (LAN 주소, 터치)",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "code": "VWU3"
+      }
+    },
+    {
+      "id": "LL2",
+      "step": "방 코드로 입장 (LAN 주소, 터치)",
+      "device": "ipad",
+      "ok": true,
+      "detail": {
+        "code": "VWU3"
+      }
+    },
+    {
+      "id": "LL3",
+      "step": "참가자 3명 · 라운드 수 1",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "하린",
+        "태오",
+        "나래"
+      ]
+    },
+    {
+      "id": "LR1",
+      "step": "역할 배정: A=desktop · B=pixel7 · 배심원=ipad · 튜토리얼 true",
+      "device": null,
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "LR2",
+      "step": "공방 15초/턴 × 12턴 (기준 빌드 그대로), 첫 발언 desktop",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "turnMs": 15000,
+        "schedule": "ABABABABABAB"
+      }
+    },
+    {
+      "id": "LR3",
+      "step": "턴 1 선서 질문 · 턴 2 선서 답 (수동 확정)",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "1A:question",
+        "2B:answer"
+      ]
+    },
+    {
+      "id": "LR4",
+      "step": "15자 자유 줄 입력(mouse) → 글자 수 15/15 → 그대로 커밋",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "counter": "15/15",
+        "line": {
+          "seq": 3,
+          "turn": 2,
+          "speaker": "A",
+          "kind": "free",
+          "text": "설거지만 했어. 지갑은 아냐",
+          "sworn": false,
+          "auto": false
+        }
+      }
+    },
+    {
+      "id": "LR5",
+      "step": "턴 4 pixel7(touch) 강제 선서 질문 제출 → 커밋",
+      "device": "pixel7",
+      "ok": true,
+      "detail": [
+        "1A:question",
+        "2B:answer",
+        "3A:free",
+        "4B:question"
+      ]
+    },
+    {
+      "id": "LR6",
+      "step": "공방 중 새로고침(pixel7) → 같은 좌석(s_n2337yenyr)·같은 판 공방으로 복귀 (122ms)",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "seatAfter": "s_n2337yenyr",
+        "stage": "debate",
+        "wsUrl": "ws://192.0.2.2:19150/ws"
+      }
+    },
+    {
+      "id": "LR5b",
+      "step": "턴 6 자유 줄 입력(touch) '내가 안 했다니까' (9/15) → 커밋",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "mine": [
+          {
+            "seq": 6,
+            "turn": 5,
+            "speaker": "B",
+            "kind": "free",
+            "text": "내가 안 했다니까",
+            "sworn": false,
+            "auto": false
+          }
+        ],
+        "counter": "9/15"
+      }
+    },
+    {
+      "id": "LR7",
+      "step": "공방 12턴 종료 → 발췌 (12줄)",
+      "device": null,
+      "ok": true,
+      "detail": "1A:question 2B:answer 3A:free 4B:question 5A*:answer 6B:free 7A*:silence 8B*:silence 9A*:silence 10B*:silence 11A*:silence 12B*:silence"
+    },
+    {
+      "id": "LR8",
+      "step": "두 배역 봉인 (A 1번부터, B 10번부터) → 배심",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "validStarts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    {
+      "id": "LR9",
+      "step": "배심 투표 → 원문 공개, 순위 반영, 점수 = 배심표 계산값 (A 2 · B 0)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "status": "ranked",
+        "score": {
+          "roles": {
+            "A": 2,
+            "B": 0
+          },
+          "jurors": {
+            "s_ddyoeruhug": 1
+          },
+          "validBallots": 1
+        },
+        "expected": {
+          "roles": {
+            "A": 2,
+            "B": 0
+          },
+          "jurors": {
+            "s_ddyoeruhug": 1
+          }
+        },
+        "scoreA": "2",
+        "scoreB": "0"
+      }
+    },
+    {
+      "id": "LR10",
+      "step": "종료 화면 순위표 3명",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "rows": 3
+      }
+    },
+    {
+      "id": "LB2",
+      "step": "페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 1개",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "hosts": [
+          "192.0.2.2:19150"
+        ],
+        "wsUrls": [
+          "ws://192.0.2.2:19150/ws"
+        ]
+      }
+    },
+    {
+      "id": "LB3",
+      "step": "비보안 컨텍스트에서 commandId 대체 생성(c-…) 8/8개, 수락 8개, 거절 0",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "sent": [
+          "setRounds:c-mx42",
+          "setRounds:c-mx42",
+          "start:c-mx42",
+          "ready:c-mx42",
+          "submitTurn:c-mx42",
+          "submitTurn:c-mx42",
+          "sealCut:c-mx42",
+          "nextRound:c-mx42"
+        ],
+        "receipts": [
+          "setRounds:accepted",
+          "setRounds:accepted",
+          "start:accepted",
+          "ready:accepted",
+          "submitTurn:accepted",
+          "submitTurn:accepted",
+          "sealCut:accepted",
+          "nextRound:accepted"
+        ]
+      }
+    },
+    {
+      "id": "LB4",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "desktop",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LB2",
+      "step": "페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 2개",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "hosts": [
+          "192.0.2.2:19150"
+        ],
+        "wsUrls": [
+          "ws://192.0.2.2:19150/ws"
+        ]
+      }
+    },
+    {
+      "id": "LB3",
+      "step": "비보안 컨텍스트에서 commandId 대체 생성(c-…) 5/5개, 수락 5개, 거절 0",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "sent": [
+          "ready:c-mx42",
+          "submitTurn:c-mx42",
+          "submitTurn:c-mx42",
+          "submitTurn:c-mx42",
+          "sealCut:c-mx42"
+        ],
+        "receipts": [
+          "ready:accepted",
+          "submitTurn:accepted",
+          "submitTurn:accepted",
+          "submitTurn:accepted",
+          "sealCut:accepted"
+        ]
+      }
+    },
+    {
+      "id": "LB4",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "pixel7",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LB2",
+      "step": "페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 1개",
+      "device": "ipad",
+      "ok": true,
+      "detail": {
+        "hosts": [
+          "192.0.2.2:19150"
+        ],
+        "wsUrls": [
+          "ws://192.0.2.2:19150/ws"
+        ]
+      }
+    },
+    {
+      "id": "LB3",
+      "step": "비보안 컨텍스트에서 commandId 대체 생성(c-…) 1/1개, 수락 1개, 거절 0",
+      "device": "ipad",
+      "ok": true,
+      "detail": {
+        "sent": [
+          "submitBallot:c-mx42"
+        ],
+        "receipts": [
+          "submitBallot:accepted"
+        ]
+      }
+    },
+    {
+      "id": "LB4",
+      "step": "콘솔 오류 0개 · 페이지 오류 0개",
+      "device": "ipad",
+      "ok": true,
+      "detail": {
+        "console": [],
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "LB5",
+      "step": "가로 스크롤 없음 (스크린샷 24장)",
+      "device": null,
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "LI1",
+      "step": "방 만들기 한도: LAN IP는 10개 뒤 'join-error:rate-limited' (버킷 10) · 루프백은 12개 모두 성공(면제)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "lan": {
+          "results": [
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "join-error:rate-limited"
+          ]
+        },
+        "loopback": {
+          "results": [
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined",
+            "joined"
+          ]
+        }
+      }
+    },
+    {
+      "id": "LI2",
+      "step": "동시 연결 한도: LAN IP는 64개 뒤 65번째가 429 · 루프백은 70개 모두 열림(면제)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "lan": {
+          "accepted": 64,
+          "rejected": {
+            "index": 65,
+            "status": 429
+          }
+        },
+        "loopback": {
+          "accepted": 70,
+          "rejected": null
+        }
+      }
+    },
+    {
+      "id": "LS1",
+      "step": "서버 로그 경고·오류 없음 (stderr 2줄 중 SQLite ExperimentalWarning 외 0줄)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "unexpectedErr": [],
+        "suspicious": []
+      }
+    }
+  ],
+  "notes": [],
+  "observations": [
+    {
+      "id": "OL1",
+      "device": "pixel7",
+      "title": "같은 기기라도 접속 주소(출처)가 바뀌면 '이어서 하기' 정보(localStorage)가 따라오지 않는다 — 서버 컴퓨터의 IP가 게임 중 바뀌면 시작된 방에 다시 앉을 수 없음",
+      "lanOrigin": {
+        "origin": "http://192.0.2.2:19150",
+        "saved": true
+      },
+      "otherOrigin": {
+        "origin": "http://127.0.0.1:19150",
+        "saved": false,
+        "resumePanel": 0,
+        "websockets": []
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "stage": "01-home",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/01-home-desktop.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/01-home-pixel7.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "01-home",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/01-home-ipad.png",
+      "screen": "home",
+      "title": "✂ 악마의 편집",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/02-lobby-desktop.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 4,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/02-lobby-ipad.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "02-lobby",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/02-lobby-pixel7.png",
+      "screen": "lobby",
+      "title": "로비",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/03-briefing-ipad.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 3,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/03-briefing-desktop.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "03-briefing",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/03-briefing-pixel7.png",
+      "screen": "r0-briefing",
+      "title": "지갑과 설거지",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 6,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/04-debate-ipad.png",
+      "screen": "r0-debate",
+      "title": "공방 진행 중",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/04-debate-pixel7.png",
+      "screen": "r0-debate",
+      "title": "턴 4/12",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 9,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "04-debate",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/04-debate-desktop.png",
+      "screen": "r0-debate",
+      "title": "턴 4/12",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-cut",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/05-cut-ipad.png",
+      "screen": "r0-cut",
+      "title": "캡처 봉인 대기",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-cut",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/05-cut-pixel7.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 15,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "05-cut",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/05-cut-desktop.png",
+      "screen": "r0-cut",
+      "title": "캡처할 연속 3줄 고르기",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 15,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-jury",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/06-jury-desktop.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-jury",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/06-jury-pixel7.png",
+      "screen": "r0-jury",
+      "title": "배심원이 투표하는 중",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "06-jury",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/06-jury-ipad.png",
+      "screen": "r0-jury",
+      "title": "이 두 장만 보고 판단하세요",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 12,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-reveal",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/07-reveal-pixel7.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 7,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-reveal",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/07-reveal-desktop.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 8,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "07-reveal",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/07-reveal-ipad.png",
+      "screen": "r0-reveal",
+      "title": "원문 공개",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 11,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-ended",
+      "device": "ipad",
+      "file": "artifacts/e2e-lan/08-ended-ipad.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 810,
+        "innerWidth": 810,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-ended",
+      "device": "pixel7",
+      "file": "artifacts/e2e-lan/08-ended-pixel7.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 412,
+        "innerWidth": 412,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 1,
+      "smallTargets": [],
+      "overlappingLines": []
+    },
+    {
+      "stage": "08-ended",
+      "device": "desktop",
+      "file": "artifacts/e2e-lan/08-ended-desktop.png",
+      "screen": "ended",
+      "title": "최종 결과",
+      "horizontalOverflow": {
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "ok": true
+      },
+      "overflowingElements": [],
+      "touchTargetsChecked": 2,
+      "smallTargets": [],
+      "overlappingLines": []
+    }
+  ],
+  "commands": {
+    "desktop": [
+      {
+        "t": "3.3",
+        "type": "setRounds",
+        "commandId": "c-mx426y6x-w",
+        "status": "accepted"
+      },
+      {
+        "t": "3.5",
+        "type": "setRounds",
+        "commandId": "c-mx426yal-t",
+        "status": "accepted"
+      },
+      {
+        "t": "3.8",
+        "type": "start",
+        "commandId": "c-mx426yjf-I",
+        "status": "accepted"
+      },
+      {
+        "t": "4.2",
+        "type": "ready",
+        "commandId": "c-mx426yuh-4",
+        "status": "accepted"
+      },
+      {
+        "t": "7.4",
+        "type": "submitTurn",
+        "commandId": "c-mx4271bg-1",
+        "status": "accepted"
+      },
+      {
+        "t": "37.4",
+        "type": "submitTurn",
+        "commandId": "c-mx427oil-E",
+        "status": "accepted"
+      },
+      {
+        "t": "187.7",
+        "type": "sealCut",
+        "commandId": "c-mx42awfj-h",
+        "status": "accepted"
+      },
+      {
+        "t": "189.0",
+        "type": "nextRound",
+        "commandId": "c-mx42axg3-K",
+        "status": "accepted"
+      }
+    ],
+    "pixel7": [
+      {
+        "t": "4.2",
+        "type": "ready",
+        "commandId": "c-mx426ywa-m",
+        "status": "accepted"
+      },
+      {
+        "t": "22.4",
+        "type": "submitTurn",
+        "commandId": "c-mx427cwu-x",
+        "status": "accepted"
+      },
+      {
+        "t": "52.4",
+        "type": "submitTurn",
+        "commandId": "c-mx42803j-x",
+        "status": "accepted"
+      },
+      {
+        "t": "82.5",
+        "type": "submitTurn",
+        "commandId": "c-mx428n9b-y",
+        "status": "accepted"
+      },
+      {
+        "t": "188.0",
+        "type": "sealCut",
+        "commandId": "c-mx42awnr-e",
+        "status": "accepted"
+      }
+    ],
+    "ipad": [
+      {
+        "t": "188.5",
+        "type": "submitBallot",
+        "commandId": "c-mx42ax40-c",
+        "status": "accepted"
+      }
+    ]
+  },
+  "console": {
+    "desktop": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 1
+    },
+    "pixel7": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 2
+    },
+    "ipad": {
+      "console": [],
+      "pageErrors": [],
+      "sockets": 1
+    }
+  },
+  "serverLog": [
+    "ERR (node:12877) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "《악마의 편집》 방 서버가 시작되었어요.",
+    "================================================================",
+    "  휴대폰·태블릿에서 열 주소:  http://192.0.2.2:19150",
+    "================================================================",
+    "  같은 Wi-Fi에 연결한 휴대폰·태블릿의 브라우저(Chrome·Safari) 주소창에 위 주소를 그대로 입력하세요.",
+    "  이 컴퓨터에서만: http://localhost:19150  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+    "  상태 확인:       http://localhost:19150/healthz",
+    "  데이터:          /tmp/de-e2e-19150-NQbQJw/e2e.sqlite (복원한 방 0개)",
+    "  접속이 안 될 때",
+    "   · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+    "   · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+    "   · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+    "  보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+    "  종료: Ctrl+C"
+  ],
+  "timeline": [
+    "[   0.0s] 시험 주소: 192.0.2.2 (eth0) — 이 컨테이너 내부 주소이며 사용자 Wi-Fi가 아님",
+    "[   0.0s] 클라이언트 빌드 → /tmp/de-lan-dist-n4jTQW/dist",
+    "[   0.7s] 빌드 완료: ../../../../../tmp/de-lan-dist-n4jTQW/dist/assets/fixtures-Bu93gQd5.js   10.28 kB │ gzip:  3.47 kB | ../../../../../tmp/de-lan-dist-n4jTQW/dist/assets/index-C00u-7_x.js     125.18 kB │ gzip: 41.54 kB |  | ✓ built in 108ms",
+    "[   1.2s] LAN 서버 시작: http://192.0.2.2:19150 (DB /tmp/de-e2e-19150-NQbQJw/e2e.sqlite, pid 12852)",
+    "[   1.5s] ✔ [LN1] 시작 안내 맨 위 '휴대폰·태블릿에서 열 주소'가 시험 주소 http://192.0.2.2:19150 · localhost는 '이 컴퓨터에서만'",
+    "[   1.5s] ✔ [LN2] /healthz: LAN 주소로는 {ok:true}만(서버가 요청을 비루프백으로 봄), 127.0.0.1로는 방 수 포함",
+    "[   1.5s] ✔ [LN3] / → index.html(200) + 자산 2개 200, CSP connect-src에 ws: 허용",
+    "[   1.5s] ✔ [LN4] /ws Origin 검사: 같은 출처(http://192.0.2.2:19150) → 101, 다른 출처 → 403",
+    "[   1.6s] Chromium 158.0.8127.36 · Playwright 1.63.0 · Node v22.23.5",
+    "[   2.3s] ✔ [LB1] 페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건 @desktop",
+    "[   2.3s] ✔ [LB1] 페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건 @pixel7",
+    "[   2.3s] ✔ [LB1] 페이지 출처 http://192.0.2.2:19150 · 보안 컨텍스트 아님(isSecureContext=false, crypto.randomUUID undefined) — 실기기 LAN 접속과 같은 조건 @ipad",
+    "[   2.7s] ✔ [LL1] LAN 주소에서 방 만들기 → 로비, 방 코드 VWU3 @desktop",
+    "[   3.0s] ✔ [LL2] 방 코드로 입장 (LAN 주소, 터치) @pixel7",
+    "[   3.3s] ✔ [LL2] 방 코드로 입장 (LAN 주소, 터치) @ipad",
+    "[   3.6s] ✔ [LL3] 참가자 3명 · 라운드 수 1",
+    "[   3.9s] 브리핑 시작",
+    "[   3.9s] ✔ [LR1] 역할 배정: A=desktop · B=pixel7 · 배심원=ipad · 튜토리얼 true",
+    "[   4.3s] 공방 시작",
+    "[   4.3s] ✔ [LR2] 공방 15초/턴 × 12턴 (기준 빌드 그대로), 첫 발언 desktop",
+    "[  22.5s] ✔ [LR3] 턴 1 선서 질문 · 턴 2 선서 답 (수동 확정)",
+    "[  37.5s] ✔ [LR4] 15자 자유 줄 입력(mouse) → 글자 수 15/15 → 그대로 커밋 @desktop",
+    "[  52.5s] ✔ [LR5] 턴 4 pixel7(touch) 강제 선서 질문 제출 → 커밋 @pixel7",
+    "[  53.3s] ✔ [LR6] 공방 중 새로고침(pixel7) → 같은 좌석(s_n2337yenyr)·같은 판 공방으로 복귀 (122ms) @pixel7",
+    "[  82.6s] ✔ [LR5b] 턴 6 자유 줄 입력(touch) '내가 안 했다니까' (9/15) → 커밋 @pixel7",
+    "[  83.1s] 관찰 OL1: LAN 출처 저장 true · 다른 출처(http://127.0.0.1:19150) 저장 false, 이어서 하기 패널 0",
+    "[ 187.3s] 발췌 시작: 12줄 (자동 7줄)",
+    "[ 187.3s] ✔ [LR7] 공방 12턴 종료 → 발췌 (12줄)",
+    "[ 188.1s] ✔ [LR8] 두 배역 봉인 (A 1번부터, B 10번부터) → 배심",
+    "[ 188.7s] ✔ [LR9] 배심 투표 → 원문 공개, 순위 반영, 점수 = 배심표 계산값 (A 2 · B 0)",
+    "[ 189.1s] ✔ [LR10] 종료 화면 순위표 3명",
+    "[ 189.3s] ✔ [LB2] 페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 1개 @desktop",
+    "[ 189.3s] ✔ [LB3] 비보안 컨텍스트에서 commandId 대체 생성(c-…) 8/8개, 수락 8개, 거절 0 @desktop",
+    "[ 189.3s] ✔ [LB4] 콘솔 오류 0개 · 페이지 오류 0개 @desktop",
+    "[ 189.3s] ✔ [LB2] 페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 2개 @pixel7",
+    "[ 189.3s] ✔ [LB3] 비보안 컨텍스트에서 commandId 대체 생성(c-…) 5/5개, 수락 5개, 거절 0 @pixel7",
+    "[ 189.3s] ✔ [LB4] 콘솔 오류 0개 · 페이지 오류 0개 @pixel7",
+    "[ 189.3s] ✔ [LB2] 페이지의 모든 HTTP 요청·WebSocket이 192.0.2.2:19150 (localhost·127.0.0.1 미사용), 소켓 1개 @ipad",
+    "[ 189.3s] ✔ [LB3] 비보안 컨텍스트에서 commandId 대체 생성(c-…) 1/1개, 수락 1개, 거절 0 @ipad",
+    "[ 189.3s] ✔ [LB4] 콘솔 오류 0개 · 페이지 오류 0개 @ipad",
+    "[ 189.3s] ✔ [LB5] 가로 스크롤 없음 (스크린샷 24장)",
+    "[ 191.8s] ✔ [LI1] 방 만들기 한도: LAN IP는 10개 뒤 'join-error:rate-limited' (버킷 10) · 루프백은 12개 모두 성공(면제)",
+    "[ 193.0s] ✔ [LI2] 동시 연결 한도: LAN IP는 64개 뒤 65번째가 429 · 루프백은 70개 모두 열림(면제)",
+    "[ 193.0s] ✔ [LS1] 서버 로그 경고·오류 없음 (stderr 2줄 중 SQLite ExperimentalWarning 외 0줄)"
+  ]
+}

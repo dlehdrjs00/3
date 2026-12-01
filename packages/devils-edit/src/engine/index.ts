@@ -7,6 +7,7 @@
  *  - setup.ts      : 역할 배정(SPEC 1.1)·변형 선택(SPEC 1.2)·브리핑 생성
  *  - flow.ts       : 단계 전환·턴 마감 자동 확정·유예·공개 진입·시간 이벤트(tick/nextWakeAt의 근거)
  *  - commands.ts   : 명령별 처리기(권한·형식·규칙 검사)
+ *  - archive.ts    : 끝난 판 서버 전용 보관(s.archive, 관찰자 기록 도구용 — 흐름·판정·뷰는 읽지 않음)
  *  - invariants.ts : 커밋 후 불변식 검사(위반 = 엔진 버그 → throw)
  *  - payload.ts    : payload 형식 검사
  *  - lookup.ts     : 조회 보조
