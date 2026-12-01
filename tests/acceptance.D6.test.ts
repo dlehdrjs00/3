@@ -17,6 +17,11 @@
  *  8단계 보완(검수 2회차 추가): 처방 따라하기 검증의 막는 결함 B1(의심 처방이 교대를 앞둔 장치를 빼라고 함 — 81068)·B2(멈춘 바퀴 '교대 전 박에 가동'을
  *   계산 없이 단정 — 81037·82014·main-frozen-jaw)와 개선 I-c(81012)의 첫 고칠 것 [배우, 박]·문구, 처방대로 고친 계획의 성공, 옛 처방이 왜 틀렸는지(교대가 깨짐·홀짝)를
  *   계획을 테스트 안에 다시 적고 처음부터 돌린 simulate 로 확인
+ *  9단계(검수 추가): 8단계 완결성 검토관 공백 H1(교대 보존 위상 무관 — R144·R31·R155)·H3(교대 실패 편집 처방 blameHandover — wingphase 대표·main-wrong-phase)·
+ *   H4(위상 처방 실제 편집 phaseFixAt — T1P1·꼬리 D1·main-A 날개 4·0)·H5(걸쇠 유지 '움직임' 반사실 — R1b·R1d·R2b·main-double-yawn)의 첫 고칠 것 [배우, 박]·문구,
+ *   처방대로 고친 계획을 처음부터 돌린 simulate 로 그 교대 성공·첫 실패 해소(또는 뒤로). 계약 변경으로 D6 (O-9)·D6-i T1P1 기대를 새 문구로 갱신
+ *  9단계 보완(검수 2회차 추가): 처방 따라하기 막는 결함 R211(교대 실패 처방 '33박 조정을 주기 4·위상 1로 바꾸기'가 교대는 고치지만 40박 의심을 92 → 100 으로 올려
+ *   첫 실패를 앞당김)이 '6박 조정을 빼기'[막내, 6]로 바뀌었는지, 따르면 성공·옛 처방은 40박 SUSPICION 인지 simulate 로 확인
  */
 import { describe, expect, it } from 'vitest';
 import { initialState, legalActions, planIssues, simulate, type Action, type FailRecord, type LevelData, type Plan } from '../src/core/index';
@@ -140,7 +145,10 @@ describe('D6 실패 패널이 고칠 배우·박을 지목한다 — 저장 대�
   });
 
   // 5단계(O-9): 교대 실패 꼬리가 장치 마스크에서 이미 빠진 예비 장치를 짚지 않고, 실제 원인(가동 중인 집게의 위상)을 처방하는가
-  it('D6 (O-9) 잘못된 위상 + 6박 예비 턱 부채(연결 안 함): 8박 교대 실패 꼬리 = 가동 중인 빨래집게(2레일·1열)만, 처방 = 주기·위상·자리(못·캠 없음) — 7박 막내', () => {
+  // 9단계(H3 계약 변경): 처방은 일반 문구('교대 전 박에 … 바퀴 주기·위상(조정)이나 장치 자리를 확인')·[7박 보기] 대신 교대 실패 지목(blameHandover)이
+  //  계산으로 찾은 편집 '3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1)' [3박·막내]. 손 셈: 턱 못 pins [0]·snap → 8박(턱 필수)에 c = (8 + p) mod 4 = 0 ⇔ p = 0.
+  //  후보(박 내림차순) 5박 가동 빼기 → 불발, 3박 조정 빼기 → 기본 4·2(n ≡ 2 발화) → 불발, 3박 값 바꾸기 위상 0(1·기본 2 제외 오름차순 첫째) → 해법 A → 성공
+  it('D6 (O-9·9단계 H3) 잘못된 위상 + 6박 예비 턱 부채(연결 안 함): 8박 교대 실패 꼬리 = 가동 중인 빨래집게(2레일·1열)만, 첫 고칠 것 = 3박 막내 조정 값 바꾸기(못·캠 없음) — 따르면 8박 교대 성공·끝까지 성공', () => {
     const level = getLevel('main');
     const items = editItems(VARIANTS.wrongPhase, [], [[6, 'maknae', { type: 'install', tool: 'jawFan', cell: CELLS.jawCanon }]]);
     const plan = planOf('main', items);
@@ -159,10 +167,16 @@ describe('D6 실패 패널이 고칠 배우·박을 지목한다 — 저장 대�
     const c8 = lines.find((l) => l.kind === 'cause' && l.beat === 8)!;
     expect(c8.text, seen).toContain(TAIL);
     expect(c8.text).not.toMatch(/턱 부채|연결 안 된/);
-    const fix7 = lines.find((l) => l.kind === 'fix' && l.beat === 7)!;
-    expect(fix7.actorId, seen).toBe('maknae');
-    expect(fix7.text).toContain('교대 전 박에 빨래집게(2레일·1열)의 바퀴 주기·위상(조정)이나 장치 자리를 확인');
+    const fix = lines.find((l) => l.kind === 'fix')!;
+    expect([fix.actorId, fix.beat], seen).toEqual(['maknae', 3]);
+    expect(fix.text, seen).toBe('막내: 턱 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — 3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)');
+    expect(lines.some((l) => /장치 자리를 확인 — 목표 윤곽과 겹치게/.test(l.text)), seen).toBe(false);
     expect(lines.some((l) => l.text.includes('못·캠')), seen).toBe(false);
+    // 처방대로(3박 조정 4·1 → 4·0) 고친 계획을 처음부터: 8박 교대 성공, 예비 부채가 남아도 끝까지 성공
+    const fixed = planOf('main', editItems(items, [[3, 'maknae']], [[3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 0 }]]));
+    const rf = simulate(level, fixed);
+    expect(rf.reports[7]!.handovers.find((h) => h.roleId === 'jaw')!.ok).toBe(true);
+    expect(rf.outcome.success).toBe(true);
   });
 
   // 6단계(D2): 잠금 뒤 '멈춘 채 틀린 자세'의 지목 기준 — 교대 박 뒤 그 역할 부위 큐가 처음 실패한 박 F 이전(박 < F)의
@@ -516,7 +530,8 @@ describe('D6 (8단계 G1~G6) 처방 [배우, 박]을 따라 고치면 성공하�
   //  X1  O-12 + 40박 맏이 날개 정지: 꼬리 30박 정지 → 31박 c 없음(F = 31), 날개 41박부터 멈춤 → 42박(필수) 발화 없음(F = 42). 첫 실패 44박 꼬리.
   //      첫 고칠 것 [둘째, 30] → 30·32박을 빼면 첫 실패가 46박 날개로 뒤로 감, 다른 부위 줄 [맏이, 40] 까지 따르면 성공
   //  T1P1 T1 에서 5박 위상 1: 8박 c = (8 + 1) mod 4 = 1 ≠ 0 → 못 발화 없음. 3박 못을 집게(맞는 자리)로 옮겨도 8박 교대 실패(q3 는 맞음),
-  //      처방 '옮겨 걸고 위상 0(교대 전 빈 박)' = 7박 주기 4·위상 0 → 8박 c = 0 발화 → 교대 성공 → 끝까지 성공
+  //      8단계 처방 '옮겨 걸고 위상 0(교대 전 빈 박)' = 7박 주기 4·위상 0 → 8박 c = 0 발화 → 교대 성공 → 끝까지 성공.
+  //      9단계(H4) 처방 '3박 못을 옮겨 걸고 5박 조정을 주기 4·위상 0으로 바꾸기' = T1 다시 걸기(5박 4·0 → 6박 가동 → 8박 c = 0 발화) → 끝까지 성공
   //  R2a 리허설 2 턱은 교대 없이 처음부터 장치(H = 0). 2박 정지 → 3박부터 멈춤 → 4박(필수) 발화 없음 → F = 4, 첫 실패 8박(7박 퇴장 → 잠금 뒤 첫 턱 필수 박).
   //      처방 [막내, 2] '정지를 빼거나 바로 다음 박(3박)에 재가동' → 둘 다 성공
   //  O3  (G3) 20박 정지 → F = 21. 20박만 빼면 22박 주기 4·위상 1 이 23박 c = (23 + 1) mod 4 = 0 ≠ 1 → 23박 실패(= 처방 끝 잔여 박), 22박도 빼면 성공
@@ -563,12 +578,17 @@ describe('D6 (8단계 G1~G6) 처방 [배우, 박]을 따라 고치면 성공하�
       ],
     },
     {
+      // 9단계(H4 계약 변경): 위상 처방은 실제 계획 편집(phaseFixAt)으로 확인된 것 — '턱 바퀴 위상을 0으로 조정(교대 전 빈 박)'(가정) 대신
+      //  '5박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1)'(5박 조정 값을 바꿔 다시 계산해 8박 교대 성공). 5박 줄은 아래 9단계 H4 에서 따로 본다
       id: 'T1P1', levelId: 'main', items: t1(1, 'jawFan'), first: '20박 MISSED_BUS',
       roles: [], who: ['maknae', 3],
-      fixHas: ['창 안의 연결 안 된 장치(빨래집게(2레일·1열))는 자리는 맞음 — 3박 못을 그 장치로 옮겨 걸고 턱 바퀴 위상을 0으로 조정(교대 전 빈 박)'],
+      fixHas: ['창 안의 연결 안 된 장치(빨래집게(2레일·1열))는 자리는 맞음 — 3박 못을 그 장치로 옮겨 걸고 5박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)'],
       causes: [],
-      never: [/지금 자리로는 맞지 않음/, /맞는 자리의 장치/],
-      follow: [{ label: '3박 못 → 빨래집게 + 7박 주기 4·위상 0', items: t1(1, 'clamp', [[7, 'maknae', tune('jawWheel', 4, 0)]]), success: true }],
+      never: [/지금 자리로는 맞지 않음/, /맞는 자리의 장치/, /턱 바퀴 위상을 0으로 조정\(교대 전 빈 박\)/],
+      follow: [
+        { label: '3박 못 → 빨래집게 + 5박 주기 4·위상 0(= T1 다시 걸기)', items: t1(0, 'clamp'), success: true },
+        { label: '(8단계 처방) 3박 못 → 빨래집게 + 7박 주기 4·위상 0', items: t1(1, 'clamp', [[7, 'maknae', tune('jawWheel', 4, 0)]]), success: true },
+      ],
     },
     {
       id: 'R2a', levelId: 'rehearsal2', items: [...reh2, [2, 'maknae', stop('jawWheel')]], first: '8박 POST_EXIT_CUE jaw',
@@ -753,4 +773,281 @@ describe('D6 (8단계 G1~G6) 처방 [배우, 박]을 따라 고치면 성공하�
     }
     expect(accepted).toEqual(['6:maknae', '7:maknae']);
   });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 9단계(검수 추가): 8단계 완결성 검토관 공백 H1·H3·H4·H5 — 대표 사례의 첫 고칠 것 [배우, 박]·처방 문구를 화면 순수 함수(diagnoseFailure)로 고정하고,
+//  그 처방대로 고친 계획을 처음부터 돌린 simulate 로 '그 교대 성공'·'첫 실패 해소 또는 뒤로'를 독립 확인한다. 계획은 기준 해법 항목을 고쳐 여기 다시 적는다
+//  (tests/fixtures/blamePlans.ts 를 읽지 않음). 저장 대조군(main-wrong-phase·main-double-yawn)은 다시 적은 항목이 저장본과 같은지도 본다.
+// 손 셈(규칙): 필수 박 R-4.4(턱 n ≡ 0 mod 4, 꼬리 홀수, 날개 n ≡ 2·3 mod 4), 카운터 c = (n + 위상) mod 주기(R-6.2), 못 pins 턱 [0]·꼬리 [1]·쌍못 [0,1](R-6.3),
+//  턱 못 snap·쌍못(날개 회전팔) toggle, 캠은 profile[c] 절대 자세(R-6.4), 조정·정지·재가동은 다음 박부터(R-5.9), 종합 무대 바퀴 기본값 턱 4·2·꼬리 4·1·날개 4·0,
+//  허용 주기 [2, 4], 같은 박 같은 작동기 연결은 배우 순(막내 → 둘째 → 맏이)으로 앞선 배우가 이김(R-12.9). 교대 실패 → 그 배우가 손을 못 떼 마감 박에 MISSED_BUS.
+// ═════════════════════════════════════════════════════════════════════════════
+describe('D6 (9단계 H1·H3·H4·H5) 처방 [배우, 박]을 따라 고치면 그 교대가 성공하고 첫 실패가 풀린다 — 계획을 다시 적고 처음부터 돌린 simulate', () => {
+  const tune = (wheel: 'tailWheel' | 'wingWheel' | 'jawWheel', period: number, phase: number): Action => ({ type: 'tune', wheel, period, phase });
+  const walk: Action = { type: 'move', path: [{ r: CELLS.pass.r, c: CELLS.pass.c }], gait: 'walk' };
+  const walkOut: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+  const HO = (holder: string, part: string) => `${holder}: ${part} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — `;
+  const SUSP = '의심(오차 +4·노출 +10)이 한도에 닿지 않게 — ';
+  const JAW_HOLD = '턱 장치는 필수 박(●)마다 움직이고 빈 박(○)엔 그 자세를 지켜야 함 — ';
+  const panel = (levelId: string, items: Item[]) => {
+    const level = getLevel(levelId);
+    const plan = planOf(levelId, items);
+    const f = simulate(level, plan).outcome.failures[0]!;
+    const lines = diagFor(level, plan, f);
+    const seen = JSON.stringify(lines.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`));
+    return { level, plan, f, lines, seen, fixes: lines.filter((l) => l.kind === 'fix') };
+  };
+  /** T 박에 그 역할 교대 성공? (처음부터, 판정 포함) */
+  const handoverAt = (levelId: string, items: Item[], T: number, roleId: string) =>
+    simulate(getLevel(levelId), planOf(levelId, items), { untilBeat: T }).reports[T - 1]!.handovers.find((h) => h.roleId === roleId)?.ok ?? null;
+  const outcome = (levelId: string, items: Item[]) => {
+    const r = simulate(getLevel(levelId), planOf(levelId, items));
+    const f = r.outcome.failures[0];
+    return { success: r.outcome.success, beat: f?.beat ?? null, text: f ? `${f.beat}박 ${f.reason}${f.roleId ? ` ${f.roleId}` : ''}${f.actorId ? ` ${f.actorId}` : ''}` : '-', r };
+  };
+  const sameAsSaved = (solId: string, items: Item[]) => {
+    const key = (p: Plan) => p.entries.map((e) => JSON.stringify([e.beat, e.actor, e.action])).sort();
+    expect(key(planOf('main', items))).toEqual(key(SOLUTIONS.find((s) => s.id === solId)!.plan));
+  };
+
+  // ── H3: 교대 실패(막차 놓침) 처방 = 교대 실패 지목(blameHandover)이 계산으로 찾은 편집 하나 ──
+  //  WP_A_JAW3  해법 A 3박 턱 4·0 → 4·3: 8박 c = 11 mod 4 = 3 → 불발 → 8박 교대 실패 → 20박 MISSED_BUS(막내).
+  //             후보: 5박 가동 빼기(바퀴 멈춤 → 불발) ✗, 3박 조정 빼기(기본 4·2 → 8박 c = 2) ✗, 3박 값 위상 0(3·기본 2 제외 오름차순 첫째) → 해법 A ✓
+  //  WP_A_WING1 해법 A 5박 날개 4·2 → 4·1: 쌍못 발화 c = (n + 1) mod 4 ∈ {0,1} ⇔ n ≡ 3,0(해법 A 는 n ≡ 2,3 — 날개 필수 박) → 39박에 교대 자세가 아님 → 실패 → 45박 MISSED_BUS(맏이).
+  //             8박 가동 빼기 ✗, 5박 조정 빼기(기본 4·0) ✗(그 계획은 31박 의심으로 먼저 끝남), 5박 값 위상 2(1·기본 0 제외 오름차순 첫째) → 해법 A ✓
+  //  WP_B_W7    해법 B + 7박 막내 날개 4·3(5박 맏이 4·2 를 덮음): 날개 캠 profile[(n+3) mod 4] 가 한 칸 어긋나 31박 날개 교대 실패 → 45박 MISSED_BUS(맏이).
+  //             가장 늦은 후보 7박 조정 빼기 → 5박 4·2 가 남아 해법 B ✓ (지목 배우 = 막내 — 교대하지 못한 맏이가 아님)
+  //  WP_B_TAIL2 해법 B 2박 꼬리 4·0 → 4·2: 꼬리 캠이 반 주기 어긋나 15박 꼬리 교대 실패 → 35박 MISSED_BUS(둘째). 2박 값 위상 0(2·기본 1 제외) → 해법 B ✓
+  //  WP_R1_JAW1 리허설 1 해법 3박 턱 4·0 → 4·1: 8박 c = 1 → 불발 → 16박(막내 마감) MISSED_BUS. 3박 값 위상 0 → 리허설 1 해법 ✓
+  //  WRONG_PHASE 저장 대조군 main-wrong-phase(= 해법 A 3박 턱 4·1): WP_A_JAW3 과 같은 순서 → 3박 값 위상 0
+  const H3: Array<{ id: string; levelId: string; items: Item[]; first: string; holder: string; part: string; roleId: 'jaw' | 'tail' | 'wing'; T: number; who: [string, number]; edit: string; fixed: Item[]; saved?: string }> = [
+    {
+      id: 'WP_A_JAW3', levelId: 'main', items: editItems(MAIN_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', tune('jawWheel', 4, 3)]]), first: '20박 MISSED_BUS maknae',
+      holder: '막내', part: '턱', roleId: 'jaw', T: 8, who: ['maknae', 3], edit: '3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 3)', fixed: MAIN_A_ITEMS,
+    },
+    {
+      id: 'WP_A_WING1', levelId: 'main', items: editItems(MAIN_A_ITEMS, [[5, 'mat']], [[5, 'mat', tune('wingWheel', 4, 1)]]), first: '45박 MISSED_BUS mat',
+      holder: '맏이', part: '날개', roleId: 'wing', T: 39, who: ['mat', 5], edit: '5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 4·위상 1)', fixed: MAIN_A_ITEMS,
+    },
+    {
+      id: 'WP_B_W7', levelId: 'main', items: editItems(MAIN_B_ITEMS, [], [[7, 'maknae', tune('wingWheel', 4, 3)]]), first: '45박 MISSED_BUS mat',
+      holder: '맏이', part: '날개', roleId: 'wing', T: 31, who: ['maknae', 7], edit: '7박 조정을 빼기', fixed: MAIN_B_ITEMS,
+    },
+    {
+      id: 'WP_B_TAIL2', levelId: 'main', items: editItems(MAIN_B_ITEMS, [[2, 'dul']], [[2, 'dul', tune('tailWheel', 4, 2)]]), first: '35박 MISSED_BUS dul',
+      holder: '둘째', part: '꼬리', roleId: 'tail', T: 15, who: ['dul', 2], edit: '2박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 2)', fixed: MAIN_B_ITEMS,
+    },
+    {
+      id: 'WP_R1_JAW1', levelId: 'rehearsal1', items: editItems(REH1_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', tune('jawWheel', 4, 1)]]), first: '16박 MISSED_BUS maknae',
+      holder: '막내', part: '턱', roleId: 'jaw', T: 8, who: ['maknae', 3], edit: '3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1)', fixed: REH1_A_ITEMS,
+    },
+    {
+      id: 'WRONG_PHASE', levelId: 'main', items: editItems(MAIN_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', tune('jawWheel', 4, 1)]]), first: '20박 MISSED_BUS maknae',
+      holder: '막내', part: '턱', roleId: 'jaw', T: 8, who: ['maknae', 3], edit: '3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1)', fixed: MAIN_A_ITEMS, saved: 'main-wrong-phase',
+    },
+  ];
+  for (const c of H3) {
+    it(`D6 (9단계 H3) ${c.id}: 첫 실패 ${c.first} — 첫 고칠 것 [${c.who.join(', ')}] '${c.edit} — 그러면 ${c.T}박 ${c.part} 교대 성공(다시 계산해 확인)', 따르면 ${c.T}박 교대 성공·끝까지 성공`, () => {
+      if (c.saved) sameAsSaved(c.saved, c.items);
+      const { f, lines, seen, fixes } = panel(c.levelId, c.items);
+      expect(`${f.beat}박 ${f.reason} ${f.actorId}`).toBe(c.first);
+      expect(handoverAt(c.levelId, c.items, c.T, c.roleId), `${c.id} 원래 ${c.T}박 교대`).toBe(false);
+      const fix = fixes[0]!;
+      expect([fix.actorId, fix.beat], seen).toEqual(c.who);
+      expect(fix.text, seen).toBe(`${HO(c.holder, c.part)}${c.edit} — 그러면 ${c.T}박 ${c.part} 교대 성공(다시 계산해 확인)`);
+      // 일반 문구('교대 전 박에 … 바퀴 주기·위상(조정)이나 장치 자리를 확인 — 목표 윤곽과 겹치게')·'장치 레일'은 없다(8단계 wingphase 26건 중 22건이 일반 문구였음)
+      expect(lines.some((l) => /장치 자리를 확인 — 목표 윤곽과 겹치게|장치 레일/.test(l.text)), seen).toBe(false);
+      // 처방대로 고친 계획(독립 계산): 그 교대 성공, 끝까지 성공(= 기준 해법)
+      expect(handoverAt(c.levelId, c.fixed, c.T, c.roleId)).toBe(true);
+      expect(outcome(c.levelId, c.fixed).success).toBe(true);
+    });
+  }
+
+  it('D6 (9단계 H3) WP_A_WING1: 빼기는 답이 아님 — 5박 조정을 빼면(기본 4·0) 39박 교대 실패·31박 의심으로 먼저 끝남, 8박 가동을 빼도 39박 교대 실패(값 바꾸기가 처음 고쳐지는 편집)', () => {
+    const items = editItems(MAIN_A_ITEMS, [[5, 'mat']], [[5, 'mat', tune('wingWheel', 4, 1)]]);
+    const drop5 = editItems(items, [[5, 'mat']]);
+    expect(handoverAt('main', drop5, 39, 'wing')).toBe(false);
+    expect(outcome('main', drop5).text).toBe('31박 SUSPICION');
+    expect(handoverAt('main', editItems(items, [[8, 'mat']]), 39, 'wing')).toBe(false);
+  });
+
+  // ── 9단계 보완(검수 2회차): 처방 따라하기 막는 결함 R211 — 교대 실패 처방이 의심을 늘려 패널 실패 박 전에 새 실패를 만드는 편집을 고르지 않음 ──
+  //  R211 해법 A + 6박 막내 날개 2·0 + 33박 맏이 날개 4·2: 쌍못(toggle) 6박부터 매 박 발화 → 빈 박 오차, 33박 4·2 로 발화 박은 돌아오지만 토글 홀짝이 뒤집혀
+  //       39박(날개 ●) 교대 자세가 반대 → 교대 실패 → 45박 MISSED_BUS(맏이). 원래 판정 의심 40박 92.
+  //       보완 전 첫 고칠 것 '33박 조정을 주기 4·위상 1로 바꾸기'는 39박 교대는 고치지만(발화 n ≡ 3,0 → 홀짝 맞음) 빈 박 36·40·44 에 날개가 움직여
+  //       40박 의심 100 → 40박 SUSPICION(첫 실패가 5박 앞당겨짐 = 편집이 만든 실패). 보완 뒤 = 6박 조정 빼기 → 5박 4·2 가 남아 해법 A
+  it("D6 (9단계 보완) R211: 첫 고칠 것 [막내, 6] '6박 조정을 빼기 — 그러면 39박 날개 교대 성공(다시 계산해 확인)' — 따르면 끝까지 성공 / 보완 전 처방(33박 4·1)은 39박 교대는 성공하지만 40박 의심 92 → 100 으로 첫 실패를 앞당김", () => {
+    const R211: Item[] = editItems(MAIN_A_ITEMS, [], [[6, 'maknae', tune('wingWheel', 2, 0)], [33, 'mat', tune('wingWheel', 4, 2)]]);
+    const { f, lines, seen, fixes } = panel('main', R211);
+    expect(`${f.beat}박 ${f.reason} ${f.actorId}`).toBe('45박 MISSED_BUS mat');
+    const orig = outcome('main', R211);
+    expect(orig.r.reports[39]!.suspicionAfter).toBe(92);
+    expect(handoverAt('main', R211, 39, 'wing')).toBe(false);
+    expect([fixes[0]!.text, fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual([`${HO('맏이', '날개')}6박 조정을 빼기 — 그러면 39박 날개 교대 성공(다시 계산해 확인)`, 'maknae', 6]);
+    // 보완 전 처방과 그 잔여 예고는 어느 줄에도 없다
+    expect(lines.some((l) => /33박 조정을 주기 4·위상 1|40박 의심 한도/.test(l.text) || (l.kind === 'fix' && l.beat === 33)), seen).toBe(false);
+    // 처방대로(6박 막내 조정 빼기 = 해법 A): 39박 교대 성공·끝까지 성공
+    const fixed = editItems(R211, [[6, 'maknae']]);
+    expect(handoverAt('main', fixed, 39, 'wing')).toBe(true);
+    expect(outcome('main', fixed).success).toBe(true);
+    // 대조(보완 전 처방): 33박 4·1 — 교대 단정 자체는 참이지만 40박 의심이 원래 92 에서 100 이 되어 첫 실패가 45 → 40박으로 앞당겨짐
+    const old = editItems(R211, [[33, 'mat']], [[33, 'mat', tune('wingWheel', 4, 1)]]);
+    expect(handoverAt('main', old, 39, 'wing')).toBe(true);
+    const o = outcome('main', old);
+    expect(o.text).toBe('40박 SUSPICION');
+    expect(o.r.reports[39]!.suspicionAfter).toBe(100);
+  });
+
+  // ── H4: 옮겨 걸기 위상 처방은 실제 계획 편집(phaseFixAt)으로 확인된 것 — 연결 박 줄 + 조정 박 줄 ──
+  //  T1P1  T1(3박 못 → 턱 부채, 집게 2레일·1열) + 5박 턱 4·1: 3박 못을 집게로 옮겨 걸고 5박 조정을 4·0 으로 바꾸면 T1 다시 걸기 → 8박 c = 0 발화 → 성공.
+  //        옮겨 걸기만 하면 8박 c = 1 → 불발 → 실패(조정 박 줄이 필요한 까닭)
+  //  TAIL_D1 해법 A 에서 둘째 꼬리 2·6·8박을 빼고 6박 꼬리 부채(2레일·3열) 설치 + 8박 꼬리 못 → 꼬리 부채 + 10박 꼬리 4·0 + 12박 가동:
+  //        꼬리 회전팔(1레일·5열)은 자리는 맞지만 연결 안 됨 → 19박 교대 실패 → 35박 MISSED_BUS(둘째). 꼬리 못 pins [1]·toggle, 주기 4 →
+  //        발화 n ≡ 1 − p (mod 4). 옮겨 걸기만(위상 0 → 21·25…박 발화, 13·17박 발화로 토글 홀짝이 19박에 반대) 실패, 10박 조정 위상 2 → 19박 교대 성공
+  //  PF_A_WING0 해법 A 5박 날개 4·2 → 4·0: 31박 SUSPICION 이 먼저(날개 빈 박에 움직임). 8단계 가정 위상(39박 시작에서만 위상 1)은 실제 5박 조정 값으로 바꾸면 실패,
+  //        처방 = 5박 조정을 위상 2 로(= 해법 A) → 성공. 버튼 = 조정을 바꿀 박(5박 맏이)
+  const t1 = (phase: number, nailTo: 'clamp' | 'jawFan'): Item[] =>
+    editItems(MAIN_A_ITEMS, [[1, 'maknae'], [2, 'maknae'], [3, 'maknae'], [5, 'maknae']], [
+      [1, 'maknae', { type: 'install', tool: 'clamp', cell: { r: 1, c: 0 } }],
+      [2, 'maknae', { type: 'install', tool: 'jawFan', cell: { r: 1, c: 1 } }],
+      [3, 'maknae', { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: nailTo }],
+      [5, 'maknae', tune('jawWheel', 4, phase)],
+      [6, 'maknae', { type: 'start', wheel: 'jawWheel' }],
+    ]);
+  const tailNail = (actuator: 'tailFan' | 'tailArm'): Action => ({ type: 'attach', tool: 'tailNail', source: 'tailWheel', actuator });
+  const tailD1 = (nailTo: 'tailFan' | 'tailArm', phase: number): Item[] =>
+    editItems(MAIN_A_ITEMS, [[2, 'dul'], [6, 'dul'], [8, 'dul']], [
+      [6, 'dul', { type: 'install', tool: 'tailFan', cell: { r: 1, c: 2 } }],
+      [8, 'dul', tailNail(nailTo)],
+      [10, 'dul', tune('tailWheel', 4, phase)],
+      [12, 'dul', { type: 'start', wheel: 'tailWheel' }],
+    ]);
+
+  it("D6 (9단계 H4) T1P1: 첫 고칠 것 [막내, 3] '3박 못을 그 장치로 옮겨 걸고 5박 조정을 주기 4·위상 0으로 바꾸기 … 그러면 8박 턱 교대 성공', 다음 고칠 것 [막내, 5] — 둘 다 따르면 성공, 옮겨 걸기만은 실패", () => {
+    const { lines, seen, fixes } = panel('main', t1(1, 'jawFan'));
+    expect([fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual(['maknae', 3]);
+    expect(fixes[0]!.text, seen).toContain('3박 못을 그 장치로 옮겨 걸고 5박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)');
+    expect([fixes[1]!.text, fixes[1]!.actorId, fixes[1]!.beat], seen).toEqual(['함께 고칠 것(3박 옮겨 걸기와 함께) — 5박 막내: 턱 바퀴 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1)', 'maknae', 5]);
+    expect(lines.some((l) => /턱 바퀴 위상을 0으로 조정\(교대 전 빈 박\)/.test(l.text)), seen).toBe(false);
+    expect(handoverAt('main', t1(1, 'clamp'), 8, 'jaw')).toBe(false); // 옮겨 걸기만
+    expect(handoverAt('main', t1(0, 'clamp'), 8, 'jaw')).toBe(true); // 두 줄 모두
+    expect(outcome('main', t1(0, 'clamp')).success).toBe(true);
+  });
+
+  it("D6 (9단계 H4) 꼬리 D1(토글 역할): 첫 고칠 것 [둘째, 8] '8박 꼬리 못을 그 장치로 옮겨 걸고 10박 조정을 주기 4·위상 2로 바꾸기 …', 다음 고칠 것 [둘째, 10] — 둘 다 따르면 19박 교대 성공·첫 실패가 35박 뒤로, 옮겨 걸기만은 실패", () => {
+    const { f, seen, fixes } = panel('main', tailD1('tailFan', 0));
+    expect(`${f.beat}박 ${f.reason} ${f.actorId}`).toBe('35박 MISSED_BUS dul');
+    expect([fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual(['dul', 8]);
+    expect(fixes[0]!.text, seen).toBe(
+      `${HO('둘째', '꼬리')}연결된 장치가 목표와 거의 겹치지 않음: 창 안의 연결 안 된 장치(꼬리 회전팔(1레일·5열))는 자리는 맞음 — ` +
+        '8박 꼬리 못을 그 장치로 옮겨 걸고 10박 조정을 주기 4·위상 2로 바꾸기(지금 주기 4·위상 0) — 그러면 19박 꼬리 교대 성공(다시 계산해 확인) / ' +
+        '또는 교대 전 박에 꼬리 부채(2레일·3열)의 바퀴 주기·위상(조정)이나 장치 자리를 확인 — 목표 윤곽과 겹치게',
+    );
+    expect([fixes[1]!.text, fixes[1]!.actorId, fixes[1]!.beat], seen).toEqual(['함께 고칠 것(8박 옮겨 걸기와 함께) — 10박 둘째: 꼬리 바퀴 조정을 주기 4·위상 2로 바꾸기(지금 주기 4·위상 0)', 'dul', 10]);
+    expect(handoverAt('main', tailD1('tailArm', 0), 19, 'tail')).toBe(false); // 옮겨 걸기만
+    expect(handoverAt('main', tailD1('tailArm', 2), 19, 'tail')).toBe(true); // 두 줄 모두
+    const o = outcome('main', tailD1('tailArm', 2));
+    expect(o.beat!, o.text).toBeGreaterThan(f.beat); // 처방이 약속한 것(19박 교대)은 성립, 첫 실패는 뒤로(관측: 45박 꼬리 — 주기 4 꼬리 못이 잠금 뒤 큐를 못 맞춤)
+  });
+
+  it("D6 (9단계 H4) main-A 날개 4·0(PF_A_WING0): 31박 의심 패널 첫 고칠 것 [맏이, 5] '5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 4·위상 0) — 39박 날개 교대도 성립' — 따르면 성공, 가정 위상 1 을 5박에 넣으면 39박 교대 실패", () => {
+    const items = editItems(MAIN_A_ITEMS, [[5, 'mat']], [[5, 'mat', tune('wingWheel', 4, 0)]]);
+    const { f, seen, fixes } = panel('main', items);
+    expect(`${f.beat}박 ${f.reason}`).toBe('31박 SUSPICION');
+    expect([fixes[0]!.text, fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual([`${SUSP}5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 4·위상 0) — 39박 날개 교대도 성립`, 'mat', 5]);
+    expect(outcome('main', MAIN_A_ITEMS).success).toBe(true); // 처방 = 해법 A
+    const hypo = editItems(items, [[5, 'mat']], [[5, 'mat', tune('wingWheel', 4, 1)]]);
+    expect(handoverAt('main', hypo, 39, 'wing')).toBe(false);
+    expect(outcome('main', hypo).text).toBe('45박 MISSED_BUS mat');
+  });
+
+  // ── H1: 의심 패널은 교대를 앞둔 장치(위상만 틀려 교대 박에 창 밖)의 연결·설치를 빼라고 하지 않는다 ──
+  //  R144 해법 B + 6박 막내 못(턱 바퀴 → 꼬리 부채, 같은 박 둘째 꼬리 캠 연결은 R-12.9 로 거부) + 7박 막내 날개 4·3 + 13박 맏이 턱 4·1 → 30박 의심 100.
+  //       31박 날개 교대를 앞둔 날개 부채는 날개 캠으로 날개 바퀴에 연결된 채(위상만 틀림) — 그 연결(4박 맏이)을 빼면 7박을 고쳐도 31박 교대가 영영 실패(8단계 B1 재발).
+  //       첫 고칠 것 = 6박 연결 빼기: 30박까지 실패 0·의심 88, 15박 꼬리 교대 성공, 첫 실패 33박으로 뒤로. 6·7박을 빼면 31박 날개 교대 성공(교대를 잃지 않음)
+  //  R31  해법 B + 9박 막내 날개 4·3 + 14박 둘째 꼬리 부채 1레일·5열로 옮기기 + 17박 맏이 날개 4·0 → 33박 의심. 첫 고칠 것 = 14박 옮기기 빼기(15박 꼬리 교대 성공)
+  //  R155 해법 B + 7박 막내 날개 4·3 + 29박 맏이 턱 4·1 → 41박 의심. 날개 캠 연결 빼기 처방 없음, 7박 막내 날개 조정 줄
+  const nailTail: Action = { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'tailFan' };
+  const R144: Item[] = editItems(MAIN_B_ITEMS, [], [[6, 'maknae', nailTail], [7, 'maknae', tune('wingWheel', 4, 3)], [13, 'mat', tune('jawWheel', 4, 1)]]);
+  const R31: Item[] = editItems(MAIN_B_ITEMS, [], [[9, 'maknae', tune('wingWheel', 4, 3)], [14, 'dul', { type: 'shift', actuator: 'tailFan', cell: { r: 0, c: 4 } }], [17, 'mat', tune('wingWheel', 4, 0)]]);
+  const R155: Item[] = editItems(MAIN_B_ITEMS, [], [[7, 'maknae', tune('wingWheel', 4, 3)], [29, 'mat', tune('jawWheel', 4, 1)]]);
+  const noWingCamDrop = (lines: Array<{ kind: string; beat: number | null; actorId: string | null; text: string }>) =>
+    !lines.some((l) => /4박 (?:날개 캠 )?연결을 빼|날개 캠 연결을 빼/.test(l.text) || (l.kind === 'fix' && l.beat === 4 && l.actorId === 'mat'));
+
+  it("D6 (9단계 H1) R144: 첫 고칠 것 [막내, 6] '6박 연결을 빼거나 못·캠 연결(…)을 바꾸기 — 15박 꼬리 교대도 성립'(4박 날개 캠 연결 빼기 없음) — 따르면 30박까지 실패 0·의심 88·첫 실패 33박, 31박 날개 교대를 잃지 않음", () => {
+    const { f, lines, seen, fixes } = panel('main', R144);
+    expect(`${f.beat}박 ${f.reason}`).toBe('30박 SUSPICION');
+    expect([fixes[0]!.text, fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual([`${SUSP}6박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기 — 15박 꼬리 교대도 성립`, 'maknae', 6]);
+    expect(lines.some((l) => l.kind === 'cause' && l.text === '6박 막내: 못을 턱 바퀴에 고정하고 꼬리 부채에 연결 — 이 행동을 빼면 30박까지 의심 88 < 100, 15박 꼬리 교대도 성공(다시 계산해 확인)'), seen).toBe(true);
+    expect(noWingCamDrop(lines), seen).toBe(true);
+    const fixed = editItems(R144, [[6, 'maknae']]);
+    const o = outcome('main', fixed);
+    expect(o.r.reports.slice(0, 30).flatMap((x) => x.failures)).toEqual([]);
+    expect(o.r.reports[29]!.suspicionAfter).toBe(88);
+    expect(o.text).toBe('33박 SUSPICION');
+    expect(handoverAt('main', fixed, 15, 'tail')).toBe(true);
+    // 31박 날개 교대를 잃지 않음: 처방 + 7박 날개 조정까지 빼면 31박 교대 성공 / 옛 처방(4박 날개 캠 연결 빼기) + 7박을 빼면 31박 교대 실패(장치가 연결 안 됨)
+    expect(handoverAt('main', editItems(R144, [[6, 'maknae'], [7, 'maknae']]), 31, 'wing')).toBe(true);
+    expect(handoverAt('main', editItems(R144, [[4, 'mat'], [7, 'maknae']]), 31, 'wing')).toBe(false);
+    expect(outcome('main', editItems(R144, [[6, 'maknae'], [7, 'maknae'], [13, 'mat']])).success).toBe(true); // 더한 실수 셋을 모두 빼면 = 해법 B
+  });
+
+  it("D6 (9단계 H1) R31: 첫 고칠 것 [둘째, 14] '14박 꼬리 부채 옮기기를 빼거나 원래 자리(3레일·5열)로 되돌리기 — 15박 꼬리 교대도 성립' — 따르면 33박까지 의심 실패 없음·15박 꼬리 교대 성공 / R155: 날개 캠 연결 빼기 처방 없음", () => {
+    const r31 = panel('main', R31);
+    expect(`${r31.f.beat}박 ${r31.f.reason}`).toBe('33박 SUSPICION');
+    expect([r31.fixes[0]!.text, r31.fixes[0]!.actorId, r31.fixes[0]!.beat], r31.seen).toEqual([`${SUSP}14박 꼬리 부채 옮기기를 빼거나 원래 자리(3레일·5열)로 되돌리기 — 15박 꼬리 교대도 성립`, 'dul', 14]);
+    expect(noWingCamDrop(r31.lines), r31.seen).toBe(true);
+    const fixed = editItems(R31, [[14, 'dul']]);
+    expect(outcome('main', fixed).r.outcome.failures.some((x) => x.reason === 'SUSPICION' && x.beat <= 33)).toBe(false);
+    expect(handoverAt('main', fixed, 15, 'tail')).toBe(true);
+    const r155 = panel('main', R155);
+    expect(`${r155.f.beat}박 ${r155.f.reason}`).toBe('41박 SUSPICION');
+    expect(noWingCamDrop(r155.lines), r155.seen).toBe(true);
+    expect(r155.lines.some((l) => l.kind === 'fix' && l.beat === 7 && l.actorId === 'maknae' && /날개/.test(l.text)), r155.seen).toBe(true);
+  });
+
+  // ── H5: 잠금 뒤 걸쇠 유지 '움직임'(moved=true) 갈래도 반사실 지목 ──
+  //  R1b 리허설 1 해법 − 9박 퇴장 + 9박 막내 턱 2·0 + 10박 퇴장: 10박부터 c = n mod 2 = 0 ⇔ 짝수 박마다 snap → 10박(턱 빈 박) 발화 → F = 10(hold), 잠금 뒤 14박 첫 실패.
+  //      9박 조정을 빼면 4·0 그대로 → 통과. R1d 는 9박 4·1 → n ≡ 3 → 11박(잠금 뒤 빈 박) 발화 → 첫 실패 11.
+  //  R2b 리허설 2 해법 + 2박 막내 턱 2·0: 사전 설치 턱(가동 중 4·0)이 3박부터 짝수 박마다 발화 → 6박(빈 박) F, 잠금 뒤 10박 첫 실패. 2박을 빼면 통과
+  //  DOUBLE_YAWN 저장 대조군 main-double-yawn(= 해법 A 3박 턱 2·0): 어떤 빼기도 8박 교대를 깸 → 값 바꾸기 '3박 조정을 주기 4·위상 0으로'(해법 설명의 조정 박)
+  const H5: Array<{ id: string; levelId: string; items: Item[]; first: string; cause: string; fix: string; who: [string, number]; fixed: Item[]; saved?: string }> = [
+    {
+      id: 'R1b', levelId: 'rehearsal1', items: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[9, 'maknae', tune('jawWheel', 2, 0)], [10, 'maknae', walkOut]]), first: '14박 POST_EXIT_CUE jaw',
+      cause: '9박 막내: 턱 바퀴를 주기 2·위상 0으로 조정 — 이 행동을 빼면 10박(○) 턱 제자리가 통과함(다시 계산해 확인)',
+      fix: `${JAW_HOLD}9박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)`, who: ['maknae', 9],
+      fixed: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[10, 'maknae', walkOut]]),
+    },
+    {
+      id: 'R1d', levelId: 'rehearsal1', items: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[9, 'maknae', tune('jawWheel', 4, 1)], [10, 'maknae', walkOut]]), first: '11박 POST_EXIT_CUE jaw',
+      cause: '9박 막내: 턱 바퀴를 주기 4·위상 1로 조정 — 이 행동을 빼면 11박(○) 턱 제자리가 통과함(다시 계산해 확인)',
+      fix: `${JAW_HOLD}9박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)`, who: ['maknae', 9],
+      fixed: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[10, 'maknae', walkOut]]),
+    },
+    {
+      id: 'R2b', levelId: 'rehearsal2', items: [[6, 'maknae', walk], [7, 'maknae', walkOut], [2, 'maknae', tune('jawWheel', 2, 0)]], first: '10박 POST_EXIT_CUE jaw',
+      cause: '2박 막내: 턱 바퀴를 주기 2·위상 0으로 조정 — 이 행동을 빼면 6박(○) 턱 제자리가 통과함(다시 계산해 확인)',
+      fix: `${JAW_HOLD}2박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)`, who: ['maknae', 2],
+      fixed: [[6, 'maknae', walk], [7, 'maknae', walkOut]],
+    },
+    {
+      id: 'DOUBLE_YAWN', levelId: 'main', items: editItems(MAIN_A_ITEMS, [[3, 'maknae']], [[3, 'maknae', tune('jawWheel', 2, 0)]]), first: '46박 POST_EXIT_CUE jaw', saved: 'main-double-yawn',
+      cause: '3박 막내: 턱 바퀴를 주기 2·위상 0으로 조정 — 조정을 주기 4·위상 0으로 바꾸면 10박(○) 턱 제자리가 통과함(다시 계산해 확인)',
+      fix: `${JAW_HOLD}3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 0)`, who: ['maknae', 3],
+      fixed: MAIN_A_ITEMS,
+    },
+  ];
+  for (const c of H5) {
+    it(`D6 (9단계 H5) ${c.id}: 첫 실패 ${c.first}(걸쇠 유지 '움직임') — 첫 고칠 것 [${c.who.join(', ')}] 계산된 지목(일반 문구 '바퀴 주기·위상·못 확인' 아님), 따르면 성공`, () => {
+      if (c.saved) sameAsSaved(c.saved, c.items);
+      const { f, lines, seen, fixes } = panel(c.levelId, c.items);
+      expect(`${f.beat}박 ${f.reason} ${f.roleId}`).toBe(c.first);
+      expect(lines[0]!.text, seen).toMatch(new RegExp(`^${f.beat}박\\(턱 빈 박\\)에 턱 장치가 제자리를 지키지 못함 — 엉뚱한 박에 움직임`));
+      expect(lines.some((l) => l.kind === 'cause' && l.text === c.cause && l.actorId === c.who[0] && l.beat === c.who[1]), seen).toBe(true);
+      expect([fixes[0]!.text, fixes[0]!.actorId, fixes[0]!.beat], seen).toEqual([c.fix, ...c.who]);
+      expect(lines.some((l) => /바퀴 주기·위상·못 확인/.test(l.text)), seen).toBe(false);
+      expect(outcome(c.levelId, c.fixed).success).toBe(true);
+    });
+  }
 });

@@ -48,6 +48,12 @@ export interface GameDebug {
   panelsVisible(): { screen: number; backstage: number; timeline: number; timelineFull: number; timelineMini: number; mode: string } | null;
   /** (6단계) 플레이 화면 안 inert 요소 수 — 모달 창이 떠 있으면 배경 묶음 수(> 0), 닫히면 0(O-18) */
   inertCount(): number | null;
+  /**
+   * (9단계 H2 지연 측정 보조) 실패 원인 패널의 진단 계측: calls = diagnoseFailure 를 실제로 계산한 수(캐시 밖), hits = 캐시 적중 수,
+   * ms·lastMs = 계산 시간 합·마지막(ms), openMs = 마지막 패널을 만드는 데 걸린 시간(진단 포함·그리기 제외), lastKey = 마지막 캐시 키.
+   * reset=true 면 읽은 뒤 수를 0 으로(캐시는 그대로).
+   */
+  diagStats(reset?: boolean): { calls: number; hits: number; ms: number; lastMs: number; openMs: number; lastKey: string } | null;
 }
 
 function copy<T>(x: T): T {
@@ -171,6 +177,14 @@ export function installDebug(app: App): void {
     },
     panelsVisible: () => p()?.panelsVisible() ?? null,
     inertCount: () => p()?.inertCount() ?? null,
+    diagStats: (reset = false) => {
+      const ps = p();
+      if (!ps) return null;
+      const st = ps.diagStats;
+      const out = { ...st };
+      if (reset) Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0 });
+      return out;
+    },
     planBeat: (n) => {
       const ps = p();
       if (!ps) return null;

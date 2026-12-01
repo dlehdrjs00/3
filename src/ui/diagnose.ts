@@ -9,11 +9,20 @@
  * 8단계 보완(처방 따라하기 결함): B1 의심 처방은 교대 보존 검사를 통과한 것만(교대 장치를 빼라 하지 않음 — 값 바꾸기·넣기 처방),
  * B2 멈춘 바퀴 교대 처방은 probeWheelStart 로 계산한 가동 박(·위상·옮겨 걸기)만, 못 찾으면 '가동해도 … 성립하지 않음(계산해 봄)',
  * 교대 예약 없음 처방도 그 박에 교대를 넣어 계산(성립 안 하면 장치 처방), I-c 의심 (1) 갈래 culprit 은 의심도 내릴 때만(culpritSuspicion).
+ * 9단계: [H2] 실패 패널 하나(그 박의 실패 전부)의 모든 반사실·가정 시험이 함께 쓰는 공유 예산(DIAG_PANEL_BUDGET — 엔진 BlameBudget, 단위 = 가중 진행 박)과
+ * 그 예산에 묶인 결정적 캐시(전역 LRU 키 = 입력 + 호출 시작 때 남은 예산, 적중하면 그때 쓴 양을 다시 더함 · 패널 안 메모),
+ * [H3] 교대 실패 처방의 계산된 편집(blameHandover — 조정 값 바꾸기·빼기·빈 칸 넣기·칸 바꾸기, '그러면 {H}박 교대 성공(다시 계산해 확인)'),
+ * [H4] 위상 처방은 실제 계획 편집으로 확인된 것만(probeRelink.phaseFixAt — 연결 박·조정 박 두 줄), [H5] 잠금 뒤 걸쇠 유지 '움직임' 갈래와 의심 걸쇠 유지 줄도
+ * 반사실 지목(값 바꾸기 culpritChange 포함), [H6] 다른 부위 줄 모순 없애기·'부위별로 어긋남'·오차 줄 정리·다음 박 재가동 확인(I-f)·
+ * 연결 없는 장치 처방에 실제 도구·바퀴·예약 박(I-g)·계산된 culprit 처방을 노출 처방보다 앞에(I-h).
  */
 import {
   actionsForBeat,
+  blameHandover,
   blameRoleCue,
   blameSuspicion,
+  BLAME_PANEL_BUDGET,
+  createBlameBudget,
   cellLabel,
   clockLabel,
   describeAction,
@@ -25,11 +34,16 @@ import {
   requiredBeats,
   sceneAt,
   stepBeat,
+  type BlameBudget,
   type BlameCandidate,
   type BlameOptions,
   type BlameResidual,
   type BlameResult,
   type BlameStepCandidate,
+  type HandoverBlame,
+  type HandoverCandidate,
+  type HandoverChange,
+  type HandoverResidual,
   type SuspicionBlame,
   type SuspicionOptions,
   probeWheelStart,
@@ -38,6 +52,7 @@ import {
   type WheelStartProbe,
 } from '../core';
 import type { Action, ActorId, BeatReport, CueCheck, FailRecord, LevelData, Plan, PlanIssue, RoleId, SimResult, ToolId } from '../core/types';
+import { failLabel } from './labels';
 
 export interface DiagLine {
   text: string;
@@ -182,16 +197,41 @@ export function nearZeroLink(
 /**
  * 못·캠을 연결 안 된 장치로 옮겨 걸었다고 계산해 본 결과(E2, 엔진 probeRelink):
  * ok = 그 장치로 교대가 성공함(tools = 성공한 장치 표시 이름 — 없으면 꼬리의 연결 안 된 장치 전부), false = 옮겨 걸어도 교대 실패(ious = 그때 장치 IoU).
- * 8단계 G4(ok = false 일 때만): phaseFix = 그 연결의 바퀴 위상만 바꾸면 교대가 성공하는 위상(tool = 그 장치 표시 이름, wheelName = 바퀴 이름),
+ * 8단계 G4(ok = false 일 때만): phaseFix = 위상 처방(tool = 그 장치 표시 이름, wheelName = 바퀴 이름),
  * anySubposeOk = 원래 위상에서 지정 자세 하나라도 장치 IoU ≥ 0.80(subposeTool = 그 장치) — '자리는 맞지만 박자가 맞지 않음'.
+ * 9단계 [H4]: phaseFix 는 실제 계획 편집으로 확인된 것만(엔진 probeRelink.phaseFixAt — 옮겨 걸기와 함께 그 조정 편집을 넣은 계획을 다시 계산해 교대 성공).
+ * at = 그 편집: 'change' = at.beat 박 at.actor 의 기존 조정 값을 주기·위상으로 바꾸기(now = 지금 값), 'insert' = at.beat 박 빈 칸에 at.actor 가 조정 넣기.
+ * at 이 없으면(직접 호출한 옛 형식) '바퀴 위상을 p로 조정(교대 전 빈 박)'. handoverBeat·roleName 이 있으면 '— 그러면 {H}박 {부위} 교대 성공(다시 계산해 확인)'.
  */
 export interface RelinkVerdict {
   ok: boolean;
   ious: readonly number[];
   tools?: readonly string[];
-  phaseFix?: { tool: string; wheelName: string; period: number; phase: number } | null;
+  phaseFix?: {
+    tool: string;
+    wheelName: string;
+    period: number;
+    phase: number;
+    at?: { beat: number; actor: string; actorId?: ActorId; kind: 'change' | 'insert'; now?: { period: number; phase: number } | null };
+    handoverBeat?: number;
+    roleName?: string;
+  } | null;
   anySubposeOk?: boolean;
   subposeTool?: string;
+}
+
+/** [H4] 위상 처방 편집 문구: '{b}박 조정을 주기 P·위상 p로 바꾸기(지금 주기 P·위상 q)' / '{b}박에 {배우}가 {바퀴}를 주기 P·위상 p로 조정(그 박 빈 칸에 넣기)' */
+export function phaseEditText(pf: NonNullable<RelinkVerdict['phaseFix']>): string {
+  const at = pf.at;
+  if (!at) return `${pf.wheelName} 위상을 ${josa(String(pf.phase), '(으)로')} 조정(교대 전 빈 박)`;
+  if (at.kind === 'insert')
+    return `${at.beat}박에 ${josa(at.actor, '이/가')} ${josa(pf.wheelName, '을/를')} 주기 ${pf.period}·위상 ${josa(String(pf.phase), '(으)로')} 조정(그 박 빈 칸에 넣기)`;
+  return `${at.beat}박 조정을 주기 ${pf.period}·위상 ${josa(String(pf.phase), '(으)로')} 바꾸기${at.now ? `(지금 주기 ${at.now.period}·위상 ${at.now.phase})` : ''}`;
+}
+
+/** 계산으로 확인된 교대 처방 꼬리 — ' — 그러면 8박 턱 교대 성공(다시 계산해 확인)' */
+export function handoverOkTail(H: number, rn: string): string {
+  return ` — 그러면 ${H}박 ${rn} 교대 성공(다시 계산해 확인)`;
 }
 
 /**
@@ -242,13 +282,25 @@ export function restartFixText(stopped: readonly string[], rv: RestartVerdict | 
  *  - relink.ok = false, 그 밖 → '창 안의 연결 안 된 장치(…)도 지금 자리로는 맞지 않음(… 장치 IoU …) — 목표 윤곽과 겹치는 칸에 장치를 두고 못·캠 연결'
  *  - relink 없음(연결 예약을 못 찾아 계산 못 함) → 중립 '창 안의 연결 안 된 장치(…)로 옮겨 걸어 보기'
  * opts.link = 그 엉뚱한 연결 예약(박·도구 이름)을 알면 그 박을 짚는다.
+ * 9단계 [H3]: opts.culprit = 계산으로 확인된 교대 편집(blameHandover culprit 문구 — '…바꾸기 — 그러면 {H}박 {부위} 교대 성공(다시 계산해 확인)').
+ *  있으면 일반 문구(가동 중 c 의 '바퀴 주기·위상(조정)이나 장치 자리를 확인', 꼬리 없음의 '장치 레일·위상·가동을 확인', 멈춘 바퀴 none·unknown,
+ *  신호 없는 장치 a)를 그것으로 바꾼다(D1 이면 옮겨 걸기 처방 뒤 '또는 …'). 없으면 일반 문구 끝에 opts.caveat(G7 단서 — 확인하지 못했음을 밝힘).
+ *  opts.unlinkedText = a 갈래 문구(I-g — 실제 작업대 도구·바퀴·연결 예약 박을 넣은 것, 없으면 예전 문구).
  */
 export function handoverFixText(
   reason: string | undefined,
-  opts: { deviceIoU?: readonly number[]; link?: { beat: number; tool: string } | null; relink?: RelinkVerdict | null; restart?: RestartVerdict | null } = {},
+  opts: {
+    deviceIoU?: readonly number[];
+    link?: { beat: number; tool: string } | null;
+    relink?: RelinkVerdict | null;
+    restart?: RestartVerdict | null;
+    culprit?: string | null;
+    caveat?: string;
+    unlinkedText?: string | null;
+  } = {},
 ): string {
   const hint = handoverDeviceHint(reason);
-  if (!hint) return '장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인';
+  if (!hint) return opts.culprit ?? `장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인${opts.caveat ?? ''}`;
   const parts: string[] = [];
   const near = nearZeroLink(hint, opts.deviceIoU);
   if (near) {
@@ -257,11 +309,10 @@ export function handoverFixText(
     const rl = opts.relink ?? null;
     const what = opts.link ? `${opts.link.beat}박 ${josa(opts.link.tool, '을/를')} ` : '못·캠을 ';
     if (rl && !rl.ok && rl.phaseFix) {
-      // G4: 자리는 맞고 박자(위상)만 틀림 — 위상만 바꾼 가정으로 교대 성공이 계산으로 확인됨
+      // G4·H4: 자리는 맞고 박자(위상)만 틀림 — 옮겨 걸기와 함께 그 조정 편집을 넣은 계획으로 교대 성공이 계산으로 확인됨
       const pf = rl.phaseFix;
-      parts.push(
-        `${NEAR}창 안의 연결 안 된 장치(${pf.tool})는 자리는 맞음 — ${what}그 장치로 옮겨 걸고 ${pf.wheelName} 위상을 ${josa(String(pf.phase), '(으)로')} 조정(교대 전 빈 박)`,
-      );
+      const ok = pf.at && pf.handoverBeat && pf.roleName ? handoverOkTail(pf.handoverBeat, pf.roleName) : '';
+      parts.push(`${NEAR}창 안의 연결 안 된 장치(${pf.tool})는 자리는 맞음 — ${what}그 장치로 옮겨 걸고 ${phaseEditText(pf)}${ok}`);
     } else if (rl && !rl.ok && rl.anySubposeOk) {
       // G4: 지정 자세 하나는 맞음(자리는 맞음) — 어느 위상으로도 교대가 성립하진 않아 주기·위상을 확인하게 한다
       parts.push(`${NEAR}창 안의 연결 안 된 장치(${rl.subposeTool ?? all})는 자리는 맞지만 박자가 맞지 않음 — ${what}옮겨 걸고 바퀴 주기·위상 확인`);
@@ -282,13 +333,18 @@ export function handoverFixText(
       );
     }
   }
+  // H3: 계산으로 확인된 교대 편집이 있으면 일반 문구 대신 그것
+  if (opts.culprit) {
+    parts.push(`${near ? '또는 ' : ''}${opts.culprit}`);
+    return parts.join(' / ');
+  }
   if (hint.running.length)
-    parts.push(`${near ? '또는 ' : ''}교대 전 박에 ${hint.running.join('·')}의 바퀴 주기·위상(조정)이나 장치 자리를 확인 — 목표 윤곽과 겹치게`);
+    parts.push(`${near ? '또는 ' : ''}교대 전 박에 ${hint.running.join('·')}의 바퀴 주기·위상(조정)이나 장치 자리를 확인 — 목표 윤곽과 겹치게${opts.caveat ?? ''}`);
   // B2: 멈춘 바퀴 — 가동 박을 계산으로 확인한 결과(opts.restart)로 박·배우를 정한다. 확인 못 하면 단서를 붙인다(restartFixText)
   if (hint.stopped.length) parts.push(restartFixText(hint.stopped, opts.restart));
   // B2 'relink' 이면 연결 안 된 장치로 옮겨 거는 처방이 이미 앞에 있다
   if (hint.unlinked.length && !hint.running.length && opts.restart?.kind !== 'relink')
-    parts.push(`${hint.part} 창 안 ${hint.unlinked.join('·')}에 신호가 없어 장치로 치지 않음: 교대 전 빈 박(○)에 못·캠으로 바퀴에 연결`);
+    parts.push(opts.unlinkedText ?? `${hint.part} 창 안 ${hint.unlinked.join('·')}에 신호가 없어 장치로 치지 않음: 교대 전 빈 박(○)에 못·캠으로 바퀴에 연결`);
   return parts.join(' / ');
 }
 
@@ -652,13 +708,29 @@ function roleFixHead(rn: string): string {
 // ───────────── 반사실 지목(R-12.14, 7단계 E1) ─────────────
 
 /**
+ * 9단계 [H2] 실패 패널 공유 예산 한도(가중 진행 박 — 엔진 BLAME_BUDGET_WEIGHTS: 판정 1박 = 1, 판정 없는 1박 = 1/32, 위상 가정 장면 1개 = 1/8).
+ * 실패 패널 하나(= 그 박의 실패 전부 — play.ts showFailure 가 차례로 진단)가 createBlameBudget(이 값) 하나를 함께 쓴다: 모든 반사실·가정 시험
+ * (blameRoleCue·그 의심 이어 가기·residual, blameSuspicion, probeRelink, probeWheelStart, blameHandover, 다른 부위 줄)이 같은 카운터를 줄인다.
+ * 계산 순서 = 그 박의 앞선 실패 → 이 실패의 주 실패 원인·첫 고칠 것 → 다른 부위 줄(값이 큰 것부터 예산을 씀).
+ * 근거(9단계 UI 진단 실측, 이 파일 그대로 — 8단계 처방 따라하기 말뭉치 152 + 검토관 사례 16 + 무작위 적대 226 + wingphase 24 = 418 패널):
+ *  - Node 22 diagnoseFailure 첫 계산(캐시 없음, 그 박 실패 전부, 3회 중 최솟값): 40 → 최악 72ms · 48 → 최악 99.5ms(p95 69ms) · 56 → 최악 98.7ms
+ *  - 헤드리스 Chromium(4174 미리보기, 클릭 → 패널 DOM, 새 페이지 = 차가운 JIT, 1280×800·Pixel 7, 24 계획 × 3회): 48 → 최악 190.5ms(대부분 90~150ms).
+ *    패널 공유(같은 박 두 실패가 예산을 따로 쓰면 최악 261ms)와 진단 결과 캐시를 넣기 전에는 200ms 를 넘었다.
+ *  - 48 에서 8단계보다 첫 고칠 것이 일반 문구로 바뀐 패널 8/418(의심 반사실이 예산 밖 — 확인하지 못한 것은 단정하지 않음),
+ *    일반 문구 → 계산된 처방 124/418, 처방 따라하기 성공 122 → 221.
+ * 엔진 담당 권장(BLAME_PANEL_BUDGET 48)과 같은 값을 쓴다. 한도에 닿아 확인하지 못한 것은 단정하지 않는다(NOT_CHECKED·SUSPICION_UNCHECKED·handoverCaveat·
+ * '(다시 계산 한도를 넘어 원인을 확인하지 못함)').
+ */
+export const DIAG_PANEL_BUDGET: number = BLAME_PANEL_BUDGET;
+
+/**
  * 실패 패널의 반사실 지목 계산 한도: 시도 8회(엔진 기본) · 진행 박 수 160(결정적 상한 — 판정 1박 ≈ 1~2ms 라 최악에도 체감 지연이 없게).
  * 지금 사례(종합 무대 M1~M13·O-12)는 시도 1~6회·진행 2~67박이라 한도에 닿지 않는다.
+ * 9단계: 패널 안에서는 공유 예산(DIAG_PANEL_BUDGET)이 먼저 묶는다 — 이 값은 예산 없이 부를 때(테스트·직접 호출)의 상한으로 남긴다.
  */
 export const DIAG_BLAME_LIMITS: Readonly<{ maxSims: number; maxSimBeats: number }> = { maxSims: 8, maxSimBeats: 160 };
 
 const BLAME_CACHE_MAX = 24;
-const blameCache = new Map<string, BlameResult | null>();
 
 /**
  * 실패 패널의 의심 반사실(blameSuspicion, 8단계 G5) 한도: 시도 8회 · 진행 박 수 100. 의심 반사실은 교대 뒤 역할 큐 culprit 이 없을 때만 부른다.
@@ -666,10 +738,29 @@ const blameCache = new Map<string, BlameResult | null>();
  * 120 이면 177~219ms(Pixel 7 에뮬레이션·1280×800)라 200ms 를 넘어 100 으로 낮춤(판정 1박 ≈ 1.5~2ms). 의심 culprit 시험 하나는
  * 최대 failBeat − 후보 박 + 1 박이라 S 직전 후보(U8: 9박 → 32박 = 24박)는 그대로 찾는다.
  * 8단계 보완(B1): 교대 보존 검사·값 바꾸기 가정 시험(판정 없는 진행, 1박 ≈ 0.07ms)은 따로 900박(≈ 60ms)까지.
+ * 9단계: 패널 안에서는 공유 예산이 먼저 묶는다(위와 같음).
  */
 export const DIAG_SUSPICION_LIMITS: Readonly<{ maxSims: number; maxSimBeats: number; maxProbeBeats: number }> = { maxSims: 8, maxSimBeats: 100, maxProbeBeats: 900 };
 
-const suspicionCache = new Map<string, SuspicionBlame | null>();
+/** 9단계 [H3] 교대 실패 지목(blameHandover) 시험 수 한도(엔진 기본 24) — 패널 안에서는 공유 예산이 먼저 묶는다 */
+export const DIAG_HANDOVER_LIMITS: Readonly<{ maxSims: number }> = { maxSims: 24 };
+
+/** 전역 LRU 항목: 결과 + 그 계산이 쓴 예산(가중 진행 박)과 그 계산 뒤 소진 여부 — 캐시가 맞으면 그 양을 예산에 다시 더한다(결정성) */
+interface CacheEntry<T> {
+  v: T;
+  used: number;
+  ex: boolean;
+}
+
+const blameCache = new Map<string, CacheEntry<BlameResult | null>>();
+const suspicionCache = new Map<string, CacheEntry<SuspicionBlame | null>>();
+const handoverCache = new Map<string, CacheEntry<HandoverBlame | null>>();
+
+/**
+ * 패널 안 메모(예산 객체마다): 같은 패널이 같은 계산을 다시 부르면(예: 의심 갈래의 역할 큐 지목을 걸쇠 유지 줄·다른 부위 줄이 다시 씀)
+ * 예산을 다시 쓰지 않고 그 결과를 쓴다. 패널 안 호출 순서는 결정적이라 결과도 결정적이다.
+ */
+const panelMemo = new WeakMap<BlameBudget, Map<string, unknown>>();
 
 function lruGet<T>(m: Map<string, T>, key: string): { hit: boolean; v?: T } {
   if (!m.has(key)) return { hit: false };
@@ -684,12 +775,57 @@ function lruSet<T>(m: Map<string, T>, key: string, v: T): void {
   while (m.size > BLAME_CACHE_MAX) m.delete(m.keys().next().value as string);
 }
 
-/** 반사실 계산 횟수(캐시 밖에서 실제로 계산한 횟수 — 테스트·측정용) */
-export const blameComputeCount = { role: 0, suspicion: 0 };
+/** 예산 상태 꼬리표(캐시 키): 호출을 시작할 때 남은 예산·소진 여부 — 엔진 결과는 (입력, 이 값)의 결정적 함수 */
+function budgetTag(b: BlameBudget | undefined): string {
+  return b ? `B${b.limit - b.used}${b.exhausted ? 'x' : ''}` : 'B∞';
+}
+
+function memoOf(b: BlameBudget | undefined): Map<string, unknown> | undefined {
+  if (!b) return undefined;
+  let m = panelMemo.get(b);
+  if (!m) panelMemo.set(b, (m = new Map()));
+  return m;
+}
 
 /**
- * 의심 반사실 지목(엔진 blameSuspicion)을 실패 패널용으로 부른다 — 같은 계획·같은 실패 박(과 한도)은 한 번만 계산(LRU).
- * 예외가 나면 null(일반 문구로).
+ * 예산에 묶인 캐시 호출(9단계 H2): 패널 메모 → 전역 LRU(키 = key + 예산 꼬리표; 맞으면 그때 쓴 양을 예산에 더함) → 계산.
+ * 그래서 패널 결과는 캐시 이력(다른 패널을 먼저 열었는지)과 무관하다. 예외가 나면 null.
+ */
+function budgeted<T>(cache: Map<string, CacheEntry<T | null>>, key: string, budget: BlameBudget | undefined, count: () => void, compute: () => T | null): T | null {
+  const memo = memoOf(budget);
+  if (memo?.has(key)) return memo.get(key) as T | null;
+  const gk = `${key}|${budgetTag(budget)}`;
+  const c = lruGet(cache, gk);
+  let v: T | null;
+  if (c.hit) {
+    const e = c.v!;
+    if (budget) {
+      budget.used += e.used;
+      if (e.ex) budget.exhausted = true;
+    }
+    v = e.v;
+  } else {
+    const u0 = budget?.used ?? 0;
+    count();
+    try {
+      v = compute();
+    } catch {
+      v = null;
+    }
+    lruSet(cache, gk, { v, used: (budget?.used ?? 0) - u0, ex: !!budget?.exhausted });
+  }
+  memo?.set(key, v);
+  return v;
+}
+
+const planKeyOf = (plan: Plan) => JSON.stringify(plan.entries);
+
+/** 반사실 계산 횟수(캐시 밖에서 실제로 계산한 횟수 — 테스트·측정용) */
+export const blameComputeCount = { role: 0, suspicion: 0, handover: 0 };
+
+/**
+ * 의심 반사실 지목(엔진 blameSuspicion)을 실패 패널용으로 부른다 — 같은 계획·같은 실패 박(과 한도·남은 예산)은 한 번만 계산(LRU).
+ * 예외가 나면 null(일반 문구로). opts.budget = 패널 공유 예산(9단계 H2).
  */
 export function suspicionFor(
   level: LevelData,
@@ -698,24 +834,16 @@ export function suspicionFor(
   opts: SuspicionOptions = {},
 ): SuspicionBlame | null {
   const o: SuspicionOptions = { ...DIAG_SUSPICION_LIMITS, ...opts };
-  const key = `${level.id}|S|${failBeat}|${Math.min(failBeat, ctx.reports.length)}|${o.maxSims}|${o.maxSimBeats}|${o.maxProbeBeats}|${JSON.stringify(o.prefer ?? [])}|${JSON.stringify(ctx.plan.entries)}`;
-  const c = lruGet(suspicionCache, key);
-  if (c.hit) return c.v ?? null;
-  let r: SuspicionBlame | null = null;
-  try {
-    blameComputeCount.suspicion++;
-    r = blameSuspicion(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, failBeat, o);
-  } catch {
-    r = null;
-  }
-  lruSet(suspicionCache, key, r);
-  return r;
+  const key = `${level.id}|S|${failBeat}|${Math.min(failBeat, ctx.reports.length)}|${o.maxSims}|${o.maxSimBeats}|${o.maxProbeBeats}|${JSON.stringify(o.prefer ?? [])}|${planKeyOf(ctx.plan)}`;
+  return budgeted(suspicionCache, key, o.budget, () => blameComputeCount.suspicion++, () =>
+    blameSuspicion(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, failBeat, o),
+  );
 }
 
 /**
- * 반사실 지목(엔진 blameRoleCue)을 실패 패널용으로 부른다 — 같은 계획·같은 역할·같은 실패 박(과 한도)은 한 번만 계산(LRU).
+ * 반사실 지목(엔진 blameRoleCue)을 실패 패널용으로 부른다 — 같은 계획·같은 역할·같은 실패 박(과 한도·남은 예산)은 한 번만 계산(LRU).
  * sim = 구조 시뮬레이션 states(계획 전체) + 판정 보고서(진행한 박) — 엔진 계약상 같은 답. untilBeat = 실패 박(F 를 그 이하에서만 찾음).
- * 예외가 나면 null(지목 없이 예전 안내로).
+ * 예외가 나면 null(지목 없이 예전 안내로). opts.budget = 패널 공유 예산(9단계 H2).
  */
 export function blameFor(
   level: LevelData,
@@ -726,37 +854,63 @@ export function blameFor(
 ): BlameResult | null {
   const o: BlameOptions = { ...DIAG_BLAME_LIMITS, ...opts, untilBeat };
   const limit = Math.min(untilBeat, ctx.reports.length);
-  const base = `${level.id}|${roleId}|${limit}|${o.maxSims}|${o.maxSimBeats}|${JSON.stringify(ctx.plan.entries)}`;
-  // 8단계 보완: residual·의심 셈(trackSuspicion)을 한 결과는 그보다 적게 요청한 것에도 쓴다(같은 culprit·같은 시험 — 덧붙인 셈만 다름)
+  const base = `${level.id}|${roleId}|${limit}|${o.maxSims}|${o.maxSimBeats}|${o.changes === false ? 'c' : 'C'}|${planKeyOf(ctx.plan)}`;
+  // 8단계 보완: residual·의심 셈(trackSuspicion)을 한 결과는 그보다 적게 요청한 것에도 쓴다(같은 culprit·같은 시험 — 덧붙인 셈만 다름).
+  // 9단계: 예산이 있으면 이 재사용은 패널 안 메모에서만(전역 재사용은 쓴 예산이 달라 다음 계산을 바꾸므로 정확히 같은 요청만)
   const flags = (r: boolean, t: boolean) => `|${r ? 'R' : 'r'}${t ? 'T' : 't'}`;
   const wantR = o.residual !== false;
   const wantT = !!o.trackSuspicion;
-  const key = base + flags(wantR, wantT);
+  const strip = (v: BlameResult | null) => (v && !wantR && v.residual ? { ...v, residual: null } : v);
+  const memo = memoOf(o.budget);
   for (const [r, t] of [[wantR, wantT], [true, wantT], [wantR, true], [true, true]] as const) {
     if ((wantR && !r) || (wantT && !t)) continue;
-    const c = lruGet(blameCache, base + flags(r, t));
-    if (c.hit) {
-      const v = c.v ?? null;
-      return v && !wantR && v.residual ? { ...v, residual: null } : v;
+    const k = base + flags(r, t);
+    if (memo?.has(k)) return strip(memo.get(k) as BlameResult | null);
+    if (!o.budget) {
+      const c = lruGet(blameCache, `${k}|${budgetTag(undefined)}`);
+      if (c.hit) return strip(c.v!.v);
     }
   }
-  let r: BlameResult | null = null;
-  try {
-    blameComputeCount.role++;
-    r = blameRoleCue(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, roleId, o);
-  } catch {
-    r = null;
-  }
-  lruSet(blameCache, key, r);
-  return r;
+  return budgeted(blameCache, base + flags(wantR, wantT), o.budget, () => blameComputeCount.role++, () =>
+    blameRoleCue(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, roleId, o),
+  );
 }
 
-/** 반사실 지목 캐시 비우기(테스트·측정용 — 역할 큐·의심 둘 다, 계산 횟수도 0 으로) */
+/**
+ * 9단계 [H3] 교대 실패 반사실 지목(엔진 blameHandover)을 실패 패널용으로 부른다 — 같은 계획·역할·교대 박·실패 박(과 남은 예산)은 한 번만(LRU).
+ * wheelStart = 이미 계산한 멈춘 바퀴 가동 확인(probeWheelStart) — 엔진이 다시 계산하지 않게 넘긴다. 예외가 나면 null.
+ */
+export function handoverBlameFor(
+  level: LevelData,
+  roleId: RoleId,
+  ctx: { reports: readonly BeatReport[]; struct: SimResult; plan: Plan },
+  handoverBeat: number,
+  untilBeat: number,
+  opts: { budget?: BlameBudget; maxSims?: number; wheelStart?: WheelStartProbe | null } = {},
+): HandoverBlame | null {
+  const maxSims = opts.maxSims ?? DIAG_HANDOVER_LIMITS.maxSims;
+  const until = Math.min(untilBeat, ctx.reports.length);
+  const ws = opts.wheelStart === undefined ? 'u' : JSON.stringify(opts.wheelStart);
+  const key = `${level.id}|H|${roleId}|${handoverBeat}|${until}|${maxSims}|${ws}|${planKeyOf(ctx.plan)}`;
+  return budgeted(handoverCache, key, opts.budget, () => blameComputeCount.handover++, () =>
+    blameHandover(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, roleId, handoverBeat, {
+      maxSims,
+      untilBeat: until,
+      ...(opts.budget ? { budget: opts.budget } : {}),
+      ...(opts.wheelStart !== undefined ? { wheelStart: opts.wheelStart } : {}),
+    }),
+  );
+}
+
+/** 반사실 지목 캐시 비우기(테스트·측정용 — 역할 큐·의심·교대 지목, 계산 횟수도 0 으로) */
 export function clearBlameCache(): void {
+  coreCache.clear();
   blameCache.clear();
   suspicionCache.clear();
+  handoverCache.clear();
   blameComputeCount.role = 0;
   blameComputeCount.suspicion = 0;
+  blameComputeCount.handover = 0;
 }
 
 /** 'F박(●) 꼬리 큐' / 'F박(○) 턱 제자리'(걸쇠 유지 — 화면의 cueLabel 과 같은 말) */
@@ -803,10 +957,28 @@ export function culpritCauseText(level: LevelData, bl: BlameResult, ctx: { struc
 }
 
 /**
+ * 9단계 [H6 d](I-f): 그 박에 그 배우가 '가동'(재가동)을 넣을 수 있는가 — 그 (박, 배우) 칸이 비었고, 그 박 시작 상태(원래 계획)에서
+ * 가동을 넣어 한 박 진행하면(판정 없이) 받아들여질 때만 true. 계산할 수 없으면 false(대안을 쓰지 않음).
+ */
+export function restartSlotOk(level: LevelData, ctx: { struct: SimResult; plan: Plan }, beat: number, actor: ActorId, wheel: string): boolean {
+  if (beat < 1 || beat > level.totalBeats) return false;
+  if (ctx.plan.entries.some((e) => e.beat === beat && e.actor === actor)) return false;
+  const st = ctx.struct.states[beat - 1];
+  if (!st) return false;
+  try {
+    const rep = stepBeat(level, st, { ...actionsForBeat(ctx.plan, beat), [actor]: { type: 'start', wheel } }, { judge: false }).report;
+    return rep.actions.find((x) => x.actorId === actor)?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * culprit 처방(첫 고칠 것): 행동 종류별.
  *  - 조정: '{b}박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 P·위상 Q)' — 그 전 값이 지금 값과 같으면 괄호 생략
  *  - 정지: 정지 다음 박이 그 역할 필수 박(●)이면 '정지(·짝 재가동)를 빼기'(다음 박 재가동으로는 그 박 동작이 이미 빠짐),
  *          빈 박(○)이면 '정지를 빼거나 바로 다음 박에 재가동'(짝 재가동이 더 늦으면 '그 재가동을 다음 박으로 당기기')
+ *          9단계 I-f: 그 대안은 그 박에 그 배우(당기기면 재가동한 배우)가 빈 칸이고 재가동이 받아들여질 때만(restartSlotOk), 아니면 '정지를 빼기'만
  *  - 옮기기: '옮기기를 빼거나 장치를 원래 자리(…)로 되돌리기' · 가동 · 설치 · 연결
  */
 export function culpritFixText(level: LevelData, bl: BlameResult, ctx: { struct: SimResult; plan: Plan }): string {
@@ -834,8 +1006,12 @@ export function culpritFixText(level: LevelData, bl: BlameResult, ctx: { struct:
           isRequiredBeat(level, bl.roleId, nb) ? `(${nb}박이 ${rn} 필수 박(●)이라 바퀴가 멈추면 그 박 동작이 빠짐)` : ''
         }`;
       const why = '(멈춘 박이 빈 박(○)뿐이면 필수 박 동작이 빠지지 않음)';
-      if (re) return `${head}${b}박 정지를 빼거나 ${re.beat}박 재가동을 ${nb}박으로 당기기${why}`;
-      return `${head}${b}박 정지를 빼거나 바로 다음 박(${nb}박)에 재가동${why}`;
+      if (re) {
+        if (restartSlotOk(level, ctx, nb, re.actor, a.wheel)) return `${head}${b}박 정지를 빼거나 ${re.beat}박 재가동을 ${nb}박으로 당기기${why}`;
+        return `${head}${b}박 정지·${re.beat}박 재가동을 빼기`;
+      }
+      if (restartSlotOk(level, ctx, nb, c.actor, a.wheel)) return `${head}${b}박 정지를 빼거나 바로 다음 박(${nb}박)에 재가동${why}`;
+      return `${head}${b}박 정지를 빼기`;
     }
     case 'shift': {
       const from = c.before.kind === 'actuator' && c.before.cell ? `(${cellLabel(level, c.before.cell)})` : '';
@@ -849,6 +1025,124 @@ export function culpritFixText(level: LevelData, bl: BlameResult, ctx: { struct:
       return `${head}${b}박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기`;
   }
 }
+
+// ───────────── 9단계: 값 바꾸기(culpritChange)·교대 실패 지목(blameHandover) 문구 ─────────────
+
+/** 값 바꾸기·빼기 후보의 원래 계획 항목 행동(넣기면 넣을 행동) */
+function entryAction(ctx: { plan: Plan }, c: { entryIndex: number; action: Action }): Action {
+  return c.entryIndex >= 0 ? ctx.plan.entries[c.entryIndex]?.action ?? c.action : c.action;
+}
+
+/**
+ * 값 바꾸기 처방(H3·H5): 조정 '{b}박 조정을 주기 P·위상 p로 바꾸기(지금 주기 P·위상 q)' · 설치 '{b}박 {도구} 설치 칸을 {칸}으로 바꾸기(지금 {칸})'
+ * · 옮기기 '{b}박 {도구} 옮길 칸을 {칸}으로 바꾸기(지금 {칸})'. 해당 없으면 null.
+ */
+export function changeFixText(level: LevelData, c: { beat: number; entryIndex: number; action: Action; change: HandoverChange | null }, ctx: { plan: Plan }): string | null {
+  const ch = c.change;
+  const o = entryAction(ctx, c);
+  const b = c.beat;
+  if (ch?.kind === 'tune') return `${b}박 조정을 주기 ${ch.period}·위상 ${josa(String(ch.phase), '(으)로')} 바꾸기${o.type === 'tune' ? `(지금 주기 ${o.period}·위상 ${o.phase})` : ''}`;
+  if (ch?.kind === 'install' && o.type === 'install')
+    return `${b}박 ${toolNameOf(level, o.tool)} 설치 칸을 ${josa(cellLabel(level, ch.cell), '(으)로')} 바꾸기(지금 ${cellLabel(level, o.cell)})`;
+  if (ch?.kind === 'shift' && o.type === 'shift')
+    return `${b}박 ${toolNameOf(level, o.actuator)} 옮길 칸을 ${josa(cellLabel(level, ch.cell), '(으)로')} 바꾸기(지금 ${cellLabel(level, o.cell)})`;
+  return null;
+}
+
+/** 값 바꾸기 조건절(원인 줄): '조정을 주기 P·위상 p로 바꾸면' · '설치 칸을 {칸}으로 바꾸면' · '옮길 칸을 {칸}으로 바꾸면' */
+function changeClause(level: LevelData, ch: HandoverChange | null): string | null {
+  if (ch?.kind === 'tune') return `조정을 주기 ${ch.period}·위상 ${josa(String(ch.phase), '(으)로')} 바꾸면`;
+  if (ch?.kind === 'install') return `설치 칸을 ${josa(cellLabel(level, ch.cell), '(으)로')} 바꾸면`;
+  if (ch?.kind === 'shift') return `옮길 칸을 ${josa(cellLabel(level, ch.cell), '(으)로')} 바꾸면`;
+  return null;
+}
+
+/** 빼기 처방의 행동 낱말: 조정 · 정지 · 가동/재가동 · {도구} 설치 · {도구} 옮기기 · {도구} 연결 */
+function dropWord(level: LevelData, c: { beat: number; action: Action }, ctx: { struct: SimResult; plan: Plan }): string {
+  const a = c.action;
+  switch (a.type) {
+    case 'tune':
+      return '조정';
+    case 'stop':
+      return '정지';
+    case 'start':
+      return stoppedBeforeBeat(ctx, a.wheel, c.beat) ? '재가동' : '가동';
+    case 'install':
+      return `${toolNameOf(level, a.tool)} 설치`;
+    case 'shift':
+      return `${toolNameOf(level, a.actuator)} 옮기기`;
+    case 'attach':
+      return `${toolNameOf(level, a.tool)} 연결`;
+    default:
+      return '행동';
+  }
+}
+
+const wheelNameOf = (level: LevelData, id: string) => level.wheels.find((w) => w.id === id)?.name ?? '바퀴';
+
+/**
+ * 9단계 [H3] 교대 실패 편집 처방(blameHandover culprit — 계산으로 확인됨). 끝에 ' — 그러면 {H}박 {부위} 교대 성공(다시 계산해 확인)'.
+ *  - 바꾸기 '{b}박 조정을 주기 P·위상 p로 바꾸기(지금 주기 P·위상 q)' / '{b}박 {도구} 설치 칸을 {칸}으로 바꾸기(지금 {칸})'
+ *    (멈춘 바퀴 retune 재사용이면 ' · {s}박에 {배우}가 {바퀴} ‘가동’(그 박 빈 칸에 넣기)')
+ *  - 빼기 '{b}박 {행동}을 빼기' · 넣기 '{b}박에 {배우}가 {바퀴}를 주기 P·위상 p로 조정(그 박 빈 칸에 넣기)' / '{b}박에 {배우}가 {바퀴} ‘가동’(그 박 빈 칸에 넣기 — 다음 박부터 효력)'
+ */
+export function handoverEditFixText(level: LevelData, c: HandoverCandidate, ctx: { struct: SimResult; plan: Plan }, H: number, rn: string): string {
+  const tail = handoverOkTail(H, rn);
+  const b = c.beat;
+  const a = c.action;
+  const who = nameOf(level, c.actor);
+  if (c.removed) return `${b}박 ${josa(dropWord(level, c, ctx), '을/를')} 빼기${tail}`;
+  if (c.inserted) {
+    if (a.type === 'tune' && c.change?.kind === 'tune')
+      return `${b}박에 ${josa(who, '이/가')} ${josa(wheelNameOf(level, a.wheel), '을/를')} 주기 ${c.change.period}·위상 ${josa(String(c.change.phase), '(으)로')} 조정(그 박 빈 칸에 넣기)${tail}`;
+    if (a.type === 'start') return `${b}박에 ${josa(who, '이/가')} ${wheelNameOf(level, a.wheel)} ‘가동’(그 박 빈 칸에 넣기 — 다음 박부터 효력)${tail}`;
+    return `${b}박에 ${josa(who, '이/가')} ${describeAction(level, a)}(그 박 빈 칸에 넣기)${tail}`;
+  }
+  const t = changeFixText(level, c, ctx) ?? `${b}박 행동을 ‘${describeAction(level, a)}’로 바꾸기`;
+  const st = c.alsoStart;
+  const w = a.type === 'tune' ? wheelNameOf(level, a.wheel) : '바퀴';
+  return `${t}${st ? ` · ${st.beat}박에 ${josa(nameOf(level, st.actor), '이/가')} ${w} ‘가동’(그 박 빈 칸에 넣기)` : ''}${tail}`;
+}
+
+/**
+ * 9단계 [H3·H6 a] 다른 부위 교대 실패 줄의 지목: '{b}박 {배우}: {원래 행동} — {이 행동을 빼면 | 조정을 … 바꾸면 | …} {H}박 {부위} 교대 성공(다시 계산해 확인)'
+ * (넣기: '{b}박 {배우}: (빈 칸) — {바퀴}를 주기 P·위상 p로 조정해 넣으면 …').
+ */
+export function handoverEditCauseText(level: LevelData, c: HandoverCandidate, ctx: { struct: SimResult; plan: Plan }, H: number, rn: string): string {
+  const ok = `${H}박 ${rn} 교대 성공(다시 계산해 확인)`;
+  const who = `${c.beat}박 ${nameOf(level, c.actor)}`;
+  const a = c.action;
+  if (c.inserted) {
+    if (a.type === 'tune' && c.change?.kind === 'tune')
+      return `${who}: (빈 칸) — ${josa(wheelNameOf(level, a.wheel), '을/를')} 주기 ${c.change.period}·위상 ${josa(String(c.change.phase), '(으)로')} 조정해 넣으면 ${ok}`;
+    if (a.type === 'start') return `${who}: (빈 칸) — ${wheelNameOf(level, a.wheel)} ‘가동’을 넣으면 ${ok}`;
+    return `${who}: (빈 칸) — ‘${describeAction(level, a)}’을 넣으면 ${ok}`;
+  }
+  if (c.removed) return `${who}: ${blameActText(level, c, ctx)} — 이 행동을 빼면 ${ok}`;
+  const cl = changeClause(level, c.change) ?? '값을 바꾸면';
+  const st = c.alsoStart ? ` ${c.alsoStart.beat}박에 가동도 넣으면` : '';
+  return `${who}: ${describeAction(level, entryAction(ctx, c))} — ${st ? cl.replace(/면$/, '고') + st : cl} ${ok}`;
+}
+
+/** 9단계 [H3] blameHandover residual(G3 꼬리): ' (이것만 고치면 45박 막차 놓침(맏이)으로 다시 멈춤 — 고친 뒤 다시 진행해 확인)' */
+export function handoverResidualText(level: LevelData, r: HandoverResidual): string {
+  const who = r.roleId ? level.roles.find((x) => x.id === r.roleId)?.name ?? r.roleId : r.actorId ? nameOf(level, r.actorId) : null;
+  return ` (이것만 고치면 ${r.beat}박 ${josaParen(`${failLabel(level, r.reason)}${who ? `(${who})` : ''}`, '(으)로')} 다시 멈춤 — 고친 뒤 다시 진행해 확인)`;
+}
+
+/**
+ * 9단계 [H3] 교대 편집을 찾지 못했을 때 일반 교대 처방 끝 단서(G7): 한도로 시험을 다 못 했으면 '확인하지 못함',
+ * 대상 장치가 없으면(위상 무관 교대 장치 G 가 비었음 — 계산으로 확인) '어느 위상으로도 창에 닿는 연결된 장치가 없음', 그 밖은 '편집 하나로는 …'.
+ */
+export function handoverCaveat(hb: HandoverBlame | null, H: number, rn = '부위'): string {
+  if (!hb) return '';
+  if (hb.exhausted) return ' (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — 여러 행동이 겹쳤을 수 있음)';
+  if (!hb.devices.actuators.length) return ` (${H}박에 ${rn} 창에 그림자가 닿는 연결된 장치가 바퀴 위상을 바꿔도 없음 — 계산해 봄)`;
+  return ` (행동 하나만 바꿔서는 ${H}박 교대가 고쳐지지 않을 수 있음 — ${H}박 앞 장치 행동들을 함께 확인)`;
+}
+
+/** 9단계 H2: 의심 (1) 갈래 culprit 의 의심 확인을 예산으로 하지 못했을 때 처방 끝 단서 */
+export const SUSPICION_UNCHECKED = ' (이것으로 의심이 한도 밑으로 내려가는지는 다시 계산 한도를 넘어 확인하지 못함)';
 
 /** culprit 이 없을 때 첫 지목 줄 끝에 붙이는 말(시험했으면 '하나만 빼서는 고쳐지지 않음', 한도로 못 했으면 '확인하지 못함') */
 export const NO_SINGLE_FIX = ' (이 행동 하나만 빼서는 고쳐지지 않음 — 여러 행동이 겹쳤을 수 있음)';
@@ -882,6 +1176,8 @@ function toolNameOf(level: LevelData, id: string): string {
  *    묶음도 없으면 D2 처방 끝에 mayNotFixText(F)(8단계 G7 — 걸쇠 유지·필수 박 두 갈래 모두)
  *  - bl 없음(교대 성공·교대 뒤 큐 실패가 없음 등): 예전 D2 지목 그대로
  *  - 8단계 G3: culprit(또는 묶음)의 residual 이 있으면 첫 고칠 것 끝에 residualText. G1: culprit.via = 'intruder' 면 침입 장치 처방(culpritFixText)
+ *  - 9단계 H5: culprit·묶음이 없고 값 바꾸기(culpritChange)가 있으면 원인 '{b}박 {배우}: {행동} — 조정을 … 바꾸면 F박 … 통과함(다시 계산해 확인)'
+ *    + 처방 '{b}박 조정을 주기 P·위상 p로 바꾸기(지금 …)'(D2 대체 지목은 쓰지 않음)
  */
 function roleBlameLines(
   level: LevelData,
@@ -901,6 +1197,17 @@ function roleBlameLines(
       if (re) causes.push(L('cause', `${re.beat}박 ${nameOf(level, re.actor)}: ${wn} 재가동`, re.beat, re.actor));
     }
     return { causes, fix: L('fix', `${culpritFixText(level, bl, ctx)}${bl.residual ? residualText(rn, bl.residual) : ''}`, c.beat, c.actor) };
+  }
+  if (bl && !bl.culpritGroup && bl.culpritChange) {
+    // 9단계 H5: 빼기·묶음으로 못 찾고 값 바꾸기 시험에서 고쳐짐 — '{b}박 {배우}: {행동} — 조정을 … 바꾸면 F박 … 통과함' + '{b}박 조정을 … 바꾸기(지금 …)'
+    const c = bl.culpritChange;
+    const cl = changeClause(level, c.change) ?? '값을 바꾸면';
+    const head = c.via === 'intruder' ? intruderFixHead(rn, bl.failKind) : roleFixHead(rn);
+    const t = changeFixText(level, c, ctx) ?? `${c.beat}박 행동을 ‘${describeAction(level, c.action)}’로 바꾸기`;
+    return {
+      causes: [L('cause', `${c.beat}박 ${nameOf(level, c.actor)}: ${describeAction(level, entryAction(ctx, c))} — ${cl} ${blameCueText(rn, bl)}가 통과함(다시 계산해 확인)`, c.beat, c.actor)],
+      fix: L('fix', `${head}${t}${bl.residual ? residualText(rn, bl.residual) : ''}`, c.beat, c.actor),
+    };
   }
   const noop = new Set((bl?.candidates ?? []).filter((x) => x.noop).map((x) => `${x.beat}|${x.actor}`));
   const ptrs = stuckDevicePointers(level, roleId, ctx, beforeBeat, { exclude: noop });
@@ -1004,6 +1311,62 @@ function noHandoverText(
   return `${head}교대 예약이 없고, ${beat}박에 ‘교대’를 넣어도 장치 그림자가 ${josa(rn, '와/과')} 맞지 않아 성립하지 않음(계산해 봄) — 먼저 ${rn} 창에 장치를 두고 못·캠으로 바퀴에 연결해 같은 모양으로 움직이게 한 뒤 교대`;
 }
 
+/**
+ * 9단계 [H6 e](I-g): 교대 꼬리의 '연결 안 된 …(장치로 치지 않음)'만 있을 때의 처방 — 실제 작업대 도구·바퀴 이름과 연결 예약 상태를 넣는다.
+ *  '{부위} 창 안 {장치}에 신호가 없어 장치로 치지 않음({b}박 {배우}의 {도구} 연결이 거부됨 — {사유} | 교대 전 {장치} 연결 예약이 없음):
+ *   교대 전 빈 박(○)에 못·캠으로 바퀴에 연결 — {배우} 작업대의 {못 또는 캠}을 {바퀴}에'
+ *  - 도구: 교대하려는 배우 작업대의 못·캠 중 교대 박 시작에 아직 쓰지 않은 것(다 쓰였으면 작업대의 못·캠 전부). 없으면 '못·캠'.
+ *  - 바퀴: 그 장치에 걸려다 거부된 연결의 바퀴 → 그 배우가 교대 전에 조정·가동·정지한 바퀴(계획 순). 없으면 '바퀴'.
+ *  - 예약: 교대 박 전 그 장치(작동기)에 거는 연결 예약, 또는 그 배우가 작업대 못·캠으로 거는 연결 예약 중 거부된 것(마지막),
+ *    없고 그 장치에 거는 받아들여진 예약도 없으면 '연결 예약이 없음'.
+ * 계산으로 성공을 확인한 처방이 아니므로 '그러면 … 성공'은 붙이지 않는다.
+ */
+export function unlinkedSignalText(
+  level: LevelData,
+  ctx: { struct: SimResult; plan: Plan; issues?: readonly PlanIssue[] },
+  part: string,
+  unlinked: readonly string[],
+  handoverBeat: number,
+  actorId: ActorId | null,
+): string {
+  const ids = toolsByLabel(level, ctx, unlinked, handoverBeat);
+  const st = ctx.struct.states[Math.max(0, handoverBeat - 1)];
+  const used = new Set(Object.values(st?.signals ?? {}).map((s) => s.toolId));
+  const actor = level.actors.find((a) => a.id === actorId);
+  const sigs = level.tools.filter((t) => (t.type === 'nail' || t.type === 'cam') && !!actor?.workbench.includes(t.id));
+  const free = sigs.filter((t) => !used.has(t.id));
+  const tools = (free.length ? free : sigs).map((t) => t.name);
+  const before = ctx.plan.entries.filter((e) => e.beat < handoverBeat && e.action.type === 'attach' && ids.includes(e.action.actuator));
+  // 거부된 연결: 그 장치에 걸려던 것, 또는 그 배우가 작업대의 못·캠으로 걸려던 것(다른 작동기에 걸려다 거부됐어도 신호가 빠진 까닭)
+  const rejected = ctx.plan.entries.filter(
+    (e) =>
+      e.beat < handoverBeat &&
+      e.action.type === 'attach' &&
+      (ids.includes(e.action.actuator) || (e.actor === actorId && sigs.some((t) => t.id === (e.action as { tool: string }).tool))) &&
+      !acceptedEntry(ctx, e.beat, e.actor),
+  );
+  const rej = rejected[rejected.length - 1];
+  const wheelIds: string[] = [];
+  const addW = (w: string) => {
+    if (level.wheels.some((x) => x.id === w) && !wheelIds.includes(w)) wheelIds.push(w);
+  };
+  for (const e of rejected) if (e.action.type === 'attach') addW(e.action.source);
+  for (const e of ctx.plan.entries) {
+    const a = e.action;
+    if (e.actor === actorId && e.beat < handoverBeat && (a.type === 'tune' || a.type === 'start' || a.type === 'stop') && acceptedEntry(ctx, e.beat, e.actor)) addW(a.wheel);
+  }
+  const devName = ids.length ? ids.map((id) => toolNameOf(level, id)).join('·') : '그 장치';
+  let note: string;
+  if (rej && rej.action.type === 'attach') {
+    const msg = ctx.issues?.find((i) => i.beat === rej.beat && i.actorId === rej.actor)?.message;
+    note = `${rej.beat}박 ${nameOf(level, rej.actor)}의 ${toolNameOf(level, rej.action.tool)} 연결이 거부됨${msg ? ` — ${msg}` : ''}`;
+  } else if (!before.length) note = `교대 전 ${devName} 연결 예약이 없음`;
+  else note = '';
+  const wheel = wheelIds.length ? wheelIds.map((w) => wheelNameOf(level, w)).join('·') : '바퀴';
+  const what = tools.length ? `${actor ? `${actor.name} 작업대의 ` : ''}${josa(tools.join(' 또는 '), '을/를')} ${wheel}에` : '';
+  return `${part} 창 안 ${unlinked.join('·')}에 신호가 없어 장치로 치지 않음${note ? `(${note})` : ''}: 교대 전 빈 박(○)에 못·캠으로 바퀴에 연결${what ? ` — ${what}` : ''}`;
+}
+
 /** B2 멈춘 바퀴 확인 한도: 판정 없는 진행 박 수(1박 ≈ 0.07ms) — 가동 칸·위상 조합을 다 보아도 수십 ms 안 */
 export const DIAG_RESTART_LIMITS: Readonly<{ maxSimBeats: number }> = { maxSimBeats: 800 };
 
@@ -1018,8 +1381,9 @@ function restartVerdict(
   roleId: RoleId,
   handoverBeat: number,
   unlinked: readonly string[] = [],
-): { verdict: RestartVerdict; at: { beat: number; actor: ActorId } | null; tuneAt: { beat: number; actor: ActorId } | null } {
-  const unknown = (wheelName: string) => ({ verdict: { kind: 'unknown' as const, handoverBeat, wheelName }, at: null, tuneAt: null });
+  budget?: BlameBudget,
+): { verdict: RestartVerdict; at: { beat: number; actor: ActorId } | null; tuneAt: { beat: number; actor: ActorId } | null; probe?: WheelStartProbe | null } {
+  const unknown = (wheelName: string, probe?: WheelStartProbe | null) => ({ verdict: { kind: 'unknown' as const, handoverBeat, wheelName }, at: null, tuneAt: null, probe });
   const st = ctx.struct.states[Math.max(0, handoverBeat - 1)];
   const ids = toolsByLabel(level, ctx, stopped, handoverBeat);
   const sg = st ? Object.values(st.signals).find((x) => x.type !== 'latch' && ids.includes(x.actuatorId) && level.wheels.some((w) => w.id === x.sourceId)) : undefined;
@@ -1038,11 +1402,12 @@ function restartVerdict(
     p = probeWheelStart(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, roleId, handoverBeat, sg.sourceId, {
       ...DIAG_RESTART_LIMITS,
       ...(linkIdx >= 0 && spare.length ? { relink: { entryIndex: linkIdx, actuators: spare } } : {}),
+      ...(budget ? { budget } : {}),
     });
   } catch {
     p = null;
   }
-  if (!p) return unknown(wheelName);
+  if (!p) return unknown(wheelName, p);
   if (p.start) return { verdict: { kind: 'start', handoverBeat, wheelName, start: { beat: p.start.beat, actor: nameOf(level, p.start.actor) } }, at: p.start, tuneAt: null };
   if (p.retune)
     return {
@@ -1074,14 +1439,15 @@ function restartVerdict(
       tuneAt: { beat: p.relinked.beat, actor: p.relinked.actor },
     };
   }
-  return p.exhausted ? unknown(wheelName) : { verdict: { kind: 'none', handoverBeat, wheelName }, at: null, tuneAt: null };
+  return p.exhausted ? unknown(wheelName, p) : { verdict: { kind: 'none', handoverBeat, wheelName }, at: null, tuneAt: null, probe: p };
 }
 
 /**
  * E2: 엉뚱한 연결 예약(link)의 못·캠을 꼬리의 '연결 안 된' 장치로 옮겨 걸었다고 계산해 교대를 본다(엔진 probeRelink, 안내 전용).
  * 하나라도 교대가 성공하면 ok(그 장치들만 tools). 모두 실패하면 ok=false(첫 장치의 IoU)이고, 8단계 G4 로
- *  - 어느 장치든 위상만 바꾼 가정으로 성공(probe.phaseFix)하면 phaseFix(그 장치·바퀴·위상 — 계산으로 확인된 것이라 다른 장치를 계산 못 했어도 씀),
- *  - 아니면 계산할 수 없는 장치가 있으면 null(중립 문구),
+ *  - 어느 장치든 옮겨 걸기와 함께 조정 편집(9단계 H4 probe.phaseFixAt — 실제 계획으로 다시 계산해 교대 성공)이 있으면 phaseFix
+ *    (그 장치·바퀴·편집 — 계산으로 확인된 것이라 다른 장치를 계산 못 했어도 씀). 교대 박 시작만 바꾼 가정(probe.phaseFix)은 쓰지 않는다,
+ *  - 아니면 계산할 수 없는 장치가 있거나 예산으로 위상 편집 확인을 다 못 했고 자세 하나도 맞지 않으면 null(중립 문구 — '지금 자리로는 맞지 않음'을 단정하지 않음),
  *  - 아니면 원래 위상에서 지정 자세 하나라도 장치 IoU ≥ 0.80(probe.anySubposeOk)인 장치가 있으면 anySubposeOk(그 장치 subposeTool).
  * 계산할 수 없으면(장치를 못 찾음·연결이 거부됨) null.
  */
@@ -1092,6 +1458,7 @@ function relinkVerdict(
   unlinked: readonly string[],
   roleId: RoleId,
   handoverBeat: number,
+  budget?: BlameBudget,
 ): RelinkVerdict | null {
   const st = ctx.struct.states[Math.max(0, handoverBeat - 1)];
   const ids = toolsByLabel(level, ctx, unlinked, handoverBeat);
@@ -1106,10 +1473,16 @@ function relinkVerdict(
   let unknown = false;
   let phaseFix: RelinkVerdict['phaseFix'] = null;
   let subposeTool: string | null = null;
+  let exhausted = false;
+  const rn = level.roles.find((r) => r.id === roleId)?.name ?? roleId;
   for (const id of ids) {
     let p: ReturnType<typeof probeRelink> = null;
     try {
-      p = probeRelink(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, link.entryIndex, id, { roleId, handoverBeat });
+      p = probeRelink(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, link.entryIndex, id, {
+        roleId,
+        handoverBeat,
+        ...(budget ? { budget } : {}),
+      });
     } catch {
       p = null;
     }
@@ -1120,13 +1493,30 @@ function relinkVerdict(
     if (p.handoverOk) okTools.push(label(id));
     else {
       if (!bad) bad = p.deviceIoU;
-      if (!phaseFix && p.phaseFix)
+      if (p.exhausted) exhausted = true;
+      const at = p.phaseFixAt;
+      if (!phaseFix && at) {
+        // H4: 실제 계획 편집(조정 값 바꾸기·빈 칸 넣기)으로 확인된 위상 처방 — 바퀴는 그 연결의 동력 바퀴(바꾸기면 그 조정의 바퀴)
+        const o = at.kind === 'change' ? ctx.plan.entries[at.entryIndex]?.action : undefined;
+        const st0 = ctx.struct.states[Math.max(0, at.beat - 1)];
+        const att = ctx.plan.entries[link.entryIndex]?.action;
+        const wheelId = o?.type === 'tune' ? o.wheel : att?.type === 'attach' ? att.source : p.phaseFix?.wheel ?? '';
         phaseFix = {
           tool: label(id),
-          wheelName: level.wheels.find((w) => w.id === p!.phaseFix!.wheel)?.name ?? p.phaseFix.wheel,
-          period: p.phaseFix.period,
-          phase: p.phaseFix.phase,
+          wheelName: wheelNameOf(level, wheelId),
+          period: at.period,
+          phase: at.phase,
+          at: {
+            beat: at.beat,
+            actor: nameOf(level, at.actor),
+            actorId: at.actor,
+            kind: at.kind,
+            now: o?.type === 'tune' ? { period: o.period, phase: o.phase } : st0?.wheels[wheelId] ? { period: st0.wheels[wheelId]!.period, phase: st0.wheels[wheelId]!.phase } : null,
+          },
+          handoverBeat,
+          roleName: rn,
         };
+      }
       if (!subposeTool && p.anySubposeOk) subposeTool = label(id);
     }
   }
@@ -1134,8 +1524,11 @@ function relinkVerdict(
   if (phaseFix && bad) return { ok: false, ious: bad, phaseFix, anySubposeOk: !!subposeTool, ...(subposeTool ? { subposeTool } : {}) };
   if (unknown || !bad) return null;
   if (subposeTool) return { ok: false, ious: bad, phaseFix: null, anySubposeOk: true, subposeTool };
+  // 예산으로 위상 편집 확인을 다 못 했으면 '지금 자리로는 맞지 않음'을 단정하지 않는다(중립 문구)
+  if (exhausted) return null;
   return { ok: false, ious: bad, phaseFix: null, anySubposeOk: false };
 }
+
 
 /**
  * 8단계 G9: 그 역할 장치에 실제로 걸린 신호 도구 이름(못·캠 — 인사 래치 제외, 도구 순): 턱 '못', 꼬리 '꼬리 못', 날개 '쌍못'.
@@ -1249,12 +1642,18 @@ export const OTHER_ROLE_MAX = 2;
  * 8단계 G6: 실패 박까지 다른 역할도 어긋났으면 그 역할마다 원인 줄 하나(처음 어긋난 박 순, 최대 OTHER_ROLE_MAX 개):
  *  (a) 교대(사전 설치 역할은 0박) 뒤 그 역할 큐 실패 → 반사실 지목(blameFor, 캐시)
  *      '다른 부위도 어긋남: {부위} {F}박({●|○})부터 — {b}박 {배우}: {행동}' [b박 보기 · 그 배우]
- *  (b) 성공한 교대 없이 교대 실패 → 기존 교대 처방 지목(D1: 엉뚱한 연결 예약)
+ *      9단계 H5: 빼기 culprit 이 없고 값 바꾸기(culpritChange)가 있으면 '— {b}박 {배우}: {행동}({조정을 … 바꾸면} 통과 — 다시 계산해 확인)'
+ *  (b) 성공한 교대 없이 교대 실패 → 기존 교대 처방 지목(D1: 엉뚱한 연결 예약), 9단계 H3: 없으면 교대 실패 지목(blameHandover)
  *      '다른 부위도 어긋남: {부위} {H}박(●) 교대 실패부터 — {b}박 {배우}: {행동}'
- *  지목이 없으면 '…부터 (원인 하나로 정해지지 않음)' [교대 박 보기 · 교대한(하려던) 배우] — 사전 설치 역할이면 [F박 보기].
+ *      / '… — {b}박 {배우}: {행동} — {이 행동을 빼면 | 조정을 … 바꾸면} {H}박 {부위} 교대 성공(다시 계산해 확인)'
+ *  지목이 없으면 '…부터 (원인 하나로 정해지지 않음)'(한도로 시험을 다 못 했으면 '(다시 계산 한도를 넘어 원인을 확인하지 못함)')
+ *  [교대 박 보기 · 교대한(하려던) 배우] — 사전 설치 역할이면 [F박 보기].
+ *  9단계 H6 a: 지목이 없는데 이 패널의 다른 고칠 것 줄이 그 부위를 배우·박으로 짚으면(more.covered) 그 줄을 내지 않는다(모순 없애기).
+ *  9단계 H6 b: more.prefix — 주 부위가 없는 의심 일반 문구 갈래는 '부위별로 어긋남:'(기본 '다른 부위도 어긋남:').
  * mainRole(이 패널이 짚은 역할)은 빼고, 지목이 이 패널의 원인 행동(mainCulprit)과 같으면(같은 행동이 그 부위도 설명) 줄을 넣지 않는다.
  * 8단계 보완: explained(이 패널의 의심 culprit 반사실에서 교대가 새로 성공한 역할 — SuspicionBlame.secured)도 같은 행동이 설명하므로 뺀다.
- * 비용: 판정 보고서로 그 역할이 실제로 어긋났는지 먼저 보고, 어긋난 역할만 반사실 지목(같은 계획·같은 실패 박은 캐시).
+ * 비용: 판정 보고서로 그 역할이 실제로 어긋났는지·처음 어긋난 박을 먼저 보고, 그 박 순으로 줄이 OTHER_ROLE_MAX 개 찰 때까지만 반사실 지목
+ * (9단계 H2 — 패널 공유 예산을 버릴 줄에 쓰지 않음, 같은 계획·같은 실패 박은 캐시).
  */
 export function otherRoleLines(
   level: LevelData,
@@ -1264,9 +1663,14 @@ export function otherRoleLines(
   mainCulprit: { beat: number; actor: ActorId } | null,
   blameOpts?: BlameOptions,
   explained: readonly RoleId[] = [],
+  more: { prefix?: string; covered?: ReadonlySet<RoleId> } = {},
 ): DiagLine[] {
   const reps = ctx.reports.filter((r) => r && r.beat <= failBeat);
-  const found: Array<{ rn: string; F: number; kind: 'required' | 'hold' | 'handover'; who: { beat: number; actor: ActorId; text: string } | null; go: { beat: number; actor: ActorId | null } }> = [];
+  const budget = blameOpts?.budget;
+  const same = (c: { beat: number; actor: ActorId } | null | undefined) => !!c && !!mainCulprit && c.beat === mainCulprit.beat && c.actor === mainCulprit.actor;
+  // 1) 어긋난 역할과 처음 어긋난 박(판정 보고서만 — 계산 없음)
+  type Pending = { role: (typeof level.roles)[number]; F: number; H: number | null; hoActor: ActorId | null; hf: { beat: number; actor: ActorId; reason?: string; devs: number[] } | null };
+  const pend: Pending[] = [];
   for (const role of level.roles) {
     if (role.id === mainRole || explained.includes(role.id)) continue;
     let H: number | null = null;
@@ -1280,49 +1684,77 @@ export function otherRoleLines(
     if (H === null && preinstalledRole(level, role.id)) H = 0;
     if (H !== null) {
       const h0 = H;
-      if (!reps.some((r) => r.beat > h0 && r.cueChecks.some((c) => c.roleId === role.id && !c.ok))) continue;
+      const fr = reps.find((r) => r.beat > h0 && r.cueChecks.some((c) => c.roleId === role.id && !c.ok));
+      if (fr) pend.push({ role, F: fr.beat, H, hoActor, hf: null });
+      continue;
+    }
+    for (const r of reps) {
+      const h = r.handovers.find((x) => x.roleId === role.id && !x.ok);
+      if (h) {
+        pend.push({ role, F: r.beat, H: null, hoActor: h.actorId, hf: { beat: r.beat, actor: h.actorId, reason: h.reason, devs: [...h.deviceIoU] } });
+        break;
+      }
+    }
+  }
+  pend.sort((a, b) => a.F - b.F);
+  // 2) 그 박 순으로 지목(줄이 다 차면 멈춤)
+  const found: Array<{ rn: string; F: number; kind: 'required' | 'hold' | 'handover'; tail: string | null; unknown: boolean; go: { beat: number; actor: ActorId | null } }> = [];
+  for (const p of pend) {
+    if (found.length >= OTHER_ROLE_MAX) break;
+    const role = p.role;
+    if (p.H !== null) {
       // residual 은 이 줄에 쓰지 않는다 — 찾지 않아 지연을 줄임(캐시에 residual 까지 한 결과가 있으면 그것을 씀)
       const bl = blameFor(level, role.id, ctx, failBeat, { ...blameOpts, residual: false });
       if (!bl) continue;
       const c = bl.culprit;
-      if (c && mainCulprit && c.beat === mainCulprit.beat && c.actor === mainCulprit.actor) continue;
+      const ch = !c && !bl.culpritGroup ? bl.culpritChange : null;
+      const pick = c ?? ch;
+      if (same(pick)) continue;
+      if (!pick && more.covered?.has(role.id)) continue;
+      let tail: string | null = null;
+      if (c) tail = `${c.beat}박 ${nameOf(level, c.actor)}: ${blameActText(level, c, ctx)}`;
+      else if (ch) tail = `${ch.beat}박 ${nameOf(level, ch.actor)}: ${describeAction(level, entryAction(ctx, ch))}(${changeClause(level, ch.change) ?? '값을 바꾸면'} 통과 — 다시 계산해 확인)`;
       found.push({
         rn: role.name,
         F: bl.failBeat,
         kind: bl.failKind,
-        who: c ? { beat: c.beat, actor: c.actor, text: blameActText(level, c, ctx) } : null,
-        go: c ? { beat: c.beat, actor: c.actor } : bl.handoverBeat >= 1 ? { beat: bl.handoverBeat, actor: hoActor } : { beat: bl.failBeat, actor: null },
+        tail,
+        unknown: !pick && bl.exhausted,
+        go: pick ? { beat: pick.beat, actor: pick.actor } : bl.handoverBeat >= 1 ? { beat: bl.handoverBeat, actor: p.hoActor } : { beat: bl.failBeat, actor: null },
       });
       continue;
     }
-    let hf: { beat: number; actor: ActorId; reason?: string; devs: number[] } | null = null;
-    for (const r of reps) {
-      const h = r.handovers.find((x) => x.roleId === role.id && !x.ok);
-      if (h) {
-        hf = { beat: r.beat, actor: h.actorId, reason: h.reason, devs: [...h.deviceIoU] };
-        break;
-      }
-    }
-    if (!hf) continue;
+    const hf = p.hf!;
     const hint = handoverDeviceHint(hf.reason);
     const link = hint && nearZeroLink(hint, hf.devs) ? wrongLinkEntry(level, ctx, hint.running, hf.beat) : null;
-    if (link && mainCulprit && link.beat === mainCulprit.beat && link.actor === mainCulprit.actor) continue;
+    if (link) {
+      if (same(link)) continue;
+      found.push({ rn: role.name, F: hf.beat, kind: 'handover', tail: `${link.beat}박 ${nameOf(level, link.actor)}: ${link.desc}`, unknown: false, go: { beat: link.beat, actor: link.actor } });
+      continue;
+    }
+    // H3: 교대 실패 지목 — 그 교대를 성공시키는 편집 하나(계산으로 확인)
+    const hb = handoverBlameFor(level, role.id, ctx, hf.beat, failBeat, { budget });
+    const hc = hb?.culprit ?? null;
+    if (same(hc)) continue;
+    if (!hc && more.covered?.has(role.id)) continue;
     found.push({
       rn: role.name,
       F: hf.beat,
       kind: 'handover',
-      who: link ? { beat: link.beat, actor: link.actor, text: link.desc } : null,
-      go: link ? { beat: link.beat, actor: link.actor } : { beat: hf.beat, actor: hf.actor },
+      tail: hc ? handoverEditCauseText(level, hc, ctx, hb!.handoverBeat, role.name) : null,
+      unknown: !hc && !!hb?.exhausted,
+      go: hc ? { beat: hc.beat, actor: hc.actor } : { beat: hf.beat, actor: hf.actor },
     });
   }
+  const prefix = more.prefix ?? '다른 부위도 어긋남:';
   return found
     .sort((a, b) => a.F - b.F)
     .slice(0, OTHER_ROLE_MAX)
     .map((x) => {
       const where = `${x.rn} ${x.F}박(${x.kind === 'hold' ? '○' : '●'})${x.kind === 'handover' ? ' 교대 실패' : ''}부터`;
-      const text = x.who
-        ? `다른 부위도 어긋남: ${where} — ${x.who.beat}박 ${nameOf(level, x.who.actor)}: ${x.who.text}`
-        : `다른 부위도 어긋남: ${where} (원인 하나로 정해지지 않음)`;
+      const text = x.tail
+        ? `${prefix} ${where} — ${x.tail}`
+        : `${prefix} ${where} ${x.unknown ? '(다시 계산 한도를 넘어 원인을 확인하지 못함)' : '(원인 하나로 정해지지 않음)'}`;
       return { kind: 'cause' as const, text, beat: x.go.beat, actorId: x.go.actor };
     });
 }
@@ -1332,22 +1764,98 @@ export function otherRoleLines(
  * 반사실 지목(R-12.14)을 쓰는 곳: 잠금 뒤 걸쇠 유지 moved=false(POST_EXIT_CUE hold), 잠금 뒤 필수 박 큐 실패(POST_EXIT_CUE required),
  * 교대 뒤 그 역할 큐 실패가 섞인 의심(SUSPICION — 8단계 G5: 없으면 의심 반사실 blameSuspicion). 교대 처방의 옮겨 걸기 문구는 probeRelink 로 정한다(E2·G4).
  * 8단계 G6: 실패 박까지 다른 역할도 어긋났으면(교대 뒤 큐 실패·교대 실패) 주 실패 줄 뒤에 '다른 부위도 어긋남: …' 원인 줄(최대 2개 역할 — otherRoleLines).
+ * 9단계:
+ *  - [H2] opts.budget = 패널 공유 예산 한도(기본 DIAG_PANEL_BUDGET) 또는 예산 객체(그 실패 하나에 그대로 써서 호출한 쪽이 쓴 양·소진을 읽음).
+ *    모든 반사실·가정 시험이 이 예산 하나를 쓴다. 실패 패널 하나 = 그 박의 실패 전부(play.ts 가 차례로 그림)라 한도는 그 박 실패들이 함께 쓴다 —
+ *    같은 박의 앞선 실패(판정 보고서의 failures 순)를 먼저 같은 예산으로 진단하고(캐시) 남은 것으로 이 실패를 진단한다.
+ *    판정 보고서는 실패 박까지만 본다(호출한 쪽이 더 넘겨도 같은 결과 — 결정성).
+ *  - [H3] 교대 실패(MISSED_BUS) 처방: 교대 예약 없음·멈춘 바퀴 가동(start·retune·relink)·옮겨 걸기(성공·위상 편집) 갈래가 아니면 교대 실패 지목(blameHandover)
+ *    culprit 을 일반 문구 대신 쓴다([b박 보기] = 그 박·그 배우, residual 이면 G3 꼬리). 못 찾으면 일반 문구 + 단서(handoverCaveat).
+ *  - [H4] 옮겨 걸기 위상 처방은 phaseFixAt(실제 계획 편집)만 — 첫 고칠 것 [연결 박], 바로 다음 고칠 것 줄 [조정 박].
+ *  - [H5] 잠금 뒤 걸쇠 유지 '움직임'(moved=true)·의심 걸쇠 유지 줄도 반사실 지목(culprit·묶음·값 바꾸기) — 없으면 예전 문구 + G7 단서.
+ *  - [H6] 의심 갈래: 계산으로 확인된 culprit 처방을 노출 처방보다 앞에(I-h), culprit 이 있으면 '오차 박을 탭해 …' 줄을 내지 않음,
+ *    주 부위 없는 일반 문구 갈래의 다른 부위 줄은 '부위별로 어긋남:', 다른 고칠 것 줄이 짚은 부위는 '원인 하나로 정해지지 않음' 줄을 내지 않음.
  */
 export function diagnoseFailure(
   level: LevelData,
   f: FailRecord,
-  ctx: { reports: readonly BeatReport[]; struct: SimResult; plan: Plan; issues: PlanIssue[] },
-  opts: { blame?: BlameOptions; suspicion?: SuspicionOptions } = {},
+  ctx0: { reports: readonly BeatReport[]; struct: SimResult; plan: Plan; issues: PlanIssue[] },
+  opts: DiagnoseOptions = {},
 ): DiagLine[] {
+  // 판정 보고서는 실패 박까지(play.ts 와 같은 입력 — 더 넘겨도 같은 결과)
+  const ctx = ctx0.reports.length > f.beat ? { ...ctx0, reports: ctx0.reports.slice(0, f.beat) } : ctx0;
+  if (typeof opts.budget === 'object') return diagnoseCore(level, f, ctx, opts, opts.budget);
+  // H2: 패널 공유 예산 — 실패 패널 하나는 그 박의 실패 전부를 차례로 보여 주므로(play.ts showFailure), 같은 박의 앞선 실패가 쓴 예산을 먼저 뺀다.
+  // 앞선 실패의 계산은 패널이 방금 한 것과 같은 키라 캐시에서 나온다(쓴 양만 다시 더함). 결과는 (계획, 그 실패)만의 함수 — 어디서 불러도 같다.
+  const budget = createBlameBudget(opts.budget ?? DIAG_PANEL_BUDGET);
+  const fs = ctx.reports[f.beat - 1]?.failures ?? [];
+  const idx = fs.findIndex((g) => g.reason === f.reason && g.actorId === f.actorId && g.roleId === f.roleId && g.message === f.message);
+  for (const g of fs.slice(0, Math.max(0, idx))) diagnoseCore(level, g, ctx, opts, budget);
+  return diagnoseCore(level, f, ctx, opts, budget);
+}
+
+/** diagnoseFailure 선택: blame·suspicion = 엔진 한도 덮어쓰기(테스트), budget = 패널 예산 한도(수) 또는 예산 객체(그 실패 하나에 그대로 씀 — 호출한 쪽이 쓴 양을 읽음) */
+export interface DiagnoseOptions {
+  blame?: BlameOptions;
+  suspicion?: SuspicionOptions;
+  budget?: number | BlameBudget;
+}
+
+/** 실패 하나의 진단 결과 캐시(9단계 H2): 키 = 계획·보고서 길이·실패·한도 덮어쓰기·호출 시작 때 남은 예산. 쓴 예산과 패널 메모에 더한 항목을 함께 둔다 */
+const coreCache = new Map<string, { lines: DiagLine[]; used: number; ex: boolean; memo: Array<[string, unknown]> }>();
+
+/** 실패 하나의 진단(예산 객체를 받음) — 같은 입력·같은 남은 예산이면 캐시(쓴 양·패널 메모를 되살림 — 결과가 캐시 이력과 무관) */
+function diagnoseCore(
+  level: LevelData,
+  f: FailRecord,
+  ctx: { reports: readonly BeatReport[]; struct: SimResult; plan: Plan; issues: PlanIssue[] },
+  opts: DiagnoseOptions,
+  budget: BlameBudget,
+): DiagLine[] {
+  const key = `${level.id}|${ctx.reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|${budgetTag(budget)}|${planKeyOf(ctx.plan)}`;
+  const memo = memoOf(budget)!;
+  const c = lruGet(coreCache, key);
+  if (c.hit) {
+    const e = c.v!;
+    budget.used += e.used;
+    if (e.ex) budget.exhausted = true;
+    for (const [k, v] of e.memo) memo.set(k, v);
+    return e.lines.map((l) => ({ ...l }));
+  }
+  const u0 = budget.used;
+  const before = new Set(memo.keys());
+  const lines = diagnoseLines(level, f, ctx, opts, budget);
+  lruSet(coreCache, key, {
+    lines: lines.map((l) => ({ ...l })),
+    used: budget.used - u0,
+    ex: budget.exhausted,
+    memo: [...memo.entries()].filter(([k]) => !before.has(k)),
+  });
+  return lines;
+}
+
+function diagnoseLines(
+  level: LevelData,
+  f: FailRecord,
+  ctx: { reports: readonly BeatReport[]; struct: SimResult; plan: Plan; issues: PlanIssue[] },
+  opts: DiagnoseOptions,
+  budget: BlameBudget,
+): DiagLine[] {
+  const blameOpts: BlameOptions = { ...opts.blame, budget };
+  const suspOpts: SuspicionOptions = { ...opts.suspicion, budget };
   const lines: DiagLine[] = [];
   const cause = (text: string, beat: number | null, actorId: ActorId | null = null) => lines.push({ text, beat, actorId, kind: 'cause' });
   const fix = (text: string, beat: number | null = null, actorId: ActorId | null = null) => lines.push({ text, beat, actorId, kind: 'fix' });
   // 의심 실패(SUSPICION)면 culprit 반사실의 의심도 센다(I-c — 같은 계산으로 (1) 갈래 culprit 이 의심도 내리는지 확인)
-  const blame = (roleId: RoleId) => blameFor(level, roleId, ctx, f.beat, f.reason === 'SUSPICION' ? { ...opts.blame, trackSuspicion: true } : opts.blame);
+  const blame = (roleId: RoleId) => blameFor(level, roleId, ctx, f.beat, f.reason === 'SUSPICION' ? { ...blameOpts, trackSuspicion: true } : blameOpts);
+  const pointed = (bl: BlameResult | null) => bl?.culprit ?? bl?.culpritGroup?.lead ?? bl?.culpritChange ?? null;
   // G6: 이 패널이 짚은 역할(다른 부위 줄에서 뺌)과 원인 행동(같은 행동이 다른 부위도 설명하면 그 줄은 뺌)
   let mainRole: RoleId | null = null;
   let mainCulprit: { beat: number; actor: ActorId } | null = null;
   let explained: RoleId[] = [];
+  // H6 a·b: 고칠 것 줄이 배우·박으로 짚은 역할 / 다른 부위 줄 머리
+  const covered = new Set<RoleId>();
+  let otherPrefix: string | undefined;
 
   switch (f.reason) {
     case 'MISSED_BUS': {
@@ -1398,21 +1906,51 @@ export function diagnoseFailure(
         // 교대 실패 사유에 장치 안내 꼬리(연결 안 된 장치 / 바퀴가 멈춘 장치)가 있으면 처방을 그에 맞춘다(R-12.6)
         const hf = failHo[0];
         const hint = handoverDeviceHint(hf?.reason);
+        const head = `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — `;
         // E2: 엉뚱한 연결의 못·캠을 연결 안 된 장치로 옮겨 걸었다고 계산해 '맞는 자리' 단정 여부를 정한다(연결 예약을 못 찾으면 중립 문구)
-        const relink = hf && link && hint0 ? relinkVerdict(level, ctx, link, hint0.unlinked, role.id, hf.beat) : null;
+        const relink = hf && link && hint0 ? relinkVerdict(level, ctx, link, hint0.unlinked, role.id, hf.beat, budget) : null;
         // B2: 바퀴가 멈춘 장치 — 교대 전 빈 박에 '가동'을 넣어(필요하면 기존 조정 위상도 바꿔) 교대가 성공하는 박을 계산으로 찾는다
-        const restart = hf && hint?.stopped.length ? restartVerdict(level, ctx, hint.stopped, role.id, hf.beat, hint.unlinked) : null;
+        const restart = hf && hint?.stopped.length ? restartVerdict(level, ctx, hint.stopped, role.id, hf.beat, hint.unlinked, budget) : null;
         const rk = restart?.verdict.kind;
         const rsGo = link ? null : rk === 'start' ? restart!.at : rk === 'retune' || rk === 'relink' ? restart!.tuneAt : null;
+        // H3: 특정 갈래(옮겨 걸기 성공·위상 편집, 멈춘 바퀴 가동 확인)가 아니면 교대 실패 지목 — 계산으로 확인된 편집 하나
+        const relinkFixed = !!relink && (relink.ok || !!relink.phaseFix);
+        const hb = hf && !relinkFixed && !rsGo ? handoverBlameFor(level, role.id, ctx, hf.beat, f.beat, { budget, ...(restart ? { wheelStart: restart.probe ?? null } : {}) }) : null;
+        const hc = hb?.culprit ?? null;
+        const culpritText = hc ? `${handoverEditFixText(level, hc, ctx, hb!.handoverBeat, role.name)}${hb!.residual ? handoverResidualText(level, hb!.residual) : ''}` : null;
+        if (hc && !link) mainCulprit = { beat: hc.beat, actor: hc.actor };
+        // I-g: 신호 없는 장치 처방 — 실제 작업대 도구·바퀴·연결 예약 박
+        const unlinkedText = hf && hint?.unlinked.length && !hint.running.length ? unlinkedSignalText(level, ctx, hint.part, hint.unlinked, hf.beat, id) : null;
+        const go = link ? { beat: link.beat, actor: link.actor } : rsGo ? rsGo : hc ? { beat: hc.beat, actor: hc.actor } : null;
         fix(
           hf
-            ? `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — ${handoverFixText(hf.reason, { deviceIoU: hf.devs, link: link ? { beat: link.beat, tool: link.tool } : null, relink, restart: restart?.verdict ?? null })}`
+            ? `${head}${handoverFixText(hf.reason, {
+                deviceIoU: hf.devs,
+                link: link ? { beat: link.beat, tool: link.tool } : null,
+                relink,
+                restart: restart?.verdict ?? null,
+                culprit: culpritText,
+                caveat: hb && !hc ? handoverCaveat(hb, hf.beat, role.name) : '',
+                unlinkedText,
+              })}`
             : ctx.plan.entries.some((e) => e.actor === id && e.action.type === 'handover')
-              ? `${nm}: ${role.name} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — 교대 예약이 판정되지 못함(거부): ${role.name} 자리·필수 박인지 확인`
+              ? `${head}교대 예약이 판정되지 못함(거부): ${role.name} 자리·필수 박인지 확인`
               : noHandoverText(level, ctx, role.id, id, boundBeat, nm, role.name),
-          link ? link.beat : rsGo ? rsGo.beat : hf && hint ? Math.max(1, hf.beat - 1) : hf?.beat ?? boundBeat,
-          link ? link.actor : rsGo ? rsGo.actor : id,
+          go ? go.beat : hf && hint ? Math.max(1, hf.beat - 1) : hf?.beat ?? boundBeat,
+          go ? go.actor : id,
         );
+        // H4: 옮겨 걸기 위상 편집 — 조정 박을 바로 다음 고칠 것 줄로([조정 박 보기])
+        const pf = relink && !relink.ok ? relink.phaseFix : null;
+        if (pf?.at && link) {
+          const at = pf.at;
+          fix(
+            at.kind === 'insert'
+              ? `함께 고칠 것(${link.beat}박 옮겨 걸기와 함께) — ${at.beat}박 ${at.actor}: 그 박 빈 칸에 ${josa(pf.wheelName, '을/를')} 주기 ${pf.period}·위상 ${josa(String(pf.phase), '(으)로')} 조정 넣기`
+              : `함께 고칠 것(${link.beat}박 옮겨 걸기와 함께) — ${at.beat}박 ${at.actor}: ${pf.wheelName} 조정을 주기 ${pf.period}·위상 ${josa(String(pf.phase), '(으)로')} 바꾸기${at.now ? `(지금 주기 ${at.now.period}·위상 ${at.now.phase})` : ''}`,
+            at.beat,
+            at.actorId ?? null,
+          );
+        }
       }
       fix(`${nm}: ${dl}박(${clockLabel(level, dl)})까지 출구에 닿도록 ${role ? '더 일찍 교대하고 ' : ''}이동`, dl, id);
       break;
@@ -1468,22 +2006,32 @@ export function diagnoseFailure(
       //  → (2) 없으면 의심 반사실(blameSuspicion) culprit → (3) 둘 다 없으면 일반 문구(첫 고칠 것 [N박 보기] = 의심이 가장 많이 쌓인 구간 시작 박)
       // 8단계 보완(I-c): (1) 의 역할 큐 culprit 은 그것을 뺀 계획의 실패 박 의심이 한도 미만일 때만(의심 반사실에서 맨 앞에 시험) 첫 고칠 것으로 쓴다.
       // 아니면(그 역할 큐는 고쳐져도 의심은 다른 역할 때문에 그대로) (1) 을 버리고 (2) 로 — 그 역할 culprit 은 '다른 부위도 어긋남' 줄로 남는다(G6).
+      // 9단계 H5: (1) 의 지목은 culprit → 묶음 → 값 바꾸기(culpritChange) 순 — 묶음·값 바꾸기는 엔진이 그 반사실의 의심을 센 것(culpritSuspicion)으로만 확인.
+      // 9단계 H2: 예산이 모자라 (1) 의 의심 확인을 하지 못했으면(의심 이어 가기·의심 반사실 모두 한도에 막힘) 그 역할 큐 처방을 쓰되
+      // '의심이 한도 밑으로 내려가는지는 확인하지 못함'을 붙인다(역할 큐가 통과함은 계산으로 확인됨 — 의심 쪽만 단정하지 않음).
       let culprit: ReturnType<typeof roleBlameLines> | null = null;
       let culpritRole: RoleId | null = null;
       let sb: SuspicionBlame | null = null;
       for (const rid of cueRoles.slice(0, 2)) {
         const bl = blame(rid);
-        if (bl?.culprit) {
-          const c0 = bl.culprit;
-          // 역할 큐 반사실을 판정 진행으로 이어 셌으면 그 값으로, 아니면(교대 전 culprit) 의심 반사실에서 맨 앞에 시험
-          let keep: boolean;
+        const c0 = pointed(bl);
+        if (bl && c0) {
+          // 역할 큐 반사실을 판정 진행으로 이어 셌으면 그 값으로, 아니면(교대 전 culprit·예산으로 끊김) 의심 반사실에서 맨 앞에 시험(빼기 culprit 만)
+          let keep: boolean | 'unknown';
           if (bl.culpritSuspicion) keep = bl.culpritSuspicion.ok;
-          else {
-            sb = suspicionFor(level, ctx, f.beat, { ...opts.suspicion, prefer: [{ beat: c0.beat, actor: c0.actor }] });
-            keep = !sb || (!!sb.culprit && !sb.culprit.change && !sb.culprit.inserted && sb.culprit.beat === c0.beat && sb.culprit.actor === c0.actor);
-          }
+          else if (bl.culprit) {
+            sb = suspicionFor(level, ctx, f.beat, { ...suspOpts, prefer: [{ beat: c0.beat, actor: c0.actor }] });
+            keep = !sb
+              ? true
+              : sb.culprit
+                ? !sb.culprit.change && !sb.culprit.inserted && sb.culprit.beat === c0.beat && sb.culprit.actor === c0.actor
+                : sb.exhausted
+                  ? 'unknown'
+                  : false;
+          } else keep = budget.exhausted ? 'unknown' : false;
           if (keep) {
             culprit = roleBlameLines(level, rid, ctx, f.beat, bl);
+            if (keep === 'unknown') culprit = { ...culprit, fix: { ...culprit.fix, text: `${culprit.fix.text}${SUSPICION_UNCHECKED}` } };
             culpritRole = rid;
             mainCulprit = c0;
           }
@@ -1491,7 +2039,7 @@ export function diagnoseFailure(
         }
       }
       mainRole = culpritRole;
-      if (!culprit && !sb) sb = suspicionFor(level, ctx, f.beat, opts.suspicion);
+      if (!culprit && !sb) sb = suspicionFor(level, ctx, f.beat, suspOpts);
       const sc = culprit ? null : sb?.culprit ?? null;
       if (culprit) lines.push(...culprit.causes);
       else if (sb && sc) {
@@ -1501,12 +2049,15 @@ export function diagnoseFailure(
       }
       // (2) 의심 반사실 culprit 처방이 첫 고칠 것(빼면 — 또는 값을 바꾸면 — 실패 박까지 의심 < 한도·교대 보존이 계산으로 확인됨)
       if (sc && sb) fix(suspicionFixText(level, sc, ctx, sb.secured), sc.beat, sc.actor);
+      // H6 f(I-h): (1) 역할 큐 culprit 처방도 계산으로 확인됐으므로 노출 처방보다 앞에
+      if (culprit) lines.push(culprit.fix);
       // (3) 의심이 가장 많이 쌓인 구간(peak) — 그 안의 첫 노출·오차 박을 [N박 보기]로
       const peak = !culprit && !sc ? sb?.peak ?? null : null;
       const inPeak = (b: number) => !!peak && b >= peak.from && b <= peak.to;
       const exp0 = (peak && exp.find((e) => inPeak(e.beat))) || exp[0];
       const err0 = (peak && err.find(inPeak)) ?? err[0];
-      const showErrFix = err.length > 0 && (iouErr > 0 || (!culprit && !sc && (cueErr > 0 || !holdBeats.size)));
+      // H6 c: culprit(역할 큐·의심)이 있으면 '오차 박을 탭해 …' 줄을 내지 않는다(남은 오차는 해법에도 있는 조립 오차 — 의심 한도 밑으로 확인됨)
+      const showErrFix = err.length > 0 && !culprit && !sc && (iouErr > 0 || cueErr > 0 || !holdBeats.size);
       const errFix = () => {
         const tail = peak && err0 !== err[0] ? ` — 의심이 가장 많이 쌓인 ${peak.from}~${peak.to}박(+${peak.added})부터` : '';
         fix(`오차 박을 탭해 누락(파랑 빗금)·돌출(주황 점)을 보고 장치 위치·위상을 고치기${tail}`, err0);
@@ -1515,7 +2066,6 @@ export function diagnoseFailure(
       const errFirst = !!peak && showErrFix && !exp.some((e) => e.beat === peak.from);
       if (errFirst) errFix();
       if (exp0) fix('드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기', exp0.beat, exp0.actor);
-      if (culprit) lines.push(culprit.fix);
       if (holdBeats.size && [...holdBeats.keys()][0] !== culpritRole) {
         // 걸쇠 유지 실패(R-7.4b, 잠금 전이면 +4 만): 그 역할 장치를 움직이는 바퀴를 마지막으로 조정한 박·배우를 가리킨다
         const [rid, bs] = [...holdBeats][0]!;
@@ -1524,16 +2074,26 @@ export function diagnoseFailure(
         const stillFirst = holdStill.get(rid)?.[0] === bs[0];
         // G9: 그 역할 장치에 실제로 걸린 신호 도구 이름(턱 '못', 날개 '쌍못' …)
         const sig = roleSignalText(level, rid, ctx, bs[0]!);
-        if (stillFirst) lines.push(roleBlameLines(level, rid, ctx, bs[0]!, blame(rid)).fix);
-        else fix(
-          `${rn} 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — ${
-            tuned ? `${tuned.tune!.beat}박 ${josa(nameOf(level, tuned.tune!.actor), '이/가')} 맞춘 ${tuned.name}(주기 ${tuned.period}·위상 ${tuned.phase})와 ${sig} 확인` : `바퀴 주기·위상·${sig} 확인`
-          }`,
-          tuned ? tuned.tune!.beat : bs[0]!,
-          tuned ? tuned.tune!.actor : null,
-        );
+        // H5: 그 역할의 반사실 지목(같은 패널 계산이면 메모) — culprit·묶음·값 바꾸기가 있으면 그 처방
+        const hbl = blame(rid);
+        if (stillFirst || pointed(hbl)) {
+          const rb = roleBlameLines(level, rid, ctx, bs[0]!, hbl);
+          lines.push(rb.fix);
+          if (rb.fix.actorId) covered.add(rid);
+        } else {
+          fix(
+            `${rn} 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — ${
+              tuned ? `${tuned.tune!.beat}박 ${josa(nameOf(level, tuned.tune!.actor), '이/가')} 맞춘 ${tuned.name}(주기 ${tuned.period}·위상 ${tuned.phase})와 ${sig} 확인` : `바퀴 주기·위상·${sig} 확인`
+            }${hbl ? mayNotFixText(hbl.failBeat) : ''}`,
+            tuned ? tuned.tune!.beat : bs[0]!,
+            tuned ? tuned.tune!.actor : null,
+          );
+          if (tuned) covered.add(rid);
+        }
       }
       if (showErrFix && !errFirst) errFix();
+      // H6 b: 주 부위가 없는 일반 문구 갈래((3))면 다른 부위 줄은 '부위별로 어긋남:'
+      if (!culprit && !sc) otherPrefix = '부위별로 어긋남:';
       break;
     }
     case 'POST_EXIT_CUE': {
@@ -1553,7 +2113,7 @@ export function diagnoseFailure(
         );
         // R-12.14: 반사실 지목(culprit) — 없으면 D2 지목(noop 제외) + '하나만 빼서는 고쳐지지 않음'
         const bl = blame(role.id);
-        mainCulprit = bl?.culprit ?? null;
+        mainCulprit = pointed(bl);
         const rb = roleBlameLines(level, role.id, ctx, f.beat, bl);
         lines.push(...rb.causes, rb.fix);
         break;
@@ -1565,9 +2125,17 @@ export function diagnoseFailure(
           `${f.beat}박(${rn} 빈 박)에 ${rn} 장치가 제자리를 지키지 못함 — 엉뚱한 박에 움직임${w ? ` (제자리 IoU 최저 ${fix2(w.iou)} < 0.80, ${w.q + 1}/4 자세)` : ''}`,
           f.beat,
         );
+        // H5(O-26·I-d): 반사실 지목(culprit → 묶음 → 값 바꾸기) — 있으면 그 원인 줄·처방, 없으면 예전 바퀴 줄 + G7 단서
+        const bl = role ? blame(role.id) : null;
+        if (role && bl && pointed(bl)) {
+          mainCulprit = pointed(bl);
+          const rb = roleBlameLines(level, role.id, ctx, f.beat, bl);
+          lines.push(...rb.causes, rb.fix);
+          break;
+        }
         const wheels = role ? roleDeviceWheels(level, role.id, ctx, f.beat) : [];
         const per = role?.required.period ?? 0;
-        let pointed = false;
+        let wasPointed = false;
         for (const wh of wheels.slice(0, 2)) {
           const who = wh.tune ? nameOf(level, wh.tune.actor) : holder?.name ?? '배우';
           const off = per > 0 && wh.period % per !== 0 && per % wh.period === 0;
@@ -1576,14 +2144,14 @@ export function diagnoseFailure(
           }`;
           if (wh.tune) {
             cause(`${wh.tune.beat}박 ${who}: ${txt}`, wh.tune.beat, wh.tune.actor);
-            pointed = true;
+            wasPointed = true;
           } else cause(txt, null, holder?.id ?? null);
         }
         // G9: 그 역할 장치에 실제로 걸린 신호 도구 이름(턱 '못' …) — 없으면 '못·캠'
         fix(
-          `${rn} 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — 바퀴 주기·위상·${role ? roleSignalText(level, role.id, ctx, f.beat) : '못·캠'} 확인`,
-          pointed ? wheels.find((x) => x.tune)!.tune!.beat : f.beat,
-          pointed ? wheels.find((x) => x.tune)!.tune!.actor : null,
+          `${rn} 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — 바퀴 주기·위상·${role ? roleSignalText(level, role.id, ctx, f.beat) : '못·캠'} 확인${bl ? mayNotFixText(bl.failBeat) : ''}`,
+          wasPointed ? wheels.find((x) => x.tune)!.tune!.beat : f.beat,
+          wasPointed ? wheels.find((x) => x.tune)!.tune!.actor : null,
         );
         break;
       }
@@ -1594,7 +2162,7 @@ export function diagnoseFailure(
       // R-12.14: 교대 뒤 그 역할 큐가 처음 실패한 박 F 와 그 원인 행동(반사실 지목)
       const bl = role ? blame(role.id) : null;
       if (role && bl) {
-        mainCulprit = bl.culprit;
+        mainCulprit = pointed(bl);
         const rb = roleBlameLines(level, role.id, ctx, f.beat, bl);
         lines.push(...rb.causes);
         if (bl.handoverBeat === 0) {
@@ -1633,8 +2201,8 @@ export function diagnoseFailure(
     }
   }
   if (f.reason === 'MISSED_BUS' || f.reason === 'SUSPICION' || f.reason === 'POST_EXIT_CUE') {
-    // G6: 주 실패 줄(원인 줄들) 뒤 — 첫 고칠 것 앞에 넣는다(표시 순서: 첫 고칠 것 → 원인들 → 나머지 고칠 것)
-    const more = otherRoleLines(level, ctx, f.beat, mainRole, mainCulprit, opts.blame, explained);
+    // G6: 주 실패 줄(원인 줄들) 뒤 — 첫 고칠 것 앞에 넣는다(표시 순서: 첫 고칠 것 → 원인들 → 나머지 고칠 것). 예산은 주 실패 원인·처방 뒤에 남은 것만
+    const more = otherRoleLines(level, ctx, f.beat, mainRole, mainCulprit, blameOpts, explained, { ...(otherPrefix ? { prefix: otherPrefix } : {}), covered });
     if (more.length) {
       const i = lines.findIndex((l) => l.kind === 'fix');
       lines.splice(i < 0 ? lines.length : i, 0, ...more);

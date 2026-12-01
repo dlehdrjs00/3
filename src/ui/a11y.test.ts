@@ -16,16 +16,20 @@ import {
   ENTRY_KEY_TEXT,
   exitDesc,
   failPanelStale,
+  failPanelStaleReason,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
   menuKeysText,
+  mergeStaleReason,
   OVERLAY_TAB_TEXT,
   overlayKeyAllowed,
   plannedStepSatisfied,
   repeatBlocked,
   shortcutOf,
-  STALE_PANEL_TEXT,
+  STALE_PANEL_PLAN_TEXT,
+  STALE_PANEL_REWIND_TEXT,
   stalePanelFocus,
+  stalePanelText,
   STEP_KEY_TEXT,
   titleKeysText,
   tutorialHoldsBeat,
@@ -316,7 +320,7 @@ describe('G8-3 낡은 실패 원인 패널 닫기', () => {
   });
 
   it('#sr-live 문구', () => {
-    expect(STALE_PANEL_TEXT).toBe('계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인');
+    expect(STALE_PANEL_PLAN_TEXT).toBe('계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인');
   });
 
   it('겹침 창이 떠 있을 때의 키: Esc 는 늘, Backspace 는 비모달 실패 패널일 때만, 그 밖은 막음', () => {
@@ -328,6 +332,66 @@ describe('G8-3 낡은 실패 원인 패널 닫기', () => {
       expect(overlayKeyAllowed(k, false), k).toBe(false);
       expect(overlayKeyAllowed(k, true), k).toBe(false);
     }
+  });
+});
+
+describe('9단계 H7 낡은 패널 알림 — 계획 바뀜 / 되감기만', () => {
+  it('까닭: 계획이 바뀌면(커서가 함께 되감겨도) plan, 계획은 그대로 커서만 실패 박 아래면 rewind, 그 밖은 null', () => {
+    // M6 44박 패널을 연 채 🗑 로 24박 조정 삭제 → 계획 바뀜 + 커서 23
+    expect(failPanelStaleReason(44, true, 23)).toBe('plan');
+    // 실패 박 뒤에 예약(커서 그대로) → 계획 바뀜
+    expect(failPanelStaleReason(44, true, 44)).toBe('plan');
+    expect(failPanelStaleReason(44, true, 60)).toBe('plan');
+    // 뒤 화면 '⏮ 되감기'·Backspace(계획 그대로) → 43 < 44
+    expect(failPanelStaleReason(44, false, 43)).toBe('rewind');
+    expect(failPanelStaleReason(44, false, 0)).toBe('rewind');
+    // 실패 박 이상 + 계획 그대로 → 유지(다시 연 패널에서 한 박 되감기 50 → 49, 패널을 연 채 뒤 화면 '재생'·N 으로 진행)
+    expect(failPanelStaleReason(44, false, 44)).toBeNull();
+    expect(failPanelStaleReason(44, false, 49)).toBeNull();
+    expect(failPanelStaleReason(44, false, 45)).toBeNull();
+    // 패널 없음
+    expect(failPanelStaleReason(null, true, 0)).toBeNull();
+    expect(failPanelStaleReason(null, false, 0)).toBeNull();
+  });
+
+  it('failPanelStale 은 까닭이 있을 때와 같음(8단계 판정 그대로)', () => {
+    for (const pb of [null, 1, 23, 44, 60])
+      for (const pc of [true, false])
+        for (const c of [0, 22, 23, 43, 44, 45, 60]) expect(failPanelStale(pb, pc, c), `${pb}|${pc}|${c}`).toBe(failPanelStaleReason(pb, pc, c) !== null);
+  });
+
+  it('알림 문구: 계획이 바뀌었으면 「계획이 바뀌어 …」, 되감기만이면 「되감아 …」', () => {
+    expect(STALE_PANEL_REWIND_TEXT).toBe('되감아 실패 원인 창을 닫음 — 다시 진행해 확인');
+    expect(stalePanelText('plan')).toBe(STALE_PANEL_PLAN_TEXT);
+    expect(stalePanelText('rewind')).toBe(STALE_PANEL_REWIND_TEXT);
+    expect(stalePanelText('rewind')).not.toMatch(/계획이 바뀌어/);
+    // 두 문구 모두 같은 꼬리(다시 진행해 확인)
+    for (const t of [STALE_PANEL_PLAN_TEXT, STALE_PANEL_REWIND_TEXT]) expect(t.endsWith('실패 원인 창을 닫음 — 다시 진행해 확인')).toBe(true);
+  });
+
+  it('같은 조작의 알림 여러 번: 계획이 한 번이라도 바뀌었으면 plan(되감기 문구가 계획 변경을 가리지 않음)', () => {
+    expect(mergeStaleReason('rewind', 'plan')).toBe('plan');
+    expect(mergeStaleReason('plan', 'rewind')).toBe('plan');
+    expect(mergeStaleReason('rewind', 'rewind')).toBe('rewind');
+    expect(mergeStaleReason('plan', null)).toBe('plan');
+    expect(mergeStaleReason(null, 'rewind')).toBe('rewind');
+    expect(mergeStaleReason(null, null)).toBeNull();
+    // 복원(계획 잘라내기 → 그 박으로 goto): 계획 알림 뒤 커서 알림 → plan
+    const seq = (evs: Array<[boolean, number]>) =>
+      evs.reduce<ReturnType<typeof mergeStaleReason>>((r, [pc, c]) => mergeStaleReason(r, failPanelStaleReason(44, pc, c)), null);
+    expect(seq([[true, 30], [false, 30]])).toBe('plan');
+    // 되감기 뒤 같은 틱에 계획 변경 → plan
+    expect(seq([[false, 43], [true, 43]])).toBe('plan');
+    // 되감기만(한 박씩 두 번) → rewind
+    expect(seq([[false, 43], [false, 42]])).toBe('rewind');
+  });
+
+  it('닫은 뒤 초점 규칙은 까닭과 무관(8단계 G8-3 그대로): 패널 안이었으면 한 박, 뒤 화면이었으면 그 자리', () => {
+    const at = (cursor: number, total = 60) => controlDisabled({ cursor, total, playing: false, loading: false });
+    // 패널 안 Backspace(되감기만) → 43박, 한 박
+    expect(stalePanelFocus(true, at(43))).toBe('btn-step');
+    // 뒤 화면 '⏮ 되감기'·Backspace → 그 자리
+    expect(stalePanelFocus(false, at(43))).toBeNull();
   });
 });
 

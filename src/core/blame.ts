@@ -5,11 +5,16 @@
  * 판정 값·규칙·상수(constants.ts)는 바꾸지 않는다. 엔진 판정 경로(engine.ts stepBeat·judge)를 그대로 불러 쓸 뿐이다.
  * 순수 함수: 입력(level·plan·sim)을 고치지 않으며 Date·Math.random 을 쓰지 않는다. 결과는 결정적이다.
  *
- * 세 함수:
- *  - blameRoleCue  : 교대(또는 사전 설치) 뒤 그 역할 부위 큐가 어긋난 원인 행동 하나(7단계 + 8단계 침입 장치·H=0·residual).
- *  - probeRelink   : 못·캠 연결을 다른 작동기에 걸었다고 치고 교대를 시험(7단계 + 8단계 위상 가정 시험 phaseFix·anySubposeOk).
- *  - blameSuspicion: 의심 한도 도달(SUSPICION)의 원인 행동 하나(8단계 새 함수 + 보완: 교대 보존·값 바꾸기 가정 시험).
+ * 함수:
+ *  - blameRoleCue  : 교대(또는 사전 설치) 뒤 그 역할 부위 큐가 어긋난 원인 행동 하나(7단계 + 8단계 침입 장치·H=0·residual + 9단계 교대 보존 검사).
+ *  - probeRelink   : 못·캠 연결을 다른 작동기에 걸었다고 치고 교대를 시험(7단계 + 8단계 위상 가정 시험 phaseFix·anySubposeOk + 9단계 실제 편집 확인 phaseFixAt).
+ *  - blameSuspicion: 의심 한도 도달(SUSPICION)의 원인 행동 하나(8단계 새 함수 + 보완: 교대 보존·값 바꾸기 가정 시험 + 9단계 위상 무관 교대 장치).
  *  - probeWheelStart: 바퀴가 멈춰 교대가 실패할 때 교대 전 빈 박에 '가동'을 넣어(필요하면 기존 조정 위상도 바꿔) 교대를 시험(8단계 보완 B2).
+ *  - blameHandover : 교대 실패(그 교대 박)를 고치는 계획 편집 하나 — 빼기·값 바꾸기·넣기(9단계 [H3]; 보완: 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 만드는 편집 제외).
+ *
+ * 9단계 [H2] 패널 공유 예산(BlameBudget): 위 함수는 모두 opts.budget(실패 패널 하나가 함께 쓰는 카운터 객체)을 받아, 반사실·가정 시험의
+ * 진행 박을 가중치(BLAME_BUDGET_WEIGHTS — 판정 1박 = 1)로 센다. 다음 시험의 최대 비용이 남은 예산을 넘으면 그 시험을 하지 않고
+ * exhausted 로 남긴다(확인하지 못한 것은 단정하지 않음). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수다.
  */
 import type {
   Action,
@@ -19,6 +24,7 @@ import type {
   BowTrack,
   CellRef,
   CueCheck,
+  FailReason,
   LevelData,
   Plan,
   RoleId,
@@ -68,6 +74,11 @@ export type BlameVia = 'device' | 'intruder';
 
 export interface BlameCandidate extends BlameStepCandidate {
   via: BlameVia;
+  /**
+   * 9단계 [H1]: 빼면 그 역할 큐는 고쳐지지만 교대 보존 검사에 걸린 경우 잃는(또는 성립시키지 못하는) 다른 역할 교대 — 그래서 fixes = false.
+   * 그 밖에는 없음(undefined)이거나 null.
+   */
+  breaks?: RoleBeat | null;
 }
 
 /** 장치 묶음: 작동기 + 그 작동기에 걸린 신호 도구(못·캠) + 그 동력 바퀴 */
@@ -109,8 +120,20 @@ export interface BlameResult {
    * 8단계: restatements 에는 F 뒤(F ≤ 박 < untilBeat)의 같은 값 재진술도 든다(O4 = 20 + 22 + 24) — 그 항목은 candidates 에 없다(박 ≥ F).
    */
   culpritGroup: { lead: BlameCandidate; restatements: BlameCandidate[] } | null;
-  /** 8단계: culprit(없으면 culpritGroup)을 뺀 반사실 진행을 untilBeat 까지 이어 간 그 역할의 다음 큐 실패. 없거나 culprit·묶음이 없으면 null */
+  /**
+   * 9단계 [H5]: culprit·culpritGroup 이 없을 때 값 바꾸기 가정 시험(같은 (박, 배우) 항목의 값만 바꿈 — 조정 = 같은 주기 다른 위상 오름차순 → 다른 허용 주기,
+   * 설치·옮기기 = 그 배우가 그 박에 놓을 수 있는 다른 칸 가까운 순)에서 처음 '고쳐짐'(blameRoleCue 와 같은 기준 + 교대 보존 검사)이 나온 후보.
+   * action = 바꾼 행동, change = 그 값, entryIndex = 원래 항목. 없으면 null(opts.changes false 면 시험 안 함).
+   * 예: main-double-yawn(3박 조정 2·0 — 빼면 기본 4·2 로 8박 교대가 깨짐) → 3박 조정을 주기 4·위상 0 으로.
+   */
+  culpritChange: (BlameCandidate & { change: HandoverChange }) | null;
+  /** 8단계: culprit(없으면 culpritGroup, 9단계: 없으면 culpritChange)을 적용한 반사실 진행을 untilBeat 까지 이어 간 그 역할의 다음 큐 실패. 없거나 지목이 없으면 null */
   residual: BlameResidual | null;
+  /**
+   * 9단계 [H2]: residual 을 찾다가 예산(opts.budget)이 모자라 untilBeat 전에 멈춤 — residual = null 은 '없음'이 아니라 '모름'.
+   * residual 을 찾지 않았거나(opts.residual false·culprit 없음) 끝까지 찾았으면 false.
+   */
+  residualExhausted: boolean;
   /** 돌린 반사실 시뮬레이션 수(noop 제외, culpritGroup 시험 포함 — residual 이어 가기는 새 시뮬레이션이 아님) */
   sims: number;
   /** culprit 없이 maxSims·maxSimBeats 를 다 써서 시험하지 못한 후보가 남음 */
@@ -118,7 +141,7 @@ export interface BlameResult {
   /** 반사실 진행에 쓴 박 수 합(F 까지만 — residual 이어 가기 박은 넣지 않음, 성능 참고) */
   simBeats: number;
   /**
-   * 8단계 보완(I-c, opts.trackSuspicion 일 때만): culprit 을 뺀 반사실의 untilBeat 의심·실패 — blameSuspicion 의 '고쳐짐'과 같은 기준
+   * 8단계 보완(I-c, opts.trackSuspicion 일 때만): culprit 을 뺀(9단계: culprit 이 없으면 culpritChange 를 적용한) 반사실의 untilBeat 의심·실패 — blameSuspicion 의 '고쳐짐'과 같은 기준
    * (후보 박..untilBeat 에 실패 없음 · untilBeat 의심 < 한도 · 교대 보존 검사 통과)을 ok 로. 반사실이 culprit 박부터 판정 진행이 아니었으면
    * (H ≥ culprit 박 — 교대 전 박을 판정 없이 진행) · culprit 이 없거나 · 마지막 박 인사 판정이 걸리면 null.
    */
@@ -143,6 +166,10 @@ export interface BlameOptions {
   residual?: boolean;
   /** 8단계 보완(I-c): true 면 culprit 반사실을 untilBeat 까지 이어 가며 의심·실패를 셈(culpritSuspicion). 기본 false */
   trackSuspicion?: boolean;
+  /** 9단계 [H2]: 패널 공유 예산(없으면 제한 없음) — 함수 머리 주석 */
+  budget?: BlameBudget;
+  /** 9단계 [H5]: false 면 값 바꾸기 가정 시험(culpritChange)을 하지 않는다. 기본 true */
+  changes?: boolean;
 }
 
 /** 8단계: 위상 가정 시험 결과 — 이 바퀴 위상을 phase 로 바꾸면(주기 그대로, 교대 박 시작 상태에서) 교대가 성공 */
@@ -170,6 +197,24 @@ export interface RelinkProbe {
   phaseFix: RelinkPhaseFix | null;
   /** 8단계: 원래 위상에서 지정 서브포즈 중 장치 IoU ≥ 0.80(HANDOVER_IOU_MIN) 인 것이 하나라도 있었나(handoverOk 면 true) */
   anySubposeOk: boolean;
+  /**
+   * 9단계 [H4]: 위상 처방을 실제 계획 편집으로 확인한 것 — 옮겨 걸기와 함께 이 조정 편집을 넣으면 교대 박에 교대 성공(다시 계산해 확인).
+   * phaseFix(교대 박 시작만 바꾼 가정)와 위상이 다를 수 있다(토글 장치는 조정 박부터 교대 박까지의 발화 홀짝이 바뀜). 없거나 시험 대상이 아니면 null.
+   */
+  phaseFixAt: PhaseFixAt | null;
+  /** 9단계 [H2]: 예산이 모자라 위상 가정·편집 확인을 끝까지 하지 못함(phaseFix·phaseFixAt = null 은 '모름') */
+  exhausted: boolean;
+}
+
+/** 9단계 [H4]: 위상 처방의 실제 계획 편집 — 'change' = 그 (박, 배우)의 기존 조정 값을 바꾸기, 'insert' = 빈 칸 (박, 배우)에 조정을 넣기 */
+export interface PhaseFixAt {
+  beat: number;
+  actor: ActorId;
+  kind: 'change' | 'insert';
+  period: number;
+  phase: number;
+  /** 'change' 면 바꿀 계획 항목의 plan.entries 위치, 'insert' 면 −1 */
+  entryIndex: number;
 }
 
 /** blameRoleCue·probeRelink·blameSuspicion 가 읽는 시뮬레이션 결과(같은 계획). states 는 판정 없는(judge=false) 상태여도 된다 — 각 함수 계약 참고 */
@@ -255,6 +300,94 @@ export interface SuspicionOptions {
   maxProbeBeats?: number;
   /** 8단계 보완(I-c): 이 (박, 배우) 항목의 drop 후보를 맨 앞에서 시험(실패 패널이 교대 뒤 역할 큐 culprit 이 의심도 내리는지 확인할 때) */
   prefer?: ReadonlyArray<{ beat: number; actor: ActorId }>;
+  /** 9단계 [H2]: 패널 공유 예산(없으면 제한 없음) — 판정 진행 1박 = judged, 교대 보존 검사 1박 = structural */
+  budget?: BlameBudget;
+}
+
+// ───────────── 9단계 [H2]: 패널 공유 예산 ─────────────
+
+/**
+ * 실패 패널 하나(diagnoseFailure 한 번)의 모든 반사실·가정 시험(blameRoleCue·그 의심 이어 가기·residual, blameSuspicion, probeRelink,
+ * probeWheelStart, blameHandover, 다른 부위 줄)이 함께 쓰는 예산 카운터. 호출한 쪽이 createBlameBudget 으로 만들어 같은 객체를 넘긴다.
+ * 단위 = 가중 진행 박(BLAME_BUDGET_WEIGHTS — 판정 1박 = 1). 엔진 함수는 used 를 늘리고, 한도 때문에 시험·이어 가기를 건너뛰거나
+ * 멈추면 exhausted = true 로 둔다(호출 하나가 쓴 양 = 호출 뒤 used − 호출 앞 used).
+ */
+export interface BlameBudget {
+  /** 한도(가중 진행 박) */
+  limit: number;
+  /** 지금까지 쓴 양(가중 진행 박) */
+  used: number;
+  /** 한도 때문에 시험·계산을 하나라도 하지 못했는가 */
+  exhausted: boolean;
+}
+
+/**
+ * 예산 가중치(판정 1박 = 1). 9단계 실측(Node 22, 실패 패널 418개 — 8단계 처방 따라하기 말뭉치·검토관 사례·무작위 적대 226·wingphase):
+ * 패널마다 diagnoseFailure 시간을 (판정 박 J, 판정 없는 박 S, 가정 장면 SC) 로 최소제곱 회귀하면 ms ≈ 1.387·J + 0.0462·S + 0.144·SC − 1.3 (R² 0.98).
+ *  - judged    : stepBeat(judge=true) 1박 ≈ 1.39ms(서브포즈 4개 래스터·IoU·노출) = 1
+ *  - structural: stepBeat(judge=false) 1박 + 원래 진행과 합류 검사(mechKey) ≈ 0.046ms → 1/30 ≈ 1/32
+ *  - scene     : 위상 무관 교대 장치용 가정 장면(resolveBeat + 서브포즈 장면 4개 + 창 검사, 장치 집합 정리 포함) 하나 ≈ 0.14ms → 1/10 ≈ 1/8
+ * 2의 거듭제곱 분수라 합이 부동소수 오차 없이 정확하다(결정성).
+ */
+export const BLAME_BUDGET_WEIGHTS: Readonly<{ judged: number; structural: number; scene: number }> = { judged: 1, structural: 1 / 32, scene: 1 / 8 };
+
+/**
+ * 권장 패널 예산(가중 진행 박). 9단계 실측(예산을 넣은 diagnoseFailure 사본, 위 말뭉치 418 패널, Node 는 3회 중 최솟값):
+ *  - 48: Node 최악 88ms(평균 30ms) · 헤드리스 Chromium(1280×800·Pixel 7, 새 페이지 첫 호출 = 차가운 JIT) 엔진 76~123ms → 패널 그리기 ≈ 25ms 를 더해도 < 200ms
+ *  - 56: Node 최악 103ms · Chromium 첫 호출 98~183ms(드물게 그리기를 더하면 200ms 근처) / 64: Node 최악 125ms(120 초과 1)
+ * 한도 때문에 첫 고칠 것이 일반 문구로 바뀐 패널: 48 → 12/418, 52 → 11, 56 → 8, 64 → 6(8단계 B1 고정물·wingphase 교대 지목 23건은 48 에서도 그대로).
+ * 지연 계약(첫 열기 < 200ms)을 넉넉히 지키는 48 을 쓴다.
+ */
+export const BLAME_PANEL_BUDGET = 48;
+
+/** 새 예산 카운터(limit 기본 BLAME_PANEL_BUDGET) */
+export function createBlameBudget(limit: number = BLAME_PANEL_BUDGET): BlameBudget {
+  return { limit, used: 0, exhausted: false };
+}
+
+const W_J = BLAME_BUDGET_WEIGHTS.judged;
+const W_S = BLAME_BUDGET_WEIGHTS.structural;
+const W_SC = BLAME_BUDGET_WEIGHTS.scene;
+
+/**
+ * 측정용 누계(판정 진행 박·판정 없는 진행 박·가정 장면 수) — 예산 가중치 실측(tests/core.rules9.test.ts·보고서)에만 쓴다.
+ * 결과에는 영향이 없다. index.ts 로 내보내지 않는다.
+ */
+export const blameMeterStats = { judged: 0, structural: 0, scene: 0 };
+
+const statOf = (cost: number): 'judged' | 'structural' => (cost === W_J ? 'judged' : 'structural');
+
+/** 함수 하나가 쓰는 예산 계량기(budget 이 없으면 제한 없음 — 그래도 쓴 양은 센다) */
+class Meter {
+  /** 이 호출이 쓴 양 */
+  used = 0;
+  /** 이 호출이 한도 때문에 무언가를 하지 못했나 */
+  hit = false;
+  constructor(private readonly b?: BlameBudget) {}
+  can(cost: number): boolean {
+    return !this.b || this.b.used + cost <= this.b.limit;
+  }
+  /** cost 를 쓸 수 있으면 쓰고 true, 아니면 아무것도 쓰지 않고 한도 도달을 표시한 뒤 false */
+  take(cost: number): boolean {
+    if (!this.can(cost)) {
+      this.miss();
+      return false;
+    }
+    this.used += cost;
+    if (this.b) this.b.used += cost;
+    blameMeterStats[statOf(cost)]++;
+    return true;
+  }
+  /** 확인에 꼭 필요한 작은 계산(가정 장면·원래 진행 한 박)은 남은 예산과 무관하게 센다 — 한도를 조금 넘을 수 있다(그 뒤 시험은 모두 막힘) */
+  spendForced(cost: number, kind: 'structural' | 'scene' = 'structural'): void {
+    this.used += cost;
+    if (this.b) this.b.used += cost;
+    blameMeterStats[kind]++;
+  }
+  miss(): void {
+    this.hit = true;
+    if (this.b) this.b.exhausted = true;
+  }
 }
 
 const BLAME_KINDS: ReadonlySet<string> = new Set<BlameActionKind>(['stop', 'start', 'tune', 'shift', 'install', 'attach']);
@@ -434,21 +567,41 @@ function stepBuilder(plan: Plan, sim: BlameSim) {
   };
 }
 
-/** 후보(들)의 (박, 배우)를 뺀 행동 — 박별 */
-function dropMap(removed: readonly BlameStepCandidate[]): Map<number, ActorId[]> {
-  const drop = new Map<number, ActorId[]>();
-  for (const c of removed) drop.set(c.beat, [...(drop.get(c.beat) ?? []), c.actor]);
-  return drop;
+/**
+ * 9단계: 계획 항목 하나의 값 바꾸기 가정 시험 값(blameRoleCue culpritChange·blameHandover 공통, 시험 순서대로).
+ *  - 조정: 같은 주기·위상 0..주기−1 오름차순 → 다른 허용 주기(level.wheels[].allowedPeriods 순)·위상 오름차순.
+ *    지금 값과, 그 박 시작 상태의 값(= 빼기와 같은 결과)은 뺀다.
+ *  - 설치·옮기기: 그 배우가 그 박 시작 상태에서 그 도구를 놓을(옮길) 수 있는 다른 칸(legalActions) — 지금 칸에서 가까운 순(행·열 차 합, 레일·열 순).
+ *  - 그 밖(정지·가동·연결): 없음.
+ */
+function valueVariants(level: LevelData, states: readonly SimState[], c: BlameStepCandidate): Array<{ action: Action; change: HandoverChange }> {
+  const a = c.action;
+  const out: Array<{ action: Action; change: HandoverChange }> = [];
+  if (a.type === 'tune') {
+    const bf = c.before.kind === 'wheel' ? c.before : null;
+    const same = (P: number, p: number) => (P === a.period && p === a.phase) || (!!bf && P === bf.period && p === bf.phase);
+    const periods = [a.period, ...(levelIndex(level).wheel.get(a.wheel)?.allowedPeriods ?? []).filter((P) => P !== a.period)];
+    for (const P of periods)
+      for (let p = 0; p < P; p++) if (!same(P, p)) out.push({ action: { ...a, period: P, phase: p }, change: { kind: 'tune', period: P, phase: p } });
+  } else if (a.type === 'install' || a.type === 'shift') {
+    const st = states[c.beat - 1];
+    if (!st) return out;
+    const legal = legalActions(level, st, c.actor, c.beat);
+    const cells =
+      a.type === 'install'
+        ? legal.filter((x): x is Extract<Action, { type: 'install' }> => x.type === 'install' && x.tool === a.tool).map((x) => x.cell)
+        : legal.filter((x): x is Extract<Action, { type: 'shift' }> => x.type === 'shift' && x.actuator === a.actuator).map((x) => x.cell);
+    for (const cell of nearCells(cells.filter((x) => !(x.r === a.cell.r && x.c === a.cell.c)), a.cell))
+      out.push({ action: { ...a, cell }, change: a.type === 'install' ? { kind: 'install', cell } : { kind: 'shift', cell } });
+  }
+  return out;
 }
 
-function actsWithout(idx: Map<number, BeatActions>, drop: Map<number, ActorId[]>, n: number): BeatActions {
-  let acts: BeatActions = idx.get(n) ?? {};
-  const d = drop.get(n);
-  if (d) {
-    acts = { ...acts };
-    for (const a of d) delete acts[a];
-  }
-  return acts;
+/** 값 바꾸기 칸 정렬: 지금 칸에서 가까운 순(행·열 차 합, 레일·열 순) */
+function nearCells(cells: CellRef[], from: CellRef): CellRef[] {
+  return cells
+    .map((c) => ({ r: c.r, c: c.c }))
+    .sort((u, v) => Math.abs(u.r - from.r) + Math.abs(u.c - from.c) - (Math.abs(v.r - from.r) + Math.abs(v.c - from.c)) || u.r - v.r || u.c - v.c);
 }
 
 /** 원래 진행 상태의 mechKey(지연 계산 캐시) */
@@ -491,15 +644,80 @@ function putsAccepted(e: PlanEdit, n: number, rep: BeatReport): boolean {
 }
 
 /**
- * 교대 보존 검사(B1): 의심 반사실이 '의심만 줄이고 역할 넘기기를 망가뜨리는' 처방이 되지 않게 한다.
+ * 9단계 [H1]: 위상 무관 교대 장치 — 교대 박 T 의 '교대를 맡을 장치'를 바퀴 위상과 무관하게 정한다(순수 도우미, 안내 전용).
+ *
+ *  - 후보 작동기 = T 박 시작 상태(prev = states[T − 1])에서 신호(못·캠·래치)가 하나라도 걸린 비고정 작동기(R-12.6 장치 마스크와 같은 집합).
+ *  - 그중 다음 장면들 중 하나에서라도 그 역할 부위 창에 그림자가 닿는 것(+ 그 작동기에 걸린 못·캠 + 그 동력 바퀴):
+ *    (1) 실제 T 박 서브포즈 장면 q0~q3(prev + T 박 계획 행동),
+ *    (2) 그 작동기의 동력 바퀴(못·캠이 걸린 바퀴) w 하나만 '가동 중·위상 p'(p = 0..주기−1, 주기는 prev 의 값 — 실제 위상과 같은 p 는 (1)과 같아 건너뜀)로
+ *        바꾼 가정 상태의 T 박 서브포즈 장면 q0~q3. 바퀴는 level.wheels 순, 바퀴마다 그 바퀴가 움직이는 후보만 본다.
+ *  - 근거: R-6.2 카운터 c = (T + 위상) mod 주기 이므로 위상 0..주기−1 은 T 박에 그 바퀴가 낼 수 있는 카운터 값 전부다. 캠은 profile[c] 의 모든 행,
+ *    못은 발화·불발 두 경우(snap 은 0→1→0, toggle 은 직전 자세 p0 에서 반대 끝까지 휩쓸고, 불발은 p0 유지)를 모두 그린다 — 그 장치가 그 자리·그 연결로
+ *    맡을 수 있는 자세 전부(상태 주기 전체)다. '교대 전 한 주기 동안의 실제 장면 합집합'은 쓰지 않는다: 그 주기 안에 바퀴가 멈췄거나 방금 가동·설치·옮겼으면
+ *    주기를 다 보지 못하고, 교대 판정이 쓰는 T 박 시작 상태(자리·연결·토글 홀짝)가 아닌 과거 자리를 섞기 때문이다.
+ *  - 멈춘 바퀴도 '가동 중' 가정으로 본다(R-12.6: 연결됐지만 바퀴가 멈춘 장치도 장치 마스크에 든다 — 가동하면 교대를 맡을 장치).
+ *  - 래치만 걸린 작동기는 (1) 로만 본다(래치는 바퀴 위상이 아니라 큐·카운터 0 에 한 번 발화).
+ */
+export function phaseFreeHandoverDevices(level: LevelData, plan: Plan, states: readonly SimState[], roleId: RoleId, beat: number): BlameDevices {
+  return phaseFreeDevices(level, plan, states[beat - 1], roleId, beat, new Meter());
+}
+
+const EMPTY_DEVICES: BlameDevices = { actuators: [], signals: [], wheels: [] };
+
+function phaseFreeDevices(level: LevelData, plan: Plan, prev: SimState | undefined, roleId: RoleId, T: number, m: Meter): BlameDevices {
+  const ix = levelIndex(level);
+  const role = ix.role.get(roleId);
+  if (!role || !prev || !Number.isInteger(T) || T < 1) return { ...EMPTY_DEVICES };
+  const cand = new Set<ToolId>();
+  for (const id of linkedActuators(prev)) {
+    const a = prev.actuators[id];
+    if (a && !a.fixed) cand.add(id);
+  }
+  const found = new Set<ToolId>();
+  const acts = actionsForBeat(plan, T);
+  const look = (st: SimState, keep: (id: ToolId) => boolean): void => {
+    // 확인에 꼭 필요한 계산이라 남은 예산과 무관하게 센다(역할 하나에 장면 최대 1 + 바퀴 주기 합 — 종합 무대 ≤ 13개 ≈ 0.4)
+    m.spendForced(W_SC, 'scene');
+    const rb = resolveBeat(level, st, acts, T);
+    inWindow(level, ALL_Q.map((q) => sceneFromResolved(level, rb, q)), role.partId, st, found, (id) => cand.has(id) && !found.has(id) && keep(id));
+  };
+  look(prev, () => true);
+  const powered = new Map<SourceId, Set<ToolId>>();
+  for (const sg of Object.values(prev.signals)) {
+    if (sg.type === 'latch' || !cand.has(sg.actuatorId) || !ix.wheel.has(sg.sourceId) || !prev.wheels[sg.sourceId]) continue;
+    const set = powered.get(sg.sourceId) ?? new Set<ToolId>();
+    set.add(sg.actuatorId);
+    powered.set(sg.sourceId, set);
+  }
+  for (const w of level.wheels) {
+    const ids = powered.get(w.id);
+    const ws = prev.wheels[w.id];
+    if (!ids || !ws || ws.period < 1) continue;
+    const left = () => [...ids].some((id) => !found.has(id));
+    for (let p = 0; p < ws.period && left(); p++) {
+      if (ws.running && p === ws.phase) continue;
+      const alt: SimState = { ...prev, wheels: { ...prev.wheels, [w.id]: { ...ws, phase: p, running: true } } };
+      look(alt, (id) => ids.has(id));
+    }
+  }
+  return devicesOf(level, prev, found);
+}
+
+/**
+ * 교대 보존 검사(8단계 보완 B1 + 9단계 [H1]): 반사실 처방이 '의심만 줄이고(또는 다른 부위만 고치고) 역할 넘기기를 망가뜨리는' 것이 되지 않게 한다.
  *  - 판정된 교대 시도 = 계획의 유효 교대 예약 중 원래 진행에서 교대 판정(HandoverCheck)이 나온 박. 역할 = 그 박 시작에 예약한 배우가 쥔 역할.
  *  - 편집 첫 박 b 에 대해, b 이하에서 이미 교대에 성공한 역할은 보지 않는다(편집은 박 끝에 적용되므로 b 박 교대에도 영향 없음).
- *  - 남은 역할마다 T = b 뒤 첫 성공 시도 박(없으면 b 뒤 첫 판정 시도 박), 그 교대 장치 G = T 박 시작 상태의 연결 작동기 중
- *    T 박 장면(q0~q3)에서 부위 창에 그림자가 닿는 것 + 그 못·캠 + 그 동력 바퀴.
- *  - 요구: 원래 T 에서 성공했으면 반사실도 T 이하에서 성공해야 하고, 원래 실패했어도 편집이 G 에 닿으면(설치·옮기기·연결·조정·가동·정지 대상)
- *    반사실이 T 이하에서 성공해야 한다 — 교대를 앞둔 장치를 건드려 의심만 줄이고 교대는 여전히 안 되면 그 역할은 결국 막힌다(MISSED_BUS).
+ *  - 남은 역할(대기 중 — 아직 교대 안 했거나 원래 실패한 역할)마다 T = b 뒤 첫 성공 시도 박(없으면 b 뒤 첫 판정 시도 박),
+ *    그 교대 장치 G = phaseFreeDevices(T) — [H1] 위상 무관(그 장치의 바퀴 위상 0..주기−1 가정 장면까지 보아 부위 창에 닿는 연결 작동기 + 그 못·캠·바퀴).
+ *    8단계에는 실제 T 박 장면만 보아, 위상이 틀려 T 박에 창 밖에 있는 장치는 G 에서 빠져 보호가 꺼졌다(R144·R155·R31).
+ *  - 요구: (a) 원래 T 에서 성공했으면 반사실도 T 이하에서 성공해야 하고, (b)(opts.touched, 기본 켬) 원래 실패했어도 편집이 G 에 닿으면
+ *    (설치·옮기기·연결·조정·가동·정지 대상) 반사실이 T 이하에서 성공해야 한다 — 교대를 앞둔 장치를 건드려 다른 것만 고치고 교대는 여전히 안 되면
+ *    그 역할은 결국 막힌다(MISSED_BUS). opts.exclude 역할은 보지 않는다(호출한 함수가 그 역할 교대를 따로 확인).
  *  - 판정 없이(judge=false — 교대 판정은 판정 여부와 무관하게 늘 계산됨) 편집 첫 박부터 가장 늦은 T 까지 진행. 모든 요구가 채워지면 일찍 멈추고,
  *    편집 뒤 원래 진행과 상태가 같아지면(의심·인사 누적 제외) 남은 역할은 원래 결과를 따른다.
+ *  - 9단계 보완: 대기 역할의 교대 장치 G(위상 가정 장면 — 예산을 씀)는 (b) 를 볼 때만 계산한다(지연). (a) 만 요구되는 역할(원래 성공)·제외 역할·
+ *    opts.touched = false 이면 장면을 그리지 않는다. opts.pre(호출한 쪽이 같은 편집을 이미 진행한 박)는 다시 진행하지 않는다 — 결과는 같고 예산만 덜 쓴다.
+ *  - 예산: 진행 1박 = structural. 최대 진행 길이가 남은 예산을 넘으면 진행하지 않고 null(확인 못 함).
  */
 interface GuardResult {
   /** 넣은 행동이 받아들여지지 않아 편집 자체가 성립하지 않음 */
@@ -510,17 +728,32 @@ interface GuardResult {
   beats: number;
 }
 
+interface GuardCheckOptions {
+  /** 진행 박 수 상한(기본 없음 — blameSuspicion maxProbeBeats 의 남은 양) */
+  maxBeats?: number;
+  /** 이 역할은 요구하지 않는다(호출한 함수가 그 역할 교대를 따로 확인) */
+  exclude?: RoleId;
+  /** (b) 원래 실패하던 교대라도 편집이 그 교대 장치에 닿으면 성공을 요구(기본 true) */
+  touched?: boolean;
+  /**
+   * 9단계 보완: 호출한 쪽이 같은 편집을 같은 시작 상태(states[편집 첫 박 − 1])부터 이미 판정 없이 진행한 결과(pre[i] = 편집 첫 박 + i 박의 상태·보고서).
+   * 그 박들은 다시 진행하지 않고(예산도 쓰지 않음) 그대로 쓴다 — 결과는 같다(결정적 stepBeat).
+   */
+  pre?: ReadonlyArray<{ state: SimState; report: BeatReport }>;
+}
+
 interface HandoverGuard {
   /** 역할별 판정된 교대 시도 박(오름차순) */
   attempts: Map<RoleId, number[]>;
   origOk: (roleId: RoleId, beat: number) => boolean;
+  /** 위상 무관 교대 장치(H1) */
   devices: (roleId: RoleId, beat: number) => DeviceSets;
   /** b 이후 편집에 요구되는 역할(T·원래 성공 여부·교대 장치) */
   pending: (b: number) => Array<{ roleId: RoleId; T: number; ok: boolean; dev: DeviceSets }>;
-  check: (e: PlanEdit, touches: (d: DeviceSets) => boolean, budget: number) => GuardResult | null;
+  check: (e: PlanEdit, touches: (d: DeviceSets) => boolean, m: Meter, opts?: GuardCheckOptions) => GuardResult | null;
 }
 
-function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<number, BeatActions>): HandoverGuard {
+function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<number, BeatActions>, meter: Meter): HandoverGuard {
   const reports = sim.reports;
   const states = sim.states;
   const origAt = new Map<number, BeatReport | null>();
@@ -529,7 +762,11 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
     if (n >= 1 && n <= reports.length) return reports[n - 1]!;
     if (origAt.has(n)) return origAt.get(n)!;
     const prev = states[n - 1];
-    const r = prev && n >= 1 && n <= level.totalBeats ? stepBeat(level, prev, idx.get(n) ?? {}, { judge: false }).report : null;
+    let r: BeatReport | null = null;
+    if (prev && n >= 1 && n <= level.totalBeats) {
+      meter.spendForced(W_S);
+      r = stepBeat(level, prev, idx.get(n) ?? {}, { judge: false }).report;
+    }
     origAt.set(n, r);
     return r;
   };
@@ -557,19 +794,7 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
   const devices = (roleId: RoleId, n: number): DeviceSets => {
     const k = `${roleId}|${n}`;
     let d = devMemo.get(k);
-    if (!d) {
-      const role = levelIndex(level).role.get(roleId);
-      const prev = states[n - 1];
-      let bd: BlameDevices = { actuators: [], signals: [], wheels: [] };
-      if (role && prev) {
-        const linked = linkedActuators(prev);
-        const rb = resolveBeat(level, prev, actionsForBeat(plan, n), n);
-        const found = new Set<ToolId>();
-        inWindow(level, ALL_Q.map((q) => sceneFromResolved(level, rb, q)), role.partId, prev, found, (id) => linked.has(id));
-        bd = devicesOf(level, prev, found);
-      }
-      devMemo.set(k, (d = setsOf(bd)));
-    }
+    if (!d) devMemo.set(k, (d = setsOf(phaseFreeDevices(level, plan, states[n - 1], roleId, n, meter))));
     return d;
   };
   const pending = (b: number) => {
@@ -580,26 +805,49 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
       const later = at.filter((n) => n > b);
       if (!later.length) continue;
       const T = later.find((n) => origOk(role.id, n)) ?? later[0]!;
-      out.push({ roleId: role.id, T, ok: origOk(role.id, T), dev: devices(role.id, T) });
+      const roleId = role.id;
+      // 9단계 보완: 교대 장치(위상 가정 장면 — 예산을 씀)는 쓸 때만 계산한다(지연 — check 의 (a) 만 요구되는 역할은 장치를 보지 않음)
+      out.push({
+        roleId,
+        T,
+        ok: origOk(roleId, T),
+        get dev() {
+          return devices(roleId, T);
+        },
+      });
     }
     return out;
   };
   const origKeyAt = origKeys(states);
-  const check = (e: PlanEdit, touches: (d: DeviceSets) => boolean, budget: number): GuardResult | null => {
+  const check = (e: PlanEdit, touches: (d: DeviceSets) => boolean, m: Meter, opts?: GuardCheckOptions): GuardResult | null => {
     const b = editFirst(e);
     const last = editLast(e);
-    const need = pending(b).filter((x) => x.ok || touches(x.dev));
+    const wantTouched = opts?.touched !== false;
+    const need = pending(b).filter((x) => x.roleId !== opts?.exclude && (x.ok || (wantTouched && touches(x.dev))));
     let beats = 0;
     // 넣은 행동은 받아들여져야 편집이 성립한다 — 요구된 역할이 없어도 넣은 박까지는 진행해 확인
     const until = Math.max(e.put.length ? Math.max(...e.put.map((x) => x.beat)) : b - 1, ...need.map((x) => x.T));
     if (until < b) return { invalid: false, breaks: null, secured: [], beats: 0 };
-    if (until - b + 1 > budget) return null;
+    const pre = opts?.pre ?? [];
+    const fresh = Math.max(0, until - b + 1 - pre.length);
+    if (fresh > (opts?.maxBeats ?? Infinity)) return null;
+    if (!m.can(fresh * W_S)) {
+      m.miss();
+      return null;
+    }
     const done = new Set<RoleId>();
     const secured: RoleBeat[] = [];
     let state = states[b - 1]!;
     for (let n = b; n <= until; n++) {
-      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
-      beats++;
+      const got = pre[n - b];
+      let s: SimState;
+      let report: BeatReport;
+      if (got) ({ state: s, report } = got);
+      else {
+        m.take(W_S);
+        ({ state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false }));
+        beats++;
+      }
       if (!putsAccepted(e, n, report)) return { invalid: true, breaks: null, secured: [], beats };
       for (const x of need) {
         if (done.has(x.roleId) || n > x.T) continue;
@@ -660,6 +908,16 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
  *  - [8단계 G3] residual: culprit(없으면 culpritGroup)을 뺀 반사실 진행을 F 에서 멈추지 않고 untilBeat(기본 sim 끝)까지 이어 가
  *    그 역할 부위 큐가 처음 다시 실패한 박·종류. 원래 진행과 상태가 같아지면 그 뒤 원래 보고서에서 찾는다. 없으면 null.
  *  - 성능: 교대 전 박은 judge=false 로 진행, 교대 예약이 더 없는데 교대가 안 됐거나 원래 상태와 합류하면 일찍 멈춘다(답은 같음).
+ *  - [9단계 H1] 교대 보존 검사: '고쳐짐'이 나온 후보(묶음 포함)는 교대 보존 검사(handoverGuard — blameSuspicion 과 같은 검사, 대상 역할 제외)를
+ *    통과해야 culprit 이다. 그 후보를 뺀 반사실이 (a) 원래 성공하던 다른 역할 교대를 잃거나 (b) 원래 실패하던 다른 역할의 (위상 무관) 교대 장치에
+ *    닿고도 그 교대를 성립시키지 못하면 fixes = false·breaks = {역할, 교대 박}(원인으로 가리키지 않음 — 다음 후보로).
+ *  - [9단계 H5] 값 바꾸기 가정 시험(culpritChange): culprit 도 culpritGroup 도 없으면(opts.changes !== false) 후보 순서대로 같은 (박, 배우) 항목의 값만 바꾼
+ *    반사실(조정 = 같은 주기 다른 위상 오름차순 → 다른 허용 주기, 설치·옮기기 = 그 배우가 놓을 수 있는 다른 칸 가까운 순 — 그 박 시작 값으로 바꾸기는 빼기와 같아 뺌)을
+ *    같은 '고쳐짐' 기준 + 교대 보존 검사로 시험해 처음 고쳐진 것. 빼면 교대까지 깨지는 조정(main-double-yawn 3박 2·0 → 빼면 기본 4·2)도 값으로 짚는다.
+ *    시도 수·진행 박·예산은 빼기 시험과 함께 센다. residual·culpritSuspicion 은 culprit(없으면 culpritGroup, 없으면 culpritChange)의 반사실로 셈.
+ *  - [9단계 H2] opts.budget(패널 공유 예산): 시험마다 최대 비용(후보 박..F, 교대 전 박 structural·뒤 박 judged)이 남은 예산을 넘으면 그 시험을 하지 않고
+ *    exhausted. 교대 보존 검사도 예산 안에서(못 하면 그 후보 fixes = null·exhausted — 단정하지 않음). residual·의심 이어 가기(F 뒤)는 박마다 예산을 쓰고,
+ *    모자라면 멈춘다 — residual 을 끝까지 찾지 못했으면 residualExhausted = true(residual = null 은 '없음'이 아니라 '모름'), 의심 셈은 culpritSuspicion = null.
  *
  * sim: 같은 계획의 시뮬레이션. reports 는 판정한 것(judge=true — cueChecks 가 있어야 F 를 찾는다)이어야 하고,
  * states 는 판정 없는 구조 시뮬레이션(judge=false)의 states 여도 된다(의심·인사 누적만 다르고 부위 큐·교대 판정에는 쓰이지 않음).
@@ -717,14 +975,21 @@ export function blameRoleCue(
 
   const idx = indexPlan(plan);
   const origKeyAt = origKeys(sim.states);
+  const meter = new Meter(opts?.budget);
   // 교대는 계획의 'handover' 예약으로만 일어난다 — 마지막 예약 박(≤ F)이 지나도 교대가 없으면 더 볼 것 없음
   let lastAttempt = 0;
+  const myAttempts: number[] = [];
   const lastIdx = new Map<string, number>();
   plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
   plan.entries.forEach((e, i) => {
-    if (lastIdx.get(keyOf(e.beat, e.actor)) === i && e.action?.type === 'handover' && e.beat <= F! && e.beat > lastAttempt) lastAttempt = e.beat;
+    if (lastIdx.get(keyOf(e.beat, e.actor)) !== i || e.action?.type !== 'handover' || e.beat > F!) return;
+    if (e.beat > lastAttempt) lastAttempt = e.beat;
+    if (sim.states[e.beat - 1]?.actors[e.actor]?.boundRole === roleId) myAttempts.push(e.beat);
   });
+  myAttempts.sort((a, b) => a - b);
   let simBeats = 0;
+  let guard: HandoverGuard | null = null;
+  const guardOf = () => (guard ??= handoverGuard(level, plan, sim, idx, meter));
 
   /** 원래 보고서에서 [from, to] 의 그 역할 첫 부위 큐 실패 */
   const origResidual = (from: number, to: number): BlameResidual | null => {
@@ -741,17 +1006,34 @@ export function blameRoleCue(
    * 교대 전 박은 judge=false 로 진행한다(교대 판정은 판정 여부와 무관하게 늘 계산되고, 부위 큐는 교대 뒤만 보며,
    * judge 가 바꾸는 것은 의심·인사 누적뿐이라 뒤 박의 부위 큐·교대 판정에 영향이 없다) — judge=true 로 끝까지 돌린 것과 같은 답.
    * 원래 진행과 상태가 같아지면 그 뒤도 원래와 같다(빼는 항목 중 그 박 뒤의 것은 원래 계획에서 noop 재진술뿐이라 같은 상태에선 빼도 같음).
+   * 예산: F 까지는 호출 전에 최대 비용을 확인했으므로 박마다 쓰기만 하고, F 뒤 이어 가기는 박마다 남은 예산을 확인해 모자라면 멈춘다(cut).
    */
   const wantResidual = opts?.residual !== false;
   const track = !!opts?.trackSuspicion;
   const limitS = level.suspicionLimit;
   const needBow = !!level.bow && limit === level.totalBeats;
   const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
-  type CF = { fixed: boolean; residual: BlameResidual | null; susp: { after: number | null; failed: boolean } | null };
-  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null };
-  const counterfactual = (removed: readonly BlameStepCandidate[], trackS = false, forceJudge = false): CF => {
-    const b = Math.min(...removed.map((c) => c.beat));
-    const drop = dropMap(removed);
+  /** gate: F 에서 고쳐졌을 때 이어 가기 전에 부른 교대 보존 검사 결과 — 'breaks'·'unknown'(예산 부족)이면 fixed = false */
+  type CF = {
+    fixed: boolean;
+    residual: BlameResidual | null;
+    susp: { after: number | null; failed: boolean } | null;
+    cut: boolean;
+    h: number | null;
+    gate: 'ok' | 'breaks' | 'unknown' | null;
+    breaks: RoleBeat | null;
+  };
+  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null, cut: false, h: null, gate: null, breaks: null };
+  type Gate = () => { ok: boolean; breaks: RoleBeat | null } | null;
+  /** 시험 하나의 F 까지 최대 비용: 그 역할의 b 이상 첫 교대 예약(사전 설치·이미 교대면 b) 뒤 박은 판정, 그 앞은 판정 없음 */
+  const worstToF = (b: number, forceJudge = false): number => {
+    if (forceJudge) return (F! - b + 1) * W_J;
+    const j0 = H! < b ? b : Math.max(b, myAttempts.find((x) => x >= b) ?? b);
+    return (j0 - b) * W_S + (F! - j0 + 1) * W_J;
+  };
+  const counterfactual = (removed: readonly BlameStepCandidate[], trackS = false, forceJudge = false, put: PlanEdit['put'] = [], gate?: Gate): CF => {
+    const edit: PlanEdit = { drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put };
+    const b = editFirst(edit);
     // I-c: 의심을 세려면 b 부터 판정 진행이어야 한다(H < b, 또는 forceJudge — 교대 전 박도 판정. 교대·역할 큐 결과는 같다)
     // — 시작 상태의 의심은 판정 보고서로 맞춘다
     const tS = trackS && (forceJudge || H! < b) && !needBow;
@@ -760,10 +1042,23 @@ export function blameRoleCue(
     let hNew: number | null = H! < b ? H! : null;
     let residual: BlameResidual | null = null;
     let failed = false;
-    const done = (fixed: boolean, after: number | null): CF => ({ fixed, residual, susp: tS ? { after, failed } : null });
+    let gated: CF['gate'] = null;
+    const done = (fixed: boolean, after: number | null, cut = false): CF => ({
+      fixed,
+      residual,
+      susp: tS ? { after: cut ? null : after, failed } : null,
+      cut,
+      h: hNew,
+      gate: gated,
+      breaks: null,
+    });
     for (let n = b; n <= limit; n++) {
-      const { state: s, report } = stepBeat(level, state, actsWithout(idx, drop, n), { judge: forceJudge || hNew !== null });
+      const judged = forceJudge || hNew !== null;
+      if (n <= F!) meter.take(judged ? W_J : W_S);
+      else if (!meter.take(judged ? W_J : W_S)) return done(true, null, true);
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: judged });
       if (n <= F! && !forceJudge) simBeats++;
+      if (!putsAccepted(edit, n, report)) return NOT_FIXED; // 바꾼 값이 받아들여지지 않음 — 편집이 성립하지 않음
       if (tS && report.failures.length) failed = true;
       if (report.handovers.some((h) => h.roleId === roleId && h.ok)) hNew = n;
       else if (hNew !== null && !residual) {
@@ -780,6 +1075,13 @@ export function blameRoleCue(
           const ok = origKeyAt(n);
           if (ok !== null && ok === mechKey(s)) return NOT_FIXED; // 원래 진행과 합류 → F 에서 원래처럼 실패
         }
+      }
+      if (n === F! && gate) {
+        // F 까지 고쳐짐 — residual·의심 이어 가기(예산을 많이 씀)보다 먼저 교대 보존 검사(H1)
+        const g = gate();
+        if (!g) return { ...NOT_FIXED, gate: 'unknown' };
+        if (!g.ok) return { ...NOT_FIXED, gate: 'breaks', breaks: g.breaks };
+        gated = 'ok';
       }
       if (n >= F! && !wantResidual && !tS) return done(true, null);
       if (n >= F! && n < limit) {
@@ -799,11 +1101,24 @@ export function blameRoleCue(
     if (hNew === null) return NOT_FIXED;
     return done(true, tS ? state.suspicion : null);
   };
+  /** 교대 보존 검사(H1): 대상 역할 제외. null = 예산이 모자라 확인 못 함 */
+  const guardOk = (removed: readonly BlameStepCandidate[], put: PlanEdit['put'] = []): { ok: boolean; breaks: RoleBeat | null } | null => {
+    const g = guardOf().check(
+      { drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put },
+      (d) => removed.some((c) => touchesDevices(c.action, d)) || put.some((x) => touchesDevices(x.action, d)),
+      meter,
+      { exclude: roleId },
+    );
+    if (!g) return null;
+    return { ok: !g.invalid && !g.breaks, breaks: g.breaks };
+  };
 
   const len = (c: BlameStepCandidate) => F! - c.beat + 1;
   let culprit: BlameCandidate | null = null;
   let residual: BlameResidual | null = null;
+  let residualExhausted = false;
   let cfSusp: CF['susp'] = null;
+  let cfH: number | null = null;
   let sims = 0;
   let exhausted = false;
   for (let k = 0; k < cands.length; k++) {
@@ -812,40 +1127,56 @@ export function blameRoleCue(
     // 침입 후보 몫(이 D 후보 뒤의 아직 시험 안 한 비 noop 침입 후보, 최근 것부터 INTRUDER_RESERVE 개)
     let resSims = 0;
     let resBeats = 0;
+    let resCost = 0;
     if (c.via === 'device') {
       for (let j = k + 1; j < cands.length && resSims < INTRUDER_RESERVE; j++) {
         const x = cands[j]!;
         if (x.noop || x.via !== 'intruder') continue;
         resSims++;
         resBeats += len(x);
+        resCost += worstToF(x.beat);
       }
     }
-    if (sims + 1 + resSims > maxSims || simBeats + len(c) + resBeats > maxSimBeats) {
+    if (sims + 1 + resSims > maxSims || simBeats + len(c) + resBeats > maxSimBeats || !meter.can(worstToF(c.beat) + resCost)) {
+      if (!meter.can(worstToF(c.beat) + resCost)) meter.miss();
       exhausted = true;
       continue;
     }
     sims++;
     c.tested = true;
-    const r = counterfactual([c], track);
+    // H1: 다른 역할 교대를 잃게 하는 후보는 원인으로 가리키지 않는다(F 에서 고쳐지면 이어 가기 전에 교대 보존 검사)
+    const r = counterfactual([c], track, false, [], () => guardOk([c]));
     c.fixes = r.fixed;
-    if (r.fixed) {
-      culprit = c;
-      residual = wantResidual ? r.residual : null;
-      cfSusp = r.susp;
+    if (r.gate === 'unknown') {
+      c.fixes = null;
+      exhausted = true;
+      continue;
     }
+    if (r.gate === 'breaks') {
+      c.breaks = r.breaks;
+      continue;
+    }
+    if (!r.fixed) continue;
+    culprit = c;
+    residual = wantResidual ? r.residual : null;
+    residualExhausted = wantResidual && r.cut && !r.residual;
+    cfSusp = r.susp;
+    cfH = r.h;
   }
   if (culprit) exhausted = false;
-  // I-c: culprit 반사실의 의심·실패 + 교대 보존 검사(blameSuspicion 과 같은 '고쳐짐' 기준)
+  // I-c: culprit 반사실의 의심·실패 + 교대 보존 검사(blameSuspicion 과 같은 '고쳐짐' 기준 — 교대 보존은 위에서 이미 통과)
   let culpritSuspicion: BlameResult['culpritSuspicion'] = null;
   // culprit 이 교대 전이라(H ≥ culprit 박) 판정 없이 진행했으면 culprit 하나만 판정 진행으로 다시(시험 결과는 같고 의심만 더 셈 — simBeats 에 넣지 않음)
-  if (culprit && track && !cfSusp && !needBow) cfSusp = counterfactual([culprit], true, true).susp;
-  if (culprit && cfSusp) {
-    const cu: BlameCandidate = culprit;
-    let ok = !cfSusp.failed && cfSusp.after !== null && cfSusp.after < limitS;
-    if (ok) {
-      const g = handoverGuard(level, plan, sim, idx).check({ drop: [{ beat: cu.beat, actor: cu.actor }], put: [] }, (d) => touchesDevices(cu.action, d), Infinity);
-      ok = !!g && !g.invalid && !g.breaks;
-    }
+  if (culprit && track && !cfSusp && !needBow) {
+    if (meter.can(worstToF(culprit.beat, true))) {
+      const r2 = counterfactual([culprit], true, true);
+      cfSusp = r2.susp;
+      cfH = r2.h;
+    } else meter.miss();
+  }
+  if (culprit && cfSusp && (cfSusp.after !== null || cfSusp.failed)) {
+    // 그 역할 교대가 원래 박(H)보다 늦어지면 blameSuspicion 의 교대 보존 검사((a) — 원래 성공하던 교대는 그 박 이하)에 걸리는 것과 같다
+    const ok = !cfSusp.failed && cfSusp.after !== null && cfSusp.after < limitS && (cfH === null || cfH <= H);
     culpritSuspicion = { beat: limit, after: cfSusp.failed ? null : cfSusp.after, ok };
   }
 
@@ -864,20 +1195,74 @@ export function blameRoleCue(
     // F 뒤(F ≤ 박 < limit)의 같은 값 noop 재진술(바퀴 행동만) — candidates 에는 없다
     const later = build(F, limit, (a) => wheelTarget(a) !== null);
     for (const lead of cands) {
-      if (!lead.tested || lead.fixes !== false) continue;
+      if (!lead.tested || lead.fixes !== false || lead.breaks) continue;
       const pre = cands.filter((x) => restates(lead, x));
       if (!pre.length) continue;
       const post: BlameCandidate[] = later.filter((x) => restates(lead, x)).map((x) => ({ ...x, via: lead.via }));
       const rs = [...pre, ...post].sort((x, y) => x.beat - y.beat || x.entryIndex - y.entryIndex);
       if (sims >= maxSims || simBeats + len(lead) > maxSimBeats) break;
-      sims++;
-      const r = counterfactual([lead, ...rs]);
-      if (r.fixed) {
-        culpritGroup = { lead, restatements: rs };
-        residual = wantResidual ? r.residual : null;
+      if (!meter.can(worstToF(lead.beat))) {
+        meter.miss();
         break;
       }
+      sims++;
+      const r = counterfactual([lead, ...rs], false, false, [], () => guardOk([lead, ...rs]));
+      if (r.gate === 'unknown') {
+        exhausted = true;
+        break;
+      }
+      if (!r.fixed) continue;
+      culpritGroup = { lead, restatements: rs };
+      residual = wantResidual ? r.residual : null;
+      residualExhausted = wantResidual && r.cut && !r.residual;
+      break;
     }
+  }
+
+  // 9단계 [H5]: 값 바꾸기 가정 시험 — 빼기(culprit)·묶음(culpritGroup)으로 못 찾았을 때만(7·8단계 지목·시험 순서는 그대로)
+  let culpritChange: BlameResult['culpritChange'] = null;
+  if (!culprit && !culpritGroup && opts?.changes !== false) {
+    outer: for (const c of cands) {
+      for (const v of valueVariants(level, sim.states, c)) {
+        if (sims >= maxSims || simBeats + len(c) > maxSimBeats) {
+          exhausted = true;
+          break outer;
+        }
+        if (!meter.can(worstToF(c.beat))) {
+          meter.miss();
+          exhausted = true;
+          break outer;
+        }
+        sims++;
+        const put = [{ beat: c.beat, actor: c.actor, action: v.action }];
+        const r = counterfactual([], track, false, put, () => guardOk([], put));
+        if (r.gate === 'unknown') {
+          exhausted = true;
+          break outer;
+        }
+        if (!r.fixed) continue;
+        culpritChange = { ...c, action: v.action, change: v.change, noop: false, tested: true, fixes: true };
+        residual = wantResidual ? r.residual : null;
+        residualExhausted = wantResidual && r.cut && !r.residual;
+        if (track) {
+          let sx = r.susp;
+          let hx = r.h;
+          if (!sx && !needBow) {
+            if (meter.can(worstToF(c.beat, true))) {
+              const r2 = counterfactual([], true, true, put);
+              sx = r2.susp;
+              hx = r2.h;
+            } else meter.miss();
+          }
+          if (sx && (sx.after !== null || sx.failed)) {
+            const ok = !sx.failed && sx.after !== null && sx.after < limitS && (hx === null || hx <= H);
+            culpritSuspicion = { beat: limit, after: sx.failed ? null : sx.after, ok };
+          }
+        }
+        break outer;
+      }
+    }
+    if (culpritChange) exhausted = false;
   }
 
   return {
@@ -891,7 +1276,9 @@ export function blameRoleCue(
     candidates: cands,
     culprit,
     culpritGroup,
+    culpritChange,
     residual,
+    residualExhausted,
     sims,
     exhausted,
     simBeats,
@@ -907,13 +1294,21 @@ export function blameRoleCue(
  *  - 교대 박 = opts.handoverBeat ?? sim 에서 그 박 뒤(박 > 예약 박) 그 역할의 첫 교대 시도(HandoverCheck, 성공·실패 무관) 박. 없으면 null.
  *  - 그 (박, 배우) 항목을 actuator 만 newActuator 로 바꾼 attach 로 바꿔, sim.states[예약 박 − 1] 부터 교대 박까지 stepBeat(judge=false —
  *    교대 판정은 판정 여부와 무관하게 늘 계산된다) 로 다시 진행하고 그 박의 교대 판정을 돌려준다.
- *    교대 시도가 거부되면(교대 판정 없음) handoverOk=false·빈 IoU·phaseFix=null·anySubposeOk=false.
+ *    교대 시도가 거부되면(교대 판정 없음) handoverOk=false·빈 IoU·phaseFix=null·phaseFixAt=null·anySubposeOk=false.
  *  - [8단계 G4] anySubposeOk = 그 교대 판정의 지정 서브포즈 장치 IoU 중 0.80(HANDOVER_IOU_MIN) 이상이 하나라도 있었나.
  *  - [8단계 G4] 위상 가정 시험: 연결이 받아들여졌고 교대가 실패했으며 그 연결의 동력원이 교대 박 시작에 가동 중인 바퀴면,
  *    교대 박 시작 상태(다시 진행한 states[교대 박 − 1])에서 그 바퀴의 위상만 p(0..주기−1 오름차순, 원래 위상 제외)로 바꾼 가정으로
  *    교대 박을 다시 판정(judge=false)해 처음 성공한 p 를 phaseFix 로 돌려준다(없으면 null). 계획·입력은 바꾸지 않는다 — 안내용 가정.
- *    같은 효과의 실제 계획: 교대 전 빈 박(교대 박 − 1 등, 그 바퀴에 손이 닿는 배우)에 '조정(주기 그대로·위상 p)'을 넣으면 그 박 끝에 적용되어
- *    교대 박 시작 상태의 위상이 p 가 된다(R-5.9).
+ *  - [9단계 H4] 실제 편집 확인 phaseFixAt: 연결이 받아들여졌고 교대가 실패했으며 연결의 동력원이 바퀴면(phaseFix 유무와 무관 — 토글 장치는
+ *    교대 박만 바꾼 가정과 실제 편집의 결과가 다르다), 옮겨 걸기 편집과 함께 다음 조정 편집을 차례로 넣어 처음부터와 같은 진행
+ *    (가장 이른 편집 박 − 1 상태부터, judge=false)으로 교대 박까지 다시 계산해, 넣은 행동이 모두 받아들여지고 교대가 성공하는 첫 편집:
+ *    (a) 'change' — 교대 박 전 그 바퀴의 마지막 받아들여진 조정 항목(유효 항목) 값을 같은 주기·위상 p(0..주기−1 오름차순, 지금 위상 제외)로,
+ *    (b) 'insert' — 교대 박 전 가장 늦은 합법 빈 칸 두 곳(박 내림차순: 그 박에 계획 항목이 없고 무대에 있으며 그 바퀴에 손이 닿고
+ *        그 박 시작 상태에서 그 조정이 받아들여지는 배우 — 필수 박 연기 중이면 거부되므로 빠짐; 배우는 연결한 배우 → 레벨 배우 순)에
+ *        그 박 시작 상태의 주기·위상 p(오름차순, 그 박 위상 제외) 조정을 넣기.
+ *    찾지 못하면 null — UI 는 phaseFix 갈래(조정 처방)를 쓰지 않는다.
+ *  - [9단계 H2] opts.budget: 다시 진행·가정 판정·편집 확인 모두 예산 안에서. 연결 시험 자체(예약 박..교대 박)를 못 하면 null,
+ *    phaseFix·phaseFixAt 시험을 다 못 하면 그 값은 null 이고 exhausted = true(확인 못 함 — '없음'이 아님).
  */
 export function probeRelink(
   level: LevelData,
@@ -921,7 +1316,7 @@ export function probeRelink(
   sim: BlameSim,
   entryIndex: number,
   newActuator: ToolId,
-  opts?: { roleId?: RoleId; handoverBeat?: number },
+  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget },
 ): RelinkProbe | null {
   const e = plan.entries[entryIndex];
   if (!e || e.action.type !== 'attach' || !Number.isInteger(e.beat) || e.beat < 1) return null;
@@ -941,6 +1336,11 @@ export function probeRelink(
   if (!roleId || !ix.role.has(roleId)) return null;
   const hb = opts?.handoverBeat ?? firstAttempt((r) => r === roleId)?.beat ?? null;
   if (hb === null || hb <= b || hb > level.totalBeats) return null;
+  const meter = new Meter(opts?.budget);
+  if (!meter.can((hb - b + 1) * W_S)) {
+    meter.miss();
+    return null;
+  }
 
   const newAction: Action = { ...e.action, actuator: newActuator };
   const source = e.action.source;
@@ -950,6 +1350,7 @@ export function probeRelink(
   for (let n = b; n <= hb; n++) {
     let acts: BeatActions = idx.get(n) ?? {};
     if (n === b) acts = { ...acts, [e.actor]: newAction };
+    meter.take(W_S);
     const { state: s, report } = stepBeat(level, state, acts, { judge: false });
     if (n === b) attachOk = accepted(report, e.actor, 'attach');
     if (n === hb) {
@@ -957,10 +1358,15 @@ export function probeRelink(
       const handoverOk = !!h && h.ok;
       const deviceIoU = h ? [...h.deviceIoU] : [];
       let phaseFix: RelinkPhaseFix | null = null;
+      let exhausted = false;
       const w = state.wheels[source];
       if (h && !handoverOk && attachOk && ix.wheel.has(source) && w && w.running && w.period > 0) {
         for (let p = 0; p < w.period; p++) {
           if (p === w.phase) continue;
+          if (!meter.take(W_S)) {
+            exhausted = true;
+            break;
+          }
           const alt = cloneState(state);
           alt.wheels[source]!.phase = p;
           const h2 = stepBeat(level, alt, acts, { judge: false }).report.handovers.find((x) => x.roleId === roleId);
@@ -970,6 +1376,12 @@ export function probeRelink(
           }
         }
       }
+      let phaseFixAt: PhaseFixAt | null = null;
+      if (h && !handoverOk && attachOk && ix.wheel.has(source) && !exhausted) {
+        const r = phaseFixEdits(level, plan, sim, idx, { beat: b, actor: e.actor, action: newAction }, source, roleId, hb, meter);
+        phaseFixAt = r.at;
+        exhausted = r.exhausted;
+      }
       return {
         roleId,
         handoverBeat: hb,
@@ -978,12 +1390,88 @@ export function probeRelink(
         deviceIoU,
         roleIoU: h ? [...h.roleIoU] : [],
         phaseFix,
+        phaseFixAt,
         anySubposeOk: deviceIoU.some((v) => v >= HANDOVER_IOU_MIN),
+        exhausted,
       };
     }
     state = s;
   }
   return null;
+}
+
+/** 9단계 [H4]: probeRelink 위상 처방의 실제 계획 편집(옮겨 걸기 relink 와 함께 넣음) */
+function phaseFixEdits(
+  level: LevelData,
+  plan: Plan,
+  sim: BlameSim,
+  idx: Map<number, BeatActions>,
+  relink: { beat: number; actor: ActorId; action: Action },
+  wheel: SourceId,
+  roleId: RoleId,
+  hb: number,
+  meter: Meter,
+): { at: PhaseFixAt | null; exhausted: boolean } {
+  const spec = levelIndex(level).wheel.get(wheel);
+  if (!spec) return { at: null, exhausted: false };
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((x, i) => lastIdx.set(keyOf(x.beat, x.actor), i));
+  type Try = { at: PhaseFixAt; action: Action };
+  const tries: Try[] = [];
+  // (a) 교대 박 전 그 바퀴의 마지막 받아들여진 조정(유효 항목)
+  let tune: { i: number; beat: number; actor: ActorId; a: Extract<Action, { type: 'tune' }> } | null = null;
+  plan.entries.forEach((x, i) => {
+    const a = x.action;
+    if (a.type !== 'tune' || a.wheel !== wheel || lastIdx.get(keyOf(x.beat, x.actor)) !== i || !Number.isInteger(x.beat) || x.beat < 1 || x.beat >= hb) return;
+    if (x.beat === relink.beat && x.actor === relink.actor) return;
+    if (!accepted(sim.reports[x.beat - 1], x.actor, 'tune')) return;
+    if (!tune || x.beat >= tune.beat) tune = { i, beat: x.beat, actor: x.actor, a };
+  });
+  const tn = tune as { i: number; beat: number; actor: ActorId; a: Extract<Action, { type: 'tune' }> } | null;
+  if (tn) {
+    for (let p = 0; p < tn.a.period; p++) {
+      if (p === tn.a.phase) continue;
+      tries.push({ at: { beat: tn.beat, actor: tn.actor, kind: 'change', period: tn.a.period, phase: p, entryIndex: tn.i }, action: { ...tn.a, phase: p } });
+    }
+  }
+  // (b) 교대 박 전 가장 늦은 합법 빈 칸(최대 INSERT_SLOTS 곳)
+  const order = [relink.actor, ...level.actors.map((a) => a.id).filter((a) => a !== relink.actor)];
+  let k = 0;
+  for (let n = hb - 1; n >= 1 && k < INSERT_SLOTS; n--) {
+    const st = sim.states[n - 1];
+    const ws = st?.wheels[wheel];
+    if (!st || !ws || ws.period < 1) continue;
+    for (const ac of order) {
+      if (k >= INSERT_SLOTS) break;
+      const cell = st.actors[ac]?.cell;
+      if (!cell || lastIdx.has(keyOf(n, ac)) || (n === relink.beat && ac === relink.actor) || chebyshev(cell, spec.cell) > REACH) continue;
+      if (!validateAction(level, st, ac, { type: 'tune', wheel, period: ws.period, phase: (ws.phase + 1) % ws.period }, n).ok) continue;
+      k++;
+      for (let p = 0; p < ws.period; p++) {
+        if (p === ws.phase) continue;
+        tries.push({ at: { beat: n, actor: ac, kind: 'insert', period: ws.period, phase: p, entryIndex: -1 }, action: { type: 'tune', wheel, period: ws.period, phase: p } });
+      }
+    }
+  }
+  for (const t of tries) {
+    const e: PlanEdit = { drop: [], put: [{ beat: relink.beat, actor: relink.actor, action: relink.action }, { beat: t.at.beat, actor: t.at.actor, action: t.action }] };
+    const b = editFirst(e);
+    if (!meter.can((hb - b + 1) * W_S)) {
+      meter.miss();
+      return { at: null, exhausted: true };
+    }
+    let state = sim.states[b - 1]!;
+    let ok = false;
+    for (let n = b; n <= hb; n++) {
+      meter.take(W_S);
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
+      if (!putsAccepted(e, n, report)) break;
+      if (n === hb) ok = report.handovers.some((h) => h.roleId === roleId && h.ok);
+      state = s;
+    }
+    if (ok) return { at: t.at, exhausted: false };
+  }
+  return { at: null, exhausted: false };
 }
 
 /** 8단계 보완(B2): 넣을 '가동' 한 칸 */
@@ -1030,6 +1518,7 @@ export interface WheelStartProbe {
  *  - 그래도 없고 opts.relink(멈춘 장치에 건 연결 예약 entryIndex 와 옮겨 걸 후보 작동기)가 있으면: 그 연결의 작동기만 바꾸고 같은 가동 칸들을
  *    다시 시험해 처음 성공한 것을 relinked 로 돌려준다(연결된 장치 자체가 목표와 안 맞고 창 안에 연결 안 된 장치가 있을 때 — T1 + 미가동).
  *  - 예산: opts.maxSimBeats(기본 제한 없음) — 다음 시험의 진행 길이가 남은 예산을 넘으면 멈추고 exhausted.
+ *    [9단계 H2] opts.budget(패널 공유 예산): 시험 하나 = (교대 박 − 편집 박 + 1) × structural. 남은 예산을 넘으면 멈추고 exhausted.
  *  - 그 박 시작 상태나 교대 판정이 없으면 null. 입력은 바꾸지 않는다.
  */
 export function probeWheelStart(
@@ -1039,7 +1528,7 @@ export function probeWheelStart(
   roleId: RoleId,
   handoverBeat: number,
   wheel: SourceId,
-  opts?: { actors?: readonly ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: readonly ToolId[] } },
+  opts?: { actors?: readonly ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: readonly ToolId[] }; budget?: BlameBudget },
 ): WheelStartProbe | null {
   const ix = levelIndex(level);
   const spec = ix.wheel.get(wheel);
@@ -1047,6 +1536,7 @@ export function probeWheelStart(
   if (!spec || !ix.role.has(roleId) || !Number.isInteger(Ha) || Ha < 2 || !sim.states[Ha - 1]) return null;
   const idx = indexPlan(plan);
   const maxSimBeats = opts?.maxSimBeats ?? Infinity;
+  const meter = new Meter(opts?.budget);
   const holder = sim.states[Ha - 1]!.actors;
   const bound = level.actors.find((a) => holder[a.id]?.boundRole === roleId)?.id ?? null;
   const actors = opts?.actors ?? [...(bound ? [bound] : []), ...level.actors.map((a) => a.id).filter((a) => a !== bound)];
@@ -1072,9 +1562,14 @@ export function probeWheelStart(
   const test = (e: PlanEdit): boolean | null => {
     const b = editFirst(e);
     if (simBeats + (Ha - b + 1) > maxSimBeats) return null;
+    if (!meter.can((Ha - b + 1) * W_S)) {
+      meter.miss();
+      return null;
+    }
     tries++;
     let state = sim.states[b - 1]!;
     for (let n = b; n <= Ha; n++) {
+      meter.take(W_S);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
       simBeats++;
       if (!putsAccepted(e, n, report)) return false;
@@ -1213,6 +1708,10 @@ export function replayBowTrack(reports: readonly BeatReport[], upto: number): Bo
  *    (a) 원래 성공하던 교대(편집 박 뒤)는 반사실에서도 그 박 이하에 성공해야 하고, (b) 원래 실패하던 교대라도 편집이 그 역할 교대 장치
  *    (교대 박 시작에 연결된 작동기 중 그 박 장면 q0~q3 에서 부위 창에 그림자가 닿는 것 + 그 못·캠·동력 바퀴)에 닿으면 반사실에서 그 교대가
  *    성공해야 '고쳐짐'이다. 걸리면 tested = true·fixes = false·breaks = {역할, 교대 박}(판정 진행 없음 — sims 에 넣지 않음).
+ *    [9단계 H1] 교대 장치는 위상 무관(phaseFreeHandoverDevices — 그 장치의 바퀴 위상 0..주기−1 가정 장면까지)으로 정한다. 8단계에는 실제 장면만 보아
+ *    위상이 틀려 교대 박에 창 밖에 있는 장치가 빠졌고, 그 장치의 연결·설치를 빼라는 처방이 나왔다(R144·R155·R31).
+ *  - [9단계 H2] opts.budget(패널 공유 예산): 판정 진행 1박 = judged, 교대 보존 검사 1박 = structural. 후보마다 판정 진행 최대 비용
+ *    ((failBeat − 박 + 1) × judged)이 남은 예산을 넘으면 교대 보존 검사도 하지 않고 건너뛴다(exhausted — 더 늦은 박의 후보는 시험될 수 있음).
  *    성공한 (b) 교대는 secured(culprit 의 것만 결과에).
  *  - 값 바꾸기 가정 시험: 교대를 앞둔 역할(그 후보 박 기준)의 교대 장치에 닿는 조정·설치 후보 바로 뒤에, 같은 (박, 배우) 항목의 값만 바꾼 후보를 둔다
  *    (조정 = 같은 주기·다른 위상 오름차순, 설치 = 그 배우가 그 박에 설치할 수 있는 다른 칸, 지금 칸에서 가까운 순). change 에 그 값.
@@ -1241,6 +1740,7 @@ export function blameSuspicion(
   const maxSimBeats = opts?.maxSimBeats ?? Infinity;
   const ix = levelIndex(level);
   const idx = indexPlan(plan);
+  const meter = new Meter(opts?.budget);
 
   // 1. 의심 연속 구간
   const runs: SuspicionRun[] = [];
@@ -1329,8 +1829,16 @@ export function blameSuspicion(
   const zset = setsOf(focusDevices);
 
   // 3. 후보·시험 순서
-  const guard = handoverGuard(level, plan, sim, idx);
-  const base: SuspicionCandidate[] = stepBuilder(plan, sim)(1, failBeat, () => true).map((c) => ({
+  const stepCands = stepBuilder(plan, sim)(1, failBeat, () => true);
+  // H2: 남은 예산으로 가장 짧은 시험(가장 늦은 후보 박..failBeat 판정 진행)도 못 하면 교대 보존 검사 준비(위상 무관 장치 계산)도 하지 않는다
+  const latest = stepCands.reduce((m, c) => Math.max(m, c.beat), 0);
+  if (opts?.budget && stepCands.length && !meter.can((failBeat - latest + 1) * W_J)) {
+    meter.miss();
+    const rest: SuspicionCandidate[] = stepCands.map((c) => ({ ...c, focus: touchesDevices(c.action, zset), after: null, change: null, inserted: false, breaks: null }));
+    return { failBeat, limit: limitS, suspicion, culprit: null, candidates: rest, after: null, runs, peak, focusDevices, secured: [], sims: 0, exhausted: true, simBeats: 0, probeBeats: 0 };
+  }
+  const guard = handoverGuard(level, plan, sim, idx, meter);
+  const base: SuspicionCandidate[] = stepCands.map((c) => ({
     ...c,
     focus: touchesDevices(c.action, zset),
     after: null,
@@ -1435,6 +1943,7 @@ export function blameSuspicion(
     let state: SimState = { ...sim.states[b - 1]!, suspicion: origSusp(b - 1) };
     if (needBow) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
     for (let n = b; n <= failBeat; n++) {
+      meter.take(W_J);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: true });
       simBeats++;
       if (report.failures.length) return { ok: false, after: null };
@@ -1473,8 +1982,14 @@ export function blameSuspicion(
       exhausted = true;
       continue;
     }
+    // H2: 판정 진행 최대 비용이 남은 예산을 넘으면 교대 보존 검사도 하지 않는다(뒤 후보 중 더 짧은 것은 시험될 수 있음)
+    if (!meter.can((failBeat - c.beat + 1) * W_J)) {
+      meter.miss();
+      exhausted = true;
+      continue;
+    }
     // B1 교대 보존 검사(판정 없는 진행 — 싸다). 걸리면 판정 진행 없이 '안 고쳐짐'
-    const g = guard.check(editOf(c), (d) => touchesDevices(c.action, d), maxProbeBeats - probeBeats);
+    const g = guard.check(editOf(c), (d) => touchesDevices(c.action, d), meter, { maxBeats: maxProbeBeats - probeBeats });
     if (!g) {
       exhausted = true;
       continue;
@@ -1488,6 +2003,13 @@ export function blameSuspicion(
     if (g.breaks) {
       c.fixes = false;
       c.breaks = g.breaks;
+      continue;
+    }
+    if (!meter.can((failBeat - c.beat + 1) * W_J)) {
+      // 교대 보존 검사가 예산을 써서 판정 진행이 남지 않음 — 확인 못 함
+      meter.miss();
+      c.tested = false;
+      exhausted = true;
       continue;
     }
     sims++;
@@ -1517,5 +2039,414 @@ export function blameSuspicion(
     exhausted,
     simBeats,
     probeBeats,
+  };
+}
+
+// ───────────── 9단계 [H3]: 교대 실패 반사실 지목 ─────────────
+
+/** blameHandover 편집의 값: 조정 값(바꾸기·넣기), 설치·옮기기 칸 바꾸기, 가동 넣기(멈춘 바퀴 — probeWheelStart 재사용) */
+export type HandoverChange =
+  | { kind: 'tune'; period: number; phase: number }
+  | { kind: 'install'; cell: CellRef }
+  | { kind: 'shift'; cell: CellRef }
+  | { kind: 'start' };
+
+/**
+ * blameHandover 후보(시험 순서대로) — 계획 항목 하나의 편집.
+ *  - removed = true: 그 (박, 배우) 항목 빼기(action = 원래 행동)
+ *  - change ≠ null·inserted = false: 그 항목 값만 바꾸기(action = 바꾼 행동, entryIndex = 원래 항목)
+ *  - inserted = true: 그 박에 항목이 없던 배우에게 행동 넣기(entryIndex = −1, action = 넣은 행동)
+ */
+export interface HandoverCandidate extends BlameStepCandidate {
+  removed: boolean;
+  change: HandoverChange | null;
+  inserted: boolean;
+  /** 함께 넣는 '가동'(멈춘 바퀴의 probeWheelStart retune 재사용 — 조정 값 바꾸기 + 가동 넣기). 없으면 null */
+  alsoStart: WheelStartAt | null;
+  /** 판정 없는 반사실에서 그 역할 교대가 (교대 박 이하에) 성공했나. 시험 안 했으면 null */
+  handoverOk: boolean | null;
+  /** 성공한 교대 박(handoverOk 일 때) */
+  handoverAt: number | null;
+  /** 교대 보존 검사에서 잃은 다른 역할 교대(원래 성공하던 것) */
+  breaks: RoleBeat | null;
+  /** 판정 확인(편집 박..교대 박)에서 처음 난 실패 — 있으면 '고쳐짐' 아님 */
+  failure: { beat: number; reason: FailReason } | null;
+  /**
+   * 9단계 보완(R211): 교대 박 뒤 untilBeat 까지 이어 간 첫 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정(sim.reports)보다 높음 —
+   * 편집이 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 만듦(또는 키움) → '고쳐짐' 아님. suspicion = 편집 반사실 값, orig = 원래 값. 없으면 null.
+   */
+  raised: { beat: number; suspicion: number; orig: number } | null;
+}
+
+/** culprit 편집을 넣은 반사실을 교대 박 뒤 untilBeat 까지 판정 진행해 처음 난 실패 */
+export interface HandoverResidual {
+  beat: number;
+  reason: FailReason;
+  roleId?: RoleId;
+  actorId?: ActorId;
+}
+
+export interface HandoverBlame {
+  roleId: RoleId;
+  /** 고치려는 교대 시도 박(원래 계획에서 실패) */
+  handoverBeat: number;
+  /** 그 박 시작에 그 역할을 쥔 배우 */
+  actorId: ActorId | null;
+  /** 대상 = 그 교대의 위상 무관 교대 장치(phaseFreeHandoverDevices) + 신호·바퀴 */
+  devices: BlameDevices;
+  /** 시험 순서(아래 계약). noop 빼기도 들어 있다(시험 안 함, fixes = false) */
+  candidates: HandoverCandidate[];
+  /** 처음으로 '고쳐짐'이 확인된 후보(없으면 null) */
+  culprit: HandoverCandidate | null;
+  /** culprit 반사실에서 그 교대가 성공함(= culprit ≠ null) */
+  handoverOk: boolean;
+  /** culprit 반사실을 교대 박 뒤 untilBeat 까지 판정 진행해 처음 난 실패. 없거나 culprit 이 없으면 null */
+  residual: HandoverResidual | null;
+  /** residual 을 찾다가 예산이 모자라 멈춤(residual = null 은 '모름') */
+  residualExhausted: boolean;
+  /** 판정 없는 반사실 시험 수 · 판정 확인 수 */
+  sims: number;
+  judgedSims: number;
+  /** 판정 없는 진행 박 합 · 판정 진행 박 합(residual 포함) */
+  simBeats: number;
+  judgedBeats: number;
+  /** culprit 없이 maxSims·예산 때문에 시험하지 못한 후보가 남음 */
+  exhausted: boolean;
+}
+
+export interface HandoverBlameOptions {
+  /** 패널 공유 예산(없으면 제한 없음) */
+  budget?: BlameBudget;
+  /** 판정 없는 반사실 시험 최대 수(기본 24) */
+  maxSims?: number;
+  /** residual 을 이 박까지 찾는다(기본 sim.reports 끝 = 패널 실패 박) */
+  untilBeat?: number;
+  /** 멈춘 대상 바퀴: 이미 계산한 probeWheelStart 결과(같은 역할·교대 박·바퀴면 다시 계산하지 않음). undefined 면 필요할 때 계산 */
+  wheelStart?: WheelStartProbe | null;
+}
+
+/**
+ * 교대 실패 반사실 지목(9단계 [H3], 안내 전용 — 판정 값·규칙을 바꾸지 않음): 교대 박 handoverBeat(T)에 실패한 그 역할 교대를
+ * 성공시키는 계획 편집 하나를 찾는다.
+ *
+ *  - null: 역할·박이 범위 밖이거나(T > sim.reports.length 포함 — 패널은 실패 박까지의 보고서를 넘기므로 T ≤ 실패 박), 원래 진행에서
+ *    T 박에 그 역할 교대 판정(HandoverCheck)이 없거나(거부·예약 없음) 성공했으면.
+ *  - 대상 G = phaseFreeHandoverDevices(T)(H1 — 위상 무관 교대 장치: T 박 시작에 연결된 비고정 작동기 중 그 장치 바퀴 위상 0..주기−1 가정 장면까지
+ *    보아 부위 창에 닿는 것) + 그 못·캠·동력 바퀴.
+ *  - 후보(= candidates 배열 순서 = 시험 순서):
+ *    (1) 계획에서 받아들여진 유효 항목((박, 배우) 키의 마지막) 중 박 < T 이고 stop·start·tune·shift·install·attach 이며 대상이 G 에 닿는 것,
+ *        박 내림차순(같은 박이면 계획 순서). 항목마다: 빼기(noop 이면 시험 안 함) → 값 바꾸기 가정 시험
+ *        - 조정: 같은 주기·위상 0..주기−1 오름차순(지금 값·그 박 시작 값 제외 — 그 박 시작 값으로 바꾸기는 빼기와 같음), 그다음 다른 허용 주기
+ *          (level.wheels[].allowedPeriods 순)·위상 오름차순(같은 제외) — '필요하면 주기도'.
+ *        - 설치·옮기기: 그 배우가 그 박 시작 상태에서 그 도구를 놓을(옮길) 수 있는 다른 칸(legalActions) — 지금 칸에서 가까운 순.
+ *    (2) 넣기: G 의 바퀴 중 (1) 에 조정 항목이 없는 바퀴(T 전 조정을 빠뜨림) — T 전 가장 늦은 합법 빈 칸 최대 2곳(박 내림차순: 그 박에 항목이 없고
+ *        무대에 있으며 손이 닿고 그 박 시작 상태에서 조정이 받아들여지는 배우 — 그 바퀴를 다룬 배우 먼저, 그다음 레벨 배우 순)에
+ *        그 박 시작 상태의 주기·위상 0..주기−1(오름차순, 그 박 위상 제외) 조정 넣기.
+ *    (3) 멈춘 바퀴: T 박 시작에 멈춘 G 의 바퀴는 probeWheelStart(opts.wheelStart 재사용, 없으면 같은 예산으로 계산) 결과 — start → 그 칸에 가동 넣기,
+ *        retune → 그 조정 값 바꾸기 + 그 칸에 가동 넣기(alsoStart). relinked(못·캠 옮겨 걸기)는 쓰지 않는다(교대 처방의 옮겨 걸기 갈래가 맡음).
+ *  - '고쳐짐'(셋 다 계산으로 확인):
+ *    (i) 판정 없는 반사실(편집 첫 박 − 1 상태부터 T 까지, judge=false — 교대 판정은 늘 계산됨)에서 넣은·바꾼 행동이 모두 받아들여지고
+ *        그 역할 교대가 T 이하에서 성공(handoverOk). 마지막 편집 박 뒤 원래 진행과 상태가 같아지면 T 에서 원래처럼 실패 — 일찍 '안 됨'.
+ *    (ii) 교대 보존 검사(handoverGuard (a) — 원래 성공하던 다른 역할 교대 유지, 대상 역할 제외). 걸리면 breaks.
+ *    (iii) 판정 확인: 편집 첫 박부터 T 까지 판정 진행(시작 의심 = 판정 보고서 값)에서 실패(FailRecord)가 하나도 없음. 있으면 failure.
+ *    (iv) 9단계 보완(R211 — 처방 따라하기 막는 결함): (iii) 을 T 뒤 untilBeat(패널 실패 박)까지 이어 가 처음 난 실패 박에 의심 한도 실패(SUSPICION)가 있고
+ *        그 박 의심이 원래 판정(sim.reports)의 그 박 의심보다 높으면 '고쳐짐' 아님(raised = {박, 편집 반사실 의심, 원래 의심}) — 교대는 고쳐도 편집이 의심을 늘려
+ *        원래 실패 박 이하에서 의심 한도 실패를 만든(또는 키운) 것이라, 따르면 첫 실패가 앞당겨진다(R211: 33박 4·2 → 4·1 이면 39박 교대 성공, 40박 의심 92 → 100).
+ *        원리: 의심은 두 진행 모두에 있는 누적 값이라 '편집이 만든 실패'인지 같은 박 값 비교로 계산해 가린다. 부위 큐·퇴장 뒤 큐 실패는 원래 진행에선 교대 실패에
+ *        가려 판정되지 않은(교대 전이라 검사하지 않은) 것일 수 있어 가리지 않는다 — residual(G3 꼬리)로 예고만 한다.
+ *        예산이 모자라 이어 가기를 끝까지 못 하면(residualExhausted) (iv) 는 확인하지 못한 채 (i)~(iii) 로 culprit — 처방 문구는 교대 성공만 단정한다.
+ *  - 첫 '고쳐짐' = culprit. 그 반사실을 T 뒤 untilBeat 까지 판정 진행으로 이어 가 처음 난 실패 = residual(예산이 모자라 멈추면 residualExhausted).
+ *  - 한도: opts.maxSims(기본 24 — (i) 시험 수), opts.budget(패널 공유 예산 — (i)·(ii) 박 = structural, (iii)·residual 박 = judged). 단계마다
+ *    그 단계의 최대 비용((i) (T − b + 1)·structural, (iii) (T − b + 1)·judged)이 남은 예산을 넘으면 그 후보를 건너뛴다(뒤 후보는 더 짧을 수 있어 계속 봄).
+ *    culprit 없이 건너뛴 후보가 있으면 exhausted. (ii) 는 (i) 이 이미 진행한 박(같은 편집·같은 시작 상태)을 다시 진행하지 않는다(그 박은 예산도 쓰지 않음).
+ *
+ * sim: 같은 계획. reports 는 판정한 것(judge=true)이고 T 까지 있어야 한다(받아들여짐·시작 의심을 읽음). states 는 구조 시뮬레이션이어도 된다.
+ * 입력은 바꾸지 않는다. Date·Math.random 을 쓰지 않는다 — 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수.
+ */
+export function blameHandover(
+  level: LevelData,
+  plan: Plan,
+  sim: BlameSim,
+  roleId: RoleId,
+  handoverBeat: number,
+  opts?: HandoverBlameOptions,
+): HandoverBlame | null {
+  const ix = levelIndex(level);
+  const T = handoverBeat;
+  const reports = sim.reports;
+  const states = sim.states;
+  if (!ix.role.has(roleId) || !Number.isInteger(T) || T < 1 || T > level.totalBeats || T > reports.length || !states[T - 1]) return null;
+  const idx = indexPlan(plan);
+  const meter = new Meter(opts?.budget);
+  const prevT = states[T - 1]!;
+  const hcT = reports[T - 1]!.handovers.find((h) => h.roleId === roleId);
+  if (!hcT || hcT.ok) return null;
+  const actorId = level.actors.find((a) => prevT.actors[a.id]?.boundRole === roleId)?.id ?? hcT.actorId ?? null;
+  const untilBeat = Math.max(T, Math.min(opts?.untilBeat ?? reports.length, reports.length, level.totalBeats));
+  const maxSims = Math.max(0, Math.floor(opts?.maxSims ?? 24));
+
+  // H2: 남은 예산으로 가장 짧은 판정 확인(교대 박 − 1 ..교대 박)도 못 하면 대상 장치 계산부터 하지 않는다(exhausted)
+  if (opts?.budget && !meter.can(2 * (W_S + W_J))) {
+    meter.miss();
+    return { roleId, handoverBeat: T, actorId, devices: { ...EMPTY_DEVICES }, candidates: [], culprit: null, handoverOk: false, residual: null, residualExhausted: false, sims: 0, judgedSims: 0, simBeats: 0, judgedBeats: 0, exhausted: true };
+  }
+  const devices = phaseFreeDevices(level, plan, prevT, roleId, T, meter);
+  const gset = setsOf(devices);
+  const build = stepBuilder(plan, sim);
+  const base = build(1, T, (a) => touchesDevices(a, gset)).sort((x, y) => y.beat - x.beat || x.entryIndex - y.entryIndex);
+  const blank = (c: BlameStepCandidate, over: Partial<HandoverCandidate>): HandoverCandidate => ({
+    ...c,
+    tested: false,
+    fixes: null,
+    removed: false,
+    change: null,
+    inserted: false,
+    alsoStart: null,
+    handoverOk: null,
+    handoverAt: null,
+    breaks: null,
+    failure: null,
+    raised: null,
+    ...over,
+  });
+  const cands: HandoverCandidate[] = [];
+  for (const c of base) {
+    cands.push(blank(c, { removed: true, fixes: c.noop ? false : null }));
+    for (const v of valueVariants(level, states, c)) cands.push(blank(c, { noop: false, action: v.action, change: v.change }));
+  }
+  // (2) 넣기: T 전 조정이 없는 대상 바퀴
+  {
+    const lastI = new Map<string, number>();
+    plan.entries.forEach((e, i) => lastI.set(keyOf(e.beat, e.actor), i));
+    for (const w of level.wheels) {
+      if (!gset.wheels.has(w.id)) continue;
+      if (base.some((c) => c.action.type === 'tune' && c.action.wheel === w.id)) continue;
+      const owners = new Set(base.filter((c) => (c.action.type === 'attach' ? c.action.source : wheelTarget(c.action)) === w.id).map((c) => c.actor));
+      const order = [...level.actors.filter((a) => owners.has(a.id)), ...level.actors.filter((a) => !owners.has(a.id))];
+      let k = 0;
+      for (let n = T - 1; n >= 1 && k < INSERT_SLOTS; n--) {
+        const st = states[n - 1];
+        const ws = st?.wheels[w.id];
+        if (!st || !ws || ws.period < 1) continue;
+        for (const ac of order) {
+          if (k >= INSERT_SLOTS) break;
+          const cell = st.actors[ac.id]?.cell;
+          if (!cell || lastI.has(keyOf(n, ac.id)) || chebyshev(cell, w.cell) > REACH) continue;
+          if (!validateAction(level, st, ac.id, { type: 'tune', wheel: w.id, period: ws.period, phase: (ws.phase + 1) % ws.period }, n).ok) continue;
+          k++;
+          const before: BlameBefore = { kind: 'wheel', wheel: w.id, period: ws.period, phase: ws.phase, running: ws.running };
+          for (let p = 0; p < ws.period; p++) {
+            if (p === ws.phase) continue;
+            const action: Action = { type: 'tune', wheel: w.id, period: ws.period, phase: p };
+            cands.push(blank({ entryIndex: -1, beat: n, actor: ac.id, action, noop: false, tested: false, fixes: null, before }, { inserted: true, change: { kind: 'tune', period: ws.period, phase: p } }));
+          }
+        }
+      }
+    }
+  }
+  // (3) 멈춘 대상 바퀴: probeWheelStart 결과 재사용 — 필요할 때(앞 후보로 못 찾았을 때) 계산
+  const stopped = level.wheels.filter((w) => gset.wheels.has(w.id) && prevT.wheels[w.id] && !prevT.wheels[w.id]!.running).map((w) => w.id);
+
+  const origKeyAt = origKeys(states);
+  const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
+  const needBow = !!level.bow && untilBeat === level.totalBeats;
+  let guard: HandoverGuard | null = null;
+  const guardOf = () => (guard ??= handoverGuard(level, plan, sim, idx, meter));
+  const editOf = (c: HandoverCandidate): PlanEdit => {
+    const put: Array<{ beat: number; actor: ActorId; action: Action }> = [];
+    if (!c.removed) put.push({ beat: c.beat, actor: c.actor, action: c.action });
+    if (c.alsoStart) put.push({ beat: c.alsoStart.beat, actor: c.alsoStart.actor, action: { type: 'start', wheel: (c.action as { wheel: SourceId }).wheel } });
+    return { drop: c.removed ? [{ beat: c.beat, actor: c.actor }] : [], put };
+  };
+  let sims = 0;
+  let judgedSims = 0;
+  let simBeats = 0;
+  let judgedBeats = 0;
+  let exhausted = false;
+  let culprit: HandoverCandidate | null = null;
+  let residual: HandoverResidual | null = null;
+  let residualExhausted = false;
+
+  /** (i) 판정 없는 반사실: 교대 성공 박(없으면 null), 넣은 행동 거부면 'invalid'. 진행한 박(상태·보고서)은 trace 에 — (ii) 교대 보존 검사가 다시 진행하지 않고 씀 */
+  const structural = (e: PlanEdit, trace: Array<{ state: SimState; report: BeatReport }>): number | null | 'invalid' => {
+    const b = editFirst(e);
+    const last = editLast(e);
+    let state = states[b - 1]!;
+    for (let n = b; n <= T; n++) {
+      meter.take(W_S);
+      simBeats++;
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
+      trace.push({ state: s, report });
+      if (!putsAccepted(e, n, report)) return 'invalid';
+      if (report.handovers.some((h) => h.roleId === roleId && h.ok)) return n;
+      if (n >= last && n < T) {
+        const ok = origKeyAt(n);
+        if (ok !== null && ok === mechKey(s)) return null; // 원래 진행과 합류 → T 에서 원래처럼 실패
+      }
+      state = s;
+    }
+    return null;
+  };
+  type Judged = {
+    failure: { beat: number; reason: FailReason } | null;
+    residual: HandoverResidual | null;
+    raised: { beat: number; suspicion: number; orig: number } | null;
+    cut: boolean;
+  };
+  /**
+   * (iii) 판정 확인 + residual: 실패 박(≤ T) 또는 null. residual 은 T 뒤 untilBeat 까지 예산 안에서.
+   * (iv) 9단계 보완(R211): residual 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다 높으면 raised(편집이 의심을 늘려 만든 실패).
+   */
+  const judged = (e: PlanEdit): Judged => {
+    const b = editFirst(e);
+    let state: SimState = { ...states[b - 1]!, suspicion: origSusp(b - 1) };
+    if (needBow) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
+    for (let n = b; n <= untilBeat; n++) {
+      if (n <= T) meter.take(W_J);
+      else if (!meter.take(W_J)) return { failure: null, residual: null, raised: null, cut: true };
+      judgedBeats++;
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: true });
+      const f = report.failures[0];
+      if (f) {
+        if (n <= T) return { failure: { beat: n, reason: f.reason }, residual: null, raised: null, cut: false };
+        const raised =
+          report.failures.some((x) => x.reason === 'SUSPICION') && report.suspicionAfter > origSusp(n)
+            ? { beat: n, suspicion: report.suspicionAfter, orig: origSusp(n) }
+            : null;
+        return {
+          failure: null,
+          residual: { beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) },
+          raised,
+          cut: false,
+        };
+      }
+      state = s;
+    }
+    return { failure: null, residual: null, raised: null, cut: false };
+  };
+  const tryCand = (c: HandoverCandidate): 'culprit' | 'no' | 'skip' => {
+    const e = editOf(c);
+    const b = editFirst(e);
+    if (sims >= maxSims) {
+      exhausted = true;
+      return 'skip';
+    }
+    // 최대 비용을 단계마다 확인: (i) T − b + 1 박 structural → (ii) 교대 보존 검사(따로 확인) → (iii) T − b + 1 박 judged
+    if (!meter.can((T - b + 1) * W_S)) {
+      meter.miss();
+      exhausted = true;
+      return 'skip';
+    }
+    sims++;
+    c.tested = true;
+    const trace: Array<{ state: SimState; report: BeatReport }> = [];
+    const h = structural(e, trace);
+    if (h === 'invalid') {
+      c.fixes = false;
+      c.tested = false;
+      return 'no';
+    }
+    c.handoverOk = h !== null;
+    c.handoverAt = h;
+    if (h === null) {
+      c.fixes = false;
+      return 'no';
+    }
+    const g = guardOf().check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    if (!g) {
+      c.fixes = null;
+      exhausted = true;
+      return 'skip';
+    }
+    if (g.invalid || g.breaks) {
+      c.fixes = false;
+      c.breaks = g.breaks;
+      return 'no';
+    }
+    if (!meter.can((T - b + 1) * W_J)) {
+      meter.miss();
+      c.fixes = null;
+      exhausted = true;
+      return 'skip';
+    }
+    judgedSims++;
+    const j = judged(e);
+    if (j.failure) {
+      c.fixes = false;
+      c.failure = j.failure;
+      return 'no';
+    }
+    if (j.raised) {
+      // (iv) 편집이 원래보다 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 냄 — 교대는 고쳐도 새 실패를 만든 편집이라 지목하지 않고 다음 후보로
+      c.fixes = false;
+      c.raised = j.raised;
+      return 'no';
+    }
+    c.fixes = true;
+    residual = j.residual;
+    residualExhausted = j.cut;
+    return 'culprit';
+  };
+  for (const c of cands) {
+    if (c.fixes === false && c.noop) continue;
+    if (tryCand(c) === 'culprit') {
+      culprit = c;
+      break;
+    }
+  }
+  if (!culprit) {
+    for (const w of stopped) {
+      let p: WheelStartProbe | null | undefined = opts?.wheelStart;
+      if (!p || p.wheel !== w || p.handoverBeat !== T || p.roleId !== roleId)
+        p = probeWheelStart(level, plan, sim, roleId, T, w, opts?.budget ? { budget: opts.budget } : undefined);
+      if (!p) continue;
+      if (p.exhausted) exhausted = true;
+      const extra: HandoverCandidate[] = [];
+      const st = (at: WheelStartAt) => states[at.beat - 1]!.wheels[w]!;
+      if (p.start) {
+        const ws = st(p.start);
+        extra.push(
+          blank(
+            { entryIndex: -1, beat: p.start.beat, actor: p.start.actor, action: { type: 'start', wheel: w }, noop: false, tested: false, fixes: null, before: { kind: 'wheel', wheel: w, period: ws.period, phase: ws.phase, running: ws.running } },
+            { inserted: true, change: { kind: 'start' } },
+          ),
+        );
+      } else if (p.retune) {
+        const rt = p.retune;
+        const orig = plan.entries[rt.entryIndex]!.action as Extract<Action, { type: 'tune' }>;
+        const ws = states[rt.beat - 1]!.wheels[w]!;
+        extra.push(
+          blank(
+            { entryIndex: rt.entryIndex, beat: rt.beat, actor: rt.actor, action: { ...orig, period: rt.period, phase: rt.phase }, noop: false, tested: false, fixes: null, before: { kind: 'wheel', wheel: w, period: ws.period, phase: ws.phase, running: ws.running } },
+            { change: { kind: 'tune', period: rt.period, phase: rt.phase }, alsoStart: rt.start },
+          ),
+        );
+      }
+      for (const c of extra) {
+        cands.push(c);
+        if (tryCand(c) === 'culprit') {
+          culprit = c;
+          break;
+        }
+      }
+      if (culprit) break;
+    }
+  }
+  if (culprit) exhausted = false;
+  return {
+    roleId,
+    handoverBeat: T,
+    actorId,
+    devices,
+    candidates: cands,
+    culprit,
+    handoverOk: !!culprit,
+    residual,
+    residualExhausted,
+    sims,
+    judgedSims,
+    simBeats,
+    judgedBeats,
+    exhausted,
   };
 }

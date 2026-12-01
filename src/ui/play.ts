@@ -92,27 +92,29 @@ import {
   controlDisabled,
   controlFallback,
   diagDisplayOrder,
-  failPanelStale,
+  failPanelStaleReason,
   focusables,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
   intentSelectors,
   keyboardFocused,
   menuKeysText,
+  mergeStaleReason,
   overlayKeyAllowed,
   plannedStepSatisfied,
   repeatBlocked,
   rescueOrder,
   shortcutOf,
   spaceSteps,
-  STALE_PANEL_TEXT,
   stalePanelFocus,
+  stalePanelText,
   trapTarget,
   tutorialHoldsBeat,
   tutorialHoldText,
   tutorialReplayFrom,
   type ControlId,
   type FocusIntent,
+  type StaleReason,
   type FocusZone,
 } from './a11y';
 
@@ -167,8 +169,11 @@ export class PlayScreen {
   private failPanelBeat: number | null = null;
   /** 떠 있는 실패 원인 패널(카드·실패 박) — 계획이 바뀌거나 커서가 실패 박 아래로 가면 닫는다(G8-3) */
   private openFail: { card: HTMLElement; beat: number } | null = null;
-  /** 낡은 패널 닫기 예약(같은 조작의 다른 알림 뒤에 #sr-live 로 알리려고 마이크로태스크로 미룸). inPanel = 그때 초점이 패널 안이었나 */
-  private staleClose: { inPanel: boolean } | null = null;
+  /**
+   * 낡은 패널 닫기 예약(같은 조작의 다른 알림 뒤에 #sr-live 로 알리려고 마이크로태스크로 미룸). inPanel = 그때 초점이 패널 안이었나,
+   * reason = 닫는 까닭(계획 바뀜 'plan' / 되감기만 'rewind' — 9단계 H7, 같은 틱의 알림을 합침)
+   */
+  private staleClose: { inPanel: boolean; reason: StaleReason } | null = null;
   /** 다음 그리기에서 초점을 진행 조작 버튼으로(낡은 패널을 닫을 때 초점이 패널 안이었으면 — G8-3) */
   private focusControlNext = false;
   /** 사용자가 시작한 연속 재생인가(‘재생’·P·‘계속 보기’) — 박마다 안내 보류를 본다(G8-1). 검수 훅 play() 는 false */
@@ -2911,12 +2916,20 @@ export class PlayScreen {
   /**
    * 낡은 실패 패널 닫기(G8-3): 세션 알림(계획 바뀜·커서 이동)마다 본다. 계획이 바뀌었거나 커서가 실패 박 아래로 갔으면
    * 같은 조작의 다른 알림(예약 확인 등) 뒤에 닫고 알리도록 마이크로태스크로 미룬다. 초점이 패널 안이었는지는 지금 기억한다.
+   * 닫는 까닭(9단계 H7)도 기억한다: 계획이 바뀜('plan') / 계획은 그대로 커서만 실패 박 아래로 되감음('rewind') — 알림 문구가 다르다.
+   * 패널을 연 채 뒤 화면 '재생'·N 으로 진행하면 커서가 실패 박 이상이라 닫지 않고, 다음 실패에서 새 패널이 뜬다(의도 — 그대로).
    */
   private checkStalePanel(planChanged: boolean): void {
-    if (!this.openFailShown() || this.staleClose) return;
-    if (!failPanelStale(this.openFail!.beat, planChanged, this.session.cursor)) return;
+    if (!this.openFailShown()) return;
+    const reason = failPanelStaleReason(this.openFail!.beat, planChanged, this.session.cursor);
+    if (!reason) return;
+    // 이미 닫기가 예약돼 있으면(같은 조작의 다음 알림) 까닭만 합친다 — 계획이 한 번이라도 바뀌었으면 '계획이 바뀌어 …'
+    if (this.staleClose) {
+      this.staleClose.reason = mergeStaleReason(this.staleClose.reason, reason) ?? reason;
+      return;
+    }
     const ae = document.activeElement;
-    this.staleClose = { inPanel: !!ae && ae !== document.body && this.elOverlay.contains(ae) };
+    this.staleClose = { inPanel: !!ae && ae !== document.body && this.elOverlay.contains(ae), reason };
     queueMicrotask(() => this.closeStalePanel());
   }
 
@@ -2927,8 +2940,9 @@ export class PlayScreen {
     const ae = document.activeElement;
     const inPanel = q.inPanel || (!!ae && ae !== document.body && this.elOverlay.contains(ae));
     this.closeOverlay(false);
-    // 같은 조작의 예약 확인 뒤에 잇고, 곧이어 초점이 옮겨 간 후보의 상세 줄 알림에도 1.2초 동안 붙여 덮어쓰이지 않게
-    announce(STALE_PANEL_TEXT, { append: true, hold: 1200 });
+    // 같은 조작의 예약 확인 뒤에 잇고, 곧이어 초점이 옮겨 간 후보의 상세 줄 알림에도 1.2초 동안 붙여 덮어쓰이지 않게.
+    // 문구는 까닭에 따라(9단계 H7): 계획이 바뀌었으면 '계획이 바뀌어 …', 커서만 되감았으면 '되감아 …'
+    announce(stalePanelText(q.reason), { append: true, hold: 1200 });
     // 초점이 패널 안이었으면 '▶ 한 박'(쓸 수 없으면 대체 순서)으로 — 다음 그리기(조작 버튼 상태를 맞춘 뒤)에서. 뒤 화면이었으면 그 자리
     const s = this.session;
     if (stalePanelFocus(inPanel, controlDisabled({ cursor: s.cursor, total: s.total, playing: this.playing, loading: !!this.loading }))) {
@@ -2973,6 +2987,7 @@ export class PlayScreen {
     const L = this.level;
     const rep = s.report(beat);
     if (!rep) return;
+    const t0 = performance.now();
     this.failPanelBeat = beat;
     this.lastFailBeat = beat;
     this.guides = true;
@@ -3021,6 +3036,7 @@ export class PlayScreen {
     );
     this.overlay(card, false, 'step');
     this.openFail = { card, beat };
+    this.diagStats.openMs = performance.now() - t0;
     if (this.host.store.extras.sound) click('fail');
     this.invalidate(true);
   }
@@ -3031,6 +3047,12 @@ export class PlayScreen {
    */
   private diagCache = new Map<string, DiagLine[]>();
   private diagPlanKey = '';
+  /**
+   * 진단 계측(검수 훅 __game.diagStats — 9단계 H2 지연 측정 보조). calls = diagnoseFailure 를 실제로 부른 수, hits = 캐시 적중 수,
+   * ms·lastMs = 그 계산에 걸린 시간(합·마지막), openMs = 마지막 실패 패널을 만드는 데 걸린 시간(진단 포함, 그리기 제외).
+   * 시간은 표시·검수용으로만 재며 진단 입력·결과에는 쓰지 않는다(결정성 그대로).
+   */
+  readonly diagStats = { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, lastKey: '' };
 
   private diag(f: FailRecord): DiagLine[] {
     try {
@@ -3040,12 +3062,24 @@ export class PlayScreen {
         this.diagPlanKey = planKey;
         this.diagCache.clear();
       }
-      const reports = s.reports();
-      // 같은 계획이라도 판정한 박 수가 다르면(드묾) 다시 계산 — 진단이 받는 입력이 같을 때만 재사용
+      // 진단 입력은 그 실패 박까지의 판정으로 고정한다(9단계 H2): 처음 뜬 패널(판정 = 실패 박까지)과, '계속 보기' 뒤 다시 연 패널·
+      // 결과 창의 첫 실패 줄이 같은 입력·같은 캐시 키 — 진행한 박 수에 따라 다시 계산하거나 다른 문구를 내지 않는다
+      // (8단계 말뭉치 152 패널에서 전체 판정·실패 박까지 판정의 진단 줄은 모두 같았다 — 입력 고정은 앞으로의 진단 변경에도 결과를 묶어 둔다).
+      const all = s.reports();
+      const reports = all.length > f.beat ? all.slice(0, f.beat) : all;
       const key = `${reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}`;
       const hit = this.diagCache.get(key);
-      if (hit) return hit;
+      const st = this.diagStats;
+      st.lastKey = key;
+      if (hit) {
+        st.hits++;
+        return hit;
+      }
+      const t0 = performance.now();
       const lines = diagnoseFailure(this.level, f, { reports, struct: s.struct, plan: s.plan, issues: s.issues });
+      st.lastMs = performance.now() - t0;
+      st.ms += st.lastMs;
+      st.calls++;
       this.diagCache.set(key, lines);
       return lines;
     } catch {

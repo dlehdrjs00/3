@@ -257,7 +257,8 @@ describe('3단계: 새 규칙 표시', () => {
     const lines = diagnoseFailure(MAIN, f!, { reports: res.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
     const text = lines.map((l) => l.text).join('\n');
     expect(text).toContain('46박(턱 빈 박)에 턱 장치가 제자리를 지키지 못함');
-    expect(text).toMatch(/3박 막내: 턱 바퀴 주기 2·위상 0/);
+    // 9단계 H5: 잠금 뒤 걸쇠 유지 '움직임' 갈래도 반사실 지목 — 값 바꾸기 culprit(3박 조정 2·0 → 4·0)
+    expect(text).toMatch(/3박 막내: 턱 바퀴를 주기 2·위상 0으로 조정 — 조정을 주기 4·위상 0으로 바꾸면 10박\(○\) 턱 제자리가 통과함/);
     const fixLine = lines.find((l) => l.kind === 'fix');
     expect(fixLine?.beat).toBe(3);
     expect(fixLine?.actorId).toBe('maknae');
@@ -465,8 +466,9 @@ describe('4단계: 잠금 전 걸쇠 유지(hold) 실패 표시 — +4 만, POST
     const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
     const err = lines.find((l) => l.kind === 'cause' && /오차 \+4/.test(l.text))!;
     expect(err.text).toMatch(/턱 제자리 실패 \d+박\(빈 박에 움직임\)/);
-    const fx = lines.find((l) => l.kind === 'fix' && /빈 박\(○\)엔 멈춰/.test(l.text))!;
-    expect(fx.text).toContain('3박 막내가 맞춘 턱 바퀴(주기 2·위상 0)');
+    // 9단계 H5: 턱 걸쇠 유지 실패의 반사실 지목(값 바꾸기) — 3박 막내 조정을 4·0 으로[3박·막내]
+    const fx = lines.find((l) => l.kind === 'fix')!;
+    expect(fx.text).toContain('3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 0)');
     expect(fx.beat).toBe(3);
     expect(fx.actorId).toBe('maknae');
   });
@@ -521,9 +523,12 @@ describe('5단계 O-9: 교대 실패 꼬리의 가동 중인 장치(c 항목) �
     const f = full.outcome.failures.find((x) => x.reason === 'MISSED_BUS')!;
     const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
     const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
-    expect(fx.text).toContain(C_FIX);
+    // 9단계 H3: 일반 문구(C_FIX — 주기·위상·자리 확인) 대신 교대 실패 지목(blameHandover)으로 계산된 편집 — 예비 턱 부채(연결 안 됨)는 짚지 않음
+    expect(fx.text).not.toContain(C_FIX);
+    expect(fx.text).toContain('3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)');
     expect(fx.text).not.toContain('못·캠');
-    expect(fx.beat).toBe(7);
+    expect(fx.text).not.toContain('턱 부채');
+    expect(fx.beat).toBe(3);
     expect(fx.actorId).toBe('maknae');
   });
 
@@ -533,8 +538,9 @@ describe('5단계 O-9: 교대 실패 꼬리의 가동 중인 장치(c 항목) �
     const f = full.outcome.failures.find((x) => x.reason === 'MISSED_BUS')!;
     const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
     const fx = lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
-    expect(fx.text).toContain(C_FIX);
-    expect(fx.beat).toBe(7);
+    // 9단계 H3: 저장 대조군 main-wrong-phase 도 계산된 편집 '3박 조정을 주기 4·위상 0으로 바꾸기' [3박·막내]
+    expect(fx.text).toContain('3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 4·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)');
+    expect([fx.beat, fx.actorId]).toEqual([3, 'maknae']);
   });
 });
 
@@ -587,7 +593,7 @@ describe('5단계 O-12: 잠금 뒤 빈 박 hold 실패를 CueCheck.moved 로 나
     expect(fx).toMatchObject({ beat: 30, actorId: 'dul' });
   });
 
-  it('moved=true(main-double-yawn 46박): 예전 문구 유지 — "엉뚱한 박에 움직임" + 3박 막내 바퀴 주기', () => {
+  it('moved=true(main-double-yawn 46박): "엉뚱한 박에 움직임" + 3박 막내 조정(9단계 H5 — 반사실 값 바꾸기 culprit)', () => {
     const p = solPlan('main-double-yawn');
     const full = simulate(MAIN, p);
     const f = full.outcome.failures.find((x) => x.reason === 'POST_EXIT_CUE')!;
@@ -596,7 +602,7 @@ describe('5단계 O-12: 잠금 뒤 빈 박 hold 실패를 CueCheck.moved 로 나
     const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct: simulate(MAIN, p, { judge: false }), plan: p, issues: planIssues(MAIN, p) });
     expect(lines[0]!.text).toContain('엉뚱한 박에 움직임');
     expect(lines[0]!.text).not.toContain('멈춰 있음');
-    expect(lines.some((l) => l.kind === 'cause' && l.beat === 3 && l.actorId === 'maknae' && /턱 바퀴 주기 2·위상 0/.test(l.text))).toBe(true);
+    expect(lines.some((l) => l.kind === 'cause' && l.beat === 3 && l.actorId === 'maknae' && /턱 바퀴를 주기 2·위상 0으로 조정/.test(l.text))).toBe(true);
     expect(errorCauses(MAIN, full.reports[f.beat - 1]!).some((w) => w.endsWith(': 빈 박에 움직임'))).toBe(true);
   });
 

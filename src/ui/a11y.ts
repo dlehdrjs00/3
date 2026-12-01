@@ -342,15 +342,43 @@ export function overlayKeyAllowed(key: string, modal: boolean): boolean {
   return !modal && key === 'Backspace';
 }
 
-/** 낡은 실패 패널을 닫을 때 #sr-live 문구(G8-3) */
-export const STALE_PANEL_TEXT = '계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인';
+/** 낡은 실패 패널을 닫을 때 #sr-live 문구(G8-3) — 계획이 바뀐 경우(예약·🗑 삭제·수정·복원·불러오기, 그 때문에 되감긴 경우 포함) */
+export const STALE_PANEL_PLAN_TEXT = '계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인';
+/** 낡은 실패 패널을 닫을 때 #sr-live 문구(9단계 H7) — 계획은 그대로이고 커서만 실패 박 아래로 되감은 경우(뒤 화면 '⏮ 되감기'·Backspace) */
+export const STALE_PANEL_REWIND_TEXT = '되감아 실패 원인 창을 닫음 — 다시 진행해 확인';
+
+/** 실패 원인 패널이 낡은 까닭(9단계 H7): 계획이 바뀜 / 계획은 그대로 커서만 실패 박 아래로 되감음 */
+export type StaleReason = 'plan' | 'rewind';
+
+/**
+ * 실패 원인 패널이 왜 낡았나(G8-3, 9단계 H7): 패널이 떠 있고(panelBeat ≠ null) 계획이 바뀌었으면 'plan'(커서가 함께 되감겼어도),
+ * 계획은 그대로이고 커서만 패널의 실패 박 아래로 갔으면 'rewind', 커서가 실패 박 이상이고 계획이 그대로면 null(유지).
+ */
+export function failPanelStaleReason(panelBeat: number | null, planChanged: boolean, cursor: number): StaleReason | null {
+  if (panelBeat === null) return null;
+  if (planChanged) return 'plan';
+  return cursor < panelBeat ? 'rewind' : null;
+}
 
 /**
  * 실패 원인 패널이 낡았나(G8-3): 패널이 떠 있고(panelBeat ≠ null) 계획이 바뀌었거나(예약·삭제·수정·복원·불러오기)
  * 커서가 패널의 실패 박 아래로 갔으면(되감기·계획 수정으로 되감김) true — 패널을 닫는다. 커서가 실패 박 이상이고 계획이 그대로면 유지.
  */
 export function failPanelStale(panelBeat: number | null, planChanged: boolean, cursor: number): boolean {
-  return panelBeat !== null && (planChanged || cursor < panelBeat);
+  return failPanelStaleReason(panelBeat, planChanged, cursor) !== null;
+}
+
+/**
+ * 한 조작에서 세션 알림이 여러 번 와 닫기 예약이 이미 있을 때(예: 커서 알림 뒤 같은 틱의 계획 알림) 까닭 합치기 —
+ * 계획이 한 번이라도 바뀌었으면 'plan'(되감기 문구가 계획 변경을 가리지 않게), 아니면 있는 쪽.
+ */
+export function mergeStaleReason(a: StaleReason | null, b: StaleReason | null): StaleReason | null {
+  return a === 'plan' || b === 'plan' ? 'plan' : (a ?? b);
+}
+
+/** 낡은 패널을 닫을 때 #sr-live 문구(9단계 H7): 계획이 바뀌었으면 STALE_PANEL_PLAN_TEXT, 되감기만이면 STALE_PANEL_REWIND_TEXT */
+export function stalePanelText(reason: StaleReason): string {
+  return reason === 'plan' ? STALE_PANEL_PLAN_TEXT : STALE_PANEL_REWIND_TEXT;
 }
 
 /**
