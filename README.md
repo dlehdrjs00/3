@@ -107,7 +107,7 @@ npm run test:lan         # 루프백이 아닌 주소(이 컴퓨터의 LAN IPv4)
 | `docs/device-matrix.md` | Android Chrome·iPad Safari 세로/가로: 실기기 / 에뮬레이션 / 미검증 구분, 에뮬레이션 결과 요약, 사람이 채우는 실기기 점검표(R0~R11)와 점검 순서 |
 | `docs/real-device-guide.md` | 사용자 컴퓨터에서 서버를 켜고 휴대폰·태블릿으로 접속하는 안내(준비물·시작 안내 읽는 법·문제 해결·보안·기록 방법). 작업 환경에서 실기기 접속은 확인하지 못함 |
 | `docs/real-device-run-log.md` | 실기기 검증 전 실행 경로 기록: 깨끗한 클론에서 README 절차 재현, 서버 시작 안내 개선, 비루프백 주소 3인 완주(Chromium 에뮬레이션) |
-| `docs/build-verification.md` | 최종 빌드 검증 기록(커밋·환경·명령·결과) — 통합 책임자 작성 예정 |
+| `docs/build-verification.md` | 최종 빌드 검증 기록(커밋·환경·명령·결과, 수행하지 못한 검증) |
 | `docs/playtest-report-sample.md` | `npm run playtest:report` 보고서 샘플 — 가짜 시계 자동 진행 결과이며 사람 플레이 기록이 아님 |
 | `docs/sim-report.md` | E6 시뮬레이션 보고서(정책별 승률·보류율·사실 정확도) |
 | `docs/content-review.md` | 사건 카드 검토표(질문·사실표·변형·제약·연타 덫) |

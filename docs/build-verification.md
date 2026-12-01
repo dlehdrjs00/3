@@ -40,7 +40,7 @@
 | 4 | `npm run validate:content` | 사건 3개 모두 통과 | — | 데이터 검증 |
 | 5 | `npm run sim` | E6 1,000판 **합격**(모든 검사 0, 거절 명령 0/22,425) | 4.9초 | 규칙·자동화(봇끼리 비교, 균형 근거 아님) |
 | 6 | `npm run shots` | 스크린샷 68장 실패 0, 키보드 스모크 통과, UX 점검 46/46 | 1분 54초 | Chromium 에뮬레이션 |
-| 7 | `node tests/e2e/full-round.mjs --no-build` | **87/87**, 스크린샷 70장 | 382초 | 실서버(루프백) + Chromium 에뮬레이션 |
+| 7 | `node tests/e2e/full-round.mjs --no-build` | **87/87**, 스크린샷 70장 | 381초 | 실서버(루프백) + Chromium 에뮬레이션 |
 | 8 | `node tests/e2e/layouts.mjs --no-build` | **12/12**, 스크린샷 30장 | 190초 | 실서버(루프백) + Chromium 에뮬레이션 |
 | 9 | `npm run test:device` (`tests/e2e/device-checks.mjs`) | **48/48** — D1 조합 중 Enter·[제출] 탭 미전송, D2 15·16자(앞뒤 공백 포함), D3 화면 키보드, D4 회전, D5 잠금·앱 전환·끊김 복귀, D6 마감·유예 비재시작 | 463초 | 실서버 + Chromium 에뮬레이션(끊김은 TCP 중계로 흉내) |
 | 10 | `npm run test:lan` (`tests/e2e/lan-path.mjs`) | **35/35** — 비루프백 주소(IP 한도·Origin 검사 적용 경로)로 3인 한 판 완주 | 193초 | 실서버 + Chromium 에뮬레이션(컨테이너 내부 주소) |
