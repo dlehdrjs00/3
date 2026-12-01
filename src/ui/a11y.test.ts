@@ -3,8 +3,9 @@
  * 리허설 1 안내 박 진행 보류 판정·문구, 타임라인 배우 칸 오차(△) 문구, 퇴장 칸 '출구 출구' 중복 제거, 실패 원인 줄 표시 순서(O-16).
  */
 import { describe, expect, it } from 'vitest';
-import { cellLabel, simulate } from '../core';
+import { cellLabel, planIssues, simulate, type Plan } from '../core';
 import { getLevel, SOLUTIONS } from '../levels';
+import { LATENCY9_CASES, blamePlan } from '../../tests/fixtures/blamePlans';
 import {
   ACTOR_KEY_TEXT,
   actionTargetCell,
@@ -12,11 +13,17 @@ import {
   autoPassNote,
   cellErrorText,
   controlDisabled,
+  DIAG_FILL_FALLBACK_MS,
+  DIAG_PENDING_TEXT,
   diagDisplayOrder,
+  diagReadyText,
+  diagSettled,
+  type DiagSlotLike,
   ENTRY_KEY_TEXT,
   exitDesc,
   failPanelStale,
   failPanelStaleReason,
+  fillFocusMove,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
   menuKeysText,
@@ -37,7 +44,7 @@ import {
   tutorialReplayFrom,
   type TutStepLike,
 } from './a11y';
-import { errorCauses } from './diagnose';
+import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 
 describe('E3-1 진행 키 자동 반복(e.repeat) 무시', () => {
   it('N·ㅜ·조합 중 KeyN·Space·P·ㅔ·Backspace·숫자 키의 반복은 막는다', () => {
@@ -458,5 +465,135 @@ describe('G8-4 안내 다시 보기: 0박 되감기·이미 만족한 예약 단
     expect(autoPassNote([2])).toBe('2단계는 이미 예약돼 넘김');
     expect(autoPassNote([4, 5])).toBe('4·5단계는 이미 예약돼 넘김');
     expect(autoPassNote([])).toBe('');
+  });
+});
+
+describe('10단계 J7 실패 패널 먼저 표시·줄 나중 채움(초점·알림 판단)', () => {
+  const P = (): DiagSlotLike => ({ pending: true, lines: 0, buttons: 0 });
+  const R = (lines: number, buttons: number): DiagSlotLike => ({ pending: false, lines, buttons });
+
+  it('대기 줄 문구·예비 시각', () => {
+    expect(DIAG_PENDING_TEXT).toBe('원인 계산 중…');
+    // rAF 가 멈춘 탭에서만 쓰는 예비 — 보이는 탭의 한 프레임(16ms)보다 길고, 사람이 기다림을 느끼기 전(1초 미만)
+    expect(DIAG_FILL_FALLBACK_MS).toBeGreaterThan(16);
+    expect(DIAG_FILL_FALLBACK_MS).toBeLessThan(1000);
+  });
+
+  it('diagSettled: 첫 대기 항목 앞까지만 정해짐 — 첫 버튼·첫 줄', () => {
+    // 모두 대기: 아직 모름(초점은 패널 자체, 채운 뒤 알림)
+    expect(diagSettled([P()])).toEqual({ button: null, line: null });
+    expect(diagSettled([P(), P()])).toEqual({ button: null, line: null });
+    // 앞 항목이 캐시로 바로 채워졌고 버튼이 있음 → 첫 버튼·첫 줄 모두 정해짐(뒤 항목은 그 뒤에 붙음)
+    expect(diagSettled([R(3, 2), P()])).toEqual({ button: 0, line: 0 });
+    // 앞 항목 줄은 있지만 버튼이 없음 → 첫 줄은 정해졌고 첫 버튼은 뒤 대기 항목에 있을 수 있어 모름
+    expect(diagSettled([R(1, 0), P()])).toEqual({ button: null, line: 0 });
+    // 앞 항목이 줄 없음 → 둘 다 뒤 항목에 달림
+    expect(diagSettled([R(0, 0), P()])).toEqual({ button: null, line: null });
+    // 모두 채움: 첫 버튼·첫 줄이 있는 항목, 없으면 아래 버튼 줄('row')·줄 없음('none')
+    expect(diagSettled([R(0, 0), R(2, 1)])).toEqual({ button: 1, line: 1 });
+    expect(diagSettled([R(2, 0), R(2, 1)])).toEqual({ button: 1, line: 0 });
+    expect(diagSettled([R(0, 0), R(0, 0)])).toEqual({ button: 'row', line: 'none' });
+    expect(diagSettled([R(1, 0)])).toEqual({ button: 'row', line: 0 });
+    expect(diagSettled([])).toEqual({ button: 'row', line: 'none' });
+  });
+
+  it('앞 항목부터 채우는 모든 경우(항목 1~3개 × 줄 없음/버튼 없는 줄/버튼 있는 줄 × 캐시 여부): 한 번 정해진 것은 바뀌지 않고, 끝 값은 다 채운 DOM 의 첫 버튼·첫 줄', () => {
+    const kinds: Array<[number, number]> = [
+      [0, 0],
+      [1, 0],
+      [2, 1],
+    ];
+    let n = 0;
+    for (let len = 1; len <= 3; len++) {
+      const combos: Array<Array<[number, number]>> = [[]];
+      for (let i = 0; i < len; i++) for (const c of combos.splice(0)) for (const k of kinds) combos.push([...c, k]);
+      for (const combo of combos) {
+        // 캐시 적중(바로 채움) 여부: 앞에서부터 k 개가 적중(나머지 대기)인 모든 경우 — showFailure 는 항목마다 캐시를 보지만 실제로는 앞 실패가 먼저 계산된다
+        for (let cached = 0; cached <= len; cached++) {
+          n++;
+          const slots: DiagSlotLike[] = combo.map(([l, b], i) => (i < cached ? R(l, b) : P()));
+          const want = diagSettled(combo.map(([l, b]) => R(l, b)));
+          // DOM 의 첫 버튼(진단 버튼이 없으면 아래 버튼 줄)·첫 줄 — showFailure·fillDiag 의 card.querySelector('button') 과 같은 규칙
+          const firstBtn = combo.findIndex(([, b]) => b > 0);
+          const firstLine = combo.findIndex(([l]) => l > 0);
+          expect(want).toEqual({ button: firstBtn < 0 ? 'row' : firstBtn, line: firstLine < 0 ? 'none' : firstLine });
+          let seen = diagSettled(slots);
+          const shellLine = seen.line;
+          let announced = 0;
+          for (let i = cached; i < len; i++) {
+            slots[i] = R(combo[i]![0], combo[i]![1]);
+            const now = diagSettled(slots);
+            // 정해진 값은 바뀌지 않음(초점을 두 번 옮기거나 다른 줄을 알리지 않음)
+            if (seen.button !== null) expect(now.button).toBe(seen.button);
+            if (seen.line !== null) expect(now.line).toBe(seen.line);
+            // 알림: 패널을 열 때 첫 줄이 대기였으면 첫 줄이 정해지는 순간 한 번(줄이 있을 때만)
+            if (shellLine === null && seen.line === null && typeof now.line === 'number') announced++;
+            seen = now;
+          }
+          expect(seen).toEqual(want);
+          expect(announced).toBe(shellLine === null && typeof want.line === 'number' ? 1 : 0);
+        }
+      }
+    }
+    expect(n).toBe(3 * 2 + 9 * 3 + 27 * 4);
+  });
+
+  it('fillFocusMove: 초점이 그대로 패널 자체이고 첫 버튼이 정해졌을 때만 옮긴다(사용자가 옮겼으면 그대로)', () => {
+    expect(fillFocusMove(true, 0)).toBe(true);
+    expect(fillFocusMove(true, 2)).toBe(true);
+    expect(fillFocusMove(true, 'row')).toBe(true);
+    expect(fillFocusMove(true, null)).toBe(false);
+    for (const b of [0, 1, 'row', null] as const) expect(fillFocusMove(false, b)).toBe(false);
+  });
+
+  it('diagReadyText: 그 항목의 첫 표시 줄(첫 고칠 것, 없으면 첫 원인)', () => {
+    const c = (text: string) => ({ kind: 'cause' as const, text });
+    const f = (text: string) => ({ kind: 'fix' as const, text });
+    expect(diagReadyText([c('원인 A'), f('고칠 B'), c('원인 C'), f('고칠 D')])).toBe('고칠 것: 고칠 B');
+    expect(diagReadyText([c('원인 A'), c('원인 C')])).toBe('원인: 원인 A');
+    expect(diagReadyText([f('고칠 B')])).toBe('고칠 것: 고칠 B');
+    expect(diagReadyText([])).toBe('');
+  });
+
+  /** 실패 하나의 진단(play.ts diagInput 과 같은 입력 — 실패 박까지의 판정) */
+  const MAIN = getLevel('main');
+  const diagOf = (plan: Plan, reportsTo?: number) => {
+    const full = simulate(MAIN, plan);
+    const struct = simulate(MAIN, plan, { judge: false });
+    const issues = planIssues(MAIN, plan);
+    const run = (fi: number) => {
+      const f = full.outcome.failures.filter((x) => x.beat === full.outcome.failures[0]!.beat)[fi]!;
+      const reports = full.reports.slice(0, reportsTo ?? f.beat);
+      return diagnoseFailure(MAIN, f, { reports, struct, plan, issues });
+    };
+    return { full, run };
+  };
+  const strOf = (ls: DiagLine[]) => ls.map((l) => `${l.kind}|${l.beat}|${l.actorId}|${l.text}`).join('\n');
+
+  it('줄을 미뤄 채워도 같은 줄: 그 사이 몇 박 더 진행했어도(입력 = 실패 박까지 판정) 같고, 첫 고칠 것 알림 = DOM 첫 줄', () => {
+    const plan = SOLUTIONS.find((x) => x.id === 'main-late-maknae')!.plan;
+    const { full, run } = diagOf(plan);
+    const F = full.outcome.failures[0]!.beat;
+    const now = run(0);
+    const later = diagOf(plan, Math.min(full.reports.length, F + 5)).run(0);
+    expect(strOf(later)).toBe(strOf(now));
+    expect(now.length).toBeGreaterThan(0);
+    const lead = now.find((l) => l.kind === 'fix');
+    expect(diagReadyText(now)).toBe(lead ? `고칠 것: ${lead.text}` : `원인: ${now[0]!.text}`);
+    // DOM 첫 줄(diagDisplayOrder 첫 번째)과 같은 줄을 알린다
+    expect(diagReadyText(now)).toContain(now[diagDisplayOrder(now.map((l) => l.kind))[0]!]!.text);
+  });
+
+  it('실패 2개 패널(case174 45박): 앞 항목부터 채운 결과 = 뒤 항목만 먼저 계산한 결과(패널 공유 예산 순서가 같아 채우는 때·순서와 무관)', () => {
+    const c = LATENCY9_CASES.find((x) => x.id === 'case174')!;
+    const plan = blamePlan(c.items);
+    const { full, run } = diagOf(plan);
+    const fs = full.outcome.failures.filter((x) => x.beat === c.failBeat);
+    expect(fs.length).toBe(2);
+    const second0 = strOf(run(1)); // 뒤 항목 먼저(앞 항목은 그 안에서 같은 예산 순서로 먼저 진단됨)
+    const first = strOf(run(0));
+    const second1 = strOf(run(1)); // 앞 항목부터(fillDiag 순서)
+    expect(second1).toBe(second0);
+    expect(strOf(run(0))).toBe(first);
   });
 });

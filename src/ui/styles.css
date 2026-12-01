@@ -2533,3 +2533,14 @@ h2[tabindex='-1']:focus {
 .diag.fix.lead .dtext {
   font-weight: 600;
 }
+
+/* 10단계 J7(O-39·O-44): 실패 원인 패널은 먼저 뜨고, 원인·고칠 것 줄은 다음 작업에서 채운다 — 그 사이 줄 자리(aria-busy="true")의 '원인 계산 중…' */
+.diag-wait {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+/* 줄을 채우기 전 초점은 패널 자체(alertdialog, tabindex=-1 — 조작 요소 아님)라 테두리를 그리지 않는다. 채우면 첫 버튼으로 옮긴다 */
+.fail-card[tabindex='-1']:focus {
+  outline: none;
+}

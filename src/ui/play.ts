@@ -91,8 +91,13 @@ import {
   actorSelectText,
   controlDisabled,
   controlFallback,
+  DIAG_FILL_FALLBACK_MS,
+  DIAG_PENDING_TEXT,
   diagDisplayOrder,
+  diagReadyText,
+  diagSettled,
   failPanelStaleReason,
+  fillFocusMove,
   focusables,
   HOLD_BUTTON_TITLE,
   holdStopsPlay,
@@ -113,6 +118,7 @@ import {
   tutorialHoldText,
   tutorialReplayFrom,
   type ControlId,
+  type DiagSlotLike,
   type FocusIntent,
   type StaleReason,
   type FocusZone,
@@ -140,6 +146,27 @@ interface DragState {
   action: { actorId: ActorId; action: Action } | null;
   reason: string | null;
   fromCanvas: boolean;
+}
+
+/** 실패 패널 항목 하나의 진단 줄 자리(10단계 J7): lines = 채운 줄(null = 대기), list = 대기 중인 '원인 계산 중…' 목록(채우면 줄 목록이 됨) */
+interface DiagSlot {
+  f: FailRecord;
+  lines: DiagLine[] | null;
+  list: HTMLElement | null;
+}
+
+/** 실패 패널 줄 채우기 예약(10단계 J7) — 패널(card) 하나에 하나 */
+interface DiagFill {
+  card: HTMLElement;
+  slots: DiagSlot[];
+  /** 클릭(박 진행 시작) 시각 — fillMs 계측 */
+  t0: number;
+  /** 패널을 띄울 때의 계획 — 바뀌었으면(낡은 패널 — 곧 닫힘) 채우지 않는다 */
+  planKey: string;
+  /** 채운 뒤 첫 줄을 #sr-live 로 한 번 알릴까(패널을 열 때 첫 줄이 대기였음) */
+  announce: boolean;
+  raf: number;
+  timer: number;
 }
 
 const SUB_MS = 260; // 1× 에서 서브포즈 하나의 표시 시간(박당 약 1초)
@@ -174,6 +201,13 @@ export class PlayScreen {
    * reason = 닫는 까닭(계획 바뀜 'plan' / 되감기만 'rewind' — 9단계 H7, 같은 틱의 알림을 합침)
    */
   private staleClose: { inPanel: boolean; reason: StaleReason } | null = null;
+  /**
+   * 실패 패널 줄 채우기 예약(10단계 J7, O-39·O-44): showFailure 가 머리·실패 사실·버튼 줄을 먼저 그리고, 진단 캐시에 없는 항목의
+   * 진단 줄 자리에는 '원인 계산 중…'(aria-busy="true")을 둔다. 화면이 한 번 그려진 뒤(rAF → 다음 작업) 한 작업에서 앞 항목부터
+   * diagnoseFailure 로 채운다. 패널이 닫히거나(closeOverlay — Esc·'⏮ 직전 박'·'계속 보기'·[N박 보기]·낡은 패널 닫기) 다른 창·새 패널로
+   * 바뀌면(overlay — 복원·다음 실패) 취소해 낡은 결과를 다른 패널에 넣지 않는다(cancelDiagFill).
+   */
+  private diagFill: DiagFill | null = null;
   /** 다음 그리기에서 초점을 진행 조작 버튼으로(낡은 패널을 닫을 때 초점이 패널 안이었으면 — G8-3) */
   private focusControlNext = false;
   /** 사용자가 시작한 연속 재생인가(‘재생’·P·‘계속 보기’) — 박마다 안내 보류를 본다(G8-1). 검수 훅 play() 는 false */
@@ -711,6 +745,7 @@ export class PlayScreen {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelDiagFill();
     this.pause();
     this.ro?.disconnect();
     this.fitRo?.disconnect();
@@ -2111,11 +2146,13 @@ export class PlayScreen {
   step(): BeatReport | null {
     if (this.loading) return null;
     if (this.playing) return null;
+    // 클릭(박 진행 시작) 시각 — 실패 패널 계측(diagStats.shellMs·fillMs)의 기준. 표시·검수용으로만 잼(진단 입력 아님)
+    const t0 = performance.now();
     this.inspect = null;
     this.ensureScreenVisible();
     const rep = this.session.step();
     if (!rep) return null;
-    this.afterBeat(rep, false);
+    this.afterBeat(rep, false, t0);
     if (!this.reduceMotion) void this.animateBeat(this.session.cursor, ++this.playToken, 70);
     return rep;
   }
@@ -2191,9 +2228,10 @@ export class PlayScreen {
         if (!ok) return;
       } else if (!(await this.delay((SUB_MS * 4) / this.speed, token))) return;
       if (token !== this.playToken) return;
+      const t0 = performance.now();
       const rep = s.step();
       if (!rep) break;
-      if (this.afterBeat(rep, true)) return;
+      if (this.afterBeat(rep, true, t0)) return;
       // 박 진행 단계(3/7·6/7)에서 시작한 재생이 다음 '다음'·직접 예약 단계로 넘어갔으면 멈추고 보류 힌트(G8-1)
       if (token === this.playToken && holdStopsPlay(this.userRun, !!this.tutorial?.active, this.tutorial?.step)) {
         this.pause();
@@ -2219,8 +2257,8 @@ export class PlayScreen {
     announce(beatAnnouncement(this.level, rep, (f) => failLabel(this.level, f.reason)));
   }
 
-  /** 박 끝 처리: 실패면 멈춤·원인 패널, 끝이면 결과. 멈췄으면 true */
-  private afterBeat(rep: BeatReport, playing: boolean): boolean {
+  /** 박 끝 처리: 실패면 멈춤·원인 패널, 끝이면 결과. 멈췄으면 true. t0 = 그 박 진행을 시작한 시각(실패 패널 계측) */
+  private afterBeat(rep: BeatReport, playing: boolean, t0?: number): boolean {
     if (this.host.store.extras.sound) click(rep.failures.length ? 'fail' : rep.errorAdded || rep.exposureAdded ? 'accent' : 'beat');
     this.announceBeat(rep, playing);
     this.tutorial?.onBeat(this.session.cursor);
@@ -2231,7 +2269,7 @@ export class PlayScreen {
         this.playToken++;
         this.anim = null;
       }
-      this.showFailure(rep.beat);
+      this.showFailure(rep.beat, t0);
       return true;
     }
     if (this.session.cursor >= this.session.total && !this.resultShown) {
@@ -2842,6 +2880,8 @@ export class PlayScreen {
     // 비모달 실패 원인 패널을 연 채 Tab 으로 뒤 화면에 나가 있었으면(E3-2) 닫아도 초점을 그 자리에 둔다
     const ae = document.activeElement as HTMLElement | null;
     const outside = !!ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
+    // 실패 패널의 남은 줄 채우기 취소(10단계 J7) — 닫힌 패널의 결과를 계산하지도, 다른 패널에 넣지도 않는다
+    this.cancelDiagFill();
     clear(this.elOverlay);
     // inert 는 반드시 먼저 푼다 — 남으면 뒤 화면 전체가 막히고, 초점을 되돌릴 버튼도 inert 라 초점이 BODY 로 떨어진다
     this.setBackgroundInert(false);
@@ -2865,8 +2905,9 @@ export class PlayScreen {
    * 비모달(실패 원인 패널 — role=alertdialog, aria-modal 없음, 7단계 E3-2): 뒤 화면을 그대로 두고 Tab 도 가두지 않는다.
    * 둘 다 여는 순간 초점은 창 안 첫 버튼, Esc 로 닫으며, 닫으면 연 요소로 초점을 되돌린다(뒤 화면에 나가 있었으면 그 자리).
    * fallback: 연 요소가 없을 때(자동으로 뜬 창) 초점을 돌려줄 곳 — 'skip'(맨 앞 건너뛰기) / 'step'(한 박·재생·되감기)
+   * focusEl: 여는 순간 초점을 둘 곳(10단계 J7 — 줄을 채우기 전 실패 패널은 첫 버튼을 아직 몰라 패널 자체). 없으면 창 안 첫 버튼
    */
-  private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip'): void {
+  private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip', focusEl?: HTMLElement): void {
     const ae = document.activeElement as HTMLElement | null;
     const opener = ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
     // 창이 없을 때, 또는 비모달 실패 패널이 떠 있는 동안 뒤 화면의 버튼(예: 메뉴)으로 새 창을 열면 그 버튼이 '연 요소'.
@@ -2874,6 +2915,8 @@ export class PlayScreen {
     if (!this.elOverlay.firstChild || !this.overlayReturn || opener) {
       this.overlayReturn = { el: opener, testid: opener?.getAttribute('data-testid') ?? null, fallback };
     }
+    // 떠 있던 실패 패널의 남은 줄 채우기 취소(10단계 J7 — 복원 창·새 실패 패널로 바뀜)
+    this.cancelDiagFill();
     clear(this.elOverlay);
     this.openFail = null;
     this.placeOverlayHost(modal);
@@ -2890,7 +2933,7 @@ export class PlayScreen {
       });
     }
     this.elOverlay.appendChild(wrap);
-    const f = card.querySelector<HTMLElement>('button, textarea, input');
+    const f = focusEl ?? card.querySelector<HTMLElement>('button, textarea, input');
     (f ?? card).focus({ preventScroll: true });
   }
 
@@ -2982,18 +3025,33 @@ export class PlayScreen {
     (to < 0 ? card : list[to]!).focus({ preventScroll: true });
   }
 
-  showFailure(beat: number): void {
+  /**
+   * 실패 원인 패널(10단계 J7, O-39·O-44 — 패널 먼저, 원인·고칠 것 줄은 다음 작업에서).
+   * 머리·실패 사실(✕ 사유·배우·부위·박·메시지)·버튼 줄을 바로 그린다. 진단 캐시에 있는 항목은 그 자리에서 줄을 채우고(다시 열기·결과 창 뒤),
+   * 없는 항목의 줄 자리에는 '원인 계산 중…'(목록 aria-busy="true")을 둔 뒤 화면이 한 번 그려지면(rAF → 다음 작업) 앞 항목부터 채운다(fillDiag).
+   * 채운 뒤 DOM 은 9단계와 같다(문구·순서·버튼·data-testid·lead 클래스 — 다른 것은 채운 목록의 aria-busy="false" 뿐).
+   * 초점: 첫 버튼(지금 규칙)이 정해져 있으면 그 버튼, 아직 대기 항목 뒤라 모르면 패널 자체(alertdialog — Enter·Space 가 아무것도 누르지 않음)에
+   * 두고, 채워져 첫 버튼이 정해질 때 초점이 그대로 패널 자체면 그 버튼으로(a11y.ts diagSettled·fillFocusMove).
+   * tClick = 클릭(박 진행 시작) 시각 — 계측(diagStats.shellMs·fillMs)만.
+   */
+  showFailure(beat: number, tClick?: number): void {
     const s = this.session;
     const L = this.level;
     const rep = s.report(beat);
     if (!rep) return;
     const t0 = performance.now();
+    const tc = tClick !== undefined && tClick <= t0 ? tClick : t0;
     this.failPanelBeat = beat;
     this.lastFailBeat = beat;
     this.guides = true;
     this.inspect = { beat, q: this.worstQ(rep) };
+    const slots: DiagSlot[] = [];
     const items = rep.failures.map((f) => {
       const an = f.actorId ? L.actors.find((a) => a.id === f.actorId) : null;
+      // 캐시 적중이면 바로 채우고(9단계와 같은 DOM), 아니면 '원인 계산 중…' 자리
+      const slot: DiagSlot = { f, lines: this.diagCached(f) ? this.diag(f) : null, list: null };
+      if (!slot.lines) slot.list = this.diagPendingList();
+      slots.push(slot);
       return h(
         'li',
         null,
@@ -3005,7 +3063,7 @@ export class PlayScreen {
           h('span', null, ` · ${an ? an.name + ' · ' : ''}${f.roleId ? roleName(L, f.roleId) + ' · ' : ''}${f.beat}박 ${clockLabel(L, f.beat)}`),
         ),
         h('div', { class: 'msg' }, f.message),
-        this.diagList(f),
+        slot.lines ? this.diagListOf(slot.lines) : slot.list,
       );
     });
     const rw = h('button', { class: 'btn', type: 'button', 'data-testid': 'btn-fail-rewind' }, '⏮ 직전 박');
@@ -3034,11 +3092,98 @@ export class PlayScreen {
       h('p', { class: 'muted small' }, '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.'),
       h('div', { class: 'row' }, rw, rs, cont),
     );
-    this.overlay(card, false, 'step');
+    const settled = diagSettled(slots.map((x) => this.slotLike(x)));
+    this.overlay(card, false, 'step', settled.button === null ? card : undefined);
     this.openFail = { card, beat };
-    this.diagStats.openMs = performance.now() - t0;
+    const st = this.diagStats;
+    const now = performance.now();
+    st.openMs = now - t0;
+    st.shellMs = now - tc;
+    st.deferred = slots.filter((x) => !x.lines).length;
+    st.fillMs = st.deferred ? null : st.shellMs;
     if (this.host.store.extras.sound) click('fail');
     this.invalidate(true);
+    if (st.deferred) this.startDiagFill(card, slots, tc, settled.line === null);
+  }
+
+  /** 줄 채우기 판단용 자리 모양(a11y.ts diagSettled) — 버튼 수는 diagListOf 가 [N박 보기]를 만드는 규칙과 같다 */
+  private slotLike(x: DiagSlot): DiagSlotLike {
+    if (!x.lines) return { pending: true, lines: 0, buttons: 0 };
+    const T = this.level.totalBeats;
+    return { pending: false, lines: x.lines.length, buttons: x.lines.filter((d) => d.beat !== null && d.beat >= 1 && d.beat <= T).length };
+  }
+
+  /** 줄 자리의 대기 목록: '원인 계산 중…' 한 줄, aria-busy="true" — 채우면 같은 목록이 원인·고칠 것 줄이 된다(줄이 없으면 빠짐) */
+  private diagPendingList(): HTMLElement {
+    return h(
+      'ul',
+      { class: 'diag-list', 'data-testid': 'diag-list', 'aria-busy': 'true' },
+      h('li', { class: 'diag-wait', 'data-testid': 'diag-pending' }, DIAG_PENDING_TEXT),
+    );
+  }
+
+  /** 줄 채우기 시작: 이번 그리기(패널 껍데기가 보이는 프레임) 뒤 다음 작업에서. rAF 가 멈춘 탭이면 예비 타이머로 */
+  private startDiagFill(card: HTMLElement, slots: DiagSlot[], t0: number, announceFirst: boolean): void {
+    this.cancelDiagFill();
+    const fill: DiagFill = { card, slots, t0, planKey: JSON.stringify(this.session.plan.entries), announce: announceFirst, raf: 0, timer: 0 };
+    this.diagFill = fill;
+    const afterFrame = () => {
+      if (this.diagFill !== fill) return;
+      if (fill.raf) cancelAnimationFrame(fill.raf);
+      fill.raf = 0;
+      window.clearTimeout(fill.timer);
+      fill.timer = window.setTimeout(() => this.fillDiag(fill), 0);
+    };
+    fill.raf = requestAnimationFrame(afterFrame);
+    fill.timer = window.setTimeout(afterFrame, DIAG_FILL_FALLBACK_MS);
+  }
+
+  /** 남은 줄 채우기 취소(패널이 닫히거나 바뀜·화면 정리) */
+  private cancelDiagFill(): void {
+    const fill = this.diagFill;
+    if (!fill) return;
+    this.diagFill = null;
+    if (fill.raf) cancelAnimationFrame(fill.raf);
+    if (fill.timer) window.clearTimeout(fill.timer);
+    this.diagStats.canceled++;
+  }
+
+  /**
+   * 대기 항목 채우기(한 작업에서 앞 항목부터 차례로). 결과는 9단계와 같다: diagnoseFailure 는 그 박의 앞선 실패를 먼저 진단해 패널 공유 예산을
+   * 같은 순서로 쓰고(diagnose.ts), 진단 입력은 실패 박까지의 판정(diagInput)이라 언제 채워도 같다.
+   * 항목마다 작업을 나누지 않는다 — 나누면 그 사이에 박 진행 애니메이션의 그리기(30~40ms)가 끼어 마지막 줄이 늦어진다(10단계 실측: 실패 2개 패널 +20~40ms).
+   * 패널이 닫혔거나 바뀌었거나 계획이 바뀌었으면 아무것도 하지 않는다(취소).
+   */
+  private fillDiag(fill: DiagFill): void {
+    fill.timer = 0;
+    if (this.diagFill !== fill) return;
+    if (this.disposed || this.openFail?.card !== fill.card || !fill.card.isConnected || JSON.stringify(this.session.plan.entries) !== fill.planKey) {
+      this.cancelDiagFill();
+      return;
+    }
+    for (const slot of fill.slots) {
+      if (slot.lines) continue;
+      const lines = this.diag(slot.f);
+      slot.lines = lines;
+      const list = slot.list!;
+      if (lines.length) {
+        replaceChildren(list, this.diagItems(lines));
+        list.setAttribute('aria-busy', 'false');
+      } else list.remove();
+    }
+    this.diagFill = null;
+    this.diagStats.fillMs = performance.now() - fill.t0;
+    const settled = diagSettled(fill.slots.map((x) => this.slotLike(x)));
+    // 첫 버튼이 정해졌고 초점이 그대로 패널 자체면 그 버튼으로(지금 초점 규칙 — 패널 첫 버튼)
+    if (fillFocusMove(document.activeElement === fill.card, settled.button)) {
+      fill.card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    }
+    // 패널을 열 때 첫 줄이 대기였으면 그 줄(첫 고칠 것)을 한 번 알림 — 같은 조작의 박 진행 알림이 아직 쓰이기 전이면 그 뒤에 잇는다
+    if (fill.announce && settled.line !== null) {
+      fill.announce = false;
+      const text = typeof settled.line === 'number' ? diagReadyText(fill.slots[settled.line]!.lines!) : '';
+      if (text) announce(text, { append: true });
+    }
   }
 
   /**
@@ -3048,26 +3193,58 @@ export class PlayScreen {
   private diagCache = new Map<string, DiagLine[]>();
   private diagPlanKey = '';
   /**
-   * 진단 계측(검수 훅 __game.diagStats — 9단계 H2 지연 측정 보조). calls = diagnoseFailure 를 실제로 부른 수, hits = 캐시 적중 수,
-   * ms·lastMs = 그 계산에 걸린 시간(합·마지막), openMs = 마지막 실패 패널을 만드는 데 걸린 시간(진단 포함, 그리기 제외).
+   * 진단 계측(검수 훅 __game.diagStats — 9단계 H2 지연 측정 보조, 10단계 J7 패널 먼저 표시). calls = diagnoseFailure 를 실제로 부른 수,
+   * hits = 캐시 적중 수, ms·lastMs = 그 계산에 걸린 시간(합·마지막).
+   * openMs = 마지막 실패 패널을 showFailure 안에서 만드는 데 걸린 시간(호환 유지 — 10단계부터는 껍데기만: 캐시 적중 항목의 줄은 포함, 미룬 진단은 제외,
+   *   박 진행·그리기 제외. 9단계까지는 진단 포함이었다).
+   * shellMs = 클릭(박 진행 시작, 판정 막대 '실패 원인'이면 그 클릭) → 패널 DOM(껍데기)이 들어간 때. fillMs = 클릭 → 줄 채움 끝(마지막 항목의 DOM 갱신,
+   *   대기 중이면 null, 미룬 항목이 없으면 shellMs 와 같음). deferred = 마지막 패널에서 미룬 항목 수, canceled = 채우기 전에 취소된 수(누적).
    * 시간은 표시·검수용으로만 재며 진단 입력·결과에는 쓰지 않는다(결정성 그대로).
    */
-  readonly diagStats = { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, lastKey: '' };
+  readonly diagStats: {
+    calls: number;
+    hits: number;
+    ms: number;
+    lastMs: number;
+    openMs: number;
+    shellMs: number;
+    fillMs: number | null;
+    deferred: number;
+    canceled: number;
+    lastKey: string;
+  } = { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, shellMs: 0, fillMs: null, deferred: 0, canceled: 0, lastKey: '' };
+
+  /**
+   * 진단 캐시 키와 입력: 진단 입력은 그 실패 박까지의 판정으로 고정한다(9단계 H2): 처음 뜬 패널(판정 = 실패 박까지)과, '계속 보기' 뒤 다시 연 패널·
+   * 결과 창의 첫 실패 줄이 같은 입력·같은 캐시 키 — 진행한 박 수에 따라 다시 계산하거나 다른 문구를 내지 않는다
+   * (8단계 말뭉치 152 패널에서 전체 판정·실패 박까지 판정의 진단 줄은 모두 같았다 — 입력 고정은 앞으로의 진단 변경에도 결과를 묶어 둔다).
+   * 10단계 J7: 줄을 미뤄 채워도(그 사이 '한 박'으로 더 진행해도) 같은 입력이다. 계획이 바뀌었으면 캐시를 비운다.
+   */
+  private diagInput(f: FailRecord): { key: string; reports: readonly BeatReport[] } {
+    const s = this.session;
+    const planKey = JSON.stringify(s.plan.entries);
+    if (planKey !== this.diagPlanKey) {
+      this.diagPlanKey = planKey;
+      this.diagCache.clear();
+    }
+    const all = s.reports();
+    const reports = all.length > f.beat ? all.slice(0, f.beat) : all;
+    return { key: `${reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}`, reports };
+  }
+
+  /** 이 실패의 진단 줄이 캐시에 있나(계산하지 않음 — 실패 패널이 바로 채울지 정함, 10단계 J7) */
+  private diagCached(f: FailRecord): boolean {
+    try {
+      return this.diagCache.has(this.diagInput(f).key);
+    } catch {
+      return false;
+    }
+  }
 
   private diag(f: FailRecord): DiagLine[] {
     try {
       const s = this.session;
-      const planKey = JSON.stringify(s.plan.entries);
-      if (planKey !== this.diagPlanKey) {
-        this.diagPlanKey = planKey;
-        this.diagCache.clear();
-      }
-      // 진단 입력은 그 실패 박까지의 판정으로 고정한다(9단계 H2): 처음 뜬 패널(판정 = 실패 박까지)과, '계속 보기' 뒤 다시 연 패널·
-      // 결과 창의 첫 실패 줄이 같은 입력·같은 캐시 키 — 진행한 박 수에 따라 다시 계산하거나 다른 문구를 내지 않는다
-      // (8단계 말뭉치 152 패널에서 전체 판정·실패 박까지 판정의 진단 줄은 모두 같았다 — 입력 고정은 앞으로의 진단 변경에도 결과를 묶어 둔다).
-      const all = s.reports();
-      const reports = all.length > f.beat ? all.slice(0, f.beat) : all;
-      const key = `${reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}`;
+      const { key, reports } = this.diagInput(f);
       const hit = this.diagCache.get(key);
       const st = this.diagStats;
       st.lastKey = key;
@@ -3087,33 +3264,38 @@ export class PlayScreen {
     }
   }
 
+  /** 원인·고칠 것 줄(박 보기 버튼 포함) — 결과 창의 첫 실패 줄은 지금처럼 바로 계산해 그린다 */
+  private diagList(f: FailRecord): HTMLElement | null {
+    return this.diagListOf(this.diag(f));
+  }
+
+  /** 줄 목록(줄이 없으면 null) */
+  private diagListOf(all: DiagLine[]): HTMLElement | null {
+    if (!all.length) return null;
+    return h('ul', { class: 'diag-list', 'data-testid': 'diag-list' }, this.diagItems(all));
+  }
+
   /**
-   * 원인·고칠 것 줄(박 보기 버튼 포함). 표시 순서(E3-9, O-16): 첫 '고칠 것' → 원인들 → 나머지 고칠 것 —
+   * 원인·고칠 것 줄 항목(박 보기 버튼 포함). 표시 순서(E3-9, O-16): 첫 '고칠 것' → 원인들 → 나머지 고칠 것 —
    * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게(DOM 순서 = 읽기·Tab 순서도 같음).
    */
-  private diagList(f: FailRecord): HTMLElement | null {
-    const all = this.diag(f);
-    if (!all.length) return null;
+  private diagItems(all: DiagLine[]): HTMLElement[] {
     const lines = diagDisplayOrder(all.map((d) => d.kind)).map((i) => all[i]!);
     const lead = all.find((d) => d.kind === 'fix') ?? null;
-    return h(
-      'ul',
-      { class: 'diag-list', 'data-testid': 'diag-list' },
-      lines.map((d) => {
-        const li = h(
-          'li',
-          { class: `diag ${d.kind}${d === lead ? ' lead' : ''}` },
-          h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'),
-          h('span', { class: 'dtext' }, d.text),
-        );
-        if (d.beat !== null && d.beat >= 1 && d.beat <= this.level.totalBeats) {
-          const b = h('button', { class: 'chip go', type: 'button', 'data-testid': `diag-go-${d.beat}` }, `${d.beat}박 보기`);
-          b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId));
-          li.appendChild(b);
-        }
-        return li;
-      }),
-    );
+    return lines.map((d) => {
+      const li = h(
+        'li',
+        { class: `diag ${d.kind}${d === lead ? ' lead' : ''}` },
+        h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'),
+        h('span', { class: 'dtext' }, d.text),
+      );
+      if (d.beat !== null && d.beat >= 1 && d.beat <= this.level.totalBeats) {
+        const b = h('button', { class: 'chip go', type: 'button', 'data-testid': `diag-go-${d.beat}` }, `${d.beat}박 보기`);
+        b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId));
+        li.appendChild(b);
+      }
+      return li;
+    });
   }
 
   /** 원인 박으로 가기: 진행한 박이면 세부 자세 검사, 그 배우를 골라 그 박 계획을 연다 */

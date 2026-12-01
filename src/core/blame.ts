@@ -12,6 +12,13 @@
  *  - probeWheelStart: 바퀴가 멈춰 교대가 실패할 때 교대 전 빈 박에 '가동'을 넣어(필요하면 기존 조정 위상도 바꿔) 교대를 시험(8단계 보완 B2).
  *  - blameHandover : 교대 실패(그 교대 박)를 고치는 계획 편집 하나 — 빼기·값 바꾸기·넣기(9단계 [H3]; 보완: 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 만드는 편집 제외).
  *
+ * 10단계 [J1] 편집 처방 공통 '고쳐짐' 기준: 패널이 '그러면 …(다시 계산해 확인)'으로 내는 모든 편집(probeWheelStart 각 시험, probeRelink.phaseFixAt,
+ * blameHandover, blameRoleCue culprit·묶음·culpritChange, blameSuspicion)은 (i) 목표 고쳐짐 (ii) 원래 성공하던 다른 교대 유지(handoverGuard)
+ * (iii) 편집 박부터 목표 박까지 판정 진행에 새 실패 없음 (iv) 패널 실패 박 Fp 까지 이어 간 첫 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다
+ * 높으면 고쳐짐 아님 — 을 모두 계산으로 확인할 때만 고쳐짐이다(makeVerifier). [J3] 같은 항목의 값 후보는 고쳐짐 가운데 잔여 없음 > 잔여 박이 가장 늦음 >
+ * 먼저 시험 순으로 고르고, 조정 주기는 역할 필수 박 집합의 최소 주기의 배수를 먼저 시험한다(tunePeriodOrder). [J4] '새 실패'에서 Fp 박의 같은 박 동반 실패
+ * (원래 판정에도 있던 같은 사유·역할·배우 실패 — 그 패널의 다른 항목)는 빼고 coFailure 로 표시한다.
+ *
  * 9단계 [H2] 패널 공유 예산(BlameBudget): 위 함수는 모두 opts.budget(실패 패널 하나가 함께 쓰는 카운터 객체)을 받아, 반사실·가정 시험의
  * 진행 박을 가중치(BLAME_BUDGET_WEIGHTS — 판정 1박 = 1)로 센다. 다음 시험의 최대 비용이 남은 예산을 넘으면 그 시험을 하지 않고
  * exhausted 로 남긴다(확인하지 못한 것은 단정하지 않음). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수다.
@@ -25,9 +32,11 @@ import type {
   CellRef,
   CueCheck,
   FailReason,
+  FailRecord,
   LevelData,
   Plan,
   RoleId,
+  RoleSpec,
   Scene,
   SimResult,
   SimState,
@@ -79,6 +88,15 @@ export interface BlameCandidate extends BlameStepCandidate {
    * 그 밖에는 없음(undefined)이거나 null.
    */
   breaks?: RoleBeat | null;
+  /**
+   * 10단계 [J1] (iii): 빼면(바꾸면) 그 역할 큐는 고쳐지지만 편집 박..F 판정 진행에서 새 실패가 난 경우 그 박·사유(fixes = false). 그 밖에는 없음 또는 null.
+   */
+  failure?: { beat: number; reason: FailReason } | null;
+  /**
+   * 10단계 [J1] (iv): F 뒤 패널 실패 박 Fp 까지 이어 간 첫 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다 높음(fixes = false).
+   * suspicion = 반사실 값, orig = 원래 값. 그 밖에는 없음 또는 null.
+   */
+  raised?: { beat: number; suspicion: number; orig: number } | null;
 }
 
 /** 장치 묶음: 작동기 + 그 작동기에 걸린 신호 도구(못·캠) + 그 동력 바퀴 */
@@ -146,6 +164,17 @@ export interface BlameResult {
    * (H ≥ culprit 박 — 교대 전 박을 판정 없이 진행) · culprit 이 없거나 · 마지막 박 인사 판정이 걸리면 null.
    */
   culpritSuspicion: { beat: number; after: number | null; ok: boolean } | null;
+  /**
+   * 10단계 [J4]: 지목(culprit → 묶음 → culpritChange 순 처음 있는 것)의 반사실을 패널 실패 박 Fp 까지 이어 갔을 때 Fp 박에 남은 '같은 박 동반 실패'
+   * (원래 판정에도 Fp 박에 있던 같은 사유·역할·배우 실패 중 이 역할 자신의 부위 큐 실패(와 trackSuspicion 이면 의심 한도)가 아닌 것 — 그 패널의 다른 항목).
+   * '새 실패'로 세지 않는다(culpritSuspicion.ok 도 이것 때문에 false 가 되지 않음). UI 꼬리 '(같은 박 … 실패는 이 패널의 다른 항목 — 따로 고침)'. 없으면 [].
+   */
+  coFailures: CoFailure[];
+  /**
+   * 10단계 [J1]: 지목의 (iv)(Fp 까지 이어 가 편집이 의심을 늘려 의심 한도 실패를 만들지 않음)를 확인하지 못함 — 예산이 모자라 이어 가기가 멈췄거나
+   * opts.residual = false 라 F 에서 멈춤. 이때 지목은 (i)~(iii)(F 까지)으로만 확인된 것이다. 지목이 없거나 끝까지 확인했으면 false.
+   */
+  raisedUnchecked: boolean;
 }
 
 export interface BlameOptions {
@@ -202,6 +231,13 @@ export interface RelinkProbe {
    * phaseFix(교대 박 시작만 바꾼 가정)와 위상이 다를 수 있다(토글 장치는 조정 박부터 교대 박까지의 발화 홀짝이 바뀜). 없거나 시험 대상이 아니면 null.
    */
   phaseFixAt: PhaseFixAt | null;
+  /**
+   * 10단계 [J1]: phaseFixAt 편집(옮겨 걸기 + 그 조정 편집)의 '고쳐짐' 확인 — (ii) 원래 성공하던 다른 교대 유지 · (iii) 편집 박..교대 박 판정 진행에 새 실패 없음 ·
+   * (iv) 패널 실패 박까지 이어 가 의심을 늘린 의심 한도 실패 없음을 모두 통과한 것만 phaseFixAt 이 된다. 그 잔여·동반 실패·이어 가기 중단(cut). phaseFixAt 이 없으면 null.
+   */
+  phaseFixCheck: EditCheck | null;
+  /** 10단계 [J1]: (i) 교대는 성공했지만 (ii)~(iv) 에 걸려 버린 위상 편집(시험 순서, 최대 REJECT_KEEP 개) — UI 단서('…하면 교대는 되지만 …') */
+  phaseFixRejected: Array<PhaseFixAt & EditReject>;
   /** 9단계 [H2]: 예산이 모자라 위상 가정·편집 확인을 끝까지 하지 못함(phaseFix·phaseFixAt = null 은 '모름') */
   exhausted: boolean;
 }
@@ -216,6 +252,43 @@ export interface PhaseFixAt {
   /** 'change' 면 바꿀 계획 항목의 plan.entries 위치, 'insert' 면 −1 */
   entryIndex: number;
 }
+
+/** 10단계 [J4]: 같은 박 동반 실패 — 패널 실패 박 Fp 에서 원래 판정에도 있던 같은 사유·역할·배우의 실패(그 패널의 다른 항목, 지목 대상 자신의 실패 제외) */
+export interface CoFailure {
+  beat: number;
+  reason: FailReason;
+  roleId?: RoleId;
+  actorId?: ActorId;
+}
+
+/**
+ * 10단계 [J1]: 편집 처방 하나의 '고쳐짐' 확인 결과(probeWheelStart·phaseFixAt — blameHandover 는 같은 값을 후보 필드로).
+ *  - breaks  : (ii) 교대 보존 검사(handoverGuard (a) — 원래 성공하던 다른 역할 교대를 그 박 이하에 유지)에서 잃은 교대
+ *  - failure : (iii) 편집 첫 박..목표(교대) 박 판정 진행(시작 의심 = 원래 판정 보고서 값)에서 처음 난 새 실패
+ *  - raised  : (iv) 목표 박 뒤 패널 실패 박 Fp 까지 이어 간 첫 새 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다 높음
+ *  - residual: 고쳐졌을 때 목표 박 뒤 Fp 까지 처음 난 실패(G3 꼬리 — 단정하지 않는 예고). coFailure = true 면 Fp 박의 동반 실패뿐(J4)
+ *  - coFailures: Fp 박 동반 실패 전부(J4)
+ *  - cut     : 예산이 모자라 Fp 까지 잇지 못함 — (iv)·residual 은 확인하지 못함(처방은 목표 성공만 단정)
+ */
+export interface EditCheck {
+  breaks: RoleBeat | null;
+  failure: { beat: number; reason: FailReason } | null;
+  raised: { beat: number; suspicion: number; orig: number } | null;
+  residual: HandoverResidual | null;
+  coFailures: CoFailure[];
+  cut: boolean;
+}
+
+/** 10단계 [J1]: (i) 은 통과했지만 (ii)~(iv) 중 하나에 걸려 버린 시험의 이유 */
+export interface EditReject {
+  why: 'breaks' | 'failure' | 'raised';
+  breaks: RoleBeat | null;
+  failure: { beat: number; reason: FailReason } | null;
+  raised: { beat: number; suspicion: number; orig: number } | null;
+}
+
+/** 버린 시험을 결과에 남기는 최대 수(시험 순서 앞에서부터) */
+const REJECT_KEEP = 4;
 
 /** blameRoleCue·probeRelink·blameSuspicion 가 읽는 시뮬레이션 결과(같은 계획). states 는 판정 없는(judge=false) 상태여도 된다 — 각 함수 계약 참고 */
 export type BlameSim = Pick<SimResult, 'states' | 'reports'>;
@@ -289,6 +362,11 @@ export interface SuspicionBlame {
   simBeats: number;
   /** 8단계 보완(B1): 교대 보존 검사(판정 없는 진행, judge=false — 판정 진행보다 약 30배 가벼움) 박 수 합 */
   probeBeats: number;
+  /**
+   * 10단계 [J4]: culprit 반사실의 failBeat 박에 남은 같은 박 동반 실패(원래 판정에도 failBeat 에 있던 같은 사유·역할·배우의 실패 — 의심 한도 실패 제외,
+   * 그 패널의 다른 항목). '실패 박까지 실패 없음'에서 새 실패로 세지 않았다. culprit 이 없으면 [].
+   */
+  coFailures: CoFailure[];
 }
 
 export interface SuspicionOptions {
@@ -568,19 +646,54 @@ function stepBuilder(plan: Plan, sim: BlameSim) {
 }
 
 /**
+ * 10단계 [J3]: 역할 필수 박 집합(R-6.1 — n mod period ∈ residues)의 최소 주기 d: 그 집합이 d 박마다 되풀이되는 가장 작은 d(period 의 약수).
+ * 종합 무대: 턱 4(n ≡ 0) · 꼬리 2(홀수 박 — period 2, residues [1]) · 날개 4(n ≡ 2,3).
+ */
+export function requiredMinPeriod(role: Pick<RoleSpec, 'required'>): number {
+  const P = Math.max(1, Math.floor(role.required.period));
+  const res = new Set(role.required.residues.map((r) => ((r % P) + P) % P));
+  for (let d = 1; d <= P; d++) {
+    if (P % d) continue;
+    let ok = true;
+    for (let r = 0; r < P && ok; r++) ok = res.has(r) === res.has((r + d) % P);
+    if (ok) return d;
+  }
+  return P;
+}
+
+/**
+ * 10단계 [J3]: 조정 값 바꾸기의 주기 시험 순서(원리).
+ *  1) 대상 역할 필수 박 집합의 최소 주기 d 의 배수인 허용 주기 — 바퀴 카운터 c = (n + 위상) mod P(R-6.2)로 되풀이되는 못 발화·캠 자세(R-6.3)가
+ *     '필수 박에만 움직이고 빈 박엔 멈춤'(R-4.4·R-7.4b)과 같아질 수 있는 것은 d | P 일 때뿐이다(P 박 주기 집합이 d 박 주기 집합과 같으려면 d 가 P 를 나눠야 함).
+ *     d 의 배수가 아닌 주기는 어떤 위상으로도 어느 필수 박을 놓치거나 빈 박에 움직여, 그 박의 교대·큐가 맞아도 뒤에 큐·걸쇠 유지 실패가 남는다(X74: 턱 주기 2).
+ *  2) 나머지 허용 주기.
+ *  각 무리 안에서는 지금 주기 먼저(같은 주기에서 위상만 틀리는 실수가 가장 흔함 — 9단계 순서), 그다음 level.wheels[].allowedPeriods 순.
+ * roleId 가 없거나 역할을 모르면 9단계 순서(지금 주기 → allowedPeriods 순).
+ */
+export function tunePeriodOrder(level: LevelData, wheelId: SourceId, current: number, roleId: RoleId | null): number[] {
+  const ix = levelIndex(level);
+  const allowed = ix.wheel.get(wheelId)?.allowedPeriods ?? [];
+  const all = [current, ...allowed.filter((P) => P !== current)];
+  const role = roleId ? ix.role.get(roleId) : undefined;
+  if (!role) return all;
+  const d = requiredMinPeriod(role);
+  return [...all.filter((P) => P % d === 0), ...all.filter((P) => P % d !== 0)];
+}
+
+/**
  * 9단계: 계획 항목 하나의 값 바꾸기 가정 시험 값(blameRoleCue culpritChange·blameHandover 공통, 시험 순서대로).
- *  - 조정: 같은 주기·위상 0..주기−1 오름차순 → 다른 허용 주기(level.wheels[].allowedPeriods 순)·위상 오름차순.
+ *  - 조정: 주기는 tunePeriodOrder(10단계 [J3] — 대상 역할 필수 박 최소 주기의 배수 먼저, 각 무리에서 지금 주기 먼저), 주기마다 위상 0..주기−1 오름차순.
  *    지금 값과, 그 박 시작 상태의 값(= 빼기와 같은 결과)은 뺀다.
  *  - 설치·옮기기: 그 배우가 그 박 시작 상태에서 그 도구를 놓을(옮길) 수 있는 다른 칸(legalActions) — 지금 칸에서 가까운 순(행·열 차 합, 레일·열 순).
  *  - 그 밖(정지·가동·연결): 없음.
  */
-function valueVariants(level: LevelData, states: readonly SimState[], c: BlameStepCandidate): Array<{ action: Action; change: HandoverChange }> {
+function valueVariants(level: LevelData, states: readonly SimState[], c: BlameStepCandidate, roleId: RoleId | null = null): Array<{ action: Action; change: HandoverChange }> {
   const a = c.action;
   const out: Array<{ action: Action; change: HandoverChange }> = [];
   if (a.type === 'tune') {
     const bf = c.before.kind === 'wheel' ? c.before : null;
     const same = (P: number, p: number) => (P === a.period && p === a.phase) || (!!bf && P === bf.period && p === bf.phase);
-    const periods = [a.period, ...(levelIndex(level).wheel.get(a.wheel)?.allowedPeriods ?? []).filter((P) => P !== a.period)];
+    const periods = tunePeriodOrder(level, a.wheel, a.period, roleId);
     for (const P of periods)
       for (let p = 0; p < P; p++) if (!same(P, p)) out.push({ action: { ...a, period: P, phase: p }, change: { kind: 'tune', period: P, phase: p } });
   } else if (a.type === 'install' || a.type === 'shift') {
@@ -642,6 +755,151 @@ function editedActs(idx: Map<number, BeatActions>, e: PlanEdit, n: number): Beat
 function putsAccepted(e: PlanEdit, n: number, rep: BeatReport): boolean {
   return e.put.every((x) => x.beat !== n || accepted(rep, x.actor, x.action.type));
 }
+
+// ───────────── 10단계 [J1]·[J4]: 편집 처방 판정 진행 확인기 ─────────────
+
+/** 지목 대상 자신의 실패(그 실패가 Fp 박에 다시 나면 동반 실패가 아니라 잔여 — 예: 교대 실패 지목이면 그 배우의 막차 놓침) */
+type OwnFail = (f: Pick<FailRecord, 'reason' | 'roleId' | 'actorId'>) => boolean;
+type FailLike = Pick<FailRecord, 'reason' | 'roleId' | 'actorId'>;
+
+/** 판정 진행 확인 한 번의 결과 */
+interface VerifyRun {
+  /** 넣은·바꾼 행동이 받아들여지지 않음(편집 불성립) */
+  invalid: boolean;
+  /** (iii) 편집 첫 박..목표 박(≤ Fp)의 첫 새 실패 */
+  failure: { beat: number; reason: FailReason } | null;
+  /** (iv) 목표 박 뒤 Fp 까지 첫 새 실패 박에 의심 한도 실패 + 원래보다 높은 의심 */
+  raised: { beat: number; suspicion: number; orig: number } | null;
+  /** 목표 박 뒤 Fp 까지 처음 난 실패(raised 아님). 새 실패가 없고 Fp 동반 실패만 있으면 coFailure = true */
+  residual: HandoverResidual | null;
+  coFailures: CoFailure[];
+  /** 예산 때문에 Fp 까지 잇지 못함((iv)·residual 미확인) */
+  cut: boolean;
+  /** 판정 진행 박 수 */
+  beats: number;
+}
+
+interface Verifier {
+  /**
+   * 패널 실패 박 Fp = untilBeat 이하에서 원래 판정의 첫 실패 박(없으면 untilBeat). 실패 패널은 첫 실패 박까지의 보고서를 넘기므로 Fp = 패널 박이고,
+   * 끝까지 시뮬레이션한 결과를 넘긴 호출(테스트)에서도 '원래 처음 실패한 박'이 패널 박이다. 그 앞 박의 실패는 모두 새 실패(원래는 실패가 없던 박).
+   */
+  Fp: number;
+  /** n 박 실패 목록을 새 실패(fresh)와 동반 실패(co — n = Fp 이고 원래 Fp 박에 같은 사유·역할·배우가 있으며 own 이 아님)로 나눔 */
+  split: (n: number, fl: readonly FailLike[], own: OwnFail) => { fresh: FailLike[]; co: FailLike[] };
+  /**
+   * 편집 e 를 넣은 계획을 편집 첫 박 b 부터 Fp 까지 판정 진행(judge=true, 시작 의심 = 원래 판정 보고서 suspicionAfter(b − 1), Fp 가 인사 판정 박이면
+   * 인사 누적도 보고서에서 다시 쌓음)해 (iii)·(iv)·잔여·동반 실패를 본다. 목표 박 target 까지(≤ Fp)는 실패에서 멈추고, 그 뒤는 첫 실패(새 실패 또는
+   * Fp 동반 실패)에서 멈춘다. 마지막 편집 박 뒤 원래 진행과 상태가 같아지면(의심·인사 누적 제외) 남은 박은 원래 보고서와 의심 차이로 계산한다.
+   * 예산: 목표 박까지((min(target, Fp) − b + 1) × judged)는 미리 확인해 모자라면 null(확인 못 함). 그 뒤는 박마다 쓰고 모자라면 cut.
+   */
+  run: (e: PlanEdit, target: number, m: Meter, own: OwnFail) => VerifyRun | null;
+}
+
+/** 10단계 [J1]·[J4]: 편집 처방의 (iii)·(iv) 판정 진행 확인기(같은 계획·원래 판정 sim, 패널 상한 untilBeat) */
+function makeVerifier(level: LevelData, sim: BlameSim, idx: Map<number, BeatActions>, untilBeat: number): Verifier {
+  const reports = sim.reports;
+  const states = sim.states;
+  const until = Math.max(0, Math.min(untilBeat, reports.length, states.length - 1, level.totalBeats));
+  let Fp = until;
+  for (let n = 1; n <= until; n++) {
+    if (reports[n - 1]!.failures.length) {
+      Fp = n;
+      break;
+    }
+  }
+  const limitS = level.suspicionLimit;
+  const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
+  const origKeyAt = origKeys(states);
+  const needBow = !!level.bow && Fp === level.totalBeats;
+  const sameFail = (a: FailLike, b: FailLike) => a.reason === b.reason && (a.roleId ?? null) === (b.roleId ?? null) && (a.actorId ?? null) === (b.actorId ?? null);
+  const origAtFp = Fp >= 1 ? reports[Fp - 1]?.failures ?? [] : [];
+  const split = (n: number, fl: readonly FailLike[], own: OwnFail) => {
+    const fresh: FailLike[] = [];
+    const co: FailLike[] = [];
+    for (const f of fl) {
+      if (n === Fp && !own(f) && origAtFp.some((o) => sameFail(o, f))) co.push(f);
+      else fresh.push(f);
+    }
+    return { fresh, co };
+  };
+  const coOf = (n: number, fl: readonly FailLike[]): CoFailure[] =>
+    fl.map((f) => ({ beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) }));
+  const residualOf = (n: number, f: FailLike, coFailure: boolean): HandoverResidual => ({
+    beat: n,
+    reason: f.reason,
+    ...(f.roleId ? { roleId: f.roleId } : {}),
+    ...(f.actorId ? { actorId: f.actorId } : {}),
+    ...(coFailure ? { coFailure: true } : {}),
+  });
+  const run = (e: PlanEdit, target: number, m: Meter, own: OwnFail): VerifyRun | null => {
+    const b = editFirst(e);
+    const base = (): VerifyRun => ({ invalid: false, failure: null, raised: null, residual: null, coFailures: [], cut: false, beats: 0 });
+    if (!Number.isInteger(b) || b < 1 || !states[b - 1]) return null;
+    if (b > Fp) return base();
+    const last = Math.min(Math.max(target, b), Fp);
+    if (!m.can((last - b + 1) * W_J)) {
+      m.miss();
+      return null;
+    }
+    const out = base();
+    /** n 박 실패 처리: 멈출 결과면 out 을 채워 true */
+    const judgeAt = (n: number, fl: readonly FailLike[], susp: number): boolean => {
+      if (!fl.length) return false;
+      const { fresh, co } = split(n, fl, own);
+      out.coFailures.push(...coOf(n, co));
+      if (n <= target) {
+        if (fresh.length) {
+          out.failure = { beat: n, reason: fresh[0]!.reason };
+          return true;
+        }
+        return false; // 목표 박이 Fp 이고 동반 실패뿐 — 목표는 따로 본다
+      }
+      if (fresh.length) {
+        if (fresh.some((f) => f.reason === 'SUSPICION') && susp > origSusp(n)) out.raised = { beat: n, suspicion: susp, orig: origSusp(n) };
+        else out.residual = residualOf(n, fresh[0]!, false);
+        return true;
+      }
+      out.residual = residualOf(n, co[0]!, true);
+      return true;
+    };
+    let state: SimState = { ...states[b - 1]!, suspicion: origSusp(b - 1) };
+    if (needBow) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
+    const lastEdit = editLast(e);
+    for (let n = b; n <= Fp; n++) {
+      if (n <= last) m.take(W_J);
+      else if (!m.take(W_J)) {
+        out.cut = true;
+        return out;
+      }
+      out.beats++;
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: true });
+      if (!putsAccepted(e, n, report)) return { ...base(), invalid: true, beats: out.beats };
+      if (judgeAt(n, report.failures, report.suspicionAfter)) return out;
+      if (n >= lastEdit && n < Fp && !needBow) {
+        const ok = origKeyAt(n);
+        if (ok !== null && ok === mechKey(s)) {
+          // 원래 진행과 합류: 남은 박의 부위 큐·교대·퇴장 결과는 원래와 같고 의심만 (반사실 − 원래) 만큼 다르다 — 의심 한도 실패는 다시 셈
+          let prev = s.suspicion;
+          for (let k = n + 1; k <= Fp; k++) {
+            const cfS = s.suspicion + origSusp(k) - origSusp(n);
+            const fl: FailLike[] = reports[k - 1]!.failures.filter((f) => f.reason !== 'SUSPICION');
+            if (prev < limitS && cfS >= limitS) fl.push({ reason: 'SUSPICION' });
+            prev = cfS;
+            if (judgeAt(k, fl, cfS)) return out;
+          }
+          return out;
+        }
+      }
+      state = s;
+    }
+    return out;
+  };
+  return { Fp, split, run };
+}
+
+/** 10단계 [J3]: 고쳐진 값 후보의 잔여 순위 — 클수록 좋음(잔여 없음 > Fp 동반 실패뿐 > 잔여 박이 늦음). 같으면 먼저 시험한 것 */
+const residualRank = (r: { beat: number; coFailure?: boolean } | null): number => (r === null ? Infinity : r.coFailure ? Number.MAX_SAFE_INTEGER : r.beat);
 
 /**
  * 9단계 [H1]: 위상 무관 교대 장치 — 교대 박 T 의 '교대를 맡을 장치'를 바퀴 위상과 무관하게 정한다(순수 도우미, 안내 전용).
@@ -1007,12 +1265,22 @@ export function blameRoleCue(
    * judge 가 바꾸는 것은 의심·인사 누적뿐이라 뒤 박의 부위 큐·교대 판정에 영향이 없다) — judge=true 로 끝까지 돌린 것과 같은 답.
    * 원래 진행과 상태가 같아지면 그 뒤도 원래와 같다(빼는 항목 중 그 박 뒤의 것은 원래 계획에서 noop 재진술뿐이라 같은 상태에선 빼도 같음).
    * 예산: F 까지는 호출 전에 최대 비용을 확인했으므로 박마다 쓰기만 하고, F 뒤 이어 가기는 박마다 남은 예산을 확인해 모자라면 멈춘다(cut).
+   * 10단계 [J1]: 편집 첫 박부터 판정 진행이면(forceJudge 또는 H < 편집 첫 박 — verified) 같은 진행에서 (iii) 편집 박..F 새 실패 없음과
+   * (iv) F 뒤 패널 실패 박 Fp 까지 첫 새 실패가 '의심을 늘린 의심 한도 실패'가 아님을 본다(Fp 박의 같은 박 동반 실패는 새 실패가 아님 — J4).
+   * 판정 진행이 아니었으면(교대 전 박을 판정 없이) 호출한 쪽이 고쳐졌을 때 판정 진행으로 다시 확인한다(confirm).
    */
   const wantResidual = opts?.residual !== false;
   const track = !!opts?.trackSuspicion;
   const limitS = level.suspicionLimit;
   const needBow = !!level.bow && limit === level.totalBeats;
   const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
+  // 10단계 [J1]·[J4]: 패널 실패 박 Fp(limit 이하 원래 판정의 첫 실패 박)와 새 실패·동반 실패 가르기. 대상 자신의 실패 = 이 역할 부위 큐 실패(퇴장 뒤 큐).
+  // Fp 박 의심 한도 실패가 원래에도 있었으면 동반 실패다 — 의심 패널(trackSuspicion)에서 그것이 고쳐졌는지는 culpritSuspicion(Fp 의심 < 한도)이 따로 본다
+  // (그래서 trackSuspicion 유무가 지목·동반 실패를 바꾸지 않는다).
+  const verifier = makeVerifier(level, sim, idx, limit);
+  const Fp = verifier.Fp;
+  const own: OwnFail = (f) => f.reason === 'POST_EXIT_CUE' && f.roleId === roleId;
+  const bowAtFp = !!level.bow && Fp === level.totalBeats;
   /** gate: F 에서 고쳐졌을 때 이어 가기 전에 부른 교대 보존 검사 결과 — 'breaks'·'unknown'(예산 부족)이면 fixed = false */
   type CF = {
     fixed: boolean;
@@ -1022,8 +1290,20 @@ export function blameRoleCue(
     h: number | null;
     gate: 'ok' | 'breaks' | 'unknown' | null;
     breaks: RoleBeat | null;
+    /** [J1] 편집 첫 박부터 판정 진행이었나((iii)·(iv) 를 이 진행에서 봄) */
+    verified: boolean;
+    /** [J1] (iii) 편집 박..F 의 첫 새 실패(있으면 fixed = false) */
+    failure: { beat: number; reason: FailReason } | null;
+    /** [J1] (iv) F 뒤 Fp 까지 첫 새 실패가 의심을 늘린 의심 한도 실패(있으면 fixed = false) */
+    raised: { beat: number; suspicion: number; orig: number } | null;
+    /** F 뒤 Fp 까지 처음 난 새 실패(raised 아님 — J3 순위) */
+    fresh: { beat: number; reason: FailReason } | null;
+    /** [J4] Fp 박 동반 실패 */
+    co: CoFailure[];
+    /** (iv) 를 Fp(또는 첫 새 실패)까지 다 봄 */
+    ivDone: boolean;
   };
-  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null, cut: false, h: null, gate: null, breaks: null };
+  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null, cut: false, h: null, gate: null, breaks: null, verified: false, failure: null, raised: null, fresh: null, co: [], ivDone: false };
   type Gate = () => { ok: boolean; breaks: RoleBeat | null } | null;
   /** 시험 하나의 F 까지 최대 비용: 그 역할의 b 이상 첫 교대 예약(사전 설치·이미 교대면 b) 뒤 박은 판정, 그 앞은 판정 없음 */
   const worstToF = (b: number, forceJudge = false): number => {
@@ -1034,15 +1314,21 @@ export function blameRoleCue(
   const counterfactual = (removed: readonly BlameStepCandidate[], trackS = false, forceJudge = false, put: PlanEdit['put'] = [], gate?: Gate): CF => {
     const edit: PlanEdit = { drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put };
     const b = editFirst(edit);
-    // I-c: 의심을 세려면 b 부터 판정 진행이어야 한다(H < b, 또는 forceJudge — 교대 전 박도 판정. 교대·역할 큐 결과는 같다)
-    // — 시작 상태의 의심은 판정 보고서로 맞춘다
-    const tS = trackS && (forceJudge || H! < b) && !needBow;
-    let state: SimState = tS ? { ...sim.states[b - 1]!, suspicion: origSusp(b - 1) } : sim.states[b - 1]!;
+    // b 부터 판정 진행(H < b, 또는 forceJudge — 교대 전 박도 판정. 교대·역할 큐 결과는 같다) — 시작 상태의 의심은 판정 보고서로 맞춘다
+    const jB = forceJudge || H! < b;
+    // I-c: 의심을 세려면 b 부터 판정 진행이어야 한다
+    const tS = trackS && jB && !needBow;
+    let state: SimState = jB ? { ...sim.states[b - 1]!, suspicion: origSusp(b - 1) } : sim.states[b - 1]!;
+    if (jB && bowAtFp) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
     // b 전에 이미 교대했으면(또는 사전 설치 역할이면) 그 교대는 그대로(같은 상태) — 성공은 역할마다 한 번뿐
     let hNew: number | null = H! < b ? H! : null;
     let residual: BlameResidual | null = null;
     let failed = false;
     let gated: CF['gate'] = null;
+    let fresh: CF['fresh'] = null;
+    const co: CoFailure[] = [];
+    let ivDone = false;
+    const NOT = (over: Partial<CF> = {}): CF => ({ ...NOT_FIXED, verified: jB, ...over });
     const done = (fixed: boolean, after: number | null, cut = false): CF => ({
       fixed,
       residual,
@@ -1051,7 +1337,26 @@ export function blameRoleCue(
       h: hNew,
       gate: gated,
       breaks: null,
+      verified: jB,
+      failure: null,
+      raised: null,
+      fresh,
+      co,
+      ivDone,
     });
+    /** [J1] n 박 실패: (iii) n ≤ F 새 실패면 버림, (iv) F < n ≤ Fp 첫 새 실패가 의심을 늘린 의심 한도 실패면 버림 — 버릴 결과면 CF */
+    const judgeFails = (n: number, fl: readonly FailLike[], susp: number): CF | null => {
+      if (!jB || ivDone || n > Fp || !fl.length) return null;
+      const sp = verifier.split(n, fl, own);
+      for (const f of sp.co) co.push({ beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) });
+      if (n <= F!) return sp.fresh.length ? NOT({ failure: { beat: n, reason: sp.fresh[0]!.reason } }) : null;
+      if (sp.fresh.length) {
+        if (sp.fresh.some((f) => f.reason === 'SUSPICION') && susp > origSusp(n)) return NOT({ raised: { beat: n, suspicion: susp, orig: origSusp(n) } });
+        fresh = { beat: n, reason: sp.fresh[0]!.reason };
+      }
+      ivDone = true;
+      return null;
+    };
     for (let n = b; n <= limit; n++) {
       const judged = forceJudge || hNew !== null;
       if (n <= F!) meter.take(judged ? W_J : W_S);
@@ -1059,16 +1364,19 @@ export function blameRoleCue(
       const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: judged });
       if (n <= F! && !forceJudge) simBeats++;
       if (!putsAccepted(edit, n, report)) return NOT_FIXED; // 바꾼 값이 받아들여지지 않음 — 편집이 성립하지 않음
-      if (tS && report.failures.length) failed = true;
+      // I-c 의심 셈의 실패(J4 — Fp 박의 동반 실패는 새 실패가 아님)
+      if (tS && (n === Fp ? verifier.split(n, report.failures, own).fresh : report.failures).length) failed = true;
       if (report.handovers.some((h) => h.roleId === roleId && h.ok)) hNew = n;
       else if (hNew !== null && !residual) {
         const cc = roleCueFail(report, roleId);
         if (cc) {
           if (n <= F!) return NOT_FIXED;
           residual = { beat: n, kind: cueKind(cc) };
-          if (!tS || failed) return done(true, null);
         }
       }
+      const jf = judgeFails(n, report.failures, report.suspicionAfter);
+      if (jf) return jf;
+      if (n >= Fp) ivDone = true;
       if (n <= F!) {
         if (hNew === null && n >= lastAttempt) return NOT_FIXED; // 교대 예약이 더 없음 → 교대 실패
         if (n < F!) {
@@ -1083,14 +1391,32 @@ export function blameRoleCue(
         if (!g.ok) return { ...NOT_FIXED, gate: 'breaks', breaks: g.breaks };
         gated = 'ok';
       }
-      if (n >= F! && !wantResidual && !tS) return done(true, null);
-      if (n >= F! && n < limit) {
+      if (n >= F! && !wantResidual && !tS) return done(true, null); // residual 을 찾지 않음 — (iv) 는 F 박까지만(raisedUnchecked)
+      // [J1] 편집 첫 박부터 판정 진행이 아니면 F 에서 멈춘다 — 고쳐졌으면 confirm 이 판정 진행으로 다시 하며 residual·의심·(iv) 를 그 진행에서 센다(같은 박을 두 번 잇지 않음)
+      if (n >= F! && !jB) return done(true, null);
+      const ivPending = jB && !ivDone;
+      if (n >= F! && residual && (!tS || failed) && !ivPending) return done(true, null);
+      if (n >= F! && n < limit && !(ivPending && bowAtFp)) {
         const ok = origKeyAt(n);
         if (ok !== null && ok === mechKey(s)) {
           if (!residual) residual = origResidual(n + 1, limit);
+          if (ivPending) {
+            // [J1] (iv): 남은 박은 원래 보고서와 같고 의심만 (반사실 − 원래) 만큼 다르다 — 의심 한도 실패는 다시 셈
+            let prev = s.suspicion;
+            for (let k = n + 1; k <= Fp && !ivDone; k++) {
+              const cfS = s.suspicion + origSusp(k) - origSusp(n);
+              const fl: FailLike[] = reports[k - 1]!.failures.filter((f) => f.reason !== 'SUSPICION');
+              if (prev < limitS && cfS >= limitS) fl.push({ reason: 'SUSPICION' });
+              prev = cfS;
+              const jf2 = judgeFails(k, fl, cfS);
+              if (jf2) return jf2;
+            }
+            ivDone = true;
+          }
           if (!tS) return done(true, null);
-          // 합류: 남은 박의 의심 증가·실패는 원래와 같다(SUSPICION 은 다시 셈)
-          for (let m = n + 1; m <= limit && !failed; m++) failed = reports[m - 1]!.failures.some((f) => f.reason !== 'SUSPICION');
+          // 합류: 남은 박의 의심 증가·실패는 원래와 같다(SUSPICION 은 다시 셈, Fp 박 동반 실패는 새 실패가 아님 — J4)
+          for (let m = n + 1; m <= limit && !failed; m++)
+            failed = reports[m - 1]!.failures.some((f) => f.reason !== 'SUSPICION' && !(m === Fp && verifier.split(m, [f], own).co.length));
           const after = s.suspicion + (origSusp(limit) - origSusp(n));
           if (after >= limitS) failed = true;
           return done(true, after);
@@ -1112,13 +1438,29 @@ export function blameRoleCue(
     if (!g) return null;
     return { ok: !g.invalid && !g.breaks, breaks: g.breaks };
   };
+  /**
+   * [J1] (i)·(ii) 를 통과한 반사실 r 의 (iii)·(iv): r 이 편집 첫 박부터 판정 진행이었으면 그대로, 아니면(교대 전 박을 판정 없이 진행) 판정 진행으로
+   * 다시(교대·역할 큐 결과는 같고 의심·실패를 더 셈 — 교대 보존 검사는 이미 통과). 다시 할 예산((F − b + 1) × judged)이 없으면 'unknown'.
+   */
+  const confirm = (r: CF, removed: readonly BlameStepCandidate[], put: PlanEdit['put'] = []): CF | 'unknown' => {
+    if (r.verified) return r;
+    const b = editFirst({ drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put });
+    if (!meter.can(worstToF(b, true))) {
+      meter.miss();
+      return 'unknown';
+    }
+    const r2 = counterfactual(removed, track, true, put);
+    return r2.fixed ? { ...r2, gate: r.gate } : r2;
+  };
+  const mark = (c: BlameCandidate, r: CF): void => {
+    if (r.failure) c.failure = r.failure;
+    if (r.raised) c.raised = r.raised;
+  };
 
   const len = (c: BlameStepCandidate) => F! - c.beat + 1;
   let culprit: BlameCandidate | null = null;
-  let residual: BlameResidual | null = null;
-  let residualExhausted = false;
-  let cfSusp: CF['susp'] = null;
-  let cfH: number | null = null;
+  /** 지목(culprit → 묶음 → culpritChange)의 확인된 반사실 */
+  let pointed: CF | null = null;
   let sims = 0;
   let exhausted = false;
   for (let k = 0; k < cands.length; k++) {
@@ -1145,40 +1487,35 @@ export function blameRoleCue(
     sims++;
     c.tested = true;
     // H1: 다른 역할 교대를 잃게 하는 후보는 원인으로 가리키지 않는다(F 에서 고쳐지면 이어 가기 전에 교대 보존 검사)
-    const r = counterfactual([c], track, false, [], () => guardOk([c]));
-    c.fixes = r.fixed;
+    let r = counterfactual([c], track, false, [], () => guardOk([c]));
     if (r.gate === 'unknown') {
       c.fixes = null;
       exhausted = true;
       continue;
     }
     if (r.gate === 'breaks') {
+      c.fixes = false;
       c.breaks = r.breaks;
       continue;
     }
-    if (!r.fixed) continue;
+    if (r.fixed) {
+      const r2 = confirm(r, [c]);
+      if (r2 === 'unknown') {
+        c.fixes = null;
+        exhausted = true;
+        continue;
+      }
+      r = r2;
+    }
+    c.fixes = r.fixed;
+    if (!r.fixed) {
+      mark(c, r);
+      continue;
+    }
     culprit = c;
-    residual = wantResidual ? r.residual : null;
-    residualExhausted = wantResidual && r.cut && !r.residual;
-    cfSusp = r.susp;
-    cfH = r.h;
+    pointed = r;
   }
   if (culprit) exhausted = false;
-  // I-c: culprit 반사실의 의심·실패 + 교대 보존 검사(blameSuspicion 과 같은 '고쳐짐' 기준 — 교대 보존은 위에서 이미 통과)
-  let culpritSuspicion: BlameResult['culpritSuspicion'] = null;
-  // culprit 이 교대 전이라(H ≥ culprit 박) 판정 없이 진행했으면 culprit 하나만 판정 진행으로 다시(시험 결과는 같고 의심만 더 셈 — simBeats 에 넣지 않음)
-  if (culprit && track && !cfSusp && !needBow) {
-    if (meter.can(worstToF(culprit.beat, true))) {
-      const r2 = counterfactual([culprit], true, true);
-      cfSusp = r2.susp;
-      cfH = r2.h;
-    } else meter.miss();
-  }
-  if (culprit && cfSusp && (cfSusp.after !== null || cfSusp.failed)) {
-    // 그 역할 교대가 원래 박(H)보다 늦어지면 blameSuspicion 의 교대 보존 검사((a) — 원래 성공하던 교대는 그 박 이하)에 걸리는 것과 같다
-    const ok = !cfSusp.failed && cfSusp.after !== null && cfSusp.after < limitS && (cfH === null || cfH <= H);
-    culpritSuspicion = { beat: limit, after: cfSusp.failed ? null : cfSusp.after, ok };
-  }
 
   // 보조: 하나만 빼서 안 고쳐졌으면, 시험한 후보와 그 뒤 '같은 값 다시 하기'(noop 재진술: 같은 바퀴·같은 종류·같은 값)를
   // 함께 뺀 계획을 남은 시도 수 안에서 시험한다(M7: 24박 조정 + 26박 같은 값 재조정). culprit 은 그대로 null.
@@ -1195,7 +1532,7 @@ export function blameRoleCue(
     // F 뒤(F ≤ 박 < limit)의 같은 값 noop 재진술(바퀴 행동만) — candidates 에는 없다
     const later = build(F, limit, (a) => wheelTarget(a) !== null);
     for (const lead of cands) {
-      if (!lead.tested || lead.fixes !== false || lead.breaks) continue;
+      if (!lead.tested || lead.fixes !== false || lead.breaks || lead.failure || lead.raised) continue;
       const pre = cands.filter((x) => restates(lead, x));
       if (!pre.length) continue;
       const post: BlameCandidate[] = later.filter((x) => restates(lead, x)).map((x) => ({ ...x, via: lead.via }));
@@ -1206,63 +1543,101 @@ export function blameRoleCue(
         break;
       }
       sims++;
-      const r = counterfactual([lead, ...rs], false, false, [], () => guardOk([lead, ...rs]));
+      let r = counterfactual([lead, ...rs], track, false, [], () => guardOk([lead, ...rs]));
       if (r.gate === 'unknown') {
         exhausted = true;
         break;
       }
       if (!r.fixed) continue;
+      const r2 = confirm(r, [lead, ...rs]);
+      if (r2 === 'unknown') {
+        exhausted = true;
+        break;
+      }
+      r = r2;
+      if (!r.fixed) continue;
       culpritGroup = { lead, restatements: rs };
-      residual = wantResidual ? r.residual : null;
-      residualExhausted = wantResidual && r.cut && !r.residual;
+      pointed = r;
       break;
     }
   }
 
   // 9단계 [H5]: 값 바꾸기 가정 시험 — 빼기(culprit)·묶음(culpritGroup)으로 못 찾았을 때만(7·8단계 지목·시험 순서는 그대로)
+  // 10단계 [J3]: 같은 항목의 값 가운데 고쳐진 것은 잔여(F 뒤 그 역할 큐 다시 어긋남·Fp 까지 새 실패 중 이른 박) 없음 > Fp 동반 실패뿐 > 잔여 박이 늦음 > 먼저 시험.
+  //  조정 주기 순서는 tunePeriodOrder(그 역할 필수 박 최소 주기의 배수 먼저). 잔여를 끝까지 확인하지 못했으면(예산·residual false) 더 견주지 않는다.
   let culpritChange: BlameResult['culpritChange'] = null;
   if (!culprit && !culpritGroup && opts?.changes !== false) {
-    outer: for (const c of cands) {
-      for (const v of valueVariants(level, sim.states, c)) {
+    const rankOf = (r: CF): number | null => {
+      if (!wantResidual || r.cut || !r.ivDone) return null; // 견줄 수 없음
+      const beats = [r.residual?.beat, r.fresh?.beat].filter((x): x is number => x !== undefined);
+      if (beats.length) return Math.min(...beats);
+      return r.co.length ? Number.MAX_SAFE_INTEGER : Infinity;
+    };
+    let stop = false;
+    for (const c of cands) {
+      if (stop) break;
+      let best: { cand: NonNullable<BlameResult['culpritChange']>; r: CF; rank: number | null } | null = null;
+      for (const v of valueVariants(level, sim.states, c, roleId)) {
         if (sims >= maxSims || simBeats + len(c) > maxSimBeats) {
           exhausted = true;
-          break outer;
+          stop = true;
+          break;
         }
         if (!meter.can(worstToF(c.beat))) {
           meter.miss();
           exhausted = true;
-          break outer;
+          stop = true;
+          break;
         }
         sims++;
         const put = [{ beat: c.beat, actor: c.actor, action: v.action }];
-        const r = counterfactual([], track, false, put, () => guardOk([], put));
+        let r = counterfactual([], track, false, put, () => guardOk([], put));
         if (r.gate === 'unknown') {
           exhausted = true;
-          break outer;
+          stop = true;
+          break;
         }
         if (!r.fixed) continue;
-        culpritChange = { ...c, action: v.action, change: v.change, noop: false, tested: true, fixes: true };
-        residual = wantResidual ? r.residual : null;
-        residualExhausted = wantResidual && r.cut && !r.residual;
-        if (track) {
-          let sx = r.susp;
-          let hx = r.h;
-          if (!sx && !needBow) {
-            if (meter.can(worstToF(c.beat, true))) {
-              const r2 = counterfactual([], true, true, put);
-              sx = r2.susp;
-              hx = r2.h;
-            } else meter.miss();
-          }
-          if (sx && (sx.after !== null || sx.failed)) {
-            const ok = !sx.failed && sx.after !== null && sx.after < limitS && (hx === null || hx <= H);
-            culpritSuspicion = { beat: limit, after: sx.failed ? null : sx.after, ok };
-          }
+        const r2 = confirm(r, [], put);
+        if (r2 === 'unknown') {
+          exhausted = true;
+          stop = true;
+          break;
         }
-        break outer;
+        r = r2;
+        if (!r.fixed) continue;
+        const cand = { ...c, action: v.action, change: v.change, noop: false, tested: true, fixes: true };
+        const rank = rankOf(r);
+        if (!best || (rank !== null && best.rank !== null && rank > best.rank)) best = { cand, r, rank };
+        if (rank === null || rank >= Number.MAX_SAFE_INTEGER) break; // 잔여 없음(또는 동반 실패뿐) · 견줄 수 없음
+      }
+      if (best) {
+        culpritChange = best.cand;
+        pointed = best.r;
+        break;
       }
     }
     if (culpritChange) exhausted = false;
+  }
+
+  // 지목 반사실의 residual·의심(I-c — blameSuspicion 과 같은 '고쳐짐' 기준, 교대 보존은 위에서 이미 통과)·동반 실패
+  let residual: BlameResidual | null = null;
+  let residualExhausted = false;
+  let culpritSuspicion: BlameResult['culpritSuspicion'] = null;
+  let coFailures: CoFailure[] = [];
+  let raisedUnchecked = false;
+  if (pointed) {
+    residual = wantResidual ? pointed.residual : null;
+    residualExhausted = wantResidual && pointed.cut && !pointed.residual;
+    coFailures = pointed.co;
+    raisedUnchecked = !pointed.ivDone;
+    const sx = pointed.susp;
+    if (track && sx && (sx.after !== null || sx.failed)) {
+      // 그 역할 교대가 원래 박(H)보다 늦어지면 blameSuspicion 의 교대 보존 검사((a) — 원래 성공하던 교대는 그 박 이하)에 걸리는 것과 같다
+      const hx = pointed.h;
+      const ok = !sx.failed && sx.after !== null && sx.after < limitS && (hx === null || hx <= H);
+      culpritSuspicion = { beat: limit, after: sx.failed ? null : sx.after, ok };
+    }
   }
 
   return {
@@ -1283,6 +1658,8 @@ export function blameRoleCue(
     exhausted,
     simBeats,
     culpritSuspicion,
+    coFailures,
+    raisedUnchecked,
   };
 }
 
@@ -1307,8 +1684,15 @@ export function blameRoleCue(
  *        그 박 시작 상태에서 그 조정이 받아들여지는 배우 — 필수 박 연기 중이면 거부되므로 빠짐; 배우는 연결한 배우 → 레벨 배우 순)에
  *        그 박 시작 상태의 주기·위상 p(오름차순, 그 박 위상 제외) 조정을 넣기.
  *    찾지 못하면 null — UI 는 phaseFix 갈래(조정 처방)를 쓰지 않는다.
+ *  - [10단계 J1] phaseFixAt 의 '고쳐짐': 위 (i)(교대 박 교대 성공)을 통과한 편집(옮겨 걸기 + 조정)마다 (ii) 교대 보존 검사(handoverGuard (a) — 원래 성공하던
+ *    다른 역할 교대 유지, 대상 역할 제외) · (iii) 편집 첫 박..교대 박 판정 진행(시작 의심 = 원래 판정 보고서 값)에 새 실패 없음 · (iv) 패널 실패 박 Fp
+ *    (opts.untilBeat — 기본 sim.reports 끝 — 이하 원래 판정의 첫 실패 박)까지 이어 간 첫 새 실패 박에 의심 한도 실패가 있고 그 박 의심이 원래보다 높지 않음
+ *    (Fp 박의 같은 박 동반 실패는 새 실패가 아님 — J4)을 모두 통과해야 한다. 걸리면 phaseFixRejected 에 남기고 다음 편집으로.
+ *  - [10단계 J3] 같은 항목의 값(같은 조정 항목의 위상들, 같은 빈 칸에 넣는 조정의 위상들) 가운데 고쳐진 것은 잔여(교대 박 뒤 Fp 까지 첫 실패) 없음 >
+ *    Fp 동반 실패뿐 > 잔여 박이 가장 늦음 > 먼저 시험 순으로 고른다(예산이 모자라면 그때까지 확인한 것 중에서 — 처음 고쳐진 값이 기본). 그 확인 = phaseFixCheck.
  *  - [9단계 H2] opts.budget: 다시 진행·가정 판정·편집 확인 모두 예산 안에서. 연결 시험 자체(예약 박..교대 박)를 못 하면 null,
- *    phaseFix·phaseFixAt 시험을 다 못 하면 그 값은 null 이고 exhausted = true(확인 못 함 — '없음'이 아님).
+ *    phaseFix·phaseFixAt 시험을 다 못 하면 그 값은 null 이고 exhausted = true(확인 못 함 — '없음'이 아님). [J1] (ii) 진행 1박 = structural,
+ *    (iii) 최대 (교대 박 − 편집 박 + 1) × judged 를 미리 확인, (iv) 이어 가기는 박마다(모자라면 cut).
  */
 export function probeRelink(
   level: LevelData,
@@ -1316,7 +1700,7 @@ export function probeRelink(
   sim: BlameSim,
   entryIndex: number,
   newActuator: ToolId,
-  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget },
+  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget; untilBeat?: number },
 ): RelinkProbe | null {
   const e = plan.entries[entryIndex];
   if (!e || e.action.type !== 'attach' || !Number.isInteger(e.beat) || e.beat < 1) return null;
@@ -1377,9 +1761,14 @@ export function probeRelink(
         }
       }
       let phaseFixAt: PhaseFixAt | null = null;
+      let phaseFixCheck: EditCheck | null = null;
+      let phaseFixRejected: Array<PhaseFixAt & EditReject> = [];
       if (h && !handoverOk && attachOk && ix.wheel.has(source) && !exhausted) {
-        const r = phaseFixEdits(level, plan, sim, idx, { beat: b, actor: e.actor, action: newAction }, source, roleId, hb, meter);
+        const untilBeat = Math.max(hb, Math.min(opts?.untilBeat ?? reports.length, reports.length, level.totalBeats));
+        const r = phaseFixEdits(level, plan, sim, idx, { beat: b, actor: e.actor, action: newAction }, source, roleId, hb, meter, untilBeat);
         phaseFixAt = r.at;
+        phaseFixCheck = r.check;
+        phaseFixRejected = r.rejected;
         exhausted = r.exhausted;
       }
       return {
@@ -1393,6 +1782,8 @@ export function probeRelink(
         phaseFixAt,
         anySubposeOk: deviceIoU.some((v) => v >= HANDOVER_IOU_MIN),
         exhausted,
+        phaseFixCheck,
+        phaseFixRejected,
       };
     }
     state = s;
@@ -1400,7 +1791,7 @@ export function probeRelink(
   return null;
 }
 
-/** 9단계 [H4]: probeRelink 위상 처방의 실제 계획 편집(옮겨 걸기 relink 와 함께 넣음) */
+/** 9단계 [H4]: probeRelink 위상 처방의 실제 계획 편집(옮겨 걸기 relink 와 함께 넣음). 10단계 [J1] (ii)~(iv) 확인 · [J3] 같은 항목 값 고르기 */
 function phaseFixEdits(
   level: LevelData,
   plan: Plan,
@@ -1411,9 +1802,11 @@ function phaseFixEdits(
   roleId: RoleId,
   hb: number,
   meter: Meter,
-): { at: PhaseFixAt | null; exhausted: boolean } {
+  untilBeat: number,
+): { at: PhaseFixAt | null; check: EditCheck | null; rejected: Array<PhaseFixAt & EditReject>; exhausted: boolean } {
   const spec = levelIndex(level).wheel.get(wheel);
-  if (!spec) return { at: null, exhausted: false };
+  const rejected: Array<PhaseFixAt & EditReject> = [];
+  if (!spec) return { at: null, check: null, rejected, exhausted: false };
   const lastIdx = new Map<string, number>();
   plan.entries.forEach((x, i) => lastIdx.set(keyOf(x.beat, x.actor), i));
   type Try = { at: PhaseFixAt; action: Action };
@@ -1453,25 +1846,63 @@ function phaseFixEdits(
       }
     }
   }
+  const bound = level.actors.find((a) => sim.states[hb - 1]?.actors[a.id]?.boundRole === roleId)?.id ?? null;
+  const own: OwnFail = (f) => f.reason === 'MISSED_BUS' && !!bound && f.actorId === bound;
+  let verifier: Verifier | null = null;
+  let guard: HandoverGuard | null = null;
+  /** [J3] 같은 항목: 'change' 는 그 조정 항목 하나, 'insert' 는 빈 칸 (박, 배우)마다 */
+  const itemOf = (t: PhaseFixAt) => `${t.kind}|${t.beat}|${t.actor}`;
+  let best: { at: PhaseFixAt; v: VerifyRun } | null = null;
+  const pick = (exhausted: boolean) => ({
+    at: best?.at ?? null,
+    check: best ? { breaks: null, failure: null, raised: null, residual: best.v.residual, coFailures: best.v.coFailures, cut: best.v.cut } : null,
+    rejected,
+    exhausted: best ? false : exhausted,
+  });
   for (const t of tries) {
+    if (best && itemOf(t.at) !== itemOf(best.at)) break;
     const e: PlanEdit = { drop: [], put: [{ beat: relink.beat, actor: relink.actor, action: relink.action }, { beat: t.at.beat, actor: t.at.actor, action: t.action }] };
     const b = editFirst(e);
     if (!meter.can((hb - b + 1) * W_S)) {
       meter.miss();
-      return { at: null, exhausted: true };
+      return pick(true);
     }
+    // (i) 판정 없는 진행으로 교대 박 교대 성공
     let state = sim.states[b - 1]!;
     let ok = false;
+    const trace: Array<{ state: SimState; report: BeatReport }> = [];
     for (let n = b; n <= hb; n++) {
       meter.take(W_S);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
+      trace.push({ state: s, report });
       if (!putsAccepted(e, n, report)) break;
       if (n === hb) ok = report.handovers.some((h) => h.roleId === roleId && h.ok);
       state = s;
     }
-    if (ok) return { at: t.at, exhausted: false };
+    if (!ok) continue;
+    // (ii) 원래 성공하던 다른 교대 유지
+    guard ??= handoverGuard(level, plan, sim, idx, meter);
+    const g = guard.check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    if (!g) return pick(true);
+    if (g.invalid) continue;
+    if (g.breaks) {
+      if (rejected.length < REJECT_KEEP) rejected.push({ ...t.at, why: 'breaks', breaks: g.breaks, failure: null, raised: null });
+      continue;
+    }
+    // (iii)·(iv) 판정 진행
+    verifier ??= makeVerifier(level, sim, idx, untilBeat);
+    const v = verifier.run(e, hb, meter, own);
+    if (!v) return pick(true);
+    if (v.invalid) continue;
+    if (v.failure || v.raised) {
+      if (rejected.length < REJECT_KEEP) rejected.push({ ...t.at, why: v.failure ? 'failure' : 'raised', breaks: null, failure: v.failure, raised: v.raised });
+      continue;
+    }
+    if (!best) best = { at: t.at, v };
+    else if (!v.cut && residualRank(v.residual) > residualRank(best.v.residual)) best = { at: t.at, v };
+    if (v.cut || v.residual === null || !!v.residual.coFailure) break;
   }
-  return { at: null, exhausted: false };
+  return pick(false);
 }
 
 /** 8단계 보완(B2): 넣을 '가동' 한 칸 */
@@ -1502,6 +1933,26 @@ export interface WheelStartProbe {
   simBeats: number;
   /** 예산(maxSimBeats)을 다 써서 시험하지 못한 편집이 남음(찾았으면 false) */
   exhausted: boolean;
+  /**
+   * 10단계 [J1]: start·retune·relinked 로 고른 편집의 '고쳐짐' 확인 — (ii) 원래 성공하던 다른 교대 유지 · (iii) 편집 박..교대 박 판정 진행에 새 실패 없음 ·
+   * (iv) 패널 실패 박까지 이어 가 의심을 늘린 의심 한도 실패 없음을 통과한 것만 고른다. 그 잔여·동반 실패·이어 가기 중단(cut). 고른 것이 없으면 null.
+   */
+  check: EditCheck | null;
+  /**
+   * 10단계 [J1]: (i) 교대는 성공했지만 (ii)~(iv) 에 걸려 버린 시험(시험 순서, 앞에서 최대 REJECT_KEEP 개). 비어 있지 않은데 고른 것이 없으면
+   * '가동하면 교대는 되지만 다른 교대를 잃음/새 실패' 꼴 — UI 는 '어느 빈 박에 가동해도 성립하지 않음'을 단정하면 안 된다(가동만 넣은 시험이 걸렸을 때).
+   */
+  rejected: WheelStartReject[];
+  /** 10단계: (iii)·(iv)·잔여를 본 패널 실패 박 상한(opts.untilBeat, 기본 sim.reports 끝 — blameHandover 가 재사용 여부를 맞춰 봄) */
+  untilBeat: number;
+}
+
+/** 10단계 [J1]: probeWheelStart 가 버린 시험 — kind 별로 start(가동 칸)·retune(바꾼 조정)·relinked(옮겨 건 연결) */
+export interface WheelStartReject extends EditReject {
+  kind: 'start' | 'retune' | 'relink';
+  start: WheelStartAt;
+  retune: { entryIndex: number; beat: number; actor: ActorId; period: number; phase: number } | null;
+  relinked: { entryIndex: number; beat: number; actor: ActorId; actuator: ToolId } | null;
 }
 
 /**
@@ -1519,6 +1970,15 @@ export interface WheelStartProbe {
  *    다시 시험해 처음 성공한 것을 relinked 로 돌려준다(연결된 장치 자체가 목표와 안 맞고 창 안에 연결 안 된 장치가 있을 때 — T1 + 미가동).
  *  - 예산: opts.maxSimBeats(기본 제한 없음) — 다음 시험의 진행 길이가 남은 예산을 넘으면 멈추고 exhausted.
  *    [9단계 H2] opts.budget(패널 공유 예산): 시험 하나 = (교대 박 − 편집 박 + 1) × structural. 남은 예산을 넘으면 멈추고 exhausted.
+ *  - [10단계 J1] '고쳐짐' 확인: 위 시험((i) 교대 성공)을 통과한 편집마다 차례로
+ *    (ii) 교대 보존 검사(handoverGuard (a) — 원래 성공하던 다른 역할 교대를 그 박 이하에 유지, 대상 역할 제외 — 판정 없는 진행, (i) 이 진행한 박은 다시 하지 않음),
+ *    (iii) 편집 첫 박..교대 박 판정 진행(시작 의심 = 원래 판정 보고서 값)에 새 실패 없음,
+ *    (iv) 패널 실패 박 Fp(opts.untilBeat — 기본 sim.reports 끝 — 이하 원래 판정의 첫 실패 박)까지 이어 간 첫 새 실패 박에 의심 한도 실패가 있고
+ *         그 박 의심이 원래 판정보다 높으면 고쳐짐 아님(Fp 박의 같은 박 동반 실패 — 원래 판정에도 있던 같은 사유·역할·배우 실패 중 그 배우의 막차 놓침이 아닌 것 — 는 새 실패가 아님, J4)
+ *    을 모두 통과해야 start·retune·relinked 로 고른다. 걸리면 그 시험을 rejected(이유: breaks·failure·raised)에 남기고 다음 시험으로.
+ *    모든 시험이 걸리면 셋 다 null(고쳐짐 없음) — UI 는 교대 실패 지목(blameHandover)으로 넘어간다. 고른 편집의 잔여·동반 실패·이어 가기 중단은 check.
+ *    예: 해법 A 2박 막내 못을 날개 바퀴에(엉뚱한 바퀴) — 5박 날개 바퀴 조정 4·2 → 4·0 + 7박 가동은 8박 턱 교대를 성공시키지만 39박 날개 교대를 잃어 버림(rejected breaks).
+ *    예산: (ii) 진행 1박 = structural, (iii) 최대 (교대 박 − 편집 박 + 1) × judged 를 미리 확인(모자라면 멈추고 exhausted), (iv) 이어 가기는 박마다(모자라면 cut — 교대 성공만 단정).
  *  - 그 박 시작 상태나 교대 판정이 없으면 null. 입력은 바꾸지 않는다.
  */
 export function probeWheelStart(
@@ -1528,7 +1988,7 @@ export function probeWheelStart(
   roleId: RoleId,
   handoverBeat: number,
   wheel: SourceId,
-  opts?: { actors?: readonly ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: readonly ToolId[] }; budget?: BlameBudget },
+  opts?: { actors?: readonly ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: readonly ToolId[] }; budget?: BlameBudget; untilBeat?: number },
 ): WheelStartProbe | null {
   const ix = levelIndex(level);
   const spec = ix.wheel.get(wheel);
@@ -1555,11 +2015,20 @@ export function probeWheelStart(
       slots.push({ beat: n, actor: a });
     }
   }
+  const untilBeat = Math.max(Ha, Math.min(opts?.untilBeat ?? sim.reports.length, sim.reports.length, level.totalBeats));
+  // [J1] (iii)·(iv) 판정 진행 확인기와 (ii) 교대 보존 검사 — (i) 을 통과한 시험에만(지연 생성)
+  let verifier: Verifier | null = null;
+  let guard: HandoverGuard | null = null;
+  const own: OwnFail = (f) => f.reason === 'MISSED_BUS' && !!bound && f.actorId === bound;
   let tries = 0;
   let simBeats = 0;
   let exhausted = false;
-  /** 편집을 넣은 계획으로 교대 박까지 진행 → 넣은 행동이 모두 받아들여지고 교대 성공? (예산 넘으면 null) */
-  const test = (e: PlanEdit): boolean | null => {
+  const rejected: WheelStartReject[] = [];
+  /**
+   * 편집을 넣은 계획으로 교대 박까지 진행 → (i) 넣은 행동이 모두 받아들여지고 교대 성공? 성공이면 (ii)~(iv) 확인.
+   * 'ok' = 고쳐짐(check), 'no' = (i) 실패, reject = (ii)~(iv) 에 걸림, null = 한도·예산으로 시험·확인 못 함.
+   */
+  const test = (e: PlanEdit): { ok: EditCheck } | { reject: EditReject } | 'no' | null => {
     const b = editFirst(e);
     if (simBeats + (Ha - b + 1) > maxSimBeats) return null;
     if (!meter.can((Ha - b + 1) * W_S)) {
@@ -1568,29 +2037,66 @@ export function probeWheelStart(
     }
     tries++;
     let state = sim.states[b - 1]!;
+    const trace: Array<{ state: SimState; report: BeatReport }> = [];
+    let ok = false;
     for (let n = b; n <= Ha; n++) {
       meter.take(W_S);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
       simBeats++;
-      if (!putsAccepted(e, n, report)) return false;
-      if (n === Ha) return report.handovers.some((h) => h.roleId === roleId && h.ok);
+      trace.push({ state: s, report });
+      if (!putsAccepted(e, n, report)) return 'no';
+      if (n === Ha) ok = report.handovers.some((h) => h.roleId === roleId && h.ok);
       state = s;
     }
-    return false;
+    if (!ok) return 'no';
+    // (ii) 원래 성공하던 다른 교대 유지
+    guard ??= handoverGuard(level, plan, sim, idx, meter);
+    const g = guard.check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    if (!g) return null;
+    if (g.invalid) return 'no';
+    if (g.breaks) return { reject: { why: 'breaks', breaks: g.breaks, failure: null, raised: null } };
+    // (iii)·(iv) 판정 진행
+    verifier ??= makeVerifier(level, sim, idx, untilBeat);
+    const v = verifier.run(e, Ha, meter, own);
+    if (!v) return null;
+    if (v.invalid) return 'no';
+    if (v.failure) return { reject: { why: 'failure', breaks: null, failure: v.failure, raised: null } };
+    if (v.raised) return { reject: { why: 'raised', breaks: null, failure: null, raised: v.raised } };
+    return { ok: { breaks: null, failure: null, raised: null, residual: v.residual, coFailures: v.coFailures, cut: v.cut } };
   };
   const startAct: Action = { type: 'start', wheel };
-  const out: WheelStartProbe = { roleId, handoverBeat: Ha, wheel, start: null, retune: null, relinked: null, tries: 0, simBeats: 0, exhausted: false };
+  const out: WheelStartProbe = {
+    roleId,
+    handoverBeat: Ha,
+    wheel,
+    start: null,
+    retune: null,
+    relinked: null,
+    tries: 0,
+    simBeats: 0,
+    exhausted: false,
+    check: null,
+    rejected,
+    untilBeat,
+  };
   const done = (): WheelStartProbe => ({ ...out, tries, simBeats, exhausted: out.start || out.retune || out.relinked ? false : exhausted });
+  const keep = (r: WheelStartReject) => {
+    if (rejected.length < REJECT_KEEP) rejected.push(r);
+  };
   for (const sl of slots) {
     const r = test({ drop: [], put: [{ beat: sl.beat, actor: sl.actor, action: startAct }] });
     if (r === null) {
       exhausted = true;
       return done();
     }
-    if (r) {
-      out.start = sl;
-      return done();
+    if (r === 'no') continue;
+    if ('reject' in r) {
+      keep({ kind: 'start', start: sl, retune: null, relinked: null, ...r.reject });
+      continue;
     }
+    out.start = sl;
+    out.check = r.ok;
+    return done();
   }
   // 가동만으로 안 되면: 그 바퀴의 마지막 받아들여진 조정(박 < Ha)의 위상을 바꾸고 다시
   let tune: { i: number; beat: number; actor: ActorId; period: number; phase: number } | null = null;
@@ -1618,10 +2124,15 @@ export function probeWheelStart(
           exhausted = true;
           return done();
         }
-        if (r) {
-          out.retune = { entryIndex: tn.i, beat: tn.beat, actor: tn.actor, period: tn.period, phase: p, start: sl };
-          return done();
+        if (r === 'no') continue;
+        const rt = { entryIndex: tn.i, beat: tn.beat, actor: tn.actor, period: tn.period, phase: p };
+        if ('reject' in r) {
+          keep({ kind: 'retune', start: sl, retune: rt, relinked: null, ...r.reject });
+          continue;
         }
+        out.retune = { ...rt, start: sl };
+        out.check = r.ok;
+        return done();
       }
     }
   }
@@ -1645,10 +2156,15 @@ export function probeWheelStart(
           exhausted = true;
           return done();
         }
-        if (r) {
-          out.relinked = { entryIndex: rl.entryIndex, beat: le.beat, actor: le.actor, actuator: act, start: sl };
-          return done();
+        if (r === 'no') continue;
+        const rk = { entryIndex: rl.entryIndex, beat: le.beat, actor: le.actor, actuator: act };
+        if ('reject' in r) {
+          keep({ kind: 'relink', start: sl, retune: null, relinked: rk, ...r.reject });
+          continue;
         }
+        out.relinked = { ...rk, start: sl };
+        out.check = r.ok;
+        return done();
       }
     }
   }
@@ -1835,7 +2351,7 @@ export function blameSuspicion(
   if (opts?.budget && stepCands.length && !meter.can((failBeat - latest + 1) * W_J)) {
     meter.miss();
     const rest: SuspicionCandidate[] = stepCands.map((c) => ({ ...c, focus: touchesDevices(c.action, zset), after: null, change: null, inserted: false, breaks: null }));
-    return { failBeat, limit: limitS, suspicion, culprit: null, candidates: rest, after: null, runs, peak, focusDevices, secured: [], sims: 0, exhausted: true, simBeats: 0, probeBeats: 0 };
+    return { failBeat, limit: limitS, suspicion, culprit: null, candidates: rest, after: null, runs, peak, focusDevices, secured: [], sims: 0, exhausted: true, simBeats: 0, probeBeats: 0, coFailures: [] };
   }
   const guard = handoverGuard(level, plan, sim, idx, meter);
   const base: SuspicionCandidate[] = stepCands.map((c) => ({
@@ -1937,7 +2453,13 @@ export function blameSuspicion(
   let probeBeats = 0;
   const editOf = (c: SuspicionCandidate): PlanEdit =>
     c.change ? { drop: [], put: [{ beat: c.beat, actor: c.actor, action: c.action }] } : { drop: [{ beat: c.beat, actor: c.actor }], put: [] };
-  const counterfactual = (c: SuspicionCandidate): { ok: boolean; after: number | null } => {
+  // 10단계 [J4]: failBeat 박의 같은 박 동반 실패(원래 판정에도 failBeat 에 있던 같은 사유·역할·배우의 실패 — 의심 한도 실패 자신은 제외)는 새 실패로 세지 않는다
+  const fbFails = reports[failBeat - 1]!.failures;
+  const sameF = (a: FailLike, b: FailLike) => a.reason === b.reason && (a.roleId ?? null) === (b.roleId ?? null) && (a.actorId ?? null) === (b.actorId ?? null);
+  const isCo = (n: number, f: FailLike) => n === failBeat && f.reason !== 'SUSPICION' && fbFails.some((o) => sameF(o, f));
+  const coOf = (n: number, fl: readonly FailLike[]): CoFailure[] =>
+    fl.filter((f) => isCo(n, f)).map((f) => ({ beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) }));
+  const counterfactual = (c: SuspicionCandidate): { ok: boolean; after: number | null; co: CoFailure[] } => {
     const b = c.beat;
     const edit = editOf(c);
     let state: SimState = { ...sim.states[b - 1]!, suspicion: origSusp(b - 1) };
@@ -1946,20 +2468,21 @@ export function blameSuspicion(
       meter.take(W_J);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: true });
       simBeats++;
-      if (report.failures.length) return { ok: false, after: null };
+      if (report.failures.some((f) => !isCo(n, f))) return { ok: false, after: null, co: [] };
       if (!needBow && n < failBeat) {
         const ok = origKeyAt(n);
         if (ok !== null && ok === mechKey(s)) {
-          // 합류: 남은 박의 의심 증가·실패는 원래와 같다(SUSPICION 은 다시 셈)
+          // 합류: 남은 박의 의심 증가·실패는 원래와 같다(SUSPICION 은 다시 셈). failBeat 박의 원래 실패(의심 한도 제외)는 동반 실패
           const after = s.suspicion + (origSusp(failBeat) - origSusp(n));
           let other = false;
-          for (let m = n + 1; m <= failBeat && !other; m++) other = reports[m - 1]!.failures.some((f) => f.reason !== 'SUSPICION');
-          return { ok: !other && after < limitS, after };
+          for (let m = n + 1; m <= failBeat && !other; m++) other = reports[m - 1]!.failures.some((f) => f.reason !== 'SUSPICION' && !isCo(m, f));
+          return { ok: !other && after < limitS, after, co: other ? [] : coOf(failBeat, fbFails) };
         }
       }
+      if (n === failBeat) return { ok: s.suspicion < limitS, after: s.suspicion, co: coOf(n, report.failures) };
       state = s;
     }
-    return { ok: state.suspicion < limitS, after: state.suspicion };
+    return { ok: state.suspicion < limitS, after: state.suspicion, co: [] };
   };
 
   // 원래 계획에서 failBeat 전에 이미 난 실패(MISSED_BUS 등)의 첫 박 — 그 뒤 박의 후보는 빼도 그 실패가 그대로라 고쳐질 수 없다
@@ -1970,6 +2493,7 @@ export function blameSuspicion(
   let culprit: SuspicionCandidate | null = null;
   let after: number | null = null;
   let secured: RoleBeat[] = [];
+  let coFailures: CoFailure[] = [];
   let sims = 0;
   let exhausted = false;
   for (const c of cands) {
@@ -2020,6 +2544,7 @@ export function blameSuspicion(
       culprit = c;
       after = r.after;
       secured = g.secured;
+      coFailures = r.co;
     }
   }
   if (culprit) exhausted = false;
@@ -2039,6 +2564,7 @@ export function blameSuspicion(
     exhausted,
     simBeats,
     probeBeats,
+    coFailures,
   };
 }
 
@@ -2076,6 +2602,12 @@ export interface HandoverCandidate extends BlameStepCandidate {
    * 편집이 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 만듦(또는 키움) → '고쳐짐' 아님. suspicion = 편집 반사실 값, orig = 원래 값. 없으면 null.
    */
   raised: { beat: number; suspicion: number; orig: number } | null;
+  /**
+   * 10단계 [J3]: '고쳐짐'으로 확인된 후보의 잔여(교대 박 뒤 untilBeat 까지 처음 난 실패 — coFailure 는 J4 동반 실패뿐)·이어 가기 중단(예산).
+   * 같은 항목의 값 후보끼리 고를 때 쓴다(잔여 없음 > 잔여 박이 가장 늦음 > 먼저 시험). 시험하지 않았거나 고쳐지지 않았으면 undefined.
+   */
+  residual?: HandoverResidual | null;
+  residualCut?: boolean;
 }
 
 /** culprit 편집을 넣은 반사실을 교대 박 뒤 untilBeat 까지 판정 진행해 처음 난 실패 */
@@ -2084,6 +2616,11 @@ export interface HandoverResidual {
   reason: FailReason;
   roleId?: RoleId;
   actorId?: ActorId;
+  /**
+   * 10단계 [J4]: true = 그 박(패널 실패 박 Fp)에 남은 실패가 모두 같은 박 동반 실패(원래 판정에도 Fp 에 있던 같은 사유·역할·배우의 실패 — 그 패널의 다른 항목)뿐.
+   * 이 편집이 만든 실패가 아니므로 '이것만 고치면 … 다시 멈춤' 대신 '(같은 박 … 실패는 이 패널의 다른 항목 — 따로 고침)'. 없거나 false 면 이 편집 뒤 처음 난 실패.
+   */
+  coFailure?: boolean;
 }
 
 export interface HandoverBlame {
@@ -2112,6 +2649,8 @@ export interface HandoverBlame {
   judgedBeats: number;
   /** culprit 없이 maxSims·예산 때문에 시험하지 못한 후보가 남음 */
   exhausted: boolean;
+  /** 10단계 [J4]: culprit 반사실의 패널 실패 박(Fp) 동반 실패 — 없거나 culprit 이 없으면 [](엔진은 늘 채운다 — 선택 필드는 UI 테스트의 손 만든 값 호환용) */
+  coFailures?: CoFailure[];
 }
 
 export interface HandoverBlameOptions {
@@ -2188,7 +2727,7 @@ export function blameHandover(
   // H2: 남은 예산으로 가장 짧은 판정 확인(교대 박 − 1 ..교대 박)도 못 하면 대상 장치 계산부터 하지 않는다(exhausted)
   if (opts?.budget && !meter.can(2 * (W_S + W_J))) {
     meter.miss();
-    return { roleId, handoverBeat: T, actorId, devices: { ...EMPTY_DEVICES }, candidates: [], culprit: null, handoverOk: false, residual: null, residualExhausted: false, sims: 0, judgedSims: 0, simBeats: 0, judgedBeats: 0, exhausted: true };
+    return { roleId, handoverBeat: T, actorId, devices: { ...EMPTY_DEVICES }, candidates: [], culprit: null, handoverOk: false, residual: null, residualExhausted: false, sims: 0, judgedSims: 0, simBeats: 0, judgedBeats: 0, exhausted: true, coFailures: [] };
   }
   const devices = phaseFreeDevices(level, plan, prevT, roleId, T, meter);
   const gset = setsOf(devices);
@@ -2212,7 +2751,7 @@ export function blameHandover(
   const cands: HandoverCandidate[] = [];
   for (const c of base) {
     cands.push(blank(c, { removed: true, fixes: c.noop ? false : null }));
-    for (const v of valueVariants(level, states, c)) cands.push(blank(c, { noop: false, action: v.action, change: v.change }));
+    for (const v of valueVariants(level, states, c, roleId)) cands.push(blank(c, { noop: false, action: v.action, change: v.change }));
   }
   // (2) 넣기: T 전 조정이 없는 대상 바퀴
   {
@@ -2247,9 +2786,10 @@ export function blameHandover(
   // (3) 멈춘 대상 바퀴: probeWheelStart 결과 재사용 — 필요할 때(앞 후보로 못 찾았을 때) 계산
   const stopped = level.wheels.filter((w) => gset.wheels.has(w.id) && prevT.wheels[w.id] && !prevT.wheels[w.id]!.running).map((w) => w.id);
 
+  const verifier = makeVerifier(level, sim, idx, untilBeat);
+  /** 이 지목의 대상 실패 = 그 역할을 쥔 배우의 막차 놓침(패널 박에 다시 나면 동반 실패가 아니라 잔여) */
+  const own: OwnFail = (f) => f.reason === 'MISSED_BUS' && !!actorId && f.actorId === actorId;
   const origKeyAt = origKeys(states);
-  const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
-  const needBow = !!level.bow && untilBeat === level.totalBeats;
   let guard: HandoverGuard | null = null;
   const guardOf = () => (guard ??= handoverGuard(level, plan, sim, idx, meter));
   const editOf = (c: HandoverCandidate): PlanEdit => {
@@ -2266,6 +2806,7 @@ export function blameHandover(
   let culprit: HandoverCandidate | null = null;
   let residual: HandoverResidual | null = null;
   let residualExhausted = false;
+  let coFailures: CoFailure[] = [];
 
   /** (i) 판정 없는 반사실: 교대 성공 박(없으면 null), 넣은 행동 거부면 'invalid'. 진행한 박(상태·보고서)은 trace 에 — (ii) 교대 보존 검사가 다시 진행하지 않고 씀 */
   const structural = (e: PlanEdit, trace: Array<{ state: SimState; report: BeatReport }>): number | null | 'invalid' => {
@@ -2287,51 +2828,18 @@ export function blameHandover(
     }
     return null;
   };
-  type Judged = {
-    failure: { beat: number; reason: FailReason } | null;
-    residual: HandoverResidual | null;
-    raised: { beat: number; suspicion: number; orig: number } | null;
-    cut: boolean;
-  };
   /**
-   * (iii) 판정 확인 + residual: 실패 박(≤ T) 또는 null. residual 은 T 뒤 untilBeat 까지 예산 안에서.
-   * (iv) 9단계 보완(R211): residual 박에 의심 한도 실패가 있고 그 박 의심이 원래 판정보다 높으면 raised(편집이 의심을 늘려 만든 실패).
+   * 후보 하나 시험: (i) → (ii) → (iii)·(iv)(makeVerifier — 편집 첫 박..T 새 실패 없음, T 뒤 Fp 까지 첫 새 실패가 의심을 늘린 의심 한도 실패가 아님).
+   * 'fixed' 면 c.fixes = true·c.residual·c.residualCut 을 채운다. 'skip' = 한도·예산으로 시험하지 못함.
    */
-  const judged = (e: PlanEdit): Judged => {
-    const b = editFirst(e);
-    let state: SimState = { ...states[b - 1]!, suspicion: origSusp(b - 1) };
-    if (needBow) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
-    for (let n = b; n <= untilBeat; n++) {
-      if (n <= T) meter.take(W_J);
-      else if (!meter.take(W_J)) return { failure: null, residual: null, raised: null, cut: true };
-      judgedBeats++;
-      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: true });
-      const f = report.failures[0];
-      if (f) {
-        if (n <= T) return { failure: { beat: n, reason: f.reason }, residual: null, raised: null, cut: false };
-        const raised =
-          report.failures.some((x) => x.reason === 'SUSPICION') && report.suspicionAfter > origSusp(n)
-            ? { beat: n, suspicion: report.suspicionAfter, orig: origSusp(n) }
-            : null;
-        return {
-          failure: null,
-          residual: { beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) },
-          raised,
-          cut: false,
-        };
-      }
-      state = s;
-    }
-    return { failure: null, residual: null, raised: null, cut: false };
-  };
-  const tryCand = (c: HandoverCandidate): 'culprit' | 'no' | 'skip' => {
+  const tryCand = (c: HandoverCandidate): { check: VerifyRun } | 'no' | 'skip' => {
     const e = editOf(c);
     const b = editFirst(e);
     if (sims >= maxSims) {
       exhausted = true;
       return 'skip';
     }
-    // 최대 비용을 단계마다 확인: (i) T − b + 1 박 structural → (ii) 교대 보존 검사(따로 확인) → (iii) T − b + 1 박 judged
+    // 최대 비용을 단계마다 확인: (i) T − b + 1 박 structural → (ii) 교대 보존 검사(따로 확인) → (iii) T − b + 1 박 judged(확인기가 미리 확인)
     if (!meter.can((T - b + 1) * W_S)) {
       meter.miss();
       exhausted = true;
@@ -2363,42 +2871,72 @@ export function blameHandover(
       c.breaks = g.breaks;
       return 'no';
     }
-    if (!meter.can((T - b + 1) * W_J)) {
-      meter.miss();
+    const v = verifier.run(e, T, meter, own);
+    if (!v) {
       c.fixes = null;
       exhausted = true;
       return 'skip';
     }
     judgedSims++;
-    const j = judged(e);
-    if (j.failure) {
+    judgedBeats += v.beats;
+    if (v.invalid) {
       c.fixes = false;
-      c.failure = j.failure;
+      c.tested = false;
       return 'no';
     }
-    if (j.raised) {
+    if (v.failure) {
+      c.fixes = false;
+      c.failure = v.failure;
+      return 'no';
+    }
+    if (v.raised) {
       // (iv) 편집이 원래보다 의심을 늘려 패널 실패 박 이하에서 의심 한도 실패를 냄 — 교대는 고쳐도 새 실패를 만든 편집이라 지목하지 않고 다음 후보로
       c.fixes = false;
-      c.raised = j.raised;
+      c.raised = v.raised;
       return 'no';
     }
     c.fixes = true;
-    residual = j.residual;
-    residualExhausted = j.cut;
-    return 'culprit';
+    c.residual = v.residual;
+    c.residualCut = v.cut;
+    return { check: v };
   };
-  for (const c of cands) {
-    if (c.fixes === false && c.noop) continue;
-    if (tryCand(c) === 'culprit') {
-      culprit = c;
-      break;
+  /**
+   * [J3] 같은 항목 묶음 열쇠: 같은 (계획 항목 | 넣는 빈 칸)의 값 후보(조정 주기·위상, 설치·옮기기 칸)는 한 묶음 — 그 가운데 '고쳐짐'인 것을
+   * 잔여 없음 > Fp 동반 실패뿐 > 잔여 박이 가장 늦음 > 먼저 시험 순으로 고른다. 빼기·가동 넣기(alsoStart 포함)는 묶음 없이 처음 고쳐진 것.
+   */
+  const itemKey = (c: HandoverCandidate): string | null =>
+    !c.removed && c.change && c.change.kind !== 'start' && !c.alsoStart ? `${c.inserted ? 'ins' : c.entryIndex}|${c.beat}|${c.actor}` : null;
+  /** 지목을 고르는 시험 루프(시험 순서 = list 순서). 고른 것이 있으면 culprit·residual·동반 실패를 채움 */
+  const runList = (list: readonly HandoverCandidate[]): void => {
+    let best: { c: HandoverCandidate; v: VerifyRun } | null = null;
+    for (const c of list) {
+      if (best && itemKey(c) !== itemKey(best.c)) break; // 그 항목의 값은 다 봄
+      if (c.fixes === false && c.noop) continue;
+      const r = tryCand(c);
+      if (r === 'skip') {
+        if (best) break; // 예산·한도 — 지금까지 확인한 것 중에서 고름(확인하지 못한 '잔여 없음'은 단정하지 않음)
+        continue;
+      }
+      if (r === 'no') continue;
+      const v = r.check;
+      if (!best) best = { c, v };
+      else if (!v.cut && residualRank(v.residual) > residualRank(best.v.residual)) best = { c, v };
+      // 더 볼 필요 없음: 묶음이 없는 후보 · 잔여 없음(또는 동반 실패뿐) · 이어 가기가 예산에 막힘(뒤 값과 견줄 수 없음)
+      if (itemKey(c) === null || v.cut || v.residual === null || !!v.residual.coFailure) break;
     }
-  }
+    if (best) {
+      culprit = best.c;
+      residual = best.v.residual;
+      residualExhausted = best.v.cut;
+      coFailures = best.v.coFailures;
+    }
+  };
+  runList(cands);
   if (!culprit) {
     for (const w of stopped) {
       let p: WheelStartProbe | null | undefined = opts?.wheelStart;
       if (!p || p.wheel !== w || p.handoverBeat !== T || p.roleId !== roleId)
-        p = probeWheelStart(level, plan, sim, roleId, T, w, opts?.budget ? { budget: opts.budget } : undefined);
+        p = probeWheelStart(level, plan, sim, roleId, T, w, { untilBeat, ...(opts?.budget ? { budget: opts.budget } : {}) });
       if (!p) continue;
       if (p.exhausted) exhausted = true;
       const extra: HandoverCandidate[] = [];
@@ -2424,10 +2962,18 @@ export function blameHandover(
       }
       for (const c of extra) {
         cands.push(c);
-        if (tryCand(c) === 'culprit') {
+        const ck = p.check;
+        if (ck && p.untilBeat === untilBeat) {
+          // [J1] probeWheelStart 가 같은 기준((i)~(iv), 같은 패널 박)으로 이미 확인한 편집 — 다시 진행하지 않는다
+          Object.assign(c, { tested: true, fixes: true, handoverOk: true, handoverAt: T, residual: ck.residual, residualCut: ck.cut });
           culprit = c;
+          residual = ck.residual;
+          residualExhausted = ck.cut;
+          coFailures = ck.coFailures;
           break;
         }
+        runList([c]);
+        if (culprit) break;
       }
       if (culprit) break;
     }
@@ -2448,5 +2994,6 @@ export function blameHandover(
     simBeats,
     judgedBeats,
     exhausted,
+    coFailures,
   };
 }

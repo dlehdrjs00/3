@@ -49,11 +49,25 @@ export interface GameDebug {
   /** (6단계) 플레이 화면 안 inert 요소 수 — 모달 창이 떠 있으면 배경 묶음 수(> 0), 닫히면 0(O-18) */
   inertCount(): number | null;
   /**
-   * (9단계 H2 지연 측정 보조) 실패 원인 패널의 진단 계측: calls = diagnoseFailure 를 실제로 계산한 수(캐시 밖), hits = 캐시 적중 수,
-   * ms·lastMs = 계산 시간 합·마지막(ms), openMs = 마지막 패널을 만드는 데 걸린 시간(진단 포함·그리기 제외), lastKey = 마지막 캐시 키.
-   * reset=true 면 읽은 뒤 수를 0 으로(캐시는 그대로).
+   * (9단계 H2 지연 측정 보조, 10단계 J7) 실패 원인 패널의 진단 계측: calls = diagnoseFailure 를 실제로 계산한 수(캐시 밖), hits = 캐시 적중 수,
+   * ms·lastMs = 계산 시간 합·마지막(ms), lastKey = 마지막 캐시 키.
+   * openMs = 마지막 패널을 showFailure 안에서 만드는 데 걸린 시간(호환 유지 — 10단계부터 껍데기만: 미룬 진단·박 진행·그리기 제외, 9단계까지는 진단 포함).
+   * shellMs = 클릭(박 진행 시작) → 패널 DOM(껍데기), fillMs = 클릭 → 원인·고칠 것 줄 채움 끝(대기 중 null, 미룬 항목이 없으면 shellMs),
+   * deferred = 마지막 패널에서 미룬 항목 수, canceled = 채우기 전에 패널이 닫히거나 바뀌어 취소된 수(누적).
+   * reset=true 면 읽은 뒤 수를 0 으로(캐시는 그대로, 대기 중인 채우기는 끝나면 fillMs 를 다시 씀).
    */
-  diagStats(reset?: boolean): { calls: number; hits: number; ms: number; lastMs: number; openMs: number; lastKey: string } | null;
+  diagStats(reset?: boolean): {
+    calls: number;
+    hits: number;
+    ms: number;
+    lastMs: number;
+    openMs: number;
+    shellMs: number;
+    fillMs: number | null;
+    deferred: number;
+    canceled: number;
+    lastKey: string;
+  } | null;
 }
 
 function copy<T>(x: T): T {
@@ -182,7 +196,7 @@ export function installDebug(app: App): void {
       if (!ps) return null;
       const st = ps.diagStats;
       const out = { ...st };
-      if (reset) Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0 });
+      if (reset) Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, shellMs: 0, fillMs: null, deferred: 0, canceled: 0 });
       return out;
     },
     planBeat: (n) => {

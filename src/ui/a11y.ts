@@ -430,3 +430,56 @@ export function tutorialReplayFrom(cursor: number): number | null {
 export function autoPassNote(stepNumbers: ReadonlyArray<number>): string {
   return stepNumbers.length ? `${stepNumbers.join('·')}단계는 이미 예약돼 넘김` : '';
 }
+
+// ───────────────────────────── 10단계 J7: 실패 패널 먼저 표시·줄 나중 채움 ─────────────────────────────
+
+/** 실패 패널 항목의 진단 줄 자리를 채우기 전 문구(그 자리 목록에 aria-busy="true") — 화면이 한 번 그려진 뒤 원인·고칠 것 줄로 바뀐다 */
+export const DIAG_PENDING_TEXT = '원인 계산 중…';
+
+/** rAF 가 멈춘 탭(백그라운드·미리보기 캡처)에서도 줄을 채우는 예비 시각(ms) — 보이는 탭에서는 rAF(다음 그리기)가 먼저 온다 */
+export const DIAG_FILL_FALLBACK_MS = 250;
+
+/** 실패 패널 항목의 진단 줄 자리(DOM 순서): pending = 아직 계산 전, lines = 원인·고칠 것 줄 수, buttons = 그 줄들의 [N박 보기] 수 */
+export interface DiagSlotLike {
+  pending: boolean;
+  lines: number;
+  buttons: number;
+}
+
+/**
+ * 줄 채우기 중 이미 정해진 것(10단계 J7). 항목은 DOM 순서(앞 항목부터)로 채워지고, 첫 대기 항목 앞의 줄은 더 바뀌지 않는다.
+ * - button: 패널의 첫 버튼(초점 규칙 — 열린 패널의 초점은 첫 버튼)이 든 항목 번호. 모든 항목이 정해졌는데 진단 버튼이 없으면 'row'
+ *   (아래 버튼 줄의 '⏮ 직전 박'). 첫 버튼보다 앞에 대기 항목이 있으면 null(아직 모름 — 초점은 패널 자체).
+ * - line: 패널의 첫 원인·고칠 것 줄이 든 항목 번호. 모든 항목이 정해졌는데 줄이 없으면 'none', 그보다 앞에 대기 항목이 있으면 null.
+ */
+export function diagSettled(slots: ReadonlyArray<DiagSlotLike>): { button: number | 'row' | null; line: number | 'none' | null } {
+  let button: number | 'row' | null = null;
+  let line: number | 'none' | null = null;
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i]!;
+    if (s.pending) return { button, line };
+    if (button === null && s.buttons > 0) button = i;
+    if (line === null && s.lines > 0) line = i;
+  }
+  return { button: button ?? 'row', line: line ?? 'none' };
+}
+
+/**
+ * 줄을 채운 뒤 초점을 옮길까(10단계 J7): 패널을 띄울 때 첫 버튼을 아직 몰라 초점을 패널 자체(alertdialog, tabindex=-1)에 두었고
+ * 초점이 그대로 패널 자체일 때만, 첫 버튼이 정해지면 그 버튼으로(채운 뒤 = 지금 초점 규칙). 사용자가 그 사이 Tab·클릭으로
+ * 옮겼으면(패널 안 다른 버튼·뒤 화면·BODY) 건드리지 않는다.
+ */
+export function fillFocusMove(focusOnCard: boolean, button: number | 'row' | null): boolean {
+  return focusOnCard && button !== null;
+}
+
+/**
+ * 줄을 채운 뒤 #sr-live 한 번(10단계 J7): 패널을 열 때 첫 줄이 아직 대기였으면(그래서 alertdialog 를 열 때 읽히지 않았으면)
+ * 그 항목의 첫 표시 줄(diagDisplayOrder — 첫 고칠 것, 없으면 첫 원인)을 '고칠 것: …' / '원인: …'으로. 줄이 없으면 ''(알리지 않음).
+ * 화면의 '고칠 것'·'원인' 표시(dmark)는 aria-hidden 이라 알림 머리말로 붙인다.
+ */
+export function diagReadyText(lines: ReadonlyArray<{ kind: 'cause' | 'fix'; text: string }>): string {
+  if (!lines.length) return '';
+  const d = lines[diagDisplayOrder(lines.map((l) => l.kind))[0]!]!;
+  return `${d.kind === 'fix' ? '고칠 것' : '원인'}: ${d.text}`;
+}

@@ -788,6 +788,8 @@ describe('8단계 보완 I-c: blameRoleCue trackSuspicion — culprit 반사실�
     const b = blameRoleCue(level, plan, sim, 'tail', { untilBeat: c.firstFailure.beat, residual: false })!;
     expect(a.residual).not.toBeNull();
     expect(b.residual).toBeNull();
-    expect({ ...b, residual: a.residual }).toEqual(a);
+    // 10단계 [J1]: residual false 면 F 에서 멈춰 (iv)(F 뒤 패널 실패 박까지 의심을 늘린 의심 한도 실패 없음)를 확인하지 못함 — raisedUnchecked 만 다르다
+    expect([a.raisedUnchecked, b.raisedUnchecked]).toEqual([false, true]);
+    expect({ ...b, residual: a.residual, raisedUnchecked: a.raisedUnchecked }).toEqual(a);
   });
 });
