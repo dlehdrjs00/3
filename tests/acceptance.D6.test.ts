@@ -22,13 +22,21 @@
  *   처방대로 고친 계획을 처음부터 돌린 simulate 로 그 교대 성공·첫 실패 해소(또는 뒤로). 계약 변경으로 D6 (O-9)·D6-i T1P1 기대를 새 문구로 갱신
  *  9단계 보완(검수 2회차 추가): 처방 따라하기 막는 결함 R211(교대 실패 처방 '33박 조정을 주기 4·위상 1로 바꾸기'가 교대는 고치지만 40박 의심을 92 → 100 으로 올려
  *   첫 실패를 앞당김)이 '6박 조정을 빼기'[막내, 6]로 바뀌었는지, 따르면 성공·옛 처방은 40박 SUSPICION 인지 simulate 로 확인
+ *  10단계(검수 추가): J1~J4 — 연결 바퀴 바꾸기·단정 없는 단서·후보 확장·값 순서·같은 박 동반 실패(D6-l)
+ *  11단계(검수 추가): K3(대기 역할 후보 장치 보호·동반 꼬리 — Q8·R153·Q44)·K4(공유 바퀴 retune 금지·연결 바퀴 우선 — Q53·Q72·Y220·Y259)·K5(인사 래치 자리 뺏김 — R57·R89·R114·R159)·
+ *   K6(퇴장 이동 계산 처방 — S0·S7·S9·S2·S17·S114·S119)·K7(부작용 꼬리·부작용 없는 처방 우선 — X10·O47)의 첫 고칠 것 [배우, 박]·문구, 처방대로 고친 계획을 처음부터 돌린 simulate 로
+ *   목표 달성(교대·탑승·인사)·교대 잃음 0·첫 실패 해소 또는 뒤로, 10단계 처방이 막다른 길(꼬리 장치를 지움·날개 바퀴 박자를 바꿈)·부작용에 기대는지. 계약 변경 K3 으로 R80·R24 의
+ *   동반 꼬리가 '…따로 고침' → '…처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인'(예산 48), 예산 96 이면 '따로 고침'과 그 사실(두 처방을 함께 따르면 목표 달성)
+ *  11단계 보완(검수 2회차 추가): 처방 따라하기 막는 결함 R185(첫 처방을 따르면 원래 거부되던 33박 큰 우산 설치가 받아들여져 인사를 잃음)를 K7′ newlyAccepted 로 밝히는지 —
+ *   R185·T14 의 '(그러면 {b}박 {배우} {행동}이 새로 받아들여짐)' 꼬리와 그 사실(원래 거부 → 따르면 받아들여짐·R185 인사 1 → 0 → 다음 처방까지 따르면 성공),
+ *   대조 Q29(목표 박 이하의 새 받아들여짐 = 처방의 수단 — 꼬리 없음)(D6-n)
  */
 import { describe, expect, it } from 'vitest';
 import { initialState, legalActions, planIssues, simulate, type Action, type FailRecord, type LevelData, type Plan } from '../src/core/index';
 import { SOLUTIONS, getLevel } from '../src/levels/index';
 import { MAIN_A_ITEMS, MAIN_B_ITEMS, REH1_A_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
 import { CELLS } from '../src/levels/stage';
-import { diagnoseFailure } from '../src/ui/diagnose';
+import { clearBlameCache, diagnoseFailure } from '../src/ui/diagnose';
 
 function diagFor(level: LevelData, plan: Plan, f: FailRecord) {
   const full = simulate(level, plan);
@@ -1069,6 +1077,21 @@ describe('D6 (10단계 J1·J2·J3·J4) 처방 [배우, 박]을 따라 고치면 
     return { f, lines, seen, fix: lines.find((l) => l.kind === 'fix')! };
   };
   const run = (levelId: string, items: Item[]) => simulate(getLevel(levelId), planOf(levelId, items));
+  /** 11단계 K2·K3: 예산을 정한 패널(첫 항목 + 같은 박 둘째 항목) — 캐시를 비우고 항목 순서대로 계산 */
+  const panelAt = (levelId: string, items: Item[], budget: number) => {
+    const level = getLevel(levelId);
+    const plan = planOf(levelId, items);
+    const full = simulate(level, plan);
+    const ctx = { reports: full.reports, struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+    const fs = full.reports[full.outcome.failures[0]!.beat - 1]!.failures;
+    const one = (f: FailRecord) => {
+      const lines = diagnoseFailure(level, f, ctx, { budget });
+      return { lines, seen: JSON.stringify(lines.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`)), fix: lines.find((l) => l.kind === 'fix')! };
+    };
+    clearBlameCache(); // 패널 하나 = 캐시를 비운 뒤 항목 순서대로(play.ts·Worker 와 같은 순서)
+    const first = one(fs[0]!);
+    return { ...first, co: one(fs[1]!) };
+  };
   /** 그 박 그 역할 교대 성공? */
   const ho = (r: ReturnType<typeof run>, beat: number, roleId: string) => r.reports[beat - 1]?.handovers.find((h) => h.roleId === roleId)?.ok ?? null;
   /** 원래 진행에서 성공하던 교대(역할@박) */
@@ -1303,26 +1326,416 @@ describe('D6 (10단계 J1·J2·J3·J4) 처방 [배우, 박]을 따라 고치면 
     expect(lostHandovers(a, b)).toEqual([]);
     return { a, b };
   };
-  it("D6 (10단계 J4) R80: 첫 고칠 것 [둘째, 12] '…12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)'(9단계 '오차 박을 탭해 …') — 따르면 36박 의심 100 → 52·남는 실패는 동반 실패뿐, 16박까지 빼면 성공", () => {
+  it("D6 (10단계 J4·11단계 K3) R80: 첫 고칠 것 [둘째, 12] '…12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)'(9단계 '오차 박을 탭해 …', 10단계 '…따로 고침') — 따르면 36박 의심 100 → 52·남는 실패는 동반 실패뿐, 16박까지 빼면 성공 / 예산 96 이면 '따로 고침'", () => {
     const R80: Item[] = editItems(MAIN_B_ITEMS, [], [[12, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 0, c: 3 } }], [16, 'mat', tune('jawWheel', 4, 2)]]);
     const { f, lines, seen, fix } = panel('main', R80);
     expect(`${f.beat}박 ${f.reason}`).toBe('36박 SUSPICION');
     expect([fix.actorId, fix.beat], seen).toEqual(['dul', 12]);
-    expect(fix.text, seen).toBe(`${INTRUDER('꼬리')}12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)`);
-    expect(lines.some((l) => /오차 박을 탭해/.test(l.text)), seen).toBe(false);
+    expect(fix.text, seen).toBe(`${INTRUDER('꼬리')}12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)`);
+    expect(lines.some((l) => /오차 박을 탭해|따로 고침/.test(l.text)), seen).toBe(false);
     expect(run('main', R80).reports[35]!.suspicionAfter).toBe(100);
     const { b } = coFollow(R80, 36, [[12, 'dul']], 52);
     expect(firstText(b)).toBe('36박 POST_EXIT_CUE jaw');
     expect(run('main', editItems(R80, [[12, 'dul'], [16, 'mat']])).outcome.success).toBe(true);
+    // 11단계 K3: 예산 96 이면 동반 처방(턱 퇴장 뒤 큐 항목의 '16박 조정을 빼거나 …')을 함께 확인해 '따로 고침' — 두 처방을 함께 따르면 성공(위)
+    const w = panelAt('main', R80, 96);
+    expect(w.fix.text, w.seen).toBe(`${INTRUDER('꼬리')}12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)`);
+    expect([w.co.fix.actorId, w.co.fix.beat], w.co.seen).toEqual(['mat', 16]);
   });
 
-  it("D6 (10단계 J4) R24: 첫 고칠 것 [둘째, 17] '…17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)' — 따르면 45박 의심 100 → 44·남는 실패는 맏이 막차 놓침(동반)뿐", () => {
+  it("D6 (10단계 J4·11단계 K3) R24: 첫 고칠 것 [둘째, 17] '…17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)' — 따르면 45박 의심 100 → 44·남는 실패는 맏이 막차 놓침(동반)뿐 / 예산 96 이면 '따로 고침'·맏이 처방 [맏이, 12] 과 함께 따르면 31박 날개 교대 성공·끝까지 성공", () => {
     const R24: Item[] = editItems(MAIN_B_ITEMS, [], [[12, 'mat', tune('wingWheel', 4, 1)], [17, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 0, c: 3 } }]]);
     const { f, seen, fix } = panel('main', R24);
     expect(`${f.beat}박 ${f.reason}`).toBe('45박 SUSPICION');
     expect([fix.actorId, fix.beat], seen).toEqual(['dul', 17]);
-    expect(fix.text, seen).toBe(`${INTRUDER('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)`);
+    expect(fix.text, seen).toBe(`${INTRUDER('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(45박) 맏이 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)`);
     const { b } = coFollow(R24, 45, [[17, 'dul']], 44);
     expect(firstText(b)).toBe('45박 MISSED_BUS mat');
+    // 11단계 K3: 예산 96 이면 맏이 항목의 처방 '12박 조정을 빼기 — 그러면 31박 날개 교대 성공'을 함께 확인해 '따로 고침'
+    const w = panelAt('main', R24, 96);
+    expect(w.fix.text, w.seen).toBe(`${INTRUDER('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)`);
+    expect([w.co.fix.actorId, w.co.fix.beat], w.co.seen).toEqual(['mat', 12]);
+    expect(w.co.fix.text, w.co.seen).toMatch(/12박 조정을 빼기 — 그러면 31박 날개 교대 성공\(다시 계산해 확인\)/);
+    const both = run('main', editItems(R24, [[17, 'dul'], [12, 'mat']]));
+    expect(ho(both, 31, 'wing')).toBe(true);
+    expect(both.outcome.success).toBe(true);
+  });
+});
+
+describe('D6 (11단계 K3·K4·K5·K6·K7) 처방 [배우, 박]을 따라 고치면 목표가 이뤄지고(교대·탑승·인사) 다른 교대를 잃지 않으며 첫 실패가 풀리거나 뒤로 간다 — 계획을 다시 적고 처음부터 돌린 simulate', () => {
+  const tune = (wheel: 'tailWheel' | 'wingWheel' | 'jawWheel', period: number, phase: number): Action => ({ type: 'tune', wheel, period, phase });
+  const attach = (tool: string, source: string, actuator: string): Action => ({ type: 'attach', tool, source, actuator }) as Action;
+  const start = (wheel: 'wingWheel' | 'jawWheel' | 'tailWheel'): Action => ({ type: 'start', wheel });
+  const install = (tool: string, r: number, c: number): Action => ({ type: 'install', tool, cell: { r, c } }) as Action;
+  const shift = (actuator: string, r: number, c: number): Action => ({ type: 'shift', actuator, cell: { r, c } }) as Action;
+  const walkTo = (r: number, c: number): Action => ({ type: 'move', path: [{ r, c }], gait: 'walk' });
+  const walkExit: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+  const runExit: Action = { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' };
+  const LATCH: Action = attach('bowLatch', 'curtainCue', 'headHinge');
+  const HO = (holder: string, part: string) => `${holder}: ${part} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — `;
+  const INTRUDER = (part: string) => `${part} 창에 다른 장치 그림자가 들면 ${part} 큐가 어긋남 — `;
+  const CAVEAT = (F: number, what: string) => ` (같은 박(${F}박) ${what}의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)`;
+  /** 저장 해법 하나의 항목(바탕 해법 + 실수 편집으로 사례를 적는다) */
+  const SOL = (id: string): Item[] => SOLUTIONS.find((s) => s.id === id)!.plan.entries.map((e) => [e.beat, e.actor, e.action] as Item);
+  const run = (levelId: string, items: Item[]) => simulate(getLevel(levelId), planOf(levelId, items));
+  /** 기본 예산(DIAG_PANEL_BUDGET 48) 패널 — 첫 실패 박의 항목들을 캐시를 비운 뒤 순서대로(play.ts·Worker 와 같은 입력) */
+  const panel = (levelId: string, items: Item[]) => {
+    const level = getLevel(levelId);
+    const plan = planOf(levelId, items);
+    const full = simulate(level, plan);
+    const f0 = full.outcome.failures[0]!;
+    const ctx = { reports: full.reports.slice(0, f0.beat), struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+    clearBlameCache();
+    const items2 = full.reports[f0.beat - 1]!.failures.map((f) => {
+      const lines = diagnoseFailure(level, f, ctx);
+      return { f, lines, fix: lines.find((l) => l.kind === 'fix')! };
+    });
+    const all = items2.flatMap((x) => x.lines);
+    return { f: f0, items: items2, lines: items2[0]!.lines, fix: items2[0]!.fix, all, seen: JSON.stringify(all.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`)) };
+  };
+  const ho = (r: ReturnType<typeof run>, beat: number, roleId: string) => r.reports[beat - 1]?.handovers.find((h) => h.roleId === roleId)?.ok ?? null;
+  const okHandovers = (r: ReturnType<typeof run>) => r.reports.flatMap((rep, i) => rep.handovers.filter((h) => h.ok).map((h) => `${h.roleId}@${i + 1}`));
+  const lostHandovers = (orig: ReturnType<typeof run>, fixed: ReturnType<typeof run>) =>
+    okHandovers(orig).filter((k) => {
+      const [role, b] = k.split('@');
+      return ho(fixed, Number(b), role!) !== true;
+    });
+  const firstText = (r: ReturnType<typeof run>) => {
+    const f = r.outcome.failures[0];
+    return f ? `${f.beat}박 ${f.reason}${f.roleId ? ` ${f.roleId}` : ''}${f.actorId ? ` ${f.actorId}` : ''}` : '-';
+  };
+  /** 첫 실패가 풀리거나(성공) 뒤로 감 */
+  const laterOrSolved = (a: ReturnType<typeof run>, b: ReturnType<typeof run>) => b.outcome.success || (b.outcome.failures[0]?.beat ?? Infinity) > a.outcome.failures[0]!.beat;
+  /** 그 박 그 배우의 그 종류 행동 결과('ok' 또는 거부 사유, 없으면 '-') */
+  const act = (r: ReturnType<typeof run>, beat: number, actor: string, type: string) => {
+    const a = r.reports[beat - 1]?.actions.find((x) => x.actorId === actor && x.action.type === type);
+    return a ? (a.ok ? 'ok' : a.reason) : '-';
+  };
+
+  // ── K3: 대기 역할 후보 장치 보호·동반 꼬리 유효성(검토관 corpus10c Q8·R153·Q44) ──
+  const DEADLINE = SOL('main-deadline-exact');
+  const Q8: Item[] = editItems(DEADLINE, [[6, 'dul'], [1, 'mat']], [[1, 'mat', install('wingArm', 1, 2)], [11, 'dul', attach('tailNail', 'tailWheel', 'tailArm')]]);
+  it("D6 (11단계 K3) Q8: 35박 의심 + 둘째 막차 놓침 — 첫 고칠 것 [맏이, 1] '1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기 … (같은 박(35박) 둘째 막차 놓침의 처방이 바뀔 수 있음 — …)'(10단계 '4박 꼬리 회전팔 설치를 빼거나 …' 아님), 의심 원인 줄에도 같은 꼬리 — 따르면 둘째 꼬리 장치가 남고 35박 실패는 둘째 막차 놓침뿐(의심 74), 그 패널 [둘째, 12] 를 따르면 성공 / 10단계 처방 + 같은 둘째 처방은 19박 꼬리 교대 실패(막다른 길)", () => {
+    const p = panel('main', Q8);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('35박 SUSPICION');
+    expect(p.items.length).toBe(2);
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 1]);
+    expect(p.fix.text, p.seen).toBe(`의심(오차 +4·노출 +10)이 한도에 닿지 않게 — 1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립${CAVEAT(35, '둘째 막차 놓침')}`);
+    const cause = p.lines.find((l) => l.kind === 'cause' && l.beat === 1 && l.actorId === 'mat');
+    expect(cause?.text, p.seen).toBe(`1박 맏이: 날개 회전팔을 2레일·3열에 설치 — 설치 칸을 1레일·2열로 바꾸면 35박까지 의심 74 < 100, 39박 날개 교대도 성공(다시 계산해 확인)${CAVEAT(35, '둘째 막차 놓침')}`);
+    expect(p.all.some((l) => /4박 꼬리 회전팔 설치를 빼|따로 고침/.test(l.text) || (l.kind === 'fix' && l.beat === 4)), p.seen).toBe(false);
+    const a = run('main', Q8);
+    const fixed = editItems(Q8, [[1, 'mat']], [[1, 'mat', install('wingArm', 0, 1)]]);
+    const b = run('main', fixed);
+    expect(act(b, 4, 'dul', 'install'), '4박 둘째 꼬리 회전팔 설치(둘째 꼬리 장치)').toBe('ok');
+    expect(ho(b, 39, 'wing')).toBe(true);
+    expect(lostHandovers(a, b)).toEqual([]);
+    expect(b.reports.slice(0, 35).flatMap((r) => r.failures.map((f) => `${f.beat}:${f.reason}:${f.actorId ?? ''}`))).toEqual(['35:MISSED_BUS:dul']);
+    expect(b.reports[34]!.suspicionAfter).toBe(74);
+    // 둘째 패널 → 11박 연결을 12박으로 → 성공
+    const p2 = panel('main', fixed);
+    expect([p2.fix.actorId, p2.fix.beat], p2.seen).toEqual(['dul', 12]);
+    expect(p2.fix.text, p2.seen).toBe(`${HO('둘째', '꼬리')}11박 꼬리 못 연결을 12박으로 옮기기(지금 11박에서는 거부됨: 11박은 꼬리 필수 박 — 작업과 연기를 동시에 예약할 수 없음) — 그러면 19박 꼬리 교대 성공(다시 계산해 확인)`);
+    const fixed2 = editItems(fixed, [[11, 'dul']], [[12, 'dul', attach('tailNail', 'tailWheel', 'tailArm')]]);
+    expect(run('main', fixed2).outcome.success).toBe(true);
+    // 10단계 첫 고칠 것(4박 꼬리 회전팔 설치 빼기) + 같은 둘째 처방: 12박 연결 대상이 없어 거부·19박 꼬리 교대 실패
+    const old = run('main', editItems(Q8, [[4, 'dul'], [11, 'dul']], [[12, 'dul', attach('tailNail', 'tailWheel', 'tailArm')]]));
+    expect(act(old, 12, 'dul', 'attach')).toBe('NO_SUCH_ACTUATOR');
+    expect(ho(old, 19, 'tail')).toBe(false);
+  });
+
+  it("D6 (11단계 K3) R153: 35박 의심 + 둘째 막차 놓침 — 패널 어디에도 '4박 꼬리 회전팔 설치를 빼' 없음(둘째가 설치한 꼬리 장치 = 그 교대를 고칠 길), 둘째 항목 첫 고칠 것 [둘째, 6] '6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기 … — 그러면 19박 꼬리 교대 성공' — 따르면 끝까지 성공", () => {
+    const R153: Item[] = editItems(DEADLINE, [[6, 'dul']], [[6, 'dul', attach('tailNail', 'jawWheel', 'headHinge')]]);
+    const p = panel('main', R153);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('35박 SUSPICION');
+    expect(p.all.some((l) => /4박 꼬리 회전팔 설치를 빼/.test(l.text) || (l.kind === 'fix' && l.beat === 4)), p.seen).toBe(false);
+    const co = p.items[1]!;
+    expect(`${co.f.reason}:${co.f.actorId}`).toBe('MISSED_BUS:dul');
+    expect([co.fix.actorId, co.fix.beat], p.seen).toEqual(['dul', 6]);
+    expect(co.fix.text, p.seen).toBe(`${HO('둘째', '꼬리')}6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 19박 꼬리 교대 성공(다시 계산해 확인)`);
+    expect(p.lines.some((l) => l.kind === 'cause' && l.beat === 6 && l.actorId === 'dul' && /바꾸면 19박 꼬리 교대 성공\(다시 계산해 확인\)/.test(l.text)), p.seen).toBe(true);
+    const a = run('main', R153);
+    const b = run('main', DEADLINE);
+    expect(ho(b, 19, 'tail')).toBe(true);
+    expect(lostHandovers(a, b)).toEqual([]);
+    expect(b.outcome.success).toBe(true);
+  });
+
+  it("D6 (11단계 K3) Q44: 의심 원인 줄 '4박 맏이: … 이 행동을 빼면 35박까지 의심 74 < 100(다시 계산해 확인)'에도 첫 고칠 것과 같은 동반 꼬리 '(같은 박(35박) 둘째 막차 놓침의 처방이 바뀔 수 있음 — …)' — 4박 연결을 빼면 35박 의심 74·35박 실패는 둘째 막차 놓침뿐", () => {
+    const Q44: Item[] = editItems(DEADLINE, [[8, 'dul'], [4, 'mat']], [[4, 'mat', attach('wingCam', 'wingWheel', 'headHinge')], [5, 'dul', start('tailWheel')]]);
+    const p = panel('main', Q44);
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 4]);
+    expect(p.fix.text, p.seen).toBe(`의심(오차 +4·노출 +10)이 한도에 닿지 않게 — 4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기${CAVEAT(35, '둘째 막차 놓침')}`);
+    const cause = p.lines.find((l) => l.kind === 'cause' && l.beat === 4 && l.actorId === 'mat');
+    expect(cause?.text, p.seen).toBe(`4박 맏이: 날개 캠을 날개 바퀴에 고정하고 머리 경첩에 연결 — 이 행동을 빼면 35박까지 의심 74 < 100(다시 계산해 확인)${CAVEAT(35, '둘째 막차 놓침')}`);
+    const b = run('main', editItems(Q44, [[4, 'mat']]));
+    expect(b.reports[34]!.suspicionAfter).toBe(74);
+    expect(b.reports.slice(0, 35).flatMap((r) => r.failures.map((f) => `${f.beat}:${f.reason}:${f.actorId ?? ''}`))).toEqual(['35:MISSED_BUS:dul']);
+  });
+
+  // ── K4: 공유 바퀴 retune 금지·연결 바퀴 우선(검토관 corpus10c Q53·Q72, 9단계 corpus9 Y220·Y259) ──
+  //  막내의 못·캠이 맏이가 5박에 처음 맞춘 날개 바퀴에 걸림(8박 턱 교대 실패 → 20박 막차 놓침), 맏이의 날개 교대는 다른 실수로 원래 실패.
+  //  10단계 첫 고칠 것 '5박 조정을 주기 4·위상 0으로 바꾸고 7박에 막내가 날개 바퀴 ‘가동’'은 날개 바퀴 박자를 바꿔 맏이 실수를 해법대로 되돌려도 날개 교대가 실패(막다른 길)
+  const MAIN_A_ = MAIN_A_ITEMS;
+  const K4: Array<{ id: string; items: Item[]; link: [number, string]; edit: string; fixed: Item[]; solved: Item[]; wing: number; old?: Item[] }> = [
+    {
+      id: 'Q53', items: editItems(MAIN_A_, [[2, 'maknae'], [1, 'mat']], [[2, 'maknae', attach('jawCam', 'wingWheel', 'clamp')]]), link: [2, 'jawCam'],
+      edit: '2박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴)', fixed: editItems(MAIN_A_, [[2, 'maknae'], [1, 'mat']], [[2, 'maknae', attach('jawCam', 'jawWheel', 'clamp')]]), solved: editItems(MAIN_A_, [[2, 'maknae']], [[2, 'maknae', attach('jawCam', 'jawWheel', 'clamp')]]), wing: 39,
+      old: editItems(MAIN_A_, [[2, 'maknae'], [5, 'mat']], [[2, 'maknae', attach('jawCam', 'wingWheel', 'clamp')], [5, 'mat', tune('wingWheel', 4, 0)], [7, 'maknae', start('wingWheel')]]),
+    },
+    {
+      id: 'Q72', items: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [4, 'mat']], [[3, 'maknae', attach('jawCam', 'wingWheel', 'jawFan')]]), link: [3, 'jawCam'],
+      edit: '3박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴)', fixed: editItems(MAIN_B_ITEMS, [[4, 'mat']]), solved: MAIN_B_ITEMS, wing: 31,
+      old: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [5, 'mat']], [[3, 'maknae', attach('jawCam', 'wingWheel', 'jawFan')], [5, 'mat', tune('wingWheel', 4, 0)], [7, 'maknae', start('wingWheel')]]),
+    },
+    {
+      id: 'Y220', items: editItems(MAIN_A_, [[2, 'maknae'], [1, 'mat']], [[2, 'maknae', attach('jawNail', 'wingWheel', 'clamp')], [1, 'mat', install('wingArm', 1, 1)]]), link: [2, 'jawNail'],
+      edit: '2박 못 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴)', fixed: editItems(MAIN_A_, [[1, 'mat']], [[1, 'mat', install('wingArm', 1, 1)]]), solved: MAIN_A_, wing: 39,
+      old: editItems(MAIN_A_, [[2, 'maknae'], [5, 'mat']], [[2, 'maknae', attach('jawNail', 'wingWheel', 'clamp')], [5, 'mat', tune('wingWheel', 4, 0)], [7, 'maknae', start('wingWheel')]]),
+    },
+    {
+      id: 'Y259',
+      items: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [4, 'mat'], [5, 'mat']], [[3, 'maknae', attach('jawNail', 'wingWheel', 'jawFan')], [4, 'mat', attach('bowLatch', 'curtainCue', 'wingFan')], [5, 'mat', tune('wingWheel', 4, 1)]]),
+      link: [3, 'jawNail'], edit: '3박 못 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴)',
+      fixed: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [4, 'mat'], [5, 'mat']], [[3, 'maknae', attach('jawNail', 'jawWheel', 'jawFan')], [4, 'mat', attach('bowLatch', 'curtainCue', 'wingFan')], [5, 'mat', tune('wingWheel', 4, 1)]]),
+      solved: editItems(MAIN_B_ITEMS, [[3, 'maknae']], [[3, 'maknae', attach('jawNail', 'jawWheel', 'jawFan')]]), wing: 31,
+    },
+  ];
+  for (const c of K4) {
+    it(`D6 (11단계 K4) ${c.id}: 20박 막차 놓침 — 첫 고칠 것 [막내, ${c.link[0]}] '${c.edit} — 그러면 8박 턱 교대 성공(다시 계산해 확인)'(10단계 '5박 조정 … 7박에 막내가 날개 바퀴 ‘가동’' 아님) — 따르면 8박 턱 교대 성공·교대 잃음 0, 맏이 실수까지 고치면 ${c.wing}박 날개 교대 성공·끝까지 성공${c.old ? ' / 10단계 retune 은 맏이 실수를 되돌려도 날개 교대 실패' : ''}`, () => {
+      const p = panel('main', c.items);
+      expect(`${p.f.beat}박 ${p.f.reason} ${p.f.actorId}`).toBe('20박 MISSED_BUS maknae');
+      expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['maknae', c.link[0]]);
+      expect(p.fix.text, p.seen).toBe(`${HO('막내', '턱')}${c.edit} — 그러면 8박 턱 교대 성공(다시 계산해 확인)`);
+      expect(p.all.some((l) => /날개 바퀴 ‘가동’|5박 조정을 주기 4·위상 0으로 바꾸고/.test(l.text)), p.seen).toBe(false);
+      const a = run('main', c.items);
+      expect(ho(a, c.wing, 'wing'), `원래 ${c.wing}박 날개 교대(원래 실패)`).toBe(false);
+      const b = run('main', c.fixed);
+      expect(ho(b, 8, 'jaw')).toBe(true);
+      expect(lostHandovers(a, b)).toEqual([]);
+      expect(laterOrSolved(a, b), `${firstText(a)} → ${firstText(b)}`).toBe(true);
+      const s = run('main', c.solved);
+      expect(ho(s, c.wing, 'wing')).toBe(true);
+      expect(s.outcome.success).toBe(true);
+      if (c.old) {
+        const o = run('main', c.old);
+        expect(ho(o, 8, 'jaw'), '10단계 retune — 8박 턱은 됨').toBe(true);
+        expect(ho(o, c.wing, 'wing'), '10단계 retune + 맏이 실수 되돌림 — 날개 교대 실패').toBe(false);
+      }
+    });
+  }
+
+  // ── K5: 인사 래치 자리 뺏김(검토관 corpus10c R57·R89·R114·R159 — 저장 해법의 9박 맏이 인사 래치 자리에 날개 바퀴 → 머리 경첩 연결) ──
+  const K5: Array<{ id: string; sol: string; tool: string; name: string }> = [
+    { id: 'R57', sol: 'main-run-straight', tool: 'wingCam', name: '날개 캠' },
+    { id: 'R89', sol: 'main-rest-walk', tool: 'wingCam', name: '날개 캠' },
+    { id: 'R114', sol: 'main-early-double-yawn', tool: 'wingCam', name: '날개 캠' },
+    { id: 'R159', sol: 'main-B', tool: 'wingNail', name: '쌍못' },
+  ];
+  for (const c of K5) {
+    it(`D6 (11단계 K5) ${c.id}: 110박 인사 실패 — 첫 고칠 것 [맏이, 9] '9박 맏이의 ${c.name} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' — 래치로 바꾸면 9박 래치 연결 받아들여짐·인사 성공(끝까지 성공)`, () => {
+      const items = editItems(SOL(c.sol), [[9, 'mat']], [[9, 'mat', attach(c.tool, 'wingWheel', 'headHinge')]]);
+      const p = panel('main', items);
+      expect(`${p.f.beat}박 ${p.f.reason}`).toBe('110박 BOW');
+      expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 9]);
+      expect(p.fix.text, p.seen).toBe(`9박 맏이의 ${c.name} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`);
+      expect(p.all.some((l) => /퇴장 전 빈 박에/.test(l.text)), p.seen).toBe(false);
+      const a = run('main', items);
+      expect(act(a, 9, 'mat', 'attach'), '원래 9박 연결은 받아들여져 머리 경첩 자리를 차지').toBe('ok');
+      const b = run('main', editItems(items, [[9, 'mat']], [[9, 'mat', LATCH]]));
+      expect(act(b, 9, 'mat', 'attach')).toBe('ok');
+      expect(lostHandovers(a, b)).toEqual([]);
+      expect(b.outcome.success, firstText(b)).toBe(true);
+    });
+  }
+
+  // ── K6: 퇴장 이동 실수의 계산 처방(검토관 (s) 묶음 대표 — 교대를 마친 배우의 막차 놓침) ──
+  const REST = SOL('main-rest-walk');
+  const K6: Array<{ id: string; levelId: 'main' | 'rehearsal1'; items: Item[]; actor: string; who: string; deadline: string; go: number; edit: string; fixed: Item[]; board: number; solved: boolean }> = [
+    {
+      id: 'S0', levelId: 'rehearsal1', items: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[6, 'maknae', walkExit]]), actor: 'maknae', who: '막내', deadline: '16박(20:55:18)', go: 9,
+      edit: '6박 막내 퇴장 이동을 9박으로 미루기(지금 6박에서는 거부됨: 턱 역할 소품을 쥔 채로는 나갈 수 없음 — 먼저 턱 필수 박에 자리에서 교대해 손을 떼야 함) — 그러면 9박 탑승(다시 계산해 확인)',
+      fixed: REH1_A_ITEMS, board: 9, solved: true,
+    },
+    {
+      id: 'S7', levelId: 'main', items: editItems(MAIN_B_ITEMS, [[34, 'mat']], [[36, 'mat', walkTo(1, 2)]]), actor: 'mat', who: '맏이', deadline: '45박(20:56:45)', go: 34,
+      edit: '36박 맏이 이동(‘걸어서 2레일·3열로 이동’)을 34박으로 당기기 — 그러면 35박 탑승(다시 계산해 확인)', fixed: MAIN_B_ITEMS, board: 35, solved: true,
+    },
+    {
+      id: 'S9', levelId: 'main', items: editItems(MAIN_B_ITEMS, [[35, 'mat']]), actor: 'mat', who: '맏이', deadline: '45박(20:56:45)', go: 35,
+      edit: '35박에 맏이가 ‘걸어서 트랩으로 퇴장’(그 박 빈 칸에 넣기) — 그러면 35박 탑승(다시 계산해 확인)', fixed: MAIN_B_ITEMS, board: 35, solved: true,
+    },
+    {
+      id: 'S2', levelId: 'main', items: editItems(REST, [[2, 'dul'], [12, 'maknae']], [[2, 'dul', tune('tailWheel', 2, 1)]]), actor: 'maknae', who: '막내', deadline: '20박(20:55:30)', go: 13,
+      edit: '13박 막내 퇴장 이동을 ‘달려서 2레일·3열 → 트랩으로 퇴장’으로 바꾸기(지금 ‘걸어서 트랩으로 퇴장’ — 거부됨: 3레일·2열에서는 트랩으로 나갈 수 없음) — 그러면 13박 탑승(다시 계산해 확인)',
+      fixed: editItems(REST, [[2, 'dul'], [12, 'maknae'], [13, 'maknae']], [[2, 'dul', tune('tailWheel', 2, 1)], [13, 'maknae', runExit]]), board: 13, solved: false,
+    },
+    {
+      id: 'S17', levelId: 'main', items: editItems(REST, [[42, 'mat']], [[44, 'mat', walkTo(1, 2)]]), actor: 'mat', who: '맏이', deadline: '45박(20:56:45)', go: 42,
+      edit: '44박 맏이 이동(‘걸어서 2레일·3열로 이동’)을 42박으로 당기기 — 그러면 43박 탑승(다시 계산해 확인)', fixed: REST, board: 43, solved: true,
+    },
+    {
+      id: 'S114', levelId: 'main', items: editItems(DEADLINE, [[35, 'dul']], [[36, 'dul', walkExit]]), actor: 'dul', who: '둘째', deadline: '35박(20:56:15)', go: 35,
+      edit: '36박 둘째 퇴장 이동을 35박으로 당기기 — 그러면 35박 탑승(다시 계산해 확인)', fixed: DEADLINE, board: 35, solved: true,
+    },
+    {
+      id: 'S119', levelId: 'main', items: editItems(MAIN_B_ITEMS, [[35, 'mat']], [[32, 'mat', walkExit]]), actor: 'mat', who: '맏이', deadline: '45박(20:56:45)', go: 35,
+      edit: '32박 맏이 퇴장 이동을 35박으로 미루기(지금 32박에서는 거부됨: 2레일·2열에서는 트랩으로 나갈 수 없음) — 그러면 35박 탑승(다시 계산해 확인)', fixed: MAIN_B_ITEMS, board: 35, solved: true,
+    },
+  ];
+  for (const c of K6) {
+    it(`D6 (11단계 K6) ${c.id}: ${c.who} 막차 놓침(교대는 마침) — 첫 고칠 것 [${c.who}, ${c.go}] '…${c.edit}', '더 일찍 교대하고' 없음 — 따르면 ${c.board}박 탑승·교대 잃음 0·${c.solved ? '끝까지 성공' : '첫 실패가 뒤로'}`, () => {
+      const p = panel(c.levelId, c.items);
+      expect(`${p.f.reason} ${p.f.actorId}`).toBe(`MISSED_BUS ${c.actor}`);
+      expect([p.fix.actorId, p.fix.beat], p.seen).toEqual([c.actor, c.go]);
+      expect(p.fix.text, p.seen).toBe(`${c.who}: ${c.deadline}까지 출구에 닿도록 ${c.edit}`);
+      expect(p.all.some((l) => /더 일찍 교대하고/.test(l.text)), p.seen).toBe(false);
+      const a = run(c.levelId, c.items);
+      expect(a.outcome.boarded[c.actor as 'mat'] === true, '원래 탑승 못 함').toBe(false);
+      const b = run(c.levelId, c.fixed);
+      expect(b.outcome.exitBeats[c.actor as 'mat']).toBe(c.board);
+      expect(b.outcome.boarded[c.actor as 'mat']).toBe(true);
+      expect(lostHandovers(a, b)).toEqual([]);
+      expect(laterOrSolved(a, b), `${firstText(a)} → ${firstText(b)}`).toBe(true);
+      expect(b.outcome.success).toBe(c.solved);
+    });
+  }
+
+  // ── K7: 부작용 꼬리·부작용 없는 처방 우선(검토관 X10, QA O-47 = M-r1-82001) ──
+  it("D6 (11단계 K7) X10: 36박 의심 — 첫 고칠 것 [맏이, 13] '꼬리 창에 … — 13박 큰 우산 설치를 빼거나 … (그러면 18박 둘째 큰 우산 옮기기가 거부됨)' — 따르면 18박 옮기기가 실제로 거부(NO_SUCH_ACTUATOR)되고 36박까지 실패 0·21박 꼬리 큐 통과", () => {
+    const X10: Item[] = editItems(MAIN_A_ITEMS, [], [[13, 'mat', install('umbrella', 2, 2)], [17, 'mat', shift('clamp', 2, 0)], [18, 'dul', shift('umbrella', 2, 3)]]);
+    const p = panel('main', X10);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('36박 SUSPICION');
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 13]);
+    expect(p.fix.text, p.seen).toBe(`${INTRUDER('꼬리')}13박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 18박 둘째 큰 우산 옮기기가 거부됨)`);
+    const a = run('main', X10);
+    expect(act(a, 18, 'dul', 'shift')).toBe('ok');
+    const b = run('main', editItems(X10, [[13, 'mat']]));
+    expect(act(b, 18, 'dul', 'shift')).toBe('NO_SUCH_ACTUATOR');
+    expect(b.reports.slice(0, 36).flatMap((r) => r.failures)).toEqual([]);
+    expect(b.reports[20]!.cueChecks.filter((q) => q.roleId === 'tail').every((q) => q.ok)).toBe(true);
+    expect(lostHandovers(a, b)).toEqual([]);
+  });
+
+  it("D6 (11단계 K7) O-47: 리허설 1 + 6박 막내 집게 2레일·2열로 — 첫 고칠 것 [막내, 6] '6박 빨래집게 옮기기를 빼기 — 그러면 8박 턱 교대 성공'(부작용 꼬리 없음 — 10단계 '1박 빨래집게 옮기기를 7박으로 옮기기'는 6박 옮기기가 BAD_SHIFT 로 거부되는 부작용에 기댐) — 따르면 성공", () => {
+    const O47: Item[] = editItems(REH1_A_ITEMS, [], [[6, 'maknae', shift('clamp', 1, 1)]]);
+    const p = panel('rehearsal1', O47);
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['maknae', 6]);
+    expect(p.fix.text, p.seen).toBe(`${HO('막내', '턱')}6박 빨래집게 옮기기를 빼기 — 그러면 8박 턱 교대 성공(다시 계산해 확인)`);
+    expect(p.all.some((l) => /7박으로 옮기기|\(그러면 \d+박 [^)]*거부됨\)/.test(l.text)), p.seen).toBe(false);
+    expect(run('rehearsal1', editItems(O47, [[6, 'maknae']])).outcome.success).toBe(true);
+    const old = run('rehearsal1', editItems(O47, [[1, 'maknae']], [[7, 'maknae', shift('clamp', 1, 0)]]));
+    expect(act(old, 6, 'maknae', 'shift'), '10단계 우회 처방의 부작용').toBe('BAD_SHIFT');
+    expect(old.outcome.success).toBe(true);
+  });
+});
+
+describe("D6 (11단계 보완 K7′) 처방이 목표 박 뒤의 원래 거부되던 장치 행동을 살리면 '(그러면 … 새로 받아들여짐)'으로 밝힌다 — 처방 따라하기 막는 결함 R185, 계획을 다시 적고 처음부터 돌린 simulate", () => {
+  const tune = (wheel: 'tailWheel' | 'wingWheel' | 'jawWheel', period: number, phase: number): Action => ({ type: 'tune', wheel, period, phase });
+  const install = (tool: string, r: number, c: number): Action => ({ type: 'install', tool, cell: { r, c } }) as Action;
+  const shift = (actuator: string, r: number, c: number): Action => ({ type: 'shift', actuator, cell: { r, c } }) as Action;
+  const runExit: Action = { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' };
+  const HO = (holder: string, part: string) => `${holder}: ${part} 필수 박(●)에 ‘교대’가 성공해야 손을 떼고 나갈 수 있음 — `;
+  const INTRUDER = (part: string) => `${part} 창에 다른 장치 그림자가 들면 ${part} 큐가 어긋남 — `;
+  const run = (levelId: string, items: Item[]) => simulate(getLevel(levelId), planOf(levelId, items));
+  /** 기본 예산(DIAG_PANEL_BUDGET 48) 패널 — 첫 실패 박의 항목들을 캐시를 비운 뒤 순서대로(play.ts·Worker 와 같은 입력) */
+  const panel = (levelId: string, items: Item[]) => {
+    const level = getLevel(levelId);
+    const plan = planOf(levelId, items);
+    const full = simulate(level, plan);
+    const f0 = full.outcome.failures[0]!;
+    const ctx = { reports: full.reports.slice(0, f0.beat), struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+    clearBlameCache();
+    const items2 = full.reports[f0.beat - 1]!.failures.map((f) => {
+      const lines = diagnoseFailure(level, f, ctx);
+      return { f, lines, fix: lines.find((l) => l.kind === 'fix')! };
+    });
+    const all = items2.flatMap((x) => x.lines);
+    return { f: f0, items: items2, lines: items2[0]!.lines, fix: items2[0]!.fix, all, seen: JSON.stringify(all.map((l) => `${l.kind}:${l.actorId ?? '-'}:${l.beat ?? '-'}:${l.text}`)) };
+  };
+  const ho = (r: ReturnType<typeof run>, beat: number, roleId: string) => r.reports[beat - 1]?.handovers.find((h) => h.roleId === roleId)?.ok ?? null;
+  const okHandovers = (r: ReturnType<typeof run>) => r.reports.flatMap((rep, i) => rep.handovers.filter((h) => h.ok).map((h) => `${h.roleId}@${i + 1}`));
+  const lostHandovers = (orig: ReturnType<typeof run>, fixed: ReturnType<typeof run>) =>
+    okHandovers(orig).filter((k) => {
+      const [role, b] = k.split('@');
+      return ho(fixed, Number(b), role!) !== true;
+    });
+  const firstText = (r: ReturnType<typeof run>) => {
+    const f = r.outcome.failures[0];
+    return f ? `${f.beat}박 ${f.reason}${f.roleId ? ` ${f.roleId}` : ''}${f.actorId ? ` ${f.actorId}` : ''}` : '-';
+  };
+  const act = (r: ReturnType<typeof run>, beat: number, actor: string, type: string) => {
+    const a = r.reports[beat - 1]?.actions.find((x) => x.actorId === actor && x.action.type === type);
+    return a ? (a.ok ? 'ok' : a.reason) : '-';
+  };
+
+  // R185 = 해법 B + 24박 맏이 날개 부채 3레일·3열로 옮기기 + 33박 맏이 큰 우산 3레일·3열 설치(처방 따라하기 corpus10 묶음 b — tests/fixtures/blamePlans.ts K7P_CASES 와 같은 항목)
+  const R185: Item[] = editItems(MAIN_B_ITEMS, [], [[24, 'mat', shift('wingFan', 2, 2)], [33, 'mat', install('umbrella', 2, 2)]]);
+  it("D6 (11단계 보완 K7′) R185: 45박 맏이 막차 놓침 — 첫 고칠 것 [맏이, 24] '…24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인) (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 …)' — 따르면 31박 교대 성공·33박 설치 받아들여짐(원래 CELL_HAS_DEVICE)·인사 1 → 0회·첫 실패 36박 턱(예고대로), 다음 패널 [맏이, 33] 을 따르면 성공(인사 1회)", () => {
+    const p = panel('main', R185);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('45박 MISSED_BUS');
+    expect(p.items.length).toBe(1);
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 24]);
+    expect(p.fix.text, p.seen).toBe(
+      `${HO('맏이', '날개')}24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인) (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 퇴장 뒤 부위 큐 실패(턱)로 다시 멈춤 — 고친 뒤 다시 진행해 확인)`,
+    );
+    // 원래: 33박 설치는 그 칸의 날개 부채 때문에 거부, 무대에 큰 우산이 없어 인사 완주
+    const a = run('main', R185);
+    expect(act(a, 33, 'mat', 'install')).toBe('CELL_HAS_DEVICE');
+    expect(ho(a, 31, 'wing')).toBe(false);
+    expect(firstText(a)).toBe('45박 MISSED_BUS mat');
+    expect([a.outcome.bowCount, a.outcome.earlyBows]).toEqual([1, 0]);
+    // 처방대로: 목표(31박 교대) 성공·잔여 예고(36박 턱) 적중, 꼬리가 밝힌 대로 33박 설치가 받아들여지고(목표 31 뒤) 큰 우산이 인사를 가림
+    const fixed = editItems(R185, [[24, 'mat']]);
+    const b = run('main', fixed);
+    expect(ho(b, 31, 'wing')).toBe(true);
+    expect(act(b, 33, 'mat', 'install')).toBe('ok');
+    expect(lostHandovers(a, b)).toEqual([]);
+    expect(firstText(b)).toBe('36박 POST_EXIT_CUE jaw');
+    expect([b.outcome.exitBeats.mat, b.outcome.boarded.mat]).toEqual([35, true]);
+    expect(b.outcome.bowCount).toBe(0);
+    // 다음 패널: 33박 큰 우산 설치를 짚음 → 따르면 끝까지 성공(인사 1회) — 연쇄 2번
+    const p2 = panel('main', fixed);
+    expect(`${p2.f.beat}박 ${p2.f.reason}`).toBe('36박 POST_EXIT_CUE');
+    expect([p2.fix.actorId, p2.fix.beat], p2.seen).toEqual(['mat', 33]);
+    expect(p2.fix.text, p2.seen).toBe(`${INTRUDER('턱')}33박 큰 우산 설치를 빼거나 턱 창에 그림자가 닿지 않는 칸에 두기`);
+    const c = run('main', editItems(fixed, [[33, 'mat']]));
+    expect(c.outcome.success).toBe(true);
+    expect([c.outcome.bowCount, c.outcome.earlyBows]).toEqual([1, 0]);
+  });
+
+  it("D6 (11단계 보완 K7′) T14: 35박 의심 — 첫 고칠 것 [맏이, 33] '꼬리 창에 … — 33박 큰 우산 설치를 빼거나 … (그러면 41박 맏이 큰 우산 설치가 새로 받아들여짐)' — 따르면 41박 설치가 실제로 받아들여짐(원래 NO_TOOL — 목표 35 뒤)", () => {
+    const T14: Item[] = editItems(MAIN_A_ITEMS, [[10, 'maknae'], [11, 'maknae']], [
+      [7, 'maknae', tune('wingWheel', 2, 1)],
+      [9, 'maknae', runExit],
+      [33, 'mat', install('umbrella', 1, 2)],
+      [41, 'mat', install('umbrella', 2, 0)],
+    ]);
+    const p = panel('main', T14);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('35박 SUSPICION');
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['mat', 33]);
+    expect(p.fix.text, p.seen).toBe(`${INTRUDER('꼬리')}33박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 41박 맏이 큰 우산 설치가 새로 받아들여짐)`);
+    const a = run('main', T14);
+    expect(act(a, 41, 'mat', 'install')).toBe('NO_TOOL');
+    const b = run('main', editItems(T14, [[33, 'mat']]));
+    expect(act(b, 41, 'mat', 'install')).toBe('ok');
+    expect(b.reports[34]!.cueChecks.filter((q) => q.roleId === 'tail').every((q) => q.ok)).toBe(true);
+    expect(lostHandovers(a, b)).toEqual([]);
+  });
+
+  it("D6 (11단계 보완 K7′ 대조) Q29: 20박 막내 막차 놓침 — 첫 고칠 것 [막내, 1] '1박에 막내가 턱 부채를 3레일·1열에 설치(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공' — 따르면 3박 연결(원래 NO_SUCH_ACTUATOR)이 살아나지만 목표 8박 이하(처방의 수단)라 '새로 받아들여짐' 꼬리 없음", () => {
+    const Q29: Item[] = editItems(MAIN_B_ITEMS, [[1, 'maknae'], [5, 'mat']], [[5, 'mat', tune('wingWheel', 4, 0)]]);
+    const p = panel('main', Q29);
+    expect(`${p.f.beat}박 ${p.f.reason}`).toBe('20박 MISSED_BUS');
+    expect([p.fix.actorId, p.fix.beat], p.seen).toEqual(['maknae', 1]);
+    expect(p.fix.text, p.seen).toBe(`${HO('막내', '턱')}1박에 막내가 턱 부채를 3레일·1열에 설치(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공(다시 계산해 확인)`);
+    expect(p.all.some((l) => /새로 받아들여짐/.test(l.text)), p.seen).toBe(false);
+    const a = run('main', Q29);
+    expect(act(a, 3, 'maknae', 'attach')).toBe('NO_SUCH_ACTUATOR');
+    const b = run('main', editItems(Q29, [], [[1, 'maknae', install('jawFan', 2, 0)]]));
+    expect(act(b, 3, 'maknae', 'attach')).toBe('ok');
+    expect(ho(b, 8, 'jaw')).toBe(true);
+    expect(lostHandovers(a, b)).toEqual([]);
+    expect(b.outcome.failures[0]!.beat).toBeGreaterThan(20);
   });
 });

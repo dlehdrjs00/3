@@ -1395,6 +1395,38 @@ kbd {
 .fail-card {
   border-color: #b3261e;
   max-height: 46vh;
+  /* 11단계 K1: 아래 버튼 줄(⏮ 직전 박·↺ 리허설 복원…·계속 보기)을 패널 아래 끝에 붙인다(sticky). 패널은 아래 끝이 고정된 자리(.overlay flex-end)라
+     원인·고칠 것 줄이 나중에 채워져 패널이 위로 자라거나 안에서 스크롤돼도 이미 보이던 버튼은 화면에서 움직이지 않는다(채우는 중 탭이 엉뚱한 버튼에 떨어지지 않게).
+     아래 여백은 버튼 줄이 가진다(카드 padding-bottom 0) — 붙기 전·붙은 뒤 버튼 자리가 같다 */
+  padding-bottom: 0;
+}
+.fail-card > .row:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -14px;
+  /* 위 10 = 예전 margin-top(줄과 버튼 사이), 아래 14 = 예전 카드 padding-bottom — 내용이 짧을 때 배치는 10단계와 같다 */
+  padding: 10px 14px 14px;
+  background: var(--panel);
+  /* 줄이 버튼 줄 밑으로 스크롤돼 들어갈 때 경계 */
+  box-shadow: 0 -1px 0 var(--line);
+}
+/* 좁은 휴대폰(≤ 400px — 320·360 폭): 세 버튼이 두 줄로 접히면 붙은 버튼 줄이 원인·고칠 것 칸을 많이 먹으므로 한 줄로 좁혀
+   (글자 13px·안쪽 여백 6px·틈 4px — 320 폭에서도 글이 한 줄, 높이 44px 그대로) 패널 최대 높이를 버튼 줄 높이(68px)와 경계선 여유 2px 만큼 늘린다 — 안에서 스크롤되는 칸의 높이가 10단계와 같아 첫 고칠 것·[N박 보기]가 스크롤 없이 보이는 정도(O-16)가 그대로 */
+@media (max-width: 400px) {
+  .fail-card {
+    max-height: calc(46vh + 70px);
+  }
+  .fail-card > .row:last-child {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .fail-card > .row:last-child > .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 13px;
+  }
 }
 /* 비모달 실패 원인 패널의 호스트는 DOM 에서 진행 조작 줄 바로 앞(도크 안)에 놓인다(G8-5, O-22) — 상자를 만들지 않아 도크 높이·틈이 그대로.
    패널(.overlay)은 position:fixed 라 보이는 자리도 그대로다 */
@@ -2488,7 +2520,8 @@ html.land-phone .overlay {
 /* 휴대폰 가로: 실패 원인 카드(겹침 창, 모달 아님)는 오른쪽 도면 위에 — 왼쪽 관객 스크린의 누락·돌출 표시와 함께 본다 */
 html.land-phone .play.m-land .overlay:not(.modal) {
   justify-content: flex-end;
-  align-items: flex-start;
+  /* 11단계 K1: 아래 끝 고정(위로 자람) — 줄을 나중에 채워도 아래 버튼 줄이 움직이지 않게(예전 flex-start 는 아래로 자라 버튼이 밀렸다) */
+  align-items: flex-end;
   padding: 50px 8px 66px calc(var(--land-left) + 16px);
 }
 html.land-phone .play.m-land .overlay:not(.modal) .card {

@@ -66,6 +66,8 @@ export function hideToast(): void {
 /** 아직 영역에 쓰지 않은(30ms 대기 중) 알림과 그 타이머 — 짧은 사이에 겹친 알림은 마지막 것만 쓴다(전과 같은 최종 문구) */
 let livePending: string | null = null;
 let liveTimer: number | undefined;
+/** 대기 중인 알림을 붙잡아 둔 중인가(11단계 K1 holdAnnounce) */
+let liveHeld = false;
 /** 잠깐 지키는 알림(hold): 그 시간 안에 오는 다른 알림 끝에 이어 붙여 덮어쓰이지 않게 한다 */
 let liveHold: { text: string; until: number } | null = null;
 
@@ -86,20 +88,47 @@ export function announce(msg: string, opts: { append?: boolean; hold?: number } 
     el.setAttribute('data-testid', 'sr-live');
     document.body.appendChild(el);
   }
-  let text = opts.append && livePending ? `${livePending} · ${msg}` : msg;
+  // 붙잡아 둔 알림(holdAnnounce)이 있으면 새 알림은 그 뒤에 잇는다 — 붙잡은 박 알림이 덮여 사라지지 않게(append 와 같음)
+  let text = (opts.append || liveHeld) && livePending ? `${livePending} · ${msg}` : msg;
+  liveHeld = false;
   const now = Date.now();
   if (liveHold && now >= liveHold.until) liveHold = null;
   if (opts.hold) liveHold = { text: msg, until: now + opts.hold };
   else if (liveHold && !text.includes(liveHold.text)) text = `${text} · ${liveHold.text}`;
   el.textContent = '';
   livePending = text;
+  writeLiveIn(el, 30);
+}
+
+/** 대기 중인 알림(livePending)을 ms 뒤에 영역에 쓴다(그 사이 새 알림이 오면 그 알림이 다시 정함) */
+function writeLiveIn(el: HTMLElement, ms: number): void {
   if (liveTimer !== undefined) window.clearTimeout(liveTimer);
-  const target = el;
   liveTimer = window.setTimeout(() => {
-    target.textContent = text;
+    if (livePending !== null) el.textContent = livePending;
     livePending = null;
     liveTimer = undefined;
-  }, 30);
+    liveHeld = false;
+  }, ms);
+}
+
+/**
+ * 아직 쓰지 않은 알림을 최대 ms 동안 붙잡는다(11단계 K1): 실패 패널의 원인·고칠 것 줄을 Worker 가 계산하는 동안(약 0.1~0.2초) 같은 조작의 박 진행 알림을
+ * 붙잡아 두었다가, 줄을 채울 때 announce(…, { append: true }) 로 '박 알림 · 고칠 것: …'을 한 번에 쓴다(10단계 J7 과 같은 낭독 — 박 알림을 두 번 읽지 않음).
+ * 그 시간 안에 채우지 못하면 박 알림만 먼저 쓰인다. 붙잡을 알림이 없으면(이미 쓰임) false.
+ */
+export function holdAnnounce(ms: number): boolean {
+  const el = document.getElementById('sr-live');
+  if (!el || livePending === null || liveTimer === undefined) return false;
+  writeLiveIn(el, ms);
+  liveHeld = true;
+  return true;
+}
+
+/** 붙잡은 알림을 놓는다(보통 알림처럼 30ms 뒤 씀) — 줄 채우기가 취소됐거나 알릴 줄이 없을 때 */
+export function releaseAnnounce(): void {
+  const el = document.getElementById('sr-live');
+  if (el && livePending !== null && liveHeld) writeLiveIn(el, 30);
+  liveHeld = false;
 }
 
 export function prefersReducedMotion(): boolean {

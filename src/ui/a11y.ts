@@ -492,3 +492,59 @@ export function diagReadyText(lines: ReadonlyArray<{ kind: 'cause' | 'fix'; text
   const d = lines[diagDisplayOrder(lines.map((l) => l.kind))[0]!]!;
   return `${d.kind === 'fix' ? '고칠 것' : '원인'}: ${d.text}`;
 }
+
+// ───────────────────────────── 11단계 K1: 진단 Worker·요청 id·폴백 ─────────────────────────────
+
+/**
+ * 진단 Worker 응답을 이만큼 기다려도 오지 않으면(ms) 그 Worker 를 버리고(다음 요청 때 새로 만듦) 이번 패널은 지금 방식(다음 작업에서 동기 계산)으로 채운다.
+ * 헤드리스 Chromium 의 가장 무거운 패널 계산이 0.2초 안팎이라 느린 휴대폰(수 배)도 넉넉히 넘지 않는 값 — 멈춘 Worker 에 패널이 영영 '원인 계산 중…'으로 남지 않게.
+ */
+export const DIAG_WORKER_TIMEOUT_MS = 5000;
+
+/**
+ * 줄을 채울 때 첫 줄을 알릴 패널이면 같은 조작의 박 진행 알림(아직 영역에 쓰기 전)을 이만큼(ms)까지 붙잡아 '박 알림 · 고칠 것: …'을 한 번에 쓴다(11단계 K1 —
+ * 10단계 J7 낭독 그대로). 줄 채움(헤드리스 Chromium 0.1~0.2초)보다 넉넉하고, 박 알림이 늦었다고 느끼기 전(1초 미만). 넘기면 박 알림을 먼저 쓴다.
+ */
+export const DIAG_ANNOUNCE_HOLD_MS = 600;
+
+/** 실패 패널 줄을 어디서 계산하나(11단계 K1): 'worker' = 진단 Worker(주 스레드를 막지 않음), 'sync' = 10단계 J7 방식(그리기 뒤 다음 작업에서 주 스레드 계산) */
+export type DiagRoute = 'worker' | 'sync';
+
+/**
+ * 계산 경로 고르기(11단계 K1): 브라우저에 Worker 가 있고, 이 페이지에서 Worker 를 만들다 실패하거나 오류(스크립트 적재 실패·messageerror)가 난 적이 없고,
+ * 검수 훅으로 끄지 않았으면 Worker. 아니면 동기(같은 diagnoseFailure — 같은 줄).
+ */
+export function diagRoute(o: { workerApi: boolean; broken: boolean; disabled: boolean }): DiagRoute {
+  return o.workerApi && !o.broken && !o.disabled ? 'worker' : 'sync';
+}
+
+/**
+ * Worker 응답 처리(11단계 K1, 요청 id): 지금 패널이 기다리는 요청(waitingId)의 응답이면 — 계산이 됐으면(ok) 'apply'(패널에 채우고 캐시),
+ * 요청 전체가 실패했으면 'fallback'(이 패널은 동기 계산으로). 다른 id 면 'drop' — 취소(Esc·되감기·계획 변경)·닫힌 패널·새 패널로 바뀐 낡은 응답은
+ * 버린다(패널에도 캐시에도 넣지 않음 — 취소한 패널을 다시 열면 다시 계산, 10단계 J7 과 같음). id 는 한 페이지에서 되풀이되지 않는 증가 수.
+ */
+export function diagResponseAction(waitingId: number | null, gotId: number, ok: boolean): 'apply' | 'fallback' | 'drop' {
+  if (waitingId === null || gotId !== waitingId) return 'drop';
+  return ok ? 'apply' : 'fallback';
+}
+
+/**
+ * 응답 모양 확인(11단계 K1): 보낸 대기 항목 수만큼 줄 묶음이 왔고 각 줄이 DiagLine 모양(kind cause|fix·text 문자열·beat 수 또는 null·actorId 문자열 또는 null)인가.
+ * 아니면 계산 실패와 같게(동기로 물러섬) — Worker 와 주 스레드의 코드가 다른 판(캐시된 옛 Worker 스크립트 등)이어도 엉뚱한 줄을 넣지 않게.
+ */
+export function diagResponseValid(lines: unknown, expected: number): boolean {
+  if (!Array.isArray(lines) || lines.length !== expected) return false;
+  return lines.every(
+    (ls) =>
+      Array.isArray(ls) &&
+      ls.every(
+        (d) =>
+          !!d &&
+          typeof d === 'object' &&
+          ((d as { kind?: unknown }).kind === 'cause' || (d as { kind?: unknown }).kind === 'fix') &&
+          typeof (d as { text?: unknown }).text === 'string' &&
+          ((d as { beat?: unknown }).beat === null || typeof (d as { beat?: unknown }).beat === 'number') &&
+          ((d as { actorId?: unknown }).actorId === null || typeof (d as { actorId?: unknown }).actorId === 'string'),
+      ),
+  );
+}

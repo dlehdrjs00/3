@@ -19,6 +19,14 @@
  * 먼저 시험 순으로 고르고, 조정 주기는 역할 필수 박 집합의 최소 주기의 배수를 먼저 시험한다(tunePeriodOrder). [J4] '새 실패'에서 Fp 박의 같은 박 동반 실패
  * (원래 판정에도 있던 같은 사유·역할·배우 실패 — 그 패널의 다른 항목)는 빼고 coFailure 로 표시한다.
  *
+ * 11단계: [K3] 교대 보존 검사 (b) 가 원래 실패하던 대기 교대의 '길'(G 장치·그 역할 자신의 후보 장치 O·그 역할 바퀴 W)을 건드리는 편집에 그 교대 성립을 요구하고
+ * 모든 편집 처방에 쓴다(handoverGuard 머리 주석). 동반 실패마다 그 실패의 원래 처방이 편집 뒤에도 성립하는지 stillFixable(opts.coFixes·coFixHolds).
+ * [K4] 다른 역할 바퀴의 박자(조정·가동·정지)를 바꾸는 편집도 같은 (b) — probeWheelStart.foreignRoles·linkFirst(연결 바퀴 바꾸기 먼저).
+ * [K6] probeExitMove: 교대를 마친 배우의 퇴장 이동 실수(옮기기·경로 바꾸기·넣기). [K7] 편집 밖 항목을 새로 거부되게 만든 고쳐짐(newlyRejected)은 다른 고쳐짐이
+ * 없을 때만 고르고 밝힌다. 모든 처방 결과에 편집 전체(edit — PlanEditSpec, applyPlanEdit 로 처음부터 다시 계산).
+ * 11단계 보완 [K7′](K7 의 짝 — R185): 고른 편집이 목표 박 뒤의 편집 밖 장치 행동을 '원래 거부 → 받아들여짐'으로 바꾸면 결과 newlyAccepted 로 밝힌다
+ * (newAcceptsM·newlyAcceptedBy — 고르는 순서는 그대로).
+ *
  * 9단계 [H2] 패널 공유 예산(BlameBudget): 위 함수는 모두 opts.budget(실패 패널 하나가 함께 쓰는 카운터 객체)을 받아, 반사실·가정 시험의
  * 진행 박을 가중치(BLAME_BUDGET_WEIGHTS — 판정 1박 = 1)로 센다. 다음 시험의 최대 비용이 남은 예산을 넘으면 그 시험을 하지 않고
  * exhausted 로 남긴다(확인하지 못한 것은 단정하지 않음). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수다.
@@ -49,8 +57,8 @@ import type {
 import { HANDOVER_IOU_MIN, REACH } from './constants';
 import { cloneState, legalActions, stepBeat, validateAction } from './engine';
 import { cellAnchor, chebyshev, inGrid, placeShape } from './geom';
-import { actionsForBeat, indexPlan } from './plan';
-import { designatedOf, levelIndex, resolveBeat } from './resolve';
+import { actionsForBeat, indexPlan, setAction } from './plan';
+import { designatedOf, isExitRef, levelIndex, resolveBeat } from './resolve';
 import { sceneFromResolved, sceneOfState } from './scene';
 import { devicesInWindow, linkedActuators } from './judge';
 import { stableStringify } from './stable';
@@ -99,6 +107,8 @@ export interface BlameCandidate extends BlameStepCandidate {
    * suspicion = 반사실 값, orig = 원래 값. 그 밖에는 없음 또는 null.
    */
   raised?: { beat: number; suspicion: number; orig: number } | null;
+  /** 11단계 [K7]: 빼면(바꾸면) 고쳐지지만 편집 밖 항목을 새로 거부되게 만든 것(fixes = true 인데 지목이 아니면 다른 지목이 먼저 골라진 것). 없으면 undefined */
+  newlyRejected?: NewReject[];
 }
 
 /** 장치 묶음: 작동기 + 그 작동기에 걸린 신호 도구(못·캠) + 그 동력 바퀴 */
@@ -183,6 +193,15 @@ export interface BlameResult {
    * residual·trackSuspicion 을 요청한 호출은 늘 (iii) 을 확인한 지목만 낸다(못 하면 그 후보는 fixes = null·exhausted). 지목이 없으면 false.
    */
   failureUnchecked: boolean;
+  /** 11단계: 지목(culprit → 묶음 → culpritChange) 편집 전체 — applyPlanEdit 로 처음부터 다시 계산할 수 있다. 지목이 없으면 null(엔진은 늘 채움 — 선택 필드는 손 값 호환) */
+  edit?: PlanEditSpec | null;
+  /**
+   * 11단계 [K7]: 지목이 편집 밖 항목을 새로 거부되게 만든 부작용 처방이면 그 행동들(편집 박..확인한 박 — 가벼운 확인이면 F 까지). 부작용 없는 지목이 하나도 없을 때만
+   * 그런 지목을 낸다(빼기·묶음·값 바꾸기 순서는 그대로, 부작용 없는 것이 먼저). 없으면 [](엔진은 늘 채움).
+   */
+  newlyRejected?: NewReject[];
+  /** 11단계 보완 [K7′]: 지목 편집이 목표 박 뒤의 편집 밖 장치 행동을 원래 거부 → 받아들여짐으로 바꾸는 것(EditCheck.newlyAccepted 와 같은 뜻 — 고르는 순서와 무관한 밝힘). 없으면 [](엔진은 늘 채움) */
+  newlyAccepted?: NewAccept[];
 }
 
 export interface BlameOptions {
@@ -211,6 +230,8 @@ export interface BlameOptions {
   budget?: BlameBudget;
   /** 9단계 [H5]: false 면 값 바꾸기 가정 시험(culpritChange)을 하지 않는다. 기본 true */
   changes?: boolean;
+  /** 11단계 [K3]: 동반 실패의 원래 처방들 — 주면 결과 coFailures 마다 stillFixable 을 계산(coFixHolds, 같은 예산). 없으면 stillFixable 없음 */
+  coFixes?: readonly CoFix[];
 }
 
 /** 8단계: 위상 가정 시험 결과 — 이 바퀴 위상을 phase 로 바꾸면(주기 그대로, 교대 박 시작 상태에서) 교대가 성공 */
@@ -248,6 +269,8 @@ export interface RelinkProbe {
    * (iv) 패널 실패 박까지 이어 가 의심을 늘린 의심 한도 실패 없음을 모두 통과한 것만 phaseFixAt 이 된다. 그 잔여·동반 실패·이어 가기 중단(cut). phaseFixAt 이 없으면 null.
    */
   phaseFixCheck: EditCheck | null;
+  /** 11단계: phaseFixAt 편집 전체(옮겨 걸기 put + 조정 put — applyPlanEdit 로 처음부터 다시 계산할 수 있음). phaseFixAt 이 없으면 null */
+  phaseFixEdit: PlanEditSpec | null;
   /** 10단계 [J1]: (i) 교대는 성공했지만 (ii)~(iv) 에 걸려 버린 위상 편집(시험 순서, 최대 REJECT_KEEP 개) — UI 단서('…하면 교대는 되지만 …') */
   phaseFixRejected: Array<PhaseFixAt & EditReject>;
   /** 9단계 [H2]: 예산이 모자라 위상 가정·편집 확인을 끝까지 하지 못함(phaseFix·phaseFixAt = null 은 '모름') */
@@ -271,6 +294,33 @@ export interface CoFailure {
   reason: FailReason;
   roleId?: RoleId;
   actorId?: ActorId;
+  /**
+   * 11단계 [K3]: 이 동반 실패의 원래 처방(호출한 쪽이 opts.coFixes 로 넘긴 그 실패의 편집·목표 — 원래 계획에서 계산한 것)이 이 지목 편집을 함께 적용해도 그대로
+   * 목표를 이루는가(coFixHolds). true = 꼬리 '(같은 박 … 실패는 이 패널의 다른 항목 — 따로 고침)'가 참, false = 이 편집이 그 처방을 무너뜨림(꼬리 대신 단서),
+   * null = 확인하지 못함(예산). 그 실패의 처방을 넘기지 않았으면 이 필드가 없다(undefined — 확인하지 않음).
+   */
+  stillFixable?: boolean | null;
+}
+
+/**
+ * 11단계 [K3]: 처방의 목표(coFixHolds 가 확인하는 것 — 엔진 처방 함수가 단정하는 '그러면 …'과 같은 뜻).
+ *  - handover : 그 역할 교대가 beat 이하에서 성공(blameHandover·probeWheelStart·phaseFixAt)
+ *  - board    : 그 배우가 beat 이하에서 출구를 지나 탑승(probeExitMove)
+ *  - roleCue  : 그 역할 교대(이미 했거나 사전 설치 역할이면 그대로) 뒤 beat 까지 그 역할 부위 큐 실패 없음(blameRoleCue)
+ *  - suspicion: beat 박 의심 < 한도이고 그 박까지 의심 한도 실패 없음(blameSuspicion)
+ */
+export type EditGoal =
+  | { kind: 'handover'; roleId: RoleId; beat: number }
+  | { kind: 'board'; actorId: ActorId; beat: number }
+  | { kind: 'roleCue'; roleId: RoleId; beat: number }
+  | { kind: 'suspicion'; beat: number };
+
+/** 11단계 [K3]: 동반 실패 하나의 원래 처방(그 실패를 짚은 엔진 결과의 edit 와 그 목표) — opts.coFixes 로 넘긴다 */
+export interface CoFix {
+  /** 어느 동반 실패의 처방인가(사유·역할·배우가 같은 CoFailure 에 붙인다) */
+  failure: { reason: FailReason; roleId?: RoleId; actorId?: ActorId };
+  edit: PlanEditSpec;
+  goal: EditGoal;
 }
 
 /**
@@ -289,6 +339,50 @@ export interface EditCheck {
   residual: HandoverResidual | null;
   coFailures: CoFailure[];
   cut: boolean;
+  /**
+   * 11단계 [K7]: 편집 밖 계획 항목 가운데 원래 판정에서 받아들여졌는데 이 편집의 반사실(편집 첫 박..목표 박 — 교대 박·역할 큐 F·의심 실패 박·마감 박, 그 앞에서
+   * 원래 진행과 합류하면 거기까지)에서 새로 거부된 행동(박 순, 최대 REJECT_KEEP 개). 목표 뒤 거부는 목표를 이룬 수단일 수 없어 세지 않고, 퇴장·잠금 거부와
+   * 효과 없는 행동의 거부(이미 가동 중인 바퀴 가동·이미 멈춘 바퀴 정지)도 세지 않는다. 비어 있지 않으면 '다른 행동을 거부되게 만들어 목표를 고친' 부작용 처방 —
+   * 다른 고쳐짐이 없을 때만 골랐다.
+   * UI 문구 '(그러면 {박}박 {배우} {행동}이 거부됨)'. 예산·이어 가기가 끊겼으면 그 박까지만 본 것.
+   */
+  newlyRejected: NewReject[];
+  /**
+   * 11단계 보완 [K7′] (K7 의 짝): 편집 밖 장치 행동(설치·옮기기·연결·조정·가동·정지) 가운데 목표 박 뒤에 있고 원래 판정에서 거부됐는데 이 편집의 반사실에서는
+   * 받아들여지는 것(박 순, 최대 REJECT_KEEP 개 — newlyAcceptedBy). 목표 뒤라 목표를 이룬 수단일 수 없고, 계획에 적혀 있었지만 원래 무대에서는 일어나지 않던
+   * 장치 변화가 처방이 확인한 범위(목표·패널 박) 밖까지 무대를 바꾼다 — 고르는 순서는 바꾸지 않고 UI 꼬리 '(그러면 {박}박 {배우} {행동}이 새로 받아들여짐)'으로
+   * 밝힌다. 예산이 모자라 다 보지 못했으면 본 박까지(없다는 단정은 아님). 엔진은 늘 채운다(선택 필드는 손 값 호환).
+   */
+  newlyAccepted?: NewAccept[];
+}
+
+/** 11단계 [K7]: 편집 밖 항목 중 원래 받아들여지다 반사실에서 새로 거부된 행동 */
+export interface NewReject {
+  beat: number;
+  actor: ActorId;
+  /** 그 (박, 배우)의 계획 행동(편집하지 않은 원래 항목) */
+  action: Action;
+  /** 반사실 그 박의 거부 사유 */
+  reason: RejectReason;
+}
+
+/** 11단계 보완 [K7′]: 편집 밖 장치 행동 중 목표 박 뒤에 원래 거부되다 반사실에서 받아들여지는 행동 */
+export interface NewAccept {
+  beat: number;
+  actor: ActorId;
+  /** 그 (박, 배우)의 계획 행동(편집하지 않은 원래 항목) */
+  action: Action;
+  /** 원래 판정에서 그 행동의 거부 사유 */
+  origReason: RejectReason;
+}
+
+/**
+ * 11단계: 계획 편집(처방 하나) — (박, 배우) 항목 빼기(drop: 그 배우는 그 박 대기)와 그 자리에 행동 넣기·바꾸기(put — 같은 키면 put 이 이김).
+ * 엔진 처방 결과의 edit 필드·applyPlanEdit·coFixHolds 가 쓴다. 박 옮기기 = 원래 박 drop + 새 박 put.
+ */
+export interface PlanEditSpec {
+  drop: ReadonlyArray<{ beat: number; actor: ActorId }>;
+  put: ReadonlyArray<{ beat: number; actor: ActorId; action: Action }>;
 }
 
 /** 10단계 [J1]: (i) 은 통과했지만 (ii)~(iv) 중 하나에 걸려 버린 시험의 이유 */
@@ -351,6 +445,8 @@ export interface SuspicionCandidate extends BlameStepCandidate {
   inserted: boolean;
   /** 8단계 보완(B1): 교대 보존 검사에 걸려 '고쳐짐'이 아닌 경우 그 역할·교대 박(그 반사실에서 그 박까지 교대가 성공하지 않음). 아니면 null */
   breaks: RoleBeat | null;
+  /** 11단계 [K7]: 고쳐지지만 편집 밖 항목을 새로 거부되게 만든 것. 없으면 undefined */
+  newlyRejected?: NewReject[];
   // fixes: true = 빼면(바꾸면) failBeat 까지 실패 없음·의심 < 한도·교대 보존, false = 아님(noop, 그리고 원래 계획의 앞선 실패 박 뒤 후보 — 둘 다 시험 안 함), null = 시험 못 함
 }
 
@@ -385,6 +481,12 @@ export interface SuspicionBlame {
    * 그 패널의 다른 항목). '실패 박까지 실패 없음'에서 새 실패로 세지 않았다. culprit 이 없으면 [].
    */
   coFailures: CoFailure[];
+  /** 11단계: culprit 편집(빼기 = drop, 값 바꾸기·넣기 = put). culprit 이 없으면 null(엔진은 늘 채움 — 선택 필드는 손 값 호환) */
+  edit?: PlanEditSpec | null;
+  /** 11단계 [K7]: culprit 이 편집 밖 항목을 새로 거부되게 만든 부작용 처방이면 그 행동들 — 부작용 없는 고쳐짐이 없을 때만. 없으면 [] */
+  newlyRejected?: NewReject[];
+  /** 11단계 보완 [K7′]: 지목 편집이 목표 박 뒤의 편집 밖 장치 행동을 원래 거부 → 받아들여짐으로 바꾸는 것(EditCheck.newlyAccepted 와 같은 뜻 — 고르는 순서와 무관한 밝힘). 없으면 [](엔진은 늘 채움) */
+  newlyAccepted?: NewAccept[];
 }
 
 export interface SuspicionOptions {
@@ -398,6 +500,8 @@ export interface SuspicionOptions {
   prefer?: ReadonlyArray<{ beat: number; actor: ActorId }>;
   /** 9단계 [H2]: 패널 공유 예산(없으면 제한 없음) — 판정 진행 1박 = judged, 교대 보존 검사 1박 = structural */
   budget?: BlameBudget;
+  /** 11단계 [K3]: 동반 실패의 원래 처방들(BlameOptions.coFixes 와 같음) */
+  coFixes?: readonly CoFix[];
 }
 
 // ───────────── 9단계 [H2]: 패널 공유 예산 ─────────────
@@ -749,10 +853,38 @@ function origKeys(states: readonly SimState[]): (n: number) => string | null {
 
 // ───────────── 8단계 보완: 계획 편집 반사실·교대 보존 검사(B1·B2) ─────────────
 
-/** 반사실 편집: (박, 배우) 항목 빼기(drop)와 그 자리에 행동 넣기·바꾸기(put — 같은 키면 put 이 이김) */
-interface PlanEdit {
-  drop: ReadonlyArray<{ beat: number; actor: ActorId }>;
-  put: ReadonlyArray<{ beat: number; actor: ActorId; action: Action }>;
+/** 반사실 편집: (박, 배우) 항목 빼기(drop)와 그 자리에 행동 넣기·바꾸기(put — 같은 키면 put 이 이김) — 공개 형 PlanEditSpec 과 같음 */
+type PlanEdit = PlanEditSpec;
+
+/** 11단계: 편집을 계획에 적용한 새 계획(순수 — 입력 불변, plan.ts setAction 과 같은 정규형). 처방을 '처음부터' 다시 계산해 확인할 때 쓴다 */
+export function applyPlanEdit(plan: Plan, e: PlanEditSpec): Plan {
+  let out = plan;
+  for (const d of e.drop) out = setAction(out, d.beat, d.actor, null);
+  for (const p of e.put) out = setAction(out, p.beat, p.actor, p.action);
+  return out;
+}
+
+/** 편집 복사(결과에 넣을 때 — 호출한 쪽이 고쳐도 엔진 내부 값과 섞이지 않게) */
+const copyEdit = (e: PlanEdit): PlanEditSpec => ({ drop: e.drop.map((x) => ({ beat: x.beat, actor: x.actor })), put: e.put.map((x) => ({ beat: x.beat, actor: x.actor, action: x.action })) });
+
+/** 11단계 [K7]: 퇴장·잠금 거부 — 그 배우가 계획대로 떠났거나(퇴장) 마지막 퇴장 뒤 무대가 잠긴 결과라 편집이 노린 부작용이 아니다 */
+const LEAVE_REASONS: ReadonlySet<string> = new Set(['EXITED', 'LOCKED']);
+
+/**
+ * 11단계 [K7]: n 박 반사실 보고서 rep 에서 편집 밖 항목 중 원래(orig) 받아들여졌는데 새로 거부된 행동을 out 에 더한다(최대 REJECT_KEEP).
+ * 부작용이 아닌 거부는 세지 않는다: 퇴장·잠금 거부(LEAVE_REASONS), 그 박 시작 반사실 상태 pre 에서 효과가 없는 행동(이미 가동 중인 바퀴 가동·이미 멈춘 바퀴 정지 —
+ * 받아들여졌어도 결과가 같음). 호출한 쪽은 목표 박 이하에서만 부른다(목표 뒤 거부는 목표를 이룬 수단일 수 없음 — 결과일 뿐, 잔여 실패로 드러남).
+ */
+function newRejectsAt(orig: BeatReport | undefined, rep: BeatReport, e: PlanEdit, n: number, out: NewReject[], pre: SimState): void {
+  if (!orig) return;
+  for (const r of rep.actions) {
+    if (r.auto || r.ok || out.length >= REJECT_KEEP || LEAVE_REASONS.has(r.reason ?? '')) continue;
+    if (e.drop.some((x) => x.beat === n && x.actor === r.actorId) || e.put.some((x) => x.beat === n && x.actor === r.actorId)) continue;
+    const a = r.action;
+    if ((a.type === 'start' && pre.wheels[a.wheel]?.running) || (a.type === 'stop' && pre.wheels[a.wheel] && !pre.wheels[a.wheel]!.running)) continue;
+    const o = orig.actions.find((x) => x.actorId === r.actorId && !x.auto);
+    if (o && o.ok) out.push({ beat: n, actor: r.actorId, action: a, reason: r.reason ?? 'BAD_ACTION' });
+  }
 }
 
 const editFirst = (e: PlanEdit): number => Math.min(...e.drop.map((x) => x.beat), ...e.put.map((x) => x.beat));
@@ -767,6 +899,92 @@ function editedActs(idx: Map<number, BeatActions>, e: PlanEdit, n: number): Beat
   for (const x of d) delete acts[x.actor];
   for (const x of p) acts[x.actor] = x.action;
   return acts;
+}
+
+/** 그 박 시작 상태 pre 에서 효과가 없는 받아들여진 장치 행동(같은 주기·위상 조정, 이미 가동 중인 바퀴 가동, 이미 멈춘 바퀴 정지) */
+function noEffect(a: Action, pre: SimState): boolean {
+  const w = a.type === 'tune' || a.type === 'start' || a.type === 'stop' ? pre.wheels[a.wheel] : undefined;
+  if (a.type === 'tune') return !!w && w.period === a.period && w.phase === a.phase;
+  if (a.type === 'start') return !!w?.running;
+  if (a.type === 'stop') return !!w && !w.running;
+  return false;
+}
+
+/**
+ * 11단계 보완 [K7′] (K7 의 짝 — R185): 편집 e 가 편집 밖 장치 행동을 '원래 거부 → 받아들여짐'으로 바꾸는 것 가운데 목표 박 goal 뒤의 것.
+ *  - 대상: 계획의 유효 항목((박, 배우) 키의 마지막) 중 장치 행동(BLAME_KINDS — 설치·옮기기·연결·조정·가동·정지 — 무대에 남아 뒤 박의 부위 큐·인사 판정을
+ *    바꾸는 행동)이고 박 > goal, 박 ≥ 편집 첫 박, 편집한 키가 아니며, 원래 진행에서 거부된 것. 원래 판정은 sim.reports(있으면), 그 뒤 박은 구조 states 에서
+ *    그 박만 판정 없이 다시 진행해 본다(박마다 structural).
+ *  - 반사실: 편집 첫 박부터 그런 항목의 마지막 박까지 판정 없이 진행(박마다 structural)해 그 항목이 받아들여지고 그 박 시작 상태에서 효과가 있으면(noEffect 아님)
+ *    넣는다. 마지막 편집 박 뒤 원래 진행과 상태가 같아지면 그 뒤는 원래와 같아 멈춘다.
+ *  - 목표 박 이하는 세지 않는다: 그 앞에서 새로 받아들여진 행동은 목표를 이룬 수단일 수 있고(예: 빼기로 칸을 비워 연결이 받아들여짐), 목표·패널 박까지의
+ *    결과는 이미 (iii)·(iv)·잔여로 확인했다. 목표 뒤의 것은 수단이 아니라 그 처방이 확인하지 않은 박까지 무대를 바꾸는 결과라 밝힌다(R185 — 24박 옮기기 빼기로
+ *    33박 큰 우산 설치가 받아들여져 턱 창을 가리고 105박 인사가 완주하지 못함).
+ *  - 배우 행동(이동·교대·연기·대기)은 세지 않는다: 목표 뒤 그 배우의 이동·퇴장이 받아들여지는 것은 교대·탑승 목표 자체의 결과이고, 마지막 퇴장 뒤(부위 큐·인사)
+ *    판정은 장치만 본다.
+ *  - 예산: 박마다 structural 을 쓰고 모자라면 거기서 멈춘다(본 박까지 — 없다는 단정은 아님). 결정적·순수. 최대 REJECT_KEEP 개.
+ */
+function newAcceptsM(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<number, BeatActions>, e: PlanEdit, goal: number, m: Meter): NewAccept[] {
+  const out: NewAccept[] = [];
+  if (!e.drop.length && !e.put.length) return out;
+  const states = sim.states;
+  const reports = sim.reports;
+  const b = editFirst(e);
+  if (!Number.isInteger(b) || b < 1 || !states[b - 1]) return out;
+  const lo = Math.max(Math.floor(goal) + 1, b);
+  const top = Math.min(level.totalBeats, states.length - 1);
+  const edited = new Set([...e.drop, ...e.put].map((x) => keyOf(x.beat, x.actor)));
+  const lastI = new Map<string, number>();
+  plan.entries.forEach((x, i) => lastI.set(keyOf(x.beat, x.actor), i));
+  const ents = plan.entries
+    .filter((x, i) => lastI.get(keyOf(x.beat, x.actor)) === i && !!x.action && BLAME_KINDS.has(x.action.type) && Number.isInteger(x.beat) && x.beat >= lo && x.beat <= top && !edited.has(keyOf(x.beat, x.actor)))
+    .sort((x, y) => x.beat - y.beat);
+  if (!ents.length) return out;
+  // 원래 거부된 것만(원래 보고서 — 판정 보고서가 없으면 그 박만 판정 없이 다시 진행)
+  const origAt = new Map<number, BeatReport | null>();
+  const rejected = new Map<number, Array<{ actor: ActorId; action: Action; reason: RejectReason }>>();
+  for (const x of ents) {
+    let rep = origAt.get(x.beat);
+    if (rep === undefined) {
+      if (x.beat <= reports.length) rep = reports[x.beat - 1] ?? null;
+      else if (m.take(W_S)) rep = stepBeat(level, states[x.beat - 1]!, idx.get(x.beat) ?? {}, { judge: false }).report;
+      else break;
+      origAt.set(x.beat, rep);
+    }
+    const r = rep?.actions.find((a) => a.actorId === x.actor && !a.auto);
+    if (!r || r.ok) continue;
+    const list = rejected.get(x.beat) ?? [];
+    list.push({ actor: x.actor, action: x.action, reason: r.reason ?? 'BAD_ACTION' });
+    rejected.set(x.beat, list);
+  }
+  if (!rejected.size) return out;
+  const hi = Math.max(...rejected.keys());
+  const last = editLast(e);
+  const origKeyAt = origKeys(states);
+  let state = states[b - 1]!;
+  for (let n = b; n <= hi && out.length < REJECT_KEEP; n++) {
+    if (!m.take(W_S)) break;
+    const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
+    for (const x of rejected.get(n) ?? []) {
+      const r = report.actions.find((a) => a.actorId === x.actor && !a.auto);
+      if (r?.ok && !noEffect(x.action, state) && out.length < REJECT_KEEP) out.push({ beat: n, actor: x.actor, action: x.action, origReason: x.reason });
+    }
+    if (n >= last) {
+      const ok = origKeyAt(n);
+      if (ok !== null && ok === mechKey(s)) break; // 원래 진행과 합류 — 뒤 항목의 판정은 원래와 같음
+    }
+    state = s;
+  }
+  return out;
+}
+
+/**
+ * 11단계 보완 [K7′]: 처방 편집 edit 가 목표 박 goalBeat 뒤의 편집 밖 장치 행동을 '원래 거부 → 받아들여짐'으로 바꾸는 것(EditCheck.newlyAccepted 와 같은 정의 —
+ * 엔진 처방 결과는 이미 채워 둔다. UI 가 스스로 계산한 편집(인사 래치 자리 뺏김 등)에 같은 잣대를 쓸 때). sim = 같은 계획의 시뮬레이션(states 는 구조 진행이어도 됨).
+ * opts.budget(패널 공유 예산): 박마다 structural — 모자라면 본 박까지. 결정적·순수.
+ */
+export function newlyAcceptedBy(level: LevelData, plan: Plan, sim: BlameSim, edit: PlanEditSpec, goalBeat: number, opts?: { budget?: BlameBudget }): NewAccept[] {
+  return newAcceptsM(level, plan, sim, indexPlan(plan), edit, goalBeat, new Meter(opts?.budget));
 }
 
 /** 편집의 넣은 행동이 모두 받아들여졌는가(그 박 보고서) */
@@ -795,6 +1013,8 @@ interface VerifyRun {
   cut: boolean;
   /** 판정 진행 박 수 */
   beats: number;
+  /** [K7] 편집 밖 항목 중 새로 거부된 행동(진행한 박만 — 합류 뒤 박은 원래와 같음) */
+  newlyRejected: NewReject[];
 }
 
 interface Verifier {
@@ -852,7 +1072,7 @@ function makeVerifier(level: LevelData, sim: BlameSim, idx: Map<number, BeatActi
   });
   const run = (e: PlanEdit, target: number, m: Meter, own: OwnFail): VerifyRun | null => {
     const b = editFirst(e);
-    const base = (): VerifyRun => ({ invalid: false, failure: null, raised: null, residual: null, coFailures: [], cut: false, beats: 0 });
+    const base = (): VerifyRun => ({ invalid: false, failure: null, raised: null, residual: null, coFailures: [], cut: false, beats: 0, newlyRejected: [] });
     if (!Number.isInteger(b) || b < 1 || !states[b - 1]) return null;
     if (b > Fp) return base();
     const last = Math.min(Math.max(target, b), Fp);
@@ -893,6 +1113,7 @@ function makeVerifier(level: LevelData, sim: BlameSim, idx: Map<number, BeatActi
       out.beats++;
       const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: true });
       if (!putsAccepted(e, n, report)) return { ...base(), invalid: true, beats: out.beats };
+      if (n <= target) newRejectsAt(reports[n - 1], report, e, n, out.newlyRejected, state);
       if (judgeAt(n, report.failures, report.suspicionAfter)) return out;
       if (n >= lastEdit && n < Fp && !needBow) {
         const ok = origKeyAt(n);
@@ -980,19 +1201,161 @@ function phaseFreeDevices(level: LevelData, plan: Plan, prev: SimState | undefin
 }
 
 /**
- * 교대 보존 검사(8단계 보완 B1 + 9단계 [H1]): 반사실 처방이 '의심만 줄이고(또는 다른 부위만 고치고) 역할 넘기기를 망가뜨리는' 것이 되지 않게 한다.
+ * 11단계 [K3]: 두 처방을 함께 적용해도 둘째 처방(coFix — 원래 계획에서 계산한 동반 실패의 처방)의 목표가 성립하는가 — J4 동반 꼬리
+ * '(같은 박 … 실패는 이 패널의 다른 항목 — 따로 고침)'가 참인지(그 처방이 편집 뒤에도 그대로 성립) 계산으로 확인한다.
+ *  - 두 편집이 같은 (박, 배우)를 서로 다르게 고치면(다른 행동을 넣거나 한쪽은 빼고 한쪽은 넣음) false — 그 처방을 그대로 따를 수 없음.
+ *  - 아니면 두 편집을 합친 계획을 가장 이른 편집 박 − 1 상태부터 목표 박까지 진행한다: 'handover'·'board' 는 판정 없이(교대·퇴장은 늘 기록됨 — R-12.8),
+ *    'roleCue'·'suspicion' 은 판정 진행(시작 의심 = 원래 판정 보고서 값). 목표가 이루어지면 true, 아니면 false.
+ *  - 예산(opts.budget): (목표 박 − 첫 편집 박 + 1) × (structural | judged) 를 미리 확인 — 모자라면 null(확인 못 함). 목표 박이 sim 범위 밖이면 null.
+ *  - 결정적·순수.
+ */
+export function coFixHolds(
+  level: LevelData,
+  plan: Plan,
+  sim: BlameSim,
+  edit: PlanEditSpec,
+  coFix: { edit: PlanEditSpec; goal: EditGoal },
+  opts?: { budget?: BlameBudget },
+): boolean | null {
+  return coFixHoldsM(level, plan, sim, edit, coFix, new Meter(opts?.budget));
+}
+
+function coFixHoldsM(level: LevelData, plan: Plan, sim: BlameSim, edit: PlanEditSpec, coFix: { edit: PlanEditSpec; goal: EditGoal }, m: Meter): boolean | null {
+  // 두 편집 합치기 — 키마다 결과(넣은 행동, 없으면 빼기). 같은 키를 서로 다르게 고치면 그 처방을 그대로 따를 수 없음
+  const outcome = (x: PlanEditSpec) => {
+    const out = new Map<string, { beat: number; actor: ActorId; action: Action | null }>();
+    for (const d of x.drop) out.set(keyOf(d.beat, d.actor), { beat: d.beat, actor: d.actor, action: null });
+    for (const p of x.put) out.set(keyOf(p.beat, p.actor), { beat: p.beat, actor: p.actor, action: p.action });
+    return out;
+  };
+  const merged = outcome(edit);
+  for (const [k, v] of outcome(coFix.edit)) {
+    const a = merged.get(k);
+    if (a && stableStringify(a.action) !== stableStringify(v.action)) return false;
+    merged.set(k, v);
+  }
+  const vals = [...merged.values()];
+  const e: PlanEdit = {
+    drop: vals.filter((v) => !v.action).map((v) => ({ beat: v.beat, actor: v.actor })),
+    put: vals.filter((v): v is { beat: number; actor: ActorId; action: Action } => !!v.action),
+  };
+  const g = coFix.goal;
+  const b = editFirst(e);
+  const reports = sim.reports;
+  const states = sim.states;
+  if (!Number.isInteger(b) || b < 1 || !states[b - 1] || !Number.isInteger(g.beat) || g.beat > level.totalBeats || !states[g.beat - 1]) return null;
+  if (g.beat < b) return null;
+  const judged = g.kind === 'roleCue' || g.kind === 'suspicion';
+  if (judged && b - 1 > reports.length) return null;
+  const w = judged ? W_J : W_S;
+  if (!m.can((g.beat - b + 1) * w)) {
+    m.miss();
+    return null;
+  }
+  const idx = indexPlan(plan);
+  const origSusp = (n: number) => (n >= 1 ? reports[n - 1]?.suspicionAfter ?? 0 : 0);
+  let state: SimState = judged ? { ...states[b - 1]!, suspicion: origSusp(b - 1) } : states[b - 1]!;
+  if (judged && level.bow && g.beat === level.totalBeats) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
+  // roleCue: 그 역할이 b 박 시작에 이미 교대했거나 사전 설치 역할이면 처음부터 큐를 본다
+  let handed = g.kind === 'roleCue' && (preinstalledRole(level, g.roleId) || !level.actors.some((a) => states[b - 1]!.actors[a.id]?.boundRole === g.roleId));
+  for (let n = b; n <= g.beat; n++) {
+    m.take(w);
+    const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: judged });
+    if (!putsAccepted(e, n, report)) return false;
+    switch (g.kind) {
+      case 'handover':
+        if (report.handovers.some((h) => h.roleId === g.roleId && h.ok)) return true;
+        break;
+      case 'board':
+        if (report.exits.some((x) => x.actorId === g.actorId && x.boarded)) return true;
+        break;
+      case 'roleCue':
+        if (handed && roleCueFail(report, g.roleId)) return false;
+        if (report.handovers.some((h) => h.roleId === g.roleId && h.ok)) handed = true;
+        break;
+      case 'suspicion':
+        if (report.failures.some((f) => f.reason === 'SUSPICION')) return false;
+        if (n === g.beat) return s.suspicion < level.suspicionLimit;
+        break;
+    }
+    state = s;
+  }
+  return g.kind === 'roleCue' ? handed : false;
+}
+
+/**
+ * 11단계 [K3] CoFix 만들기 — 엔진 처방 결과를 그 실패의 '원래 처방'(편집 + 그 처방이 단정한 목표)으로. 지목이 없으면 null.
+ *  - handoverCoFix(hb)     : 교대 실패 지목 — 실패 = 그 역할을 쥔 배우의 MISSED_BUS, 목표 = 그 역할 교대가 교대 박 이하에서 성공
+ *  - wheelStartCoFix(p, a) : 멈춘 바퀴 가동·위상·옮겨 걸기 — 실패 = 배우 a 의 MISSED_BUS, 목표 = 그 역할 교대 성공
+ *  - exitMoveCoFix(p)      : 퇴장 이동 처방 — 실패 = 그 배우 MISSED_BUS, 목표 = 마감 이하 탑승
+ *  - roleCueCoFix(br)      : 역할 큐 지목 — 실패 = 그 역할 POST_EXIT_CUE, 목표 = F(br.failBeat)까지 그 역할 부위 큐 통과
+ *  - suspicionCoFix(sb)    : 의심 지목 — 실패 = SUSPICION, 목표 = 실패 박 의심 < 한도
+ */
+export function handoverCoFix(hb: HandoverBlame | null): CoFix | null {
+  if (!hb?.culprit || !hb.actorId) return null;
+  return { failure: { reason: 'MISSED_BUS', actorId: hb.actorId }, edit: hb.edit ?? handoverCandidateEdit(hb.culprit), goal: { kind: 'handover', roleId: hb.roleId, beat: hb.handoverBeat } };
+}
+export function wheelStartCoFix(p: WheelStartProbe | null, actorId: ActorId): CoFix | null {
+  if (!p?.edit || !(p.start || p.retune || p.relinked)) return null;
+  return { failure: { reason: 'MISSED_BUS', actorId }, edit: p.edit, goal: { kind: 'handover', roleId: p.roleId, beat: p.handoverBeat } };
+}
+export function exitMoveCoFix(p: ExitMoveProbe | null): CoFix | null {
+  if (!p?.fix || !p.edit) return null;
+  return { failure: { reason: 'MISSED_BUS', actorId: p.actorId }, edit: p.edit, goal: { kind: 'board', actorId: p.actorId, beat: p.deadline } };
+}
+export function roleCueCoFix(br: BlameResult | null): CoFix | null {
+  if (!br?.edit) return null;
+  return { failure: { reason: 'POST_EXIT_CUE', roleId: br.roleId }, edit: br.edit, goal: { kind: 'roleCue', roleId: br.roleId, beat: br.failBeat } };
+}
+export function suspicionCoFix(sb: SuspicionBlame | null): CoFix | null {
+  if (!sb?.culprit || !sb.edit) return null;
+  return { failure: { reason: 'SUSPICION' }, edit: sb.edit, goal: { kind: 'suspicion', beat: sb.failBeat } };
+}
+
+/** 11단계 [K3]: 지목 편집 edit 의 동반 실패마다 opts.coFixes 의 그 실패 처방이 함께 성립하는지(stillFixable) 표시한 새 목록(넘긴 처방이 없으면 그대로) */
+function markCoFixes(level: LevelData, plan: Plan, sim: BlameSim, edit: PlanEditSpec | null, list: readonly CoFailure[], coFixes: readonly CoFix[] | undefined, m: Meter): CoFailure[] {
+  if (!coFixes?.length || !edit) return list.map((f) => ({ ...f }));
+  const same = (a: CoFix['failure'], f: CoFailure) => a.reason === f.reason && (a.roleId ?? null) === (f.roleId ?? null) && (a.actorId ?? null) === (f.actorId ?? null);
+  return list.map((f) => {
+    const fx = coFixes.find((x) => same(x.failure, f));
+    if (!fx) return { ...f };
+    return { ...f, stillFixable: coFixHoldsM(level, plan, sim, edit, fx, m) };
+  });
+}
+
+/**
+ * 교대 보존 검사(8단계 보완 B1 + 9단계 [H1] + 11단계 [K3]·[K4]): 반사실 처방이 '의심만 줄이고(또는 다른 부위만 고치고) 역할 넘기기를 망가뜨리는' 것이 되지 않게 한다.
  *  - 판정된 교대 시도 = 계획의 유효 교대 예약 중 원래 진행에서 교대 판정(HandoverCheck)이 나온 박. 역할 = 그 박 시작에 예약한 배우가 쥔 역할.
  *  - 편집 첫 박 b 에 대해, b 이하에서 이미 교대에 성공한 역할은 보지 않는다(편집은 박 끝에 적용되므로 b 박 교대에도 영향 없음).
  *  - 남은 역할(대기 중 — 아직 교대 안 했거나 원래 실패한 역할)마다 T = b 뒤 첫 성공 시도 박(없으면 b 뒤 첫 판정 시도 박),
  *    그 교대 장치 G = phaseFreeDevices(T) — [H1] 위상 무관(그 장치의 바퀴 위상 0..주기−1 가정 장면까지 보아 부위 창에 닿는 연결 작동기 + 그 못·캠·바퀴).
  *    8단계에는 실제 T 박 장면만 보아, 위상이 틀려 T 박에 창 밖에 있는 장치는 G 에서 빠져 보호가 꺼졌다(R144·R155·R31).
- *  - 요구: (a) 원래 T 에서 성공했으면 반사실도 T 이하에서 성공해야 하고, (b)(opts.touched, 기본 켬) 원래 실패했어도 편집이 G 에 닿으면
- *    (설치·옮기기·연결·조정·가동·정지 대상) 반사실이 T 이하에서 성공해야 한다 — 교대를 앞둔 장치를 건드려 다른 것만 고치고 교대는 여전히 안 되면
- *    그 역할은 결국 막힌다(MISSED_BUS). opts.exclude 역할은 보지 않는다(호출한 함수가 그 역할 교대를 따로 확인).
+ *  - 요구: (a) 원래 T 에서 성공했으면 반사실도 T 이하에서 성공해야 하고, (b)(opts.touched, 기본 켬) 원래 실패했어도 편집이 그 역할의 교대 길에 닿으면
+ *    반사실이 T 이하에서 성공해야 한다 — 교대를 앞둔 장치를 건드려 다른 것만 고치고 교대는 여전히 안 되면 그 역할은 결국 막힌다(MISSED_BUS).
+ *    opts.exclude 역할은 보지 않는다(호출한 함수가 그 역할 교대를 따로 확인).
+ *    '교대 길에 닿음'(편집의 행동 — 뺀 항목의 원래 행동·넣은/바꾼 행동·바꾼 자리의 원래 행동 — 가운데 하나라도):
+ *      (b1) [9단계] G 에 닿음 — 설치·옮기기·연결 작동기 ∈ G, 조정·가동·정지 바퀴 ∈ G 바퀴. 11단계: 다른 장치를 G 바퀴에 걸거나 떼는 연결(동력원만 G 바퀴)은
+ *           닿음이 아니다 — 그 바퀴 카운터(R-6.2)도 G 장치의 신호(R-5.5 작동기 하나에 신호 하나)도 바꾸지 않는다(Y220: 막내 못을 날개 바퀴에서 턱 바퀴로 옮겨 걸기는
+ *           원래 실패하던 39박 날개 교대의 길을 건드리지 않음 — 9·10단계는 이것까지 닿음으로 보아 날개 교대 성립을 요구했다).
+ *      (b2) [11단계 K3] 그 역할 자신의 후보 장치 O(R, T) 를 설치·옮기기하거나 연결 작동기로 삼음. O = 그 역할을 쥔 배우(T 박 시작)의 계획이 그 역할 장치로 삼은
+ *           후보 장치(J2 C 의 조건 — 비고정이고 어떤 칸·자세로 그 부위 창에 닿을 수 있음, deviceWindowCells ≠ ∅): 그 배우의 T 전 못·캠 연결 항목(받아들여짐 무관 —
+ *           거부된 연결도 그 장치에 신호를 걸려 한 증거)의 대상 작동기, 그런 대상이 없으면(연결이 없거나 엉뚱한 작동기에 걸어 대상이 후보가 아니면) 그 배우가
+ *           T 전 설치·옮긴 후보 장치. 연결 안 된 장치(G 밖)도 든다 — Q8: 둘째가 설치했지만 11박 연결이 거부돼 신호 없는 꼬리 회전팔(그 설치를 빼면 원래 처방
+ *           '연결을 12박으로'가 성립하지 않음), R153: 연결을 머리 경첩에 걸어 대상이 후보가 아니므로 둘째가 설치한 꼬리 회전팔. 다른 배우의 장치·그 배우가
+ *           연결하지도 설치하지도 않은 작업대 장치·연결 대상이 따로 있는데 그냥 놓아 둔 장치(Q90: 맏이가 날개 회전팔에 연결하려 했는데 1박에 큰 우산을 설치)는
+ *           그 역할의 길로 보지 않는다(넓은 C 를 그대로 쓰면 다른 장치를 치우는 정당한 처방까지 막음).
+ *      (b3) [11단계 K4] 그 역할의 바퀴 W(R, T) 의 박자(조정 주기·위상, 가동·정지)를 바꿈. W = G 의 바퀴 ∪ T 박 시작에 O 장치에 신호를 건 동력 바퀴 ∪ 그 배우가
+ *           T 전 연결 항목(받아들여짐 무관)의 동력원으로 삼은 바퀴 ∪ 그 배우가 T 전 받아들여진 조정·가동·정지로 맞춘 바퀴. 근거 R-6.2 — 바퀴 하나는 카운터 하나라
+ *           그 박자를 바꾸면 그 역할 장치를 고칠 길(그 배우가 맞춘 박자)이 함께 바뀐다(Q53·Q72·Y220·Y259: 막내 못을 날개 바퀴에 → 5박 맏이 날개 조정 4·0 +
+ *           7박 날개 바퀴 가동은 8박 턱 교대를 성립시키지만 맏이가 맞춘 날개 박자를 바꿔, 원래 실패하던 39박 날개 교대를 고칠 길이 없어짐).
+ *    원리: '원래 실패하던 교대라도 그 교대를 고칠 길(그 역할 장치·그 바퀴 박자)을 건드리는 편집은 그 교대도 성립시킬 때만 고쳐짐'. 성립 여부는 T 이하 판정 없는 진행으로
+ *    계산해 확인한다. 길을 건드리지 않는 편집(다른 배우 장치·다른 바퀴)은 그 역할을 요구하지 않는다.
  *  - 판정 없이(judge=false — 교대 판정은 판정 여부와 무관하게 늘 계산됨) 편집 첫 박부터 가장 늦은 T 까지 진행. 모든 요구가 채워지면 일찍 멈추고,
  *    편집 뒤 원래 진행과 상태가 같아지면(의심·인사 누적 제외) 남은 역할은 원래 결과를 따른다.
  *  - 9단계 보완: 대기 역할의 교대 장치 G(위상 가정 장면 — 예산을 씀)는 (b) 를 볼 때만 계산한다(지연). (a) 만 요구되는 역할(원래 성공)·제외 역할·
  *    opts.touched = false 이면 장면을 그리지 않는다. opts.pre(호출한 쪽이 같은 편집을 이미 진행한 박)는 다시 진행하지 않는다 — 결과는 같고 예산만 덜 쓴다.
+ *    11단계: O·W 는 계획·레벨 데이터만으로 정한다(예산 없음). (b2)·(b3) 에 닿으면 G 는 계산하지 않고 곧바로 요구한다.
+ *  - 11단계: (b) 는 모든 편집 처방(blameRoleCue·blameSuspicion·blameHandover·probeWheelStart·phaseFixAt·probeExitMove)에 똑같이 쓴다(J1 (ii) 공통).
  *  - 예산: 진행 1박 = structural. 최대 진행 길이가 남은 예산을 넘으면 진행하지 않고 null(확인 못 함).
  */
 interface GuardResult {
@@ -1009,7 +1372,7 @@ interface GuardCheckOptions {
   maxBeats?: number;
   /** 이 역할은 요구하지 않는다(호출한 함수가 그 역할 교대를 따로 확인) */
   exclude?: RoleId;
-  /** (b) 원래 실패하던 교대라도 편집이 그 교대 장치에 닿으면 성공을 요구(기본 true) */
+  /** (b) 원래 실패하던 교대라도 편집이 그 교대 길(G·O·W)에 닿으면 성공을 요구(기본 true) */
   touched?: boolean;
   /**
    * 9단계 보완: 호출한 쪽이 같은 편집을 같은 시작 상태(states[편집 첫 박 − 1])부터 이미 판정 없이 진행한 결과(pre[i] = 편집 첫 박 + i 박의 상태·보고서).
@@ -1018,15 +1381,168 @@ interface GuardCheckOptions {
   pre?: ReadonlyArray<{ state: SimState; report: BeatReport }>;
 }
 
+/** 대기 역할 하나(guard.pending) — dev(G)는 위상 가정 장면이라 쓸 때만 계산(예산), own(O)·wheels(W)는 계획·레벨만으로 정함 */
+interface PendingRole {
+  roleId: RoleId;
+  T: number;
+  ok: boolean;
+  dev: DeviceSets;
+  /** [K3] 그 역할 자신의 후보 장치 O(R, T) */
+  own: ReadonlySet<ToolId>;
+  /** [K4] 그 역할의 바퀴 W(R, T) 중 G 밖 것(G 바퀴는 dev 로 봄) */
+  wheels: ReadonlySet<SourceId>;
+}
+
 interface HandoverGuard {
   /** 역할별 판정된 교대 시도 박(오름차순) */
   attempts: Map<RoleId, number[]>;
   origOk: (roleId: RoleId, beat: number) => boolean;
   /** 위상 무관 교대 장치(H1) */
   devices: (roleId: RoleId, beat: number) => DeviceSets;
-  /** b 이후 편집에 요구되는 역할(T·원래 성공 여부·교대 장치) */
-  pending: (b: number) => Array<{ roleId: RoleId; T: number; ok: boolean; dev: DeviceSets }>;
-  check: (e: PlanEdit, touches: (d: DeviceSets) => boolean, m: Meter, opts?: GuardCheckOptions) => GuardResult | null;
+  /** b 이후 편집에 요구되는 역할(T·원래 성공 여부·교대 장치·자신의 장치·바퀴) */
+  pending: (b: number) => PendingRole[];
+  /** [K3]·[K4] 편집 e 가 그 대기 역할의 교대 길(G·O·W)에 닿는가 */
+  touches: (e: PlanEdit, x: PendingRole) => boolean;
+  check: (e: PlanEdit, m: Meter, opts?: GuardCheckOptions) => GuardResult | null;
+}
+
+/** 11단계 [K3]: 작동기의 주인 역할 — 그 작동기를 처음 작업대에 가진 배우의 처음 역할(R-10 작업대: 그 역할을 넘기라고 준 장치). 사전 배치 장치는 주인 없음 */
+const ownerCache = new WeakMap<LevelData, Map<ToolId, RoleId>>();
+function deviceOwners(level: LevelData): Map<ToolId, RoleId> {
+  let m = ownerCache.get(level);
+  if (m) return m;
+  m = new Map();
+  for (const a of level.actors) if (a.roleId) for (const t of a.workbench ?? []) if (!m.has(t)) m.set(t, a.roleId);
+  ownerCache.set(level, m);
+  return m;
+}
+
+/**
+ * 11단계 [K4]: 바퀴 w 를 beat 전에 처음 맞춘 배우(계획의 유효 항목 중 받아들여진 첫 조정·가동·정지 — 박 오름차순, 같은 박이면 계획 순서). 없으면 null.
+ * 원리(R-6.2): 바퀴의 박자는 조정·가동이 정한다 — 처음 맞춘 배우가 그 바퀴를 자기 장치에 쓰려고 준비한 것이고, 뒤에 다른 배우가 건드린 것은 간섭이다.
+ */
+function firstPreparer(plan: Plan, sim: BlameSim, wheel: SourceId, beat: number): ActorId | null {
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
+  let best: { beat: number; i: number; actor: ActorId } | null = null;
+  plan.entries.forEach((e, i) => {
+    const a = e.action;
+    if ((a?.type !== 'tune' && a?.type !== 'start' && a?.type !== 'stop') || a.wheel !== wheel) return;
+    if (lastIdx.get(keyOf(e.beat, e.actor)) !== i || !Number.isInteger(e.beat) || e.beat < 1 || e.beat >= beat) return;
+    if (!accepted(sim.reports[e.beat - 1], e.actor, a.type)) return;
+    if (!best || e.beat < best.beat || (e.beat === best.beat && i < best.i)) best = { beat: e.beat, i, actor: e.actor };
+  });
+  return (best as { actor: ActorId } | null)?.actor ?? null;
+}
+
+/**
+ * [K3]·[K4] 역할 R 의 교대 박 T 에서 그 역할 자신의 후보 장치 O(R, T)와 바퀴 W(R, T)(정의는 handoverGuard 머리 주석 (b2)·(b3)).
+ * 계획·레벨 데이터와 states[T − 1] 만 본다(시뮬레이션 없음 — 예산 없음). 그 역할을 쥔 배우가 없으면(사전 설치 역할) 둘 다 빈 집합.
+ */
+function roleOwnPath(level: LevelData, plan: Plan, sim: BlameSim, roleId: RoleId, T: number): { own: Set<ToolId>; wheels: Set<SourceId> } {
+  const ix = levelIndex(level);
+  const own = new Set<ToolId>();
+  const wheels = new Set<SourceId>();
+  const prev = sim.states[T - 1];
+  const role = ix.role.get(roleId);
+  if (!prev || !role) return { own, wheels };
+  const holder = level.actors.find((a) => prev.actors[a.id]?.boundRole === roleId)?.id ?? null;
+  if (!holder) return { own, wheels };
+  const owners = deviceOwners(level);
+  const fixedIds = new Set(level.preinstalled.filter((p) => p.fixed).map((p) => p.toolId));
+  const cand = (id: ToolId): boolean =>
+    ix.tool.get(id)?.type === 'actuator' &&
+    !fixedIds.has(id) &&
+    !prev.actuators[id]?.fixed &&
+    (owners.get(id) ?? roleId) === roleId &&
+    deviceWindowCells(level, id, role.partId).length > 0;
+  const targets = new Set<ToolId>();
+  const placed = new Set<ToolId>();
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
+  plan.entries.forEach((e, i) => {
+    if (e.actor !== holder || lastIdx.get(keyOf(e.beat, e.actor)) !== i || !Number.isInteger(e.beat) || e.beat < 1 || e.beat >= T) return;
+    const a = e.action;
+    if (a?.type === 'install' && cand(a.tool)) placed.add(a.tool);
+    else if (a?.type === 'shift' && cand(a.actuator)) placed.add(a.actuator);
+    else if (a?.type === 'attach' && ix.tool.get(a.tool)?.type !== 'latch' && cand(a.actuator)) targets.add(a.actuator);
+  });
+  // 그 배우가 신호를 걸려 한 후보 장치가 있으면 그것이 그 역할 장치, 없으면(연결이 없거나 엉뚱한 대상) 그 배우가 설치·옮긴 후보 장치
+  for (const t of targets.size ? targets : placed) own.add(t);
+  // 바퀴: 그 배우가 처음 맞춘 바퀴 ∪ T 박 시작에 그 역할 장치(O)에 신호를 건 동력 바퀴
+  for (const w of level.wheels) if (firstPreparer(plan, sim, w.id, T) === holder) wheels.add(w.id);
+  for (const sg of Object.values(prev.signals)) if (sg.type !== 'latch' && own.has(sg.actuatorId) && ix.wheel.has(sg.sourceId)) wheels.add(sg.sourceId);
+  return { own, wheels };
+}
+
+/**
+ * 11단계 [K4]: 역할 R 의 바퀴(박 beat 전 기준, 교대 여부 무관 — probeWheelStart.foreignRoles): 그 역할 배우(level.actors 의 처음 역할 배정)가 처음 맞춘 바퀴(firstPreparer) ∪
+ * beat 박 시작에 그 역할이 주인인 작동기(deviceOwners — 그 배우 처음 작업대)에 신호를 건 동력 바퀴. 교대를 마친 역할도 그 장치가 계속 필수 박을 따라야 하므로
+ * (R-7·부위 큐) 그 바퀴는 여전히 그 역할의 바퀴다. 계획·레벨·states 만 본다(예산 없음).
+ */
+function roleWheelsBefore(level: LevelData, plan: Plan, sim: BlameSim, roleId: RoleId, beat: number): Set<SourceId> {
+  const ix = levelIndex(level);
+  const out = new Set<SourceId>();
+  const actor = level.actors.find((a) => a.roleId === roleId);
+  if (!actor) return out;
+  for (const w of level.wheels) if (firstPreparer(plan, sim, w.id, beat) === actor.id) out.add(w.id);
+  const st = sim.states[beat - 1];
+  const owners = deviceOwners(level);
+  if (st)
+    for (const sg of Object.values(st.signals)) {
+      if (sg.type === 'latch' || !ix.wheel.has(sg.sourceId) || !st.actuators[sg.actuatorId]) continue;
+      if (owners.get(sg.actuatorId) === roleId) out.add(sg.sourceId);
+    }
+  return out;
+}
+
+/** 편집이 다루는 행동 하나 — put = 넣은·바꾼 뒤 행동, 아니면 빼거나 바꿔서 없어지는 원래 행동 */
+interface EditAct {
+  action: Action;
+  actor: ActorId;
+  put: boolean;
+}
+
+/**
+ * [K3]·[K4] 편집 행동 x 가 대기 역할의 교대 길(장치 devs·바퀴 wheels, 그 역할을 쥔 배우 holder)에 닿는가:
+ *  - 설치·옮기기: 그 장치를 놓거나 치우거나 옮김(넣든 빼든)
+ *  - 연결: 그 역할 배우의 연결(넣든 빼든 바꾸든 — 그 장치 신호) 또는 다른 배우가 그 장치에 새로 거는 연결(넣은 것 — R-5.5 작동기 하나에 신호 하나라 자리를 빼앗음).
+ *          다른 배우가 그 장치에 건 연결을 떼는 것(원래 행동이 없어짐)은 그 자리를 비워 주는 것이라 요구하지 않고 지켜보기만 한다('watch' — 성립하면 secured 로 알림.
+ *          Y32: 막내 캠을 날개 회전팔에서 떼면 맏이 연결이 받아들여짐, R144: 막내 못을 꼬리 부채에서 떼면 15박 꼬리 교대 성립).
+ *  - 조정·가동·정지: 그 바퀴의 박자를 바꿈(넣든 빼든)
+ * 결과: 'need' = 닿음(그 교대 성립을 요구), 'watch' = 비워 줌(요구 없이 지켜봄), null = 닿지 않음.
+ */
+function touchesOwnPath(x: EditAct, devs: ReadonlySet<ToolId>, wheels: ReadonlySet<SourceId>, holder: ActorId | null): 'need' | 'watch' | null {
+  const a = x.action;
+  switch (a?.type) {
+    case 'install':
+      return devs.has(a.tool) ? 'need' : null;
+    case 'shift':
+      return devs.has(a.actuator) ? 'need' : null;
+    case 'attach':
+      return !devs.has(a.actuator) ? null : x.actor === holder || x.put ? 'need' : 'watch';
+    case 'tune':
+    case 'start':
+    case 'stop':
+      return wheels.has(a.wheel) ? 'need' : null;
+    default:
+      return null;
+  }
+}
+
+/** 편집 e 의 행동들(뺀 항목의 원래 행동, 넣은·바꾼 행동, 바꾼 자리의 원래 행동) */
+function editActions(idx: Map<number, BeatActions>, e: PlanEdit): EditAct[] {
+  const out: EditAct[] = [];
+  for (const d of e.drop) {
+    const a = idx.get(d.beat)?.[d.actor];
+    if (a) out.push({ action: a, actor: d.actor, put: false });
+  }
+  for (const p of e.put) {
+    out.push({ action: p.action, actor: p.actor, put: true });
+    const a = idx.get(p.beat)?.[p.actor];
+    if (a) out.push({ action: a, actor: p.actor, put: false });
+  }
+  return out;
 }
 
 function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<number, BeatActions>, meter: Meter): HandoverGuard {
@@ -1073,8 +1589,15 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
     if (!d) devMemo.set(k, (d = setsOf(phaseFreeDevices(level, plan, states[n - 1], roleId, n, meter))));
     return d;
   };
-  const pending = (b: number) => {
-    const out: Array<{ roleId: RoleId; T: number; ok: boolean; dev: DeviceSets }> = [];
+  const pathMemo = new Map<string, { own: Set<ToolId>; wheels: Set<SourceId> }>();
+  const pathOf = (roleId: RoleId, n: number) => {
+    const k = `${roleId}|${n}`;
+    let v = pathMemo.get(k);
+    if (!v) pathMemo.set(k, (v = roleOwnPath(level, plan, sim, roleId, n)));
+    return v;
+  };
+  const pending = (b: number): PendingRole[] => {
+    const out: PendingRole[] = [];
     for (const role of level.roles) {
       const at = attempts.get(role.id);
       if (!at || at.some((n) => n <= b && origOk(role.id, n))) continue;
@@ -1090,19 +1613,75 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
         get dev() {
           return devices(roleId, T);
         },
+        get own() {
+          return pathOf(roleId, T).own;
+        },
+        get wheels() {
+          return pathOf(roleId, T).wheels;
+        },
       });
     }
     return out;
   };
+  const owners = deviceOwners(level);
+  const gOwnMemo = new Map<string, { acts: Set<ToolId>; wheels: Set<SourceId>; foreign: Set<ToolId> }>();
+  /** (b1) G 가운데 다른 역할이 주인인 작동기(그 역할 작업대 장치 — 다른 역할 창에 우연히 닿는 침입 장치)를 뺀 것과 그 장치들의 동력 바퀴 */
+  const gOwn = (x: PendingRole) => {
+    const k = `${x.roleId}|${x.T}`;
+    let v = gOwnMemo.get(k);
+    if (!v) {
+      const acts = new Set([...x.dev.actuators].filter((id) => (owners.get(id) ?? x.roleId) === x.roleId));
+      const foreign = new Set([...x.dev.actuators].filter((id) => !acts.has(id)));
+      const wheels = new Set<SourceId>();
+      const prev = states[x.T - 1];
+      if (prev) for (const sg of Object.values(prev.signals)) if (sg.type !== 'latch' && acts.has(sg.actuatorId) && levelIndex(level).wheel.has(sg.sourceId)) wheels.add(sg.sourceId);
+      gOwnMemo.set(k, (v = { acts, wheels, foreign }));
+    }
+    return v;
+  };
+  const holderAt = (roleId: RoleId, T: number): ActorId | null => level.actors.find((a) => states[T - 1]?.actors[a.id]?.boundRole === roleId)?.id ?? null;
+  /** 편집 e 가 대기 역할 x 의 교대 길에 닿는 정도: 'need'(요구) > 'watch'(지켜봄) > null */
+  const touchLevel = (e: PlanEdit, x: PendingRole): 'need' | 'watch' | null => {
+    const acts = editActions(idx, e);
+    const holder = holderAt(x.roleId, x.T);
+    // (b2)·(b3) 은 예산 없이 먼저(요구가 나오면 G 를 그리지 않음), 그다음 (b1) G — 같은 잣대(touchesOwnPath)
+    let lv: 'need' | 'watch' | null = null;
+    for (const a of acts) {
+      const t = touchesOwnPath(a, x.own, x.wheels, holder);
+      if (t === 'need') return 'need';
+      lv ??= t;
+    }
+    const g = gOwn(x);
+    for (const a of acts) {
+      const t = touchesOwnPath(a, g.acts, g.wheels, holder);
+      if (t === 'need') return 'need';
+      lv ??= t;
+      // 그 교대 창에 닿는 다른 역할 장치(침입)를 놓거나 옮기거나 연결을 바꾸는 편집 — 요구 없이 지켜봄(성립하면 secured)
+      lv ??= touchesOwnPath({ ...a, put: true }, g.foreign, new Set(), holder) ? 'watch' : null;
+    }
+    return lv;
+  };
+  const touches = (e: PlanEdit, x: PendingRole): boolean => touchLevel(e, x) === 'need';
   const origKeyAt = origKeys(states);
-  const check = (e: PlanEdit, touches: (d: DeviceSets) => boolean, m: Meter, opts?: GuardCheckOptions): GuardResult | null => {
+  const check = (e: PlanEdit, m: Meter, opts?: GuardCheckOptions): GuardResult | null => {
     const b = editFirst(e);
     const last = editLast(e);
     const wantTouched = opts?.touched !== false;
-    const need = pending(b).filter((x) => x.roleId !== opts?.exclude && (x.ok || (wantTouched && touches(x.dev))));
+    const need: PendingRole[] = [];
+    /** 요구 없이 지켜보는 역할(원래 실패 — 편집이 그 장치 자리를 비워 줌): 성립하면 secured 에 넣는다 */
+    const watch: PendingRole[] = [];
+    for (const x of pending(b)) {
+      if (x.roleId === opts?.exclude) continue;
+      if (x.ok) need.push(x);
+      else if (wantTouched) {
+        const t = touchLevel(e, x);
+        if (t === 'need') need.push(x);
+        else if (t === 'watch') watch.push(x);
+      }
+    }
     let beats = 0;
     // 넣은 행동은 받아들여져야 편집이 성립한다 — 요구된 역할이 없어도 넣은 박까지는 진행해 확인
-    const until = Math.max(e.put.length ? Math.max(...e.put.map((x) => x.beat)) : b - 1, ...need.map((x) => x.T));
+    const until = Math.max(e.put.length ? Math.max(...e.put.map((x) => x.beat)) : b - 1, ...need.map((x) => x.T), ...watch.map((x) => x.T));
     if (until < b) return { invalid: false, breaks: null, secured: [], beats: 0 };
     const pre = opts?.pre ?? [];
     const fresh = Math.max(0, until - b + 1 - pre.length);
@@ -1132,8 +1711,15 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
           if (!x.ok) secured.push({ roleId: x.roleId, beat: n });
         } else if (n === x.T) return { invalid: false, breaks: { roleId: x.roleId, beat: x.T }, secured: [], beats };
       }
+      for (const x of watch) {
+        if (done.has(x.roleId) || n > x.T) continue;
+        if (report.handovers.some((h) => h.roleId === x.roleId && h.ok)) {
+          done.add(x.roleId);
+          secured.push({ roleId: x.roleId, beat: n });
+        } else if (n === x.T) done.add(x.roleId); // 지켜보기만 — 성립하지 않아도 걸지 않음
+      }
       const putLeft = e.put.some((x) => x.beat > n);
-      if (!putLeft && need.every((x) => done.has(x.roleId))) break;
+      if (!putLeft && need.every((x) => done.has(x.roleId)) && watch.every((x) => done.has(x.roleId))) break;
       if (n >= last && n < until && !putLeft) {
         const ok = origKeyAt(n);
         if (ok !== null && ok === mechKey(s)) {
@@ -1148,7 +1734,7 @@ function handoverGuard(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<num
     secured.sort((x, y) => x.beat - y.beat);
     return { invalid: false, breaks: null, secured, beats };
   };
-  return { attempts, origOk, devices, pending, check };
+  return { attempts, origOk, devices, pending, touches, check };
 }
 
 /**
@@ -1337,8 +1923,10 @@ export function blameRoleCue(
     co: CoFailure[];
     /** (iv) 를 Fp(또는 첫 새 실패)까지 다 봄 */
     ivDone: boolean;
+    /** [K7] 편집 밖 항목 중 새로 거부된 행동(진행한 박만) */
+    newRej: NewReject[];
   };
-  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null, cut: false, h: null, gate: null, breaks: null, verified: false, failure: null, raised: null, fresh: null, co: [], ivDone: false };
+  const NOT_FIXED: CF = { fixed: false, residual: null, susp: null, cut: false, h: null, gate: null, breaks: null, verified: false, failure: null, raised: null, fresh: null, co: [], ivDone: false, newRej: [] };
   type Gate = () => { ok: boolean; breaks: RoleBeat | null } | null;
   /** 시험 하나의 F 까지 최대 비용: 그 역할의 b 이상 첫 교대 예약(사전 설치·이미 교대면 b) 뒤 박은 판정, 그 앞은 판정 없음 */
   const worstToF = (b: number, forceJudge = false): number => {
@@ -1362,6 +1950,7 @@ export function blameRoleCue(
     let gated: CF['gate'] = null;
     let fresh: CF['fresh'] = null;
     const co: CoFailure[] = [];
+    const newRej: NewReject[] = [];
     let ivDone = false;
     const NOT = (over: Partial<CF> = {}): CF => ({ ...NOT_FIXED, verified: jB, ...over });
     const done = (fixed: boolean, after: number | null, cut = false): CF => ({
@@ -1378,6 +1967,7 @@ export function blameRoleCue(
       fresh,
       co,
       ivDone,
+      newRej,
     });
     /** [J1] n 박 실패: (iii) n ≤ F 새 실패면 버림, (iv) F < n ≤ Fp 첫 새 실패가 의심을 늘린 의심 한도 실패면 버림 — 버릴 결과면 CF */
     const judgeFails = (n: number, fl: readonly FailLike[], susp: number): CF | null => {
@@ -1399,6 +1989,7 @@ export function blameRoleCue(
       const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: judged });
       if (n <= F! && !forceJudge) simBeats++;
       if (!putsAccepted(edit, n, report)) return NOT_FIXED; // 바꾼 값이 받아들여지지 않음 — 편집이 성립하지 않음
+      if (n <= F!) newRejectsAt(reports[n - 1], report, edit, n, newRej, state);
       // I-c 의심 셈의 실패(J4 — Fp 박의 동반 실패는 새 실패가 아님)
       if (tS && (n === Fp ? verifier.split(n, report.failures, own).fresh : report.failures).length) failed = true;
       if (report.handovers.some((h) => h.roleId === roleId && h.ok)) hNew = n;
@@ -1464,12 +2055,7 @@ export function blameRoleCue(
   };
   /** 교대 보존 검사(H1): 대상 역할 제외. null = 예산이 모자라 확인 못 함 */
   const guardOk = (removed: readonly BlameStepCandidate[], put: PlanEdit['put'] = []): { ok: boolean; breaks: RoleBeat | null } | null => {
-    const g = guardOf().check(
-      { drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put },
-      (d) => removed.some((c) => touchesDevices(c.action, d)) || put.some((x) => touchesDevices(x.action, d)),
-      meter,
-      { exclude: roleId },
-    );
+    const g = guardOf().check({ drop: removed.map((c) => ({ beat: c.beat, actor: c.actor })), put }, meter, { exclude: roleId });
     if (!g) return null;
     return { ok: !g.invalid && !g.breaks, breaks: g.breaks };
   };
@@ -1498,6 +2084,12 @@ export function blameRoleCue(
   let culprit: BlameCandidate | null = null;
   /** 지목(culprit → 묶음 → culpritChange)의 확인된 반사실 */
   let pointed: CF | null = null;
+  /** 11단계 [K7]: 편집 밖 항목을 새로 거부되게 만든 첫 고쳐짐(빼기·묶음·값 바꾸기) — 부작용 없는 지목이 없을 때만 지목 */
+  let fallback:
+    | { kind: 'culprit'; c: BlameCandidate; r: CF }
+    | { kind: 'group'; g: NonNullable<BlameResult['culpritGroup']>; r: CF }
+    | { kind: 'change'; c: NonNullable<BlameResult['culpritChange']>; r: CF }
+    | null = null;
   let sims = 0;
   let exhausted = false;
   for (let k = 0; k < cands.length; k++) {
@@ -1549,6 +2141,12 @@ export function blameRoleCue(
       mark(c, r);
       continue;
     }
+    if (r.newRej.length) {
+      // [K7] 다른 행동을 거부되게 만들어 고친 빼기 — 다른 지목을 더 찾는다
+      c.newlyRejected = r.newRej;
+      fallback ??= { kind: 'culprit', c, r };
+      continue;
+    }
     culprit = c;
     pointed = r;
   }
@@ -1593,6 +2191,10 @@ export function blameRoleCue(
       }
       r = r2;
       if (!r.fixed) continue;
+      if (r.newRej.length) {
+        fallback ??= { kind: 'group', g: { lead, restatements: rs }, r };
+        continue;
+      }
       culpritGroup = { lead, restatements: rs };
       pointed = r;
       break;
@@ -1644,6 +2246,10 @@ export function blameRoleCue(
         r = r2;
         if (!r.fixed) continue;
         const cand = { ...c, action: v.action, change: v.change, noop: false, tested: true, fixes: true };
+        if (r.newRej.length) {
+          fallback ??= { kind: 'change', c: { ...cand, newlyRejected: r.newRej }, r };
+          continue;
+        }
         const rank = rankOf(r);
         if (!best || (rank !== null && best.rank !== null && rank > best.rank)) best = { cand, r, rank };
         if (rank === null || rank >= Number.MAX_SAFE_INTEGER) break; // 잔여 없음(또는 동반 실패뿐) · 견줄 수 없음
@@ -1656,6 +2262,15 @@ export function blameRoleCue(
     }
     if (culpritChange) exhausted = false;
   }
+  // 11단계 [K7]: 부작용 없는 지목이 없으면 부작용 있는 첫 고쳐짐(결과 newlyRejected 로 밝힘)
+  if (!culprit && !culpritGroup && !culpritChange && fallback) {
+    const fb = fallback as NonNullable<typeof fallback>;
+    if (fb.kind === 'culprit') culprit = fb.c;
+    else if (fb.kind === 'group') culpritGroup = fb.g;
+    else culpritChange = fb.c;
+    pointed = fb.r;
+    exhausted = false;
+  }
 
   // 지목 반사실의 residual·의심(I-c — blameSuspicion 과 같은 '고쳐짐' 기준, 교대 보존은 위에서 이미 통과)·동반 실패
   let residual: BlameResidual | null = null;
@@ -1664,6 +2279,15 @@ export function blameRoleCue(
   let coFailures: CoFailure[] = [];
   let raisedUnchecked = false;
   let failureUnchecked = false;
+  /** 11단계: 지목 편집 전체(culprit = drop, 묶음 = lead + 재진술 drop, culpritChange = 그 자리 put) */
+  const cc = culpritChange as BlameResult['culpritChange'];
+  const pointedEdit: PlanEditSpec | null = culprit
+    ? { drop: [{ beat: culprit.beat, actor: culprit.actor }], put: [] }
+    : culpritGroup
+      ? { drop: [culpritGroup.lead, ...culpritGroup.restatements].map((x) => ({ beat: x.beat, actor: x.actor })), put: [] }
+      : cc
+        ? { drop: [], put: [{ beat: cc.beat, actor: cc.actor, action: cc.action }] }
+        : null;
   if (pointed) {
     failureUnchecked = !pointed.verified;
     residual = wantResidual ? pointed.residual : null;
@@ -1680,6 +2304,9 @@ export function blameRoleCue(
     }
   }
 
+  const coMarked = markCoFixes(level, plan, sim, pointedEdit, coFailures, opts?.coFixes, meter);
+  // 11단계 보완 [K7′]: 목표(F) 뒤 새로 받아들여지는 편집 밖 장치 행동 — 고르는 순서와 무관한 밝힘(동반 꼬리 확인 뒤에 예산을 씀)
+  const newlyAccepted = pointedEdit ? newAcceptsM(level, plan, sim, idx, pointedEdit, F!, meter) : [];
   return {
     roleId,
     handoverBeat: H,
@@ -1698,9 +2325,12 @@ export function blameRoleCue(
     exhausted,
     simBeats,
     culpritSuspicion,
-    coFailures,
+    coFailures: coMarked,
     raisedUnchecked,
     failureUnchecked,
+    edit: pointedEdit,
+    newlyRejected: pointed ? (pointed as CF).newRej : [],
+    newlyAccepted,
   };
 }
 
@@ -1741,7 +2371,7 @@ export function probeRelink(
   sim: BlameSim,
   entryIndex: number,
   newActuator: ToolId,
-  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget; untilBeat?: number },
+  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget; untilBeat?: number; coFixes?: readonly CoFix[] },
 ): RelinkProbe | null {
   const e = plan.entries[entryIndex];
   if (!e || e.action.type !== 'attach' || !Number.isInteger(e.beat) || e.beat < 1) return null;
@@ -1803,12 +2433,16 @@ export function probeRelink(
       }
       let phaseFixAt: PhaseFixAt | null = null;
       let phaseFixCheck: EditCheck | null = null;
+      let phaseFixEdit: PlanEditSpec | null = null;
       let phaseFixRejected: Array<PhaseFixAt & EditReject> = [];
       if (h && !handoverOk && attachOk && ix.wheel.has(source) && !exhausted) {
         const untilBeat = Math.max(hb, Math.min(opts?.untilBeat ?? reports.length, reports.length, level.totalBeats));
         const r = phaseFixEdits(level, plan, sim, idx, { beat: b, actor: e.actor, action: newAction }, source, roleId, hb, meter, untilBeat);
         phaseFixAt = r.at;
-        phaseFixCheck = r.check;
+        phaseFixCheck = r.check && opts?.coFixes?.length ? { ...r.check, coFailures: markCoFixes(level, plan, sim, r.edit, r.check.coFailures, opts.coFixes, meter) } : r.check;
+        // 11단계 보완 [K7′]: 목표(교대 박) 뒤 새로 받아들여지는 편집 밖 장치 행동
+        if (phaseFixCheck && r.edit) phaseFixCheck = { ...phaseFixCheck, newlyAccepted: newAcceptsM(level, plan, sim, idx, r.edit, hb, meter) };
+        phaseFixEdit = r.edit;
         phaseFixRejected = r.rejected;
         exhausted = r.exhausted;
       }
@@ -1824,6 +2458,7 @@ export function probeRelink(
         anySubposeOk: deviceIoU.some((v) => v >= HANDOVER_IOU_MIN),
         exhausted,
         phaseFixCheck,
+        phaseFixEdit,
         phaseFixRejected,
       };
     }
@@ -1844,10 +2479,10 @@ function phaseFixEdits(
   hb: number,
   meter: Meter,
   untilBeat: number,
-): { at: PhaseFixAt | null; check: EditCheck | null; rejected: Array<PhaseFixAt & EditReject>; exhausted: boolean } {
+): { at: PhaseFixAt | null; check: EditCheck | null; edit: PlanEditSpec | null; rejected: Array<PhaseFixAt & EditReject>; exhausted: boolean } {
   const spec = levelIndex(level).wheel.get(wheel);
   const rejected: Array<PhaseFixAt & EditReject> = [];
-  if (!spec) return { at: null, check: null, rejected, exhausted: false };
+  if (!spec) return { at: null, check: null, edit: null, rejected, exhausted: false };
   const lastIdx = new Map<string, number>();
   plan.entries.forEach((x, i) => lastIdx.set(keyOf(x.beat, x.actor), i));
   type Try = { at: PhaseFixAt; action: Action };
@@ -1893,13 +2528,21 @@ function phaseFixEdits(
   let guard: HandoverGuard | null = null;
   /** [J3] 같은 항목: 'change' 는 그 조정 항목 하나, 'insert' 는 빈 칸 (박, 배우)마다 */
   const itemOf = (t: PhaseFixAt) => `${t.kind}|${t.beat}|${t.actor}`;
-  let best: { at: PhaseFixAt; v: VerifyRun } | null = null;
-  const pick = (exhausted: boolean) => ({
-    at: best?.at ?? null,
-    check: best ? { breaks: null, failure: null, raised: null, residual: best.v.residual, coFailures: best.v.coFailures, cut: best.v.cut } : null,
-    rejected,
-    exhausted: best ? false : exhausted,
-  });
+  let best: { at: PhaseFixAt; v: VerifyRun; e: PlanEdit } | null = null;
+  /** [K7] 다른 항목을 새로 거부되게 만든 고쳐짐(처음 것) — 부작용 없는 고쳐짐이 없을 때만 고름 */
+  let fallback: { at: PhaseFixAt; v: VerifyRun; e: PlanEdit } | null = null;
+  const pick = (exhausted: boolean) => {
+    const got = best ?? fallback;
+    return {
+      at: got?.at ?? null,
+      check: got
+        ? { breaks: null, failure: null, raised: null, residual: got.v.residual, coFailures: got.v.coFailures, cut: got.v.cut, newlyRejected: got.v.newlyRejected }
+        : null,
+      edit: got ? copyEdit(got.e) : null,
+      rejected,
+      exhausted: got ? false : exhausted,
+    };
+  };
   for (const t of tries) {
     if (best && itemOf(t.at) !== itemOf(best.at)) break;
     const e: PlanEdit = { drop: [], put: [{ beat: relink.beat, actor: relink.actor, action: relink.action }, { beat: t.at.beat, actor: t.at.actor, action: t.action }] };
@@ -1923,7 +2566,8 @@ function phaseFixEdits(
     if (!ok) continue;
     // (ii) 원래 성공하던 다른 교대 유지
     guard ??= handoverGuard(level, plan, sim, idx, meter);
-    const g = guard.check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    // 11단계 [K3]·[K4]: (b) 도 — 원래 실패하던 다른 교대의 길(장치·바퀴 박자)을 건드리면 그 교대도 성립해야 함
+    const g = guard.check(e, meter, { exclude: roleId, pre: trace });
     if (!g) return pick(true);
     if (g.invalid) continue;
     if (g.breaks) {
@@ -1939,8 +2583,13 @@ function phaseFixEdits(
       if (rejected.length < REJECT_KEEP) rejected.push({ ...t.at, why: v.failure ? 'failure' : 'raised', breaks: null, failure: v.failure, raised: v.raised });
       continue;
     }
-    if (!best) best = { at: t.at, v };
-    else if (!v.cut && residualRank(v.residual) > residualRank(best.v.residual)) best = { at: t.at, v };
+    if (v.newlyRejected.length) {
+      // [K7] 다른 행동을 거부되게 만들어 고친 편집 — 다른 고쳐짐을 더 찾는다
+      fallback ??= { at: t.at, v, e };
+      continue;
+    }
+    if (!best) best = { at: t.at, v, e };
+    else if (!v.cut && residualRank(v.residual) > residualRank(best.v.residual)) best = { at: t.at, v, e };
     if (v.cut || v.residual === null || !!v.residual.coFailure) break;
   }
   return pick(false);
@@ -1986,6 +2635,20 @@ export interface WheelStartProbe {
   rejected: WheelStartReject[];
   /** 10단계: (iii)·(iv)·잔여를 본 패널 실패 박 상한(opts.untilBeat, 기본 sim.reports 끝 — blameHandover 가 재사용 여부를 맞춰 봄) */
   untilBeat: number;
+  /** 11단계: 고른 편집 전체(start = 가동 put, retune = 조정 put + 가동 put, relinked = 연결 put + 가동 put). 없으면 null */
+  edit: PlanEditSpec | null;
+  /**
+   * 11단계 [K4]: 이 바퀴를 자기 바퀴로 쓰는 다른 역할(level.roles 순) — 그 역할 배우(레벨의 처음 역할 배정)가 교대 박 전 받아들여진 조정·가동·정지로 맞췄거나
+   * 연결 항목의 동력원으로 삼았거나, 교대 박 시작에 그 배우 장치에 신호를 건 바퀴(roleWheelsBefore). 비어 있으면 이 역할만의 바퀴.
+   */
+  foreignRoles: RoleId[];
+  /**
+   * 11단계 [K4] 처방 순서: true = 이 역할 자신의 연결(그 역할을 쥔 배우의 연결 또는 그 역할 장치 O 에 건 연결 — 받아들여진 것)이 다른 역할의 바퀴(foreignRoles ≠ ∅)에
+   * 걸려 있음. 원리('하기 쉬운 단일 실수를 증거가 강한 것부터' — R-6.2 바퀴 하나는 카운터 하나): 엉뚱한 바퀴에 건 연결이 먼저 의심이므로 멈춘 바퀴 갈래(가동·위상 바꾸기·
+   * 옮겨 걸기)보다 교대 실패 지목 blameHandover(무리 device 의 의심스러운 연결 값 바꾸기 → … → wheelStart 에서 이 결과 재사용)를 먼저 써야 한다.
+   * start·retune·relinked 는 여전히 계산해 둔다(blameHandover 가 opts.wheelStart 로 재사용).
+   */
+  linkFirst: boolean;
 }
 
 /** 10단계 [J1]: probeWheelStart 가 버린 시험 — kind 별로 start(가동 칸)·retune(바꾼 조정)·relinked(옮겨 건 연결) */
@@ -2029,7 +2692,15 @@ export function probeWheelStart(
   roleId: RoleId,
   handoverBeat: number,
   wheel: SourceId,
-  opts?: { actors?: readonly ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: readonly ToolId[] }; budget?: BlameBudget; untilBeat?: number },
+  opts?: {
+    actors?: readonly ActorId[];
+    maxSimBeats?: number;
+    relink?: { entryIndex: number; actuators: readonly ToolId[] };
+    budget?: BlameBudget;
+    untilBeat?: number;
+    /** 11단계 [K3]: 동반 실패의 원래 처방들 — check.coFailures 의 stillFixable */
+    coFixes?: readonly CoFix[];
+  },
 ): WheelStartProbe | null {
   const ix = levelIndex(level);
   const spec = ix.wheel.get(wheel);
@@ -2121,7 +2792,8 @@ export function probeWheelStart(
     if (!ok) return 'no';
     // (ii) 원래 성공하던 다른 교대 유지
     guard ??= handoverGuard(level, plan, sim, idx, meter);
-    const g = guard.check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    // 11단계 [K3]·[K4]: (b) 도 — 원래 실패하던 다른 교대의 길(장치·바퀴 박자)을 건드리면 그 교대도 성립해야 함
+    const g = guard.check(e, meter, { exclude: roleId, pre: trace });
     if (!g) return null;
     if (g.invalid) return 'no';
     if (g.breaks) return { reject: { why: 'breaks', breaks: g.breaks, failure: null, raised: null } };
@@ -2132,9 +2804,23 @@ export function probeWheelStart(
     if (v.invalid) return 'no';
     if (v.failure) return { reject: { why: 'failure', breaks: null, failure: v.failure, raised: null } };
     if (v.raised) return { reject: { why: 'raised', breaks: null, failure: null, raised: v.raised } };
-    return { ok: { breaks: null, failure: null, raised: null, residual: v.residual, coFailures: v.coFailures, cut: v.cut } };
+    return { ok: { breaks: null, failure: null, raised: null, residual: v.residual, coFailures: v.coFailures, cut: v.cut, newlyRejected: v.newlyRejected } };
   };
   const startAct: Action = { type: 'start', wheel };
+  // 11단계 [K4]: 이 바퀴가 다른 역할의 바퀴인가(foreignRoles) · 그 역할 자신의 연결이 그 바퀴에 걸렸나(linkFirst)
+  const foreignRoles = level.roles.filter((r) => r.id !== roleId && roleWheelsBefore(level, plan, sim, r.id, Ha).has(wheel)).map((r) => r.id);
+  const mine = roleOwnPath(level, plan, sim, roleId, Ha);
+  const linkFirst =
+    foreignRoles.length > 0 &&
+    plan.entries.some(
+      (e, i) =>
+        lastIdx.get(keyOf(e.beat, e.actor)) === i &&
+        e.beat < Ha &&
+        e.action.type === 'attach' &&
+        e.action.source === wheel &&
+        (e.actor === bound || mine.own.has(e.action.actuator)) &&
+        accepted(sim.reports[e.beat - 1], e.actor, 'attach'),
+    );
   const out: WheelStartProbe = {
     roleId,
     handoverBeat: Ha,
@@ -2148,13 +2834,40 @@ export function probeWheelStart(
     check: null,
     rejected,
     untilBeat,
+    edit: null,
+    foreignRoles,
+    linkFirst,
   };
-  const done = (): WheelStartProbe => ({ ...out, tries, simBeats, exhausted: out.start || out.retune || out.relinked ? false : exhausted });
+  /** [K7] 다른 항목을 새로 거부되게 만든 고쳐짐(처음 것) — 부작용 없는 고쳐짐이 없을 때만(시험을 다 했거나 예산으로 멈췄을 때) 고름 */
+  let fallback: { set: () => void; check: EditCheck; e: PlanEdit } | null = null;
+  const done = (): WheelStartProbe => {
+    if (!out.start && !out.retune && !out.relinked && fallback) {
+      fallback.set();
+      out.check = fallback.check;
+      out.edit = copyEdit(fallback.e);
+    }
+    if (out.check && opts?.coFixes?.length) out.check = { ...out.check, coFailures: markCoFixes(level, plan, sim, out.edit, out.check.coFailures, opts.coFixes, meter) };
+    // 11단계 보완 [K7′]: 목표(교대 박) 뒤 새로 받아들여지는 편집 밖 장치 행동
+    if (out.check && out.edit) out.check = { ...out.check, newlyAccepted: newAcceptsM(level, plan, sim, idx, out.edit, Ha, meter) };
+    return { ...out, tries, simBeats, exhausted: out.start || out.retune || out.relinked ? false : exhausted };
+  };
   const keep = (r: WheelStartReject) => {
     if (rejected.length < REJECT_KEEP) rejected.push(r);
   };
+  /** 고쳐진 시험 받기: 부작용(newlyRejected)이 없으면 고르고 true, 있으면 fallback 으로 두고 false(다음 시험으로) */
+  const take = (set: () => void, ck: EditCheck, e: PlanEdit): boolean => {
+    if (ck.newlyRejected.length) {
+      fallback ??= { set, check: ck, e };
+      return false;
+    }
+    set();
+    out.check = ck;
+    out.edit = copyEdit(e);
+    return true;
+  };
   for (const sl of slots) {
-    const r = test({ drop: [], put: [{ beat: sl.beat, actor: sl.actor, action: startAct }] });
+    const e: PlanEdit = { drop: [], put: [{ beat: sl.beat, actor: sl.actor, action: startAct }] };
+    const r = test(e);
     if (r === null) {
       exhausted = true;
       return done();
@@ -2164,9 +2877,7 @@ export function probeWheelStart(
       keep({ kind: 'start', start: sl, retune: null, relinked: null, ...r.reject });
       continue;
     }
-    out.start = sl;
-    out.check = r.ok;
-    return done();
+    if (take(() => (out.start = sl), r.ok, e)) return done();
   }
   // 가동만으로 안 되면: 그 바퀴의 마지막 받아들여진 조정(박 < Ha)의 위상을 바꾸고 다시
   let tune: { i: number; beat: number; actor: ActorId; period: number; phase: number } | null = null;
@@ -2184,7 +2895,8 @@ export function probeWheelStart(
       for (const sl of slots) {
         if (sl.beat === tn.beat && sl.actor === tn.actor) continue;
         const tunePut = { beat: tn.beat, actor: tn.actor, action: { ...base, phase: p } };
-        const r = test({ drop: [], put: [tunePut, { beat: sl.beat, actor: sl.actor, action: startAct }] }, { key: `tune|${p}`, put: tunePut });
+        const e: PlanEdit = { drop: [], put: [tunePut, { beat: sl.beat, actor: sl.actor, action: startAct }] };
+        const r = test(e, { key: `tune|${p}`, put: tunePut });
         if (r === null) {
           exhausted = true;
           return done();
@@ -2195,9 +2907,7 @@ export function probeWheelStart(
           keep({ kind: 'retune', start: sl, retune: rt, relinked: null, ...r.reject });
           continue;
         }
-        out.retune = { ...rt, start: sl };
-        out.check = r.ok;
-        return done();
+        if (take(() => (out.retune = { ...rt, start: sl }), r.ok, e)) return done();
       }
     }
   }
@@ -2211,7 +2921,8 @@ export function probeWheelStart(
       for (const sl of slots) {
         if (sl.beat === le.beat && sl.actor === le.actor) continue;
         const linkPut = { beat: le.beat, actor: le.actor, action: { ...la, actuator: act } };
-        const r = test({ drop: [], put: [linkPut, { beat: sl.beat, actor: sl.actor, action: startAct }] }, { key: `relink|${act}`, put: linkPut });
+        const e: PlanEdit = { drop: [], put: [linkPut, { beat: sl.beat, actor: sl.actor, action: startAct }] };
+        const r = test(e, { key: `relink|${act}`, put: linkPut });
         if (r === null) {
           exhausted = true;
           return done();
@@ -2222,13 +2933,315 @@ export function probeWheelStart(
           keep({ kind: 'relink', start: sl, retune: null, relinked: rk, ...r.reject });
           continue;
         }
-        out.relinked = { ...rk, start: sl };
-        out.check = r.ok;
-        return done();
+        if (take(() => (out.relinked = { ...rk, start: sl }), r.ok, e)) return done();
       }
     }
   }
   return done();
+}
+
+// ───────────── 11단계 [K6]: 퇴장 이동 실수의 계산 처방 ─────────────
+
+/** 11단계 [K6]: 퇴장 이동 처방 하나(probeExitMove) */
+export interface ExitMoveFix {
+  /**
+   * 'move'   : 그 배우의 이동 항목을 같은 배우의 다른 빈 박으로 옮기기(앞 빈 박으로 당기기 먼저 — action = 원래 이동 그대로)
+   * 'path'   : 거부된 이동 항목을 그 박에 그 배우가 실제로 할 수 있는 다른 이동(칸·경로·걸음)으로 바꾸기
+   * 'insert' : 빠진 이동을 빈 박에 넣기(entryIndex = −1)
+   */
+  kind: 'move' | 'path' | 'insert';
+  /** 'move'·'path' = 원래 이동 항목의 plan.entries 위치, 'insert' = −1 */
+  entryIndex: number;
+  /** 원래 항목 박('insert' = 넣을 박) */
+  beat: number;
+  actor: ActorId;
+  /** 편집 뒤 그 이동이 놓이는 박('move' = 옮길 박, 'path'·'insert' = beat) */
+  toBeat: number;
+  /** 편집 뒤 그 박의 이동 */
+  action: Action;
+  /** 원래 항목 행동('insert' = null) */
+  before: Action | null;
+  /** 원래 항목이 원래 판정에서 거부됐으면 그 사유(보고서 밖 박이면 구조 진행의 사유), 아니면 null */
+  rejectedReason: RejectReason | null;
+  /** 반사실에서 그 배우가 출구를 지난 박(≤ 마감 — 탑승) */
+  boardBeat: number;
+}
+
+/** 11단계 [K6]: probeExitMove 결과 */
+export interface ExitMoveProbe {
+  actorId: ActorId;
+  /** 그 배우 마감 박(ActorSpec.deadlineBeat — 막차 놓침 판정 박) */
+  deadline: number;
+  /** 그 배우 역할의 성공한 교대 박(역할이 없으면 0) — 교대가 마감 박 시작까지 성공하지 못했으면 함수가 null(교대 처방의 몫) */
+  handoverBeat: number;
+  /** 고른 처방(아래 계약의 시험 순서에서 (i)~(iv) 를 통과한 첫 것 — K7 부작용 없는 것 먼저). 없으면 null */
+  fix: ExitMoveFix | null;
+  /** fix 의 확인 결과(잔여·동반 실패·이어 가기 중단·새 거부). fix 가 없으면 null */
+  check: EditCheck | null;
+  /** fix 편집 전체(applyPlanEdit 로 처음부터 다시 계산할 수 있음). 없으면 null */
+  edit: PlanEditSpec | null;
+  /** (i) 탑승은 했지만 (ii)~(iv) 에 걸려 버린 시험(시험 순서, 앞 REJECT_KEEP 개) */
+  rejected: Array<ExitMoveFix & EditReject>;
+  /** 판정 없는 탑승 시험 수·진행 박 합 */
+  tries: number;
+  simBeats: number;
+  /** 예산·시험 수 한도로 시험하지 못한 후보가 남음(찾았으면 false) */
+  exhausted: boolean;
+}
+
+/** probeExitMove 시험 한도: 항목 하나의 옮길 박(당기기·미루기 각각), 거부된 이동의 대안 이동, 넣을 빈 박·박마다 이동 수, 시험 수 */
+const EXIT_SLOTS = 3;
+const EXIT_ALTS = 3;
+const EXIT_INSERT_SLOTS = 2;
+const EXIT_MAX_TRIES = 16;
+
+/**
+ * 11단계 [K6] 퇴장 이동 실수의 계산 처방(안내 전용 — 판정 값·규칙을 바꾸지 않음): 배우 actorId 가 마감 박 failBeat(= 그 배우 deadlineBeat — 막차 놓침 MISSED_BUS 박)까지
+ * 출구에 닿지 못했고 그 배우 역할 교대는 이미 성공했거나(그 박 시작에 역할을 쥐고 있지 않음) 역할이 없을 때, 그 배우의 퇴장 이동 항목 하나를 고쳐 마감까지 탑승하는
+ * 편집을 찾는다.
+ *
+ *  - null: 배우·마감이 없거나, failBeat ≠ 마감 박이거나, 원래 판정 보고서에 그 박 그 배우의 MISSED_BUS 가 없거나, 마감 박 시작에 그 배우가 아직 역할을 쥐고 있으면
+ *    (퇴장할 수 없음 — 교대 처방 blameHandover 의 몫).
+ *  - H = 그 배우 역할의 성공한 교대 박(역할이 없으면 0). 그 배우의 빈 박 = H < n ≤ 마감, 그 박에 그 배우 계획 항목이 없고 그 박 시작에 무대에 있음.
+ *  - 시험 순서(원리 — '하기 쉬운 단일 실수'를 증거가 강한 것부터, R-12.1 거부된 행동은 확실한 어긋남):
+ *    항목 순서 = 그 배우의 이동 항목 중 거부된 것(박 오름차순) → 마감 뒤 박의 것(박 오름차순 — 너무 늦음) → 나머지 H 뒤 받아들여진 것(박 내림차순 — 출구에 가까운 걸음 먼저).
+ *    (a) 'move' 옮기기: 항목마다 앞 빈 박으로 당기기(원래 박에서 가까운 순, 최대 EXIT_SLOTS) — 모든 항목의 당기기를 먼저, 그다음 뒤 빈 박으로 미루기(같은 규칙).
+ *        옮길 박의 합법성은 그 박 시작 원래 상태로 미리 거른다(앞 박이거나 원래 항목이 거부돼 대기였으면 원래 상태 그대로라 정확, 그 밖은 배우 상태로 정해지는
+ *        거부 — 잠금·퇴장·필수 박 충돌 — 만 거르고 나머지는 진행으로 확인).
+ *    (b) 'path' 거부된 이동 항목: 그 박에 그 배우가 실제로 할 수 있는 이동(legalActions — 거부돼 대기였으므로 그 박 시작 상태가 원래 그대로) 가운데 출구에 가까워지는 것
+ *        (도착점의 출구 거리 = 출구면 0, 칸이면 출구로 나갈 수 있는 칸까지 체비셰프 거리 + 1 — 지금 칸보다 가까운 것만), 거리 → 걷기 먼저 → 짧은 경로 순 최대 EXIT_ALTS.
+ *    (c) 'insert' 빠진 이동 넣기: 첫 거부된 이동 항목이 있으면 그 박 앞 빈 박(늦은 박부터), 없으면 마지막 받아들여진 이동 박 뒤 빈 박(이른 박부터) 최대
+ *        EXIT_INSERT_SLOTS 곳에, (b) 와 같은 잣대로 고른 이동(최대 EXIT_ALTS).
+ *  - '고쳐짐'(J1 공통): (i) 탑승 — 편집 첫 박부터 마감 박까지 판정 없는 진행(MISSED_BUS·퇴장은 판정 여부와 무관하게 기록됨 — R-12.8)에서 넣은·바꾼 이동이 받아들여지고
+ *    그 배우가 마감 이하에 출구를 지나 탑승(boarded). 마지막 편집 박 뒤 원래 진행과 상태가 같아지면 원래처럼 놓침. (ii) 교대 보존 검사(handoverGuard — (a)·(b), (i) 진행 재사용)
+ *    (iii)·(iv) 편집 첫 박..마감 박(= 패널 실패 박) 판정 진행(makeVerifier — 시작 의심 = 원래 보고서 값)에 새 실패 없음·의심 앞당김 없음(이동이 노출을 바꿔 의심을 올릴 수 있음).
+ *    J4: 마감 박의 같은 박 동반 실패(다른 배우의 원래 있던 막차 놓침 등)는 새 실패가 아님. [K7] 편집 밖 항목을 새로 거부되게 만든 고쳐짐은 다른 고쳐짐이 없을 때만.
+ *  - 예산(opts.budget): (i) 시험마다 (마감 − 편집 첫 박 + 1) × structural 을 미리 확인, (iii) 는 판정 진행 길이 × judged 를 미리 확인(makeVerifier). 모자라면 멈추고 exhausted.
+ *    시험 수 상한 opts.maxTries(기본 EXIT_MAX_TRIES).
+ *  - 결정적 — 입력을 바꾸지 않으며 Date·Math.random 을 쓰지 않는다.
+ * sim: 같은 계획. reports 는 판정한 것(judge=true)이고 마감 박까지 있어야 한다. states 는 구조 시뮬레이션이어도 된다.
+ */
+export function probeExitMove(
+  level: LevelData,
+  plan: Plan,
+  sim: BlameSim,
+  actorId: ActorId,
+  failBeat: number,
+  opts?: { budget?: BlameBudget; untilBeat?: number; maxTries?: number; coFixes?: readonly CoFix[] },
+): ExitMoveProbe | null {
+  const ix = levelIndex(level);
+  const spec = level.actors.find((a) => a.id === actorId);
+  const D = spec?.deadlineBeat;
+  const reports = sim.reports;
+  const states = sim.states;
+  if (!spec || D == null || !Number.isInteger(failBeat) || failBeat !== D || D < 2 || D > reports.length || !states[D - 1]) return null;
+  if (!reports[D - 1]!.failures.some((f) => f.reason === 'MISSED_BUS' && f.actorId === actorId)) return null;
+  if (states[D - 1]!.actors[actorId]?.boundRole) return null; // 아직 역할을 쥠 — 퇴장 불가(교대 처방의 몫)
+  let H = 0;
+  if (spec.roleId) for (let n = 1; n <= D; n++) if (reports[n - 1]!.handovers.some((h) => h.roleId === spec.roleId && h.ok && h.actorId === actorId)) H = n;
+  const idx = indexPlan(plan);
+  const meter = new Meter(opts?.budget);
+  const maxTries = Math.max(0, Math.floor(opts?.maxTries ?? EXIT_MAX_TRIES));
+  const untilBeat = Math.max(D, Math.min(opts?.untilBeat ?? reports.length, reports.length, level.totalBeats));
+  const lastIdx = new Map<string, number>();
+  plan.entries.forEach((e, i) => lastIdx.set(keyOf(e.beat, e.actor), i));
+  const busy = (n: number) => lastIdx.has(keyOf(n, actorId));
+  const free = (n: number) => n > H && n <= D && !busy(n) && !!states[n - 1]?.actors[actorId]?.cell;
+  /** 그 박 판정: 보고서가 있으면 보고서, 없으면(마감 뒤) 구조 진행의 그 박 거부 여부는 모름 → null */
+  const verdictAt = (n: number): true | RejectReason | null => {
+    const r = reports[n - 1]?.actions.find((x) => x.actorId === actorId && !x.auto);
+    if (!r) return null;
+    return r.ok ? true : r.reason ?? 'BAD_ACTION';
+  };
+  /** 도착점의 출구 거리(출구 = 0, 칸 = 출구로 나갈 수 있는 칸까지 체비셰프 + 1) */
+  const distOf = (dest: unknown): number => {
+    if (isExitRef(dest)) return 0;
+    const c = dest as CellRef;
+    let best = Infinity;
+    for (const ex of level.exits) for (const f of ex.from) best = Math.min(best, chebyshev(c, f) + 1);
+    return best;
+  };
+  const destOf = (a: Action): unknown => (a.type === 'move' ? a.path[a.path.length - 1] : null);
+  /** 그 박 시작 상태에서 출구에 가까워지는 합법 이동(거리 → 걷기 먼저 → 짧은 경로 → 메뉴 순), 최대 EXIT_ALTS */
+  const progressMoves = (n: number, except: Action | null): Action[] => {
+    const st = states[n - 1];
+    const here = st?.actors[actorId]?.cell;
+    if (!st || !here) return [];
+    const now = distOf(here);
+    const ex = except ? stableStringify(except) : '';
+    return legalActions(level, st, actorId, n)
+      .filter((a) => a.type === 'move' && distOf(destOf(a)) < now && stableStringify(a) !== ex)
+      .map((a, k) => ({ a, k, d: distOf(destOf(a)), run: a.type === 'move' && a.gait === 'run' ? 1 : 0, len: a.type === 'move' ? a.path.length : 0 }))
+      .sort((x, y) => x.d - y.d || x.run - y.run || x.len - y.len || x.k - y.k)
+      .slice(0, EXIT_ALTS)
+      .map((x) => x.a);
+  };
+  type Cand = Omit<ExitMoveFix, 'boardBeat'> & { e: PlanEdit };
+  const cands: Cand[] = [];
+  const seen = new Set<string>();
+  const push = (c: Omit<Cand, 'e'>, e: PlanEdit): void => {
+    const k = stableStringify(e);
+    if (seen.has(k)) return;
+    seen.add(k);
+    cands.push({ ...c, e });
+  };
+  const moves = plan.entries
+    .map((e, i) => ({ e, i }))
+    .filter(({ e, i }) => e.actor === actorId && lastIdx.get(keyOf(e.beat, e.actor)) === i && e.action?.type === 'move' && Number.isInteger(e.beat) && e.beat >= 1);
+  const rej = moves.filter(({ e }) => e.beat <= D && typeof verdictAt(e.beat) === 'string').sort((x, y) => x.e.beat - y.e.beat);
+  const late = moves.filter(({ e }) => e.beat > D).sort((x, y) => x.e.beat - y.e.beat);
+  const okMoves = moves.filter(({ e }) => e.beat > H && e.beat <= D && verdictAt(e.beat) === true).sort((x, y) => y.e.beat - x.e.beat);
+  const order = [...rej, ...late, ...okMoves];
+  /** 옮길 박의 합법성 미리 거르기 — 원래 상태가 그 박에 정확하면 validateAction, 아니면 배우 상태로 정해지는 거부만 */
+  const STATIC: ReadonlySet<string> = new Set(['LOCKED', 'EXITED', 'REQUIRED_BEAT_CONFLICT', 'STILL_BOUND']);
+  const movable = (e: PlanEntry, n: number): boolean => {
+    const v = validateAction(level, states[n - 1]!, actorId, e.action, n);
+    const exact = n < e.beat || typeof verdictAt(e.beat) === 'string';
+    return v.ok || (!exact && !STATIC.has(v.reason ?? ''));
+  };
+  // (a) 옮기기: 모든 항목의 앞 빈 박 당기기 → 뒤 빈 박 미루기
+  for (const dir of [-1, 1] as const) {
+    for (const { e, i } of order) {
+      const slots: number[] = [];
+      // 마감 뒤 항목은 마감 박부터 거꾸로(당기기만 — 미루면 마감을 더 넘음)
+      for (let n = dir < 0 ? Math.min(e.beat - 1, D) : e.beat + 1; n >= 1 && n <= D && slots.length < EXIT_SLOTS; n += dir) if (free(n) && movable(e, n)) slots.push(n);
+      const rr = verdictAt(e.beat);
+      for (const n of slots)
+        push(
+          { kind: 'move', entryIndex: i, beat: e.beat, actor: actorId, toBeat: n, action: e.action, before: e.action, rejectedReason: typeof rr === 'string' ? (rr as RejectReason) : null },
+          { drop: [{ beat: e.beat, actor: actorId }], put: [{ beat: n, actor: actorId, action: e.action }] },
+        );
+    }
+  }
+  // (b) 거부된 이동 항목의 칸·경로 바꾸기
+  for (const { e, i } of rej) {
+    for (const a of progressMoves(e.beat, e.action))
+      push(
+        { kind: 'path', entryIndex: i, beat: e.beat, actor: actorId, toBeat: e.beat, action: a, before: e.action, rejectedReason: verdictAt(e.beat) as RejectReason },
+        { drop: [], put: [{ beat: e.beat, actor: actorId, action: a }] },
+      );
+  }
+  // (c) 빠진 이동 넣기
+  {
+    const slots: number[] = [];
+    if (rej.length) {
+      for (let n = rej[0]!.e.beat - 1; n > H && slots.length < EXIT_INSERT_SLOTS; n--) if (free(n)) slots.push(n);
+    } else {
+      const last = Math.max(H, ...okMoves.map((x) => x.e.beat));
+      for (let n = last + 1; n <= D && slots.length < EXIT_INSERT_SLOTS; n++) if (free(n)) slots.push(n);
+    }
+    for (const n of slots)
+      for (const a of progressMoves(n, null))
+        push({ kind: 'insert', entryIndex: -1, beat: n, actor: actorId, toBeat: n, action: a, before: null, rejectedReason: null }, { drop: [], put: [{ beat: n, actor: actorId, action: a }] });
+  }
+
+  let verifier: Verifier | null = null;
+  let guard: HandoverGuard | null = null;
+  const own: OwnFail = (f) => f.reason === 'MISSED_BUS' && f.actorId === actorId;
+  const origKeyAt = origKeys(states);
+  const rejected: Array<ExitMoveFix & EditReject> = [];
+  let tries = 0;
+  let simBeats = 0;
+  let exhausted = false;
+  let chosen: { fix: ExitMoveFix; v: VerifyRun; e: PlanEdit } | null = null;
+  let fallback: { fix: ExitMoveFix; v: VerifyRun; e: PlanEdit } | null = null;
+  for (const c of cands) {
+    if (tries >= maxTries) {
+      exhausted = true;
+      break;
+    }
+    const e = c.e;
+    const b = editFirst(e);
+    if (!states[b - 1] || b > D) continue;
+    if (!meter.can((D - b + 1) * W_S)) {
+      meter.miss();
+      exhausted = true;
+      break;
+    }
+    tries++;
+    // (i) 판정 없는 진행으로 마감까지 탑승
+    const trace: Array<{ state: SimState; report: BeatReport }> = [];
+    let state = states[b - 1]!;
+    let board: number | null = null;
+    let bad = false;
+    const last = editLast(e);
+    for (let n = b; n <= D; n++) {
+      meter.take(W_S);
+      simBeats++;
+      const { state: s, report } = stepBeat(level, state, editedActs(idx, e, n), { judge: false });
+      trace.push({ state: s, report });
+      if (!putsAccepted(e, n, report)) {
+        bad = true;
+        break;
+      }
+      if (report.exits.some((x) => x.actorId === actorId && x.boarded)) {
+        board = n;
+        break;
+      }
+      if (n >= last && n < D) {
+        const ok = origKeyAt(n);
+        if (ok !== null && ok === mechKey(s)) break; // 원래 진행과 합류 — 원래처럼 놓침
+      }
+      state = s;
+    }
+    if (bad || board === null) continue;
+    const fix: ExitMoveFix = { kind: c.kind, entryIndex: c.entryIndex, beat: c.beat, actor: c.actor, toBeat: c.toBeat, action: c.action, before: c.before, rejectedReason: c.rejectedReason, boardBeat: board };
+    // (ii) 교대 보존 검사
+    guard ??= handoverGuard(level, plan, sim, idx, meter);
+    const g = guard.check(e, meter, { pre: trace });
+    if (!g) {
+      exhausted = true;
+      break;
+    }
+    if (g.invalid) continue;
+    if (g.breaks) {
+      if (rejected.length < REJECT_KEEP) rejected.push({ ...fix, why: 'breaks', breaks: g.breaks, failure: null, raised: null });
+      continue;
+    }
+    // (iii)·(iv) 판정 진행(목표 = 마감 박)
+    verifier ??= makeVerifier(level, sim, idx, untilBeat);
+    const v = verifier.run(e, D, meter, own);
+    if (!v) {
+      exhausted = true;
+      break;
+    }
+    if (v.invalid) continue;
+    if (v.failure || v.raised) {
+      if (rejected.length < REJECT_KEEP) rejected.push({ ...fix, why: v.failure ? 'failure' : 'raised', breaks: null, failure: v.failure, raised: v.raised });
+      continue;
+    }
+    if (v.newlyRejected.length) {
+      fallback ??= { fix, v, e };
+      continue;
+    }
+    chosen = { fix, v, e };
+    break;
+  }
+  const got = chosen ?? fallback;
+  return {
+    actorId,
+    deadline: D,
+    handoverBeat: H,
+    fix: got?.fix ?? null,
+    check: got
+      ? {
+          breaks: null,
+          failure: null,
+          raised: null,
+          residual: got.v.residual,
+          coFailures: markCoFixes(level, plan, sim, got.e, got.v.coFailures, opts?.coFixes, meter),
+          cut: got.v.cut,
+          newlyRejected: got.v.newlyRejected,
+          // 11단계 보완 [K7′]: 목표(마감 박) 뒤 새로 받아들여지는 편집 밖 장치 행동(동반 꼬리 확인 뒤)
+          newlyAccepted: newAcceptsM(level, plan, sim, idx, got.e, D, meter),
+        }
+      : null,
+    edit: got ? copyEdit(got.e) : null,
+    rejected,
+    tries,
+    simBeats,
+    exhausted: got ? false : exhausted,
+  };
 }
 
 /**
@@ -2523,16 +3536,18 @@ export function blameSuspicion(
   const isCo = (n: number, f: FailLike) => n === failBeat && f.reason !== 'SUSPICION' && fbFails.some((o) => sameF(o, f));
   const coOf = (n: number, fl: readonly FailLike[]): CoFailure[] =>
     fl.filter((f) => isCo(n, f)).map((f) => ({ beat: n, reason: f.reason, ...(f.roleId ? { roleId: f.roleId } : {}), ...(f.actorId ? { actorId: f.actorId } : {}) }));
-  const counterfactual = (c: SuspicionCandidate): { ok: boolean; after: number | null; co: CoFailure[] } => {
+  const counterfactual = (c: SuspicionCandidate): { ok: boolean; after: number | null; co: CoFailure[]; newRej: NewReject[] } => {
     const b = c.beat;
     const edit = editOf(c);
+    const newRej: NewReject[] = [];
     let state: SimState = { ...sim.states[b - 1]!, suspicion: origSusp(b - 1) };
     if (needBow) state = { ...state, bowTrack: replayBowTrack(reports, b - 1) };
     for (let n = b; n <= failBeat; n++) {
       meter.take(W_J);
       const { state: s, report } = stepBeat(level, state, editedActs(idx, edit, n), { judge: true });
       simBeats++;
-      if (report.failures.some((f) => !isCo(n, f))) return { ok: false, after: null, co: [] };
+      newRejectsAt(reports[n - 1], report, edit, n, newRej, state);
+      if (report.failures.some((f) => !isCo(n, f))) return { ok: false, after: null, co: [], newRej };
       if (!needBow && n < failBeat) {
         const ok = origKeyAt(n);
         if (ok !== null && ok === mechKey(s)) {
@@ -2540,13 +3555,13 @@ export function blameSuspicion(
           const after = s.suspicion + (origSusp(failBeat) - origSusp(n));
           let other = false;
           for (let m = n + 1; m <= failBeat && !other; m++) other = reports[m - 1]!.failures.some((f) => f.reason !== 'SUSPICION' && !isCo(m, f));
-          return { ok: !other && after < limitS, after, co: other ? [] : coOf(failBeat, fbFails) };
+          return { ok: !other && after < limitS, after, co: other ? [] : coOf(failBeat, fbFails), newRej };
         }
       }
-      if (n === failBeat) return { ok: s.suspicion < limitS, after: s.suspicion, co: coOf(n, report.failures) };
+      if (n === failBeat) return { ok: s.suspicion < limitS, after: s.suspicion, co: coOf(n, report.failures), newRej };
       state = s;
     }
-    return { ok: state.suspicion < limitS, after: state.suspicion, co: [] };
+    return { ok: state.suspicion < limitS, after: state.suspicion, co: [], newRej };
   };
 
   // 원래 계획에서 failBeat 전에 이미 난 실패(MISSED_BUS 등)의 첫 박 — 그 뒤 박의 후보는 빼도 그 실패가 그대로라 고쳐질 수 없다
@@ -2560,6 +3575,8 @@ export function blameSuspicion(
   let coFailures: CoFailure[] = [];
   let sims = 0;
   let exhausted = false;
+  /** 11단계 [K7]: 편집 밖 항목을 새로 거부되게 만든 첫 고쳐짐 — 부작용 없는 고쳐짐이 없을 때만 culprit */
+  let fallback: { c: SuspicionCandidate; after: number | null; secured: RoleBeat[]; co: CoFailure[]; newRej: NewReject[] } | null = null;
   for (const c of cands) {
     if (c.noop || culprit) continue;
     if (c.beat > preFail) {
@@ -2577,7 +3594,7 @@ export function blameSuspicion(
       continue;
     }
     // B1 교대 보존 검사(판정 없는 진행 — 싸다). 걸리면 판정 진행 없이 '안 고쳐짐'
-    const g = guard.check(editOf(c), (d) => touchesDevices(c.action, d), meter, { maxBeats: maxProbeBeats - probeBeats });
+    const g = guard.check(editOf(c), meter, { maxBeats: maxProbeBeats - probeBeats });
     if (!g) {
       exhausted = true;
       continue;
@@ -2604,6 +3621,12 @@ export function blameSuspicion(
     const r = counterfactual(c);
     c.fixes = r.ok;
     c.after = r.after;
+    if (r.ok && r.newRej.length) {
+      // [K7] 다른 행동을 거부되게 만들어 의심을 내린 편집 — 다른 고쳐짐을 더 찾는다
+      c.newlyRejected = r.newRej;
+      fallback ??= { c, after: r.after, secured: g.secured, co: r.co, newRej: r.newRej };
+      continue;
+    }
     if (r.ok) {
       culprit = c;
       after = r.after;
@@ -2611,7 +3634,17 @@ export function blameSuspicion(
       coFailures = r.co;
     }
   }
+  let newlyRejected: NewReject[] = [];
+  if (!culprit && fallback) {
+    const fb = fallback as NonNullable<typeof fallback>;
+    culprit = fb.c;
+    after = fb.after;
+    secured = fb.secured;
+    coFailures = fb.co;
+    newlyRejected = fb.newRej;
+  }
   if (culprit) exhausted = false;
+  const sc = culprit as SuspicionCandidate | null;
 
   return {
     failBeat,
@@ -2628,7 +3661,11 @@ export function blameSuspicion(
     exhausted,
     simBeats,
     probeBeats,
-    coFailures,
+    coFailures: markCoFixes(level, plan, sim, sc ? editOf(sc) : null, coFailures, opts?.coFixes, meter),
+    edit: sc ? copyEdit(editOf(sc)) : null,
+    newlyRejected,
+    // 11단계 보완 [K7′]: 목표(의심 실패 박) 뒤 새로 받아들여지는 편집 밖 장치 행동(동반 꼬리 확인 뒤)
+    newlyAccepted: sc ? newAcceptsM(level, plan, sim, idx, editOf(sc), failBeat, meter) : [],
   };
 }
 
@@ -2889,6 +3926,8 @@ export interface HandoverCandidate extends BlameStepCandidate {
    * UI 문구 예: '2박 못 연결의 바퀴를 턱 바퀴로 바꾸기(지금 꼬리 바퀴 — 손이 닿지 않아 거부됨)'.
    */
   rejectedReason?: RejectReason | null;
+  /** 11단계 [K7]: '고쳐짐'으로 확인된 후보가 편집 밖 항목을 새로 거부되게 만든 것(EditCheck.newlyRejected 와 같은 뜻). 없거나 시험 안 했으면 undefined·[] */
+  newlyRejected?: NewReject[];
 }
 
 /** culprit 편집을 넣은 반사실을 교대 박 뒤 untilBeat 까지 판정 진행해 처음 난 실패 */
@@ -2938,6 +3977,15 @@ export interface HandoverBlame {
   exhausted: boolean;
   /** 10단계 [J4]: culprit 반사실의 패널 실패 박(Fp) 동반 실패 — 없거나 culprit 이 없으면 [](엔진은 늘 채운다 — 선택 필드는 UI 테스트의 손 만든 값 호환용) */
   coFailures?: CoFailure[];
+  /** 11단계: culprit 편집 전체(handoverCandidateEdit). culprit 이 없으면 null(엔진은 늘 채운다 — 선택 필드는 손 값 호환) */
+  edit?: PlanEditSpec | null;
+  /**
+   * 11단계 [K7]: culprit 이 편집 밖 항목을 새로 거부되게 만든 부작용 처방이면 그 행동들(박 순) — 부작용 없는 고쳐짐이 하나도 없을 때만 그런 culprit 을 고른다.
+   * UI 꼬리 '(그러면 {b}박 {배우} {행동}이 거부됨)'. 없으면 [].
+   */
+  newlyRejected?: NewReject[];
+  /** 11단계 보완 [K7′]: 지목 편집이 목표 박 뒤의 편집 밖 장치 행동을 원래 거부 → 받아들여짐으로 바꾸는 것(EditCheck.newlyAccepted 와 같은 뜻 — 고르는 순서와 무관한 밝힘). 없으면 [](엔진은 늘 채움) */
+  newlyAccepted?: NewAccept[];
 }
 
 export interface HandoverBlameOptions {
@@ -2949,6 +3997,8 @@ export interface HandoverBlameOptions {
   untilBeat?: number;
   /** 멈춘 대상 바퀴: 이미 계산한 probeWheelStart 결과(같은 역할·교대 박·바퀴면 다시 계산하지 않음). undefined 면 필요할 때 계산 */
   wheelStart?: WheelStartProbe | null;
+  /** 11단계 [K3]: 동반 실패의 원래 처방들(BlameOptions.coFixes 와 같음) */
+  coFixes?: readonly CoFix[];
 }
 
 /**
@@ -3399,6 +4449,14 @@ export function blameHandover(
     const a = c.action;
     const consistent = a.type === 'attach' && cAct.has(a.actuator) && !busyWheels.has(a.source) && (prepared.size === 0 || prepared.has(a.source));
     const vs = a.type === 'attach' ? attachVariants(c).filter((v) => !consistent || (v.change.kind === 'attach' && v.change.changed.length === 1)) : a.type === 'install' || a.type === 'shift' ? cellVariants(c, true) : [];
+    // 11단계(O-47): 창에 닿는 칸에 있던 장치를 창 밖 칸으로 옮긴 옮기기는 빼기를 먼저 — 빼면 장치가 창에 닿는 자리에 남아 장치 마스크 D ∩ W 에 다시 들 수 있다
+    // (R-5.8). 이것이 없으면 '그 앞 옮기기를 뒤 박으로 밀어 이 옮기기가 거부되게 하기' 같은 우회 처방(K7 부작용)만 남는다(X40·X52·M-r1-82001).
+    if (a.type === 'shift') {
+      const from = states[c.beat - 1]?.actuators[a.actuator]?.cell;
+      const win = deviceWindowCells(level, a.actuator, role.partId);
+      const inW = (x: CellRef) => win.some((w) => w.r === x.r && w.c === x.c);
+      if (from && inW(from) && !inW(a.cell)) tail.push(blank(c, { removed: true, group: 'outside' }));
+    }
     for (const v of vs) tail.push(blank(c, { noop: false, action: v.action, change: v.change, group: 'outside' }));
   }
   // (4) 빠진 행동 넣기([J2](c)) — 교대 전 가장 늦은 합법 빈 칸(박 내림차순, 그 역할을 쥔 배우 먼저 → 레벨 배우 순) 최대 INSERT_SLOTS 곳
@@ -3534,14 +4592,8 @@ export function blameHandover(
   const origKeyAt = origKeys(states);
   let guard: HandoverGuard | null = null;
   const guardOf = () => (guard ??= handoverGuard(level, plan, sim, idx, meter));
-  const editOf = (c: HandoverCandidate): PlanEdit => {
-    // [J2](d) 박 옮기기: 원래 (박, 배우) 항목을 빼고 같은 배우의 toBeat 박에 같은 행동
-    if (c.change?.kind === 'move') return { drop: [{ beat: c.beat, actor: c.actor }], put: [{ beat: c.change.toBeat, actor: c.actor, action: c.action }] };
-    const put: Array<{ beat: number; actor: ActorId; action: Action }> = [];
-    if (!c.removed) put.push({ beat: c.beat, actor: c.actor, action: c.action });
-    if (c.alsoStart) put.push({ beat: c.alsoStart.beat, actor: c.alsoStart.actor, action: { type: 'start', wheel: (c.action as { wheel: SourceId }).wheel } });
-    return { drop: c.removed ? [{ beat: c.beat, actor: c.actor }] : [], put };
-  };
+  // [J2](d) 박 옮기기: 원래 (박, 배우) 항목을 빼고 같은 배우의 toBeat 박에 같은 행동 — handoverCandidateEdit
+  const editOf = (c: HandoverCandidate): PlanEdit => handoverCandidateEdit(c);
   let sims = 0;
   let judgedSims = 0;
   let simBeats = 0;
@@ -3551,6 +4603,11 @@ export function blameHandover(
   let residual: HandoverResidual | null = null;
   let residualExhausted = false;
   let coFailures: CoFailure[] = [];
+  /** 11단계 보완 [K7′]: probeWheelStart 확인을 그대로 쓴 후보와 그 newlyAccepted(같은 편집·같은 목표 박 — 다시 세지 않음) */
+  let reusedStart: HandoverCandidate | null = null;
+  let reusedAccepted: NewAccept[] | null = null;
+  /** 11단계 [K7]: 부작용(편집 밖 항목 새 거부)이 있는 첫 고쳐짐 — 부작용 없는 고쳐짐이 없으면 culprit */
+  let fallback: { c: HandoverCandidate; v: Pick<VerifyRun, 'residual' | 'cut' | 'coFailures' | 'newlyRejected'> } | null = null;
 
   /** (i) 판정 없는 반사실: 교대 성공 박(없으면 null), 넣은 행동 거부면 'invalid'. 진행한 박(상태·보고서)은 trace 에 — (ii) 교대 보존 검사가 다시 진행하지 않고 씀 */
   const structural = (e: PlanEdit, trace: Array<{ state: SimState; report: BeatReport }>): number | null | 'invalid' => {
@@ -3604,7 +4661,8 @@ export function blameHandover(
       c.fixes = false;
       return 'no';
     }
-    const g = guardOf().check(e, () => false, meter, { exclude: roleId, touched: false, pre: trace });
+    // 11단계 [K3]·[K4]: (b) 도 — 원래 실패하던 다른 교대의 길(장치·바퀴 박자)을 건드리면 그 교대도 성립해야 함
+    const g = guardOf().check(e, meter, { exclude: roleId, pre: trace });
     if (!g) {
       c.fixes = null;
       exhausted = true;
@@ -3642,6 +4700,7 @@ export function blameHandover(
     c.fixes = true;
     c.residual = v.residual;
     c.residualCut = v.cut;
+    c.newlyRejected = v.newlyRejected;
     return { check: v };
   };
   /**
@@ -3665,6 +4724,11 @@ export function blameHandover(
       }
       if (r === 'no') continue;
       const v = r.check;
+      if (v.newlyRejected.length) {
+        // 11단계 [K7]: 편집 밖 항목을 새로 거부되게 만들어 고친 편집 — 다른 고쳐짐이 없을 때만(모든 무리를 다 본 뒤) 고른다
+        fallback ??= { c, v };
+        continue;
+      }
       if (!best) best = { c, v };
       else if (!v.cut && residualRank(v.residual) > residualRank(best.v.residual)) best = { c, v };
       // 더 볼 필요 없음: 묶음이 없는 후보 · 잔여 없음(또는 동반 실패뿐) · 이어 가기가 예산에 막힘(뒤 값과 견줄 수 없음)
@@ -3711,7 +4775,15 @@ export function blameHandover(
         const ck = p.check;
         if (ck && p.untilBeat === untilBeat) {
           // [J1] probeWheelStart 가 같은 기준((i)~(iv), 같은 패널 박)으로 이미 확인한 편집 — 다시 진행하지 않는다
-          Object.assign(c, { tested: true, fixes: true, handoverOk: true, handoverAt: T, residual: ck.residual, residualCut: ck.cut });
+          Object.assign(c, { tested: true, fixes: true, handoverOk: true, handoverAt: T, residual: ck.residual, residualCut: ck.cut, newlyRejected: ck.newlyRejected });
+          if (ck.newlyAccepted) {
+            reusedStart = c;
+            reusedAccepted = ck.newlyAccepted;
+          }
+          if (ck.newlyRejected.length) {
+            fallback ??= { c, v: ck };
+            break;
+          }
           culprit = c;
           residual = ck.residual;
           residualExhausted = ck.cut;
@@ -3735,7 +4807,20 @@ export function blameHandover(
     cands.push(...mv);
     runList(mv);
   }
+  // 11단계 [K7]: 부작용 없는 고쳐짐이 없으면 부작용 있는 첫 고쳐짐(newlyRejected 로 밝힘)
+  if (!culprit && fallback) {
+    const fb = fallback as NonNullable<typeof fallback>;
+    culprit = fb.c;
+    residual = fb.v.residual;
+    residualExhausted = fb.v.cut;
+    coFailures = fb.v.coFailures;
+  }
   if (culprit) exhausted = false;
+  const pointedC = culprit as HandoverCandidate | null;
+  const coMarked = markCoFixes(level, plan, sim, pointedC ? editOf(pointedC) : null, coFailures, opts?.coFixes, meter);
+  // 11단계 보완 [K7′]: 목표(교대 박) 뒤 새로 받아들여지는 편집 밖 장치 행동 — probeWheelStart 가 같은 편집으로 이미 셈했으면 그대로(동반 꼬리 확인 뒤)
+  const reused = pointedC && pointedC.group === 'wheelStart' && reusedStart === pointedC ? reusedAccepted : null;
+  const newlyAccepted = pointedC ? reused ?? newAcceptsM(level, plan, sim, idx, editOf(pointedC), T, meter) : [];
   return {
     roleId,
     handoverBeat: T,
@@ -3752,6 +4837,21 @@ export function blameHandover(
     simBeats,
     judgedBeats,
     exhausted,
-    coFailures,
+    coFailures: coMarked,
+    edit: pointedC ? copyEdit(editOf(pointedC)) : null,
+    newlyRejected: pointedC?.newlyRejected ?? [],
+    newlyAccepted,
   };
+}
+
+/**
+ * 11단계: blameHandover 후보(HandoverCandidate) 하나의 계획 편집 — 빼기(removed) = 그 (박, 배우) drop, 값 바꾸기 = 그 자리 put, 넣기(inserted) = 빈 칸 put,
+ * alsoStart = 가동 put 추가, 박 옮기기(move) = 원래 박 drop + 새 박 put. blameHandover 결과의 edit 와 같다(applyPlanEdit 로 처음부터 다시 계산).
+ */
+export function handoverCandidateEdit(c: HandoverCandidate): PlanEditSpec {
+  if (c.change?.kind === 'move') return { drop: [{ beat: c.beat, actor: c.actor }], put: [{ beat: c.change.toBeat, actor: c.actor, action: c.action }] };
+  const put: Array<{ beat: number; actor: ActorId; action: Action }> = [];
+  if (!c.removed) put.push({ beat: c.beat, actor: c.actor, action: c.action });
+  if (c.alsoStart) put.push({ beat: c.alsoStart.beat, actor: c.alsoStart.actor, action: { type: 'start', wheel: (c.action as { wheel: SourceId }).wheel } });
+  return { drop: c.removed ? [{ beat: c.beat, actor: c.actor }] : [], put };
 }

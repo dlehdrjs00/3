@@ -15,8 +15,12 @@ import {
   controlDisabled,
   DIAG_FILL_FALLBACK_MS,
   DIAG_PENDING_TEXT,
+  DIAG_WORKER_TIMEOUT_MS,
   diagDisplayOrder,
   diagReadyText,
+  diagResponseAction,
+  diagResponseValid,
+  diagRoute,
   diagSettled,
   type DiagSlotLike,
   ENTRY_KEY_TEXT,
@@ -46,6 +50,7 @@ import {
   type TutStepLike,
 } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
+import { computeDiag, nextPending, type DiagRequest, type DiagWorkerIn } from './diagWorker';
 
 describe('E3-1 진행 키 자동 반복(e.repeat) 무시', () => {
   it('N·ㅜ·조합 중 KeyN·Space·P·ㅔ·Backspace·숫자 키의 반복은 막는다', () => {
@@ -611,5 +616,137 @@ describe('10단계 J7 실패 패널 먼저 표시·줄 나중 채움(초점·알
     const second1 = strOf(run(1)); // 앞 항목부터(fillDiag 순서)
     expect(second1).toBe(second0);
     expect(strOf(run(0))).toBe(first);
+  });
+});
+
+describe('11단계 K1 진단 Worker(경로 고르기·요청 id·응답 확인·Worker 계산 = 동기 계산)', () => {
+  it('diagRoute: Worker 가 있고 오류·끔이 없을 때만 Worker, 나머지는 모두 동기(10단계 J7 방식)', () => {
+    for (const workerApi of [true, false]) {
+      for (const broken of [true, false]) {
+        for (const disabled of [true, false]) {
+          expect(diagRoute({ workerApi, broken, disabled })).toBe(workerApi && !broken && !disabled ? 'worker' : 'sync');
+        }
+      }
+    }
+  });
+
+  it('diagResponseAction: 기다리는 요청 id 의 응답만 채움(계산 실패면 동기로), 다른 id·기다리는 것 없음은 버림', () => {
+    expect(diagResponseAction(7, 7, true)).toBe('apply');
+    expect(diagResponseAction(7, 7, false)).toBe('fallback');
+    // 취소(Esc·되감기·계획 변경) 뒤 — 기다리는 요청 없음: 늦게 온 응답은 패널에도 캐시에도 넣지 않는다
+    expect(diagResponseAction(null, 7, true)).toBe('drop');
+    expect(diagResponseAction(null, 7, false)).toBe('drop');
+    // 새 패널(새 요청 8)을 기다리는 중 옛 요청 7 의 응답: 새 패널에 넣지 않는다(실패해도 새 패널을 동기로 돌리지 않음)
+    expect(diagResponseAction(8, 7, true)).toBe('drop');
+    expect(diagResponseAction(8, 7, false)).toBe('drop');
+    // 요청 id 는 증가만 — 앞선 응답이 뒤 요청을 흉내 낼 수 없다
+    for (let w = 1; w <= 5; w++) for (let g = 1; g <= 5; g++) expect(diagResponseAction(w, g, true) === 'apply').toBe(w === g);
+  });
+
+  it('요청 흐름 모형: 패널 A → 채우기 전 취소 → 패널 B 에서 A 응답이 먼저 와도 B 만 채움, B 응답 뒤 늦은 A 도 버림', () => {
+    let waiting: number | null = null;
+    let seq = 0;
+    const filled: number[] = [];
+    const open = () => (waiting = ++seq);
+    const cancel = () => (waiting = null);
+    const recv = (id: number, ok = true) => {
+      const a = diagResponseAction(waiting, id, ok);
+      if (a === 'apply') {
+        filled.push(id);
+        waiting = null;
+      }
+      return a;
+    };
+    const A = open();
+    cancel();
+    const B = open();
+    expect(recv(A)).toBe('drop');
+    expect(recv(B)).toBe('apply');
+    expect(recv(A)).toBe('drop');
+    expect(filled).toEqual([B]);
+    // 같은 패널에 응답이 두 번 오면(있을 수 없지만) 두 번째는 버림
+    expect(recv(B)).toBe('drop');
+  });
+
+  it('diagResponseValid: 대기 항목 수만큼 DiagLine 모양 줄 묶음일 때만', () => {
+    const L = (o: Partial<DiagLine> = {}): DiagLine => ({ kind: 'fix', text: '고칠 것', beat: 3, actorId: 'maknae', ...o });
+    expect(diagResponseValid([[L()], []], 2)).toBe(true);
+    expect(diagResponseValid([[L({ beat: null, actorId: null, kind: 'cause' })]], 1)).toBe(true);
+    expect(diagResponseValid([[L()]], 2)).toBe(false);
+    expect(diagResponseValid(undefined, 1)).toBe(false);
+    expect(diagResponseValid([[{ kind: 'fix', text: 3, beat: 1, actorId: null }]], 1)).toBe(false);
+    expect(diagResponseValid([[{ kind: 'note', text: 'x', beat: 1, actorId: null }]], 1)).toBe(false);
+    expect(diagResponseValid([[{ kind: 'fix', text: 'x', beat: '1', actorId: null }]], 1)).toBe(false);
+    expect(diagResponseValid([null], 1)).toBe(false);
+  });
+
+  it('응답 기한: 가장 무거운 패널(0.2초 안팎)의 여러 배 — 멈춘 Worker 에 패널이 남지 않을 만큼 짧게', () => {
+    expect(DIAG_WORKER_TIMEOUT_MS).toBeGreaterThanOrEqual(2000);
+    expect(DIAG_WORKER_TIMEOUT_MS).toBeLessThanOrEqual(10000);
+  });
+
+  it('Worker 대기 요청(nextPending): 새 요청이 옛 대기 요청을 밀어냄·취소는 같은 id 만·예열은 그대로', () => {
+    const R = (id: number): DiagRequest => ({ type: 'diag', id, levelId: 'main', plan: { levelId: 'main', entries: [] }, reports: [], failures: [] });
+    const C = (id: number): DiagWorkerIn => ({ type: 'cancel', id });
+    let next: DiagRequest | null = null;
+    next = nextPending(next, R(1));
+    expect(next?.id).toBe(1);
+    next = nextPending(next, C(2)); // 다른 id 취소 — 그대로
+    expect(next?.id).toBe(1);
+    next = nextPending(next, R(2)); // 옛 요청 1(아직 시작 전)은 버려짐
+    expect(next?.id).toBe(2);
+    next = nextPending(next, { type: 'warm', levelId: 'main' });
+    expect(next?.id).toBe(2);
+    next = nextPending(next, C(2));
+    expect(next).toBeNull();
+    expect(nextPending(null, C(5))).toBeNull();
+  });
+
+  /** play.ts 동기 경로와 같은 입력: 판정 보고서 1..실패 박, Session.recomputeStruct 와 같은 구조 시뮬레이션·계획 점검 */
+  const syncLines = (levelId: string, plan: Plan, fs: ReturnType<typeof simulate>['outcome']['failures'], reports: ReturnType<typeof simulate>['reports']) => {
+    const L = getLevel(levelId);
+    const struct = simulate(L, plan, { judge: false });
+    const issues = planIssues(L, plan);
+    return fs.map((f) => diagnoseFailure(L, f, { reports, struct, plan, issues }));
+  };
+  const str = (ls: DiagLine[][]) => ls.map((x) => x.map((l) => `${l.kind}|${l.beat}|${l.actorId}|${l.text}`).join('\n')).join('\n--\n');
+
+  it('computeDiag(Worker 가 하는 계산) = 주 스레드 동기 계산: 늦은 막내(실패 1)·case174(같은 박 실패 2, 패널 순서)·뒤 항목만 보낸 경우', () => {
+    const cases: Array<{ id: string; plan: Plan }> = [
+      { id: 'main-late-maknae', plan: SOLUTIONS.find((x) => x.id === 'main-late-maknae')!.plan },
+      { id: 'case174', plan: blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items) },
+    ];
+    for (const c of cases) {
+      const L = getLevel(c.plan.levelId);
+      const full = simulate(L, c.plan);
+      const F = full.outcome.failures[0]!.beat;
+      const fs = full.outcome.failures.filter((f) => f.beat === F);
+      const reports = full.reports.slice(0, F);
+      // 구조화 복제를 거친 입력(postMessage 와 같음)
+      const req: DiagRequest = structuredClone({ type: 'diag' as const, id: 1, levelId: L.id, plan: c.plan, reports, failures: fs });
+      const res = computeDiag(req);
+      expect(res.ok, c.id).toBe(true);
+      expect(res.id).toBe(1);
+      expect(str(res.lines!), c.id).toBe(str(syncLines(L.id, c.plan, fs, reports)));
+      expect(res.lines!.some((ls) => ls.length > 0), c.id).toBe(true);
+      // 대기 자리가 뒤 항목뿐(앞 항목은 캐시 적중)이어도 같은 줄 — diagnoseFailure 가 앞선 실패를 같은 예산 순서로 먼저 진단
+      if (fs.length > 1) {
+        const tail = computeDiag({ ...req, id: 2, failures: fs.slice(1) });
+        expect(str(tail.lines!), c.id + ' 뒤 항목만').toBe(str(syncLines(L.id, c.plan, fs.slice(1), reports)));
+      }
+      // 예산 덮어쓰기(검수 훅) = diagnoseFailure 의 budget 선택과 같음
+      const b96 = computeDiag({ ...req, id: 3, budget: 96 });
+      const want96 = fs.map((f) =>
+        diagnoseFailure(L, f, { reports, struct: simulate(L, c.plan, { judge: false }), plan: c.plan, issues: planIssues(L, c.plan) }, { budget: 96 }),
+      );
+      expect(str(b96.lines!), c.id + ' 예산 96').toBe(str(want96));
+    }
+  });
+
+  it('computeDiag: 알 수 없는 레벨이면 ok:false(주 스레드가 동기 계산으로 물러섬), 같은 id 를 돌려줌', () => {
+    const r = computeDiag({ type: 'diag', id: 9, levelId: 'no-such-level', plan: { levelId: 'no-such-level', entries: [] }, reports: [], failures: [] });
+    expect(r.ok).toBe(false);
+    expect(r.id).toBe(9);
+    expect(typeof r.error).toBe('string');
   });
 });

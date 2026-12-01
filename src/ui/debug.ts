@@ -67,7 +67,58 @@ export interface GameDebug {
     deferred: number;
     canceled: number;
     lastKey: string;
+    /** (11단계 K1) 마지막 패널 줄을 Worker 로 채웠나(true)·동기 경로(false)·미룬 항목 없음(null) */
+    worker: boolean | null;
+    /** (11단계 K1) 마지막 Worker 응답의 Worker 안 계산 시간(ms) */
+    workerMs: number | null;
+    /** (11단계 K1) 그중 Worker 의 구조 시뮬레이션·계획 점검 시간(ms) */
+    workerStructMs: number | null;
+    /** (11단계 K1) 요청을 보내는(구조화 복제) 주 스레드 시간(ms) */
+    postMs: number | null;
+    /** (11단계 K1) 받은 줄을 패널에 넣은 주 스레드 시간(ms) */
+    applyMs: number | null;
+    /** (11단계 K1) 주 스레드에서 diagnoseFailure 를 부른 수(Worker 경로에서는 0 그대로) */
+    syncCalls: number;
+    workerCalls: number;
+    fallbacks: number;
+    dropped: number;
   } | null;
+  /**
+   * (11단계 K1) 진단 경로·Worker 상태: route 'worker'|'sync', broken(만들기 실패·오류 뒤), disabled(이 훅으로 끔), created·errors·timeouts(누적),
+   * budget(패널 예산 덮어쓰기, null = DIAG_PANEL_BUDGET). on 을 주면 Worker 경로를 켜거나 끈다(끄면 10단계 J7 동기 경로 — 같은 줄인지 비교용).
+   */
+  diagWorker(on?: boolean): { route: 'worker' | 'sync'; broken: boolean; disabled: boolean; created: number; errors: number; timeouts: number; budget: number | null } | null;
+  /**
+   * (11단계 K1 검수) 실패 패널 줄을 넣기 전에 ms 만큼 더 기다리게 함(0 = 없음, 최대 10초) — '원인 계산 중…'이 보이는 동안의 탭·클릭·키를
+   * 사람 반응 시간(100~500ms)으로 점검하는 e2e 용. Worker·동기 경로 모두. 돌려주는 값 = 지금 값. 페이지를 새로 열면 0.
+   */
+  diagHold(ms?: number): number | null;
+  /** (11단계 K2 측정) 패널 예산 덮어쓰기 — n = 가중 진행 박(48·64·96 …), null = 기본(DIAG_PANEL_BUDGET). 진단 캐시를 비운다. 돌려주는 값 = 지금 덮어쓰기 */
+  diagBudget(n?: number | null): number | null;
+  /**
+   * (11단계 K1) 주 스레드 긴 작업(PerformanceObserver 'longtask', > 50ms) 기록 — 페이지를 연 뒤(또는 reset 뒤)부터. start·duration = performance.now 기준 ms.
+   * 관측기는 작업이 끝난 뒤 비동기로 알리므로 잴 구간이 끝나고 한두 프레임 뒤에 읽는다. 브라우저가 longtask 를 지원하지 않으면 supported=false.
+   */
+  longTasks(reset?: boolean): { supported: boolean; tasks: Array<{ start: number; duration: number; name: string }> };
+}
+
+/** 주 스레드 긴 작업 기록(11단계 K1 — 검수 관측용, 화면·진단과 무관) */
+const longTaskLog: { supported: boolean; tasks: Array<{ start: number; duration: number; name: string }> } = { supported: false, tasks: [] };
+function observeLongTasks(): void {
+  try {
+    const types = (PerformanceObserver as unknown as { supportedEntryTypes?: readonly string[] }).supportedEntryTypes ?? [];
+    if (!types.includes('longtask')) return;
+    const po = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        longTaskLog.tasks.push({ start: e.startTime, duration: e.duration, name: e.name });
+        if (longTaskLog.tasks.length > 500) longTaskLog.tasks.shift();
+      }
+    });
+    po.observe({ type: 'longtask', buffered: true });
+    longTaskLog.supported = true;
+  } catch {
+    longTaskLog.supported = false;
+  }
 }
 
 function copy<T>(x: T): T {
@@ -75,6 +126,7 @@ function copy<T>(x: T): T {
 }
 
 export function installDebug(app: App): void {
+  observeLongTasks();
   const p = () => app.play;
   const api: GameDebug = {
     levelId: () => p()?.level.id ?? null,
@@ -196,7 +248,32 @@ export function installDebug(app: App): void {
       if (!ps) return null;
       const st = ps.diagStats;
       const out = { ...st };
-      if (reset) Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, shellMs: 0, fillMs: null, deferred: 0, canceled: 0 });
+      if (reset) {
+        Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, shellMs: 0, fillMs: null, deferred: 0, canceled: 0 });
+        Object.assign(st, { worker: null, workerMs: null, workerStructMs: null, postMs: null, applyMs: null, syncCalls: 0, workerCalls: 0, fallbacks: 0, dropped: 0 });
+      }
+      return out;
+    },
+    diagWorker: (on) => {
+      const ps = p();
+      if (!ps) return null;
+      if (typeof on === 'boolean') ps.setDiagWorker(on);
+      return ps.diagWorkerInfo();
+    },
+    diagHold: (ms) => {
+      const ps = p();
+      if (!ps) return null;
+      return ps.setDiagHold(ms);
+    },
+    diagBudget: (n) => {
+      const ps = p();
+      if (!ps) return null;
+      if (n !== undefined) ps.setDiagBudget(n);
+      return ps.diagWorkerInfo().budget;
+    },
+    longTasks: (reset = false) => {
+      const out = { supported: longTaskLog.supported, tasks: longTaskLog.tasks.map((t) => ({ ...t })) };
+      if (reset) longTaskLog.tasks.length = 0;
       return out;
     },
     planBeat: (n) => {

@@ -60,6 +60,28 @@
  *   바뀐 기존 단언(계약 변경): N-8 a(I-g 일반 문구 → J2 넣기 '7박에 막내가 못을 턱 바퀴에 고정하고 빨래집게에 연결(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공', 따르면 성공),
  *   N-16 R24(J4 — 첫 고칠 것이 '오차 박을 탭해 …'[19] → 계산된 지목 '17박 꼬리 회전팔 설치를 빼거나 …(같은 박(45박) 맏이 막차 놓침은 …)'[17박 보기], 원인 '부위별로 어긋남: 꼬리' →
  *   '17박 둘째: … — 이 행동을 빼면 19박(●) 꼬리 큐가 통과함'), P-9(J7 — 첫 열기는 껍데기라 기준 200 → 100, 줄 채움은 P-10).
+ * 11단계 추가(팀장 결정 K1~K7·O-46 — 10단계 완결성 검토관 topGaps 1~6): 원인·고칠 것 줄은 Web Worker(src/ui/diagWorker.ts)가 계산한다(K1).
+ *   P-10 기준을 K1(O-46)으로: 줄 채움 사례별 3회 최솟값의 최댓값 < 300ms PASS·300~500 WARN·그 이상 FAIL, 계획에 검토관 10단계 Chromium 최악 12계획(phase10 critic pwworst10.json) 가운데
+ *   가장 무거운 다섯 Q105·T1·R134·T13·R41 추가(P-9 와 같은 실행), 표본마다 diagStats().worker·syncCalls 를 함께 적음.
+ *   P-11(K1 새 항목): (a) 채우기 전(껍데기 그린 뒤 rAF 2번)·채운 뒤 '⏮ 직전 박'·'↺ 리허설 복원…'·'계속 보기' 화면 위치 차 ≤ 2px(1280×800·Pixel 7·iPad Pro 11 가로·320×640, R237·case174),
+ *   (b) __game.diagHold(600)으로 줄 넣기를 늦춘 채 껍데기 '⏮ 직전 박' 자리를 250ms 뒤 실제 탭(1280×800 은 마우스 클릭) → 대기 줄이 남은 동안 눌림·그 버튼·직전 박으로 되감기,
+ *   (c) 클릭 → 줄 채움에 주 스레드 진단 0(diagStats.syncCalls 0·worker true·workerCalls = 실패 수), 긴 작업(__game.longTasks, > 50ms)은 관측 — 같은 계획의 동기 경로
+ *   (diagWorker(false)) 긴 작업과 대조, (d) Worker 를 지운 페이지(addInitScript)에서 동기 폴백으로 같은 줄(worker false).
+ *   N-21(K3·K4): Q8 첫 고칠 것 '1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기 … (같은 박(35박) 둘째 막차 놓침의 처방이 바뀔 수 있음 — …)'[1박 보기](10단계 '4박 꼬리 회전팔 설치를 빼'
+ *   없음) — 따르면 둘째 꼬리 장치가 남고 둘째 패널 '11박 꼬리 못 연결을 12박으로 옮기기 …'[12박 보기], 그것도 따르면 성공(10단계 빼기 + 같은 처방은 19박 꼬리 교대 실패 = 막다른 길);
+ *   Q53 '2박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기 …'[2박 보기](retune '…7박에 막내가 날개 바퀴 ‘가동’' 없음) — 따르면 맏이 패널 '1박에 맏이가 날개 회전팔을 …'[1박], 따르면 성공
+ *   (10단계 retune + 맏이 실수 되돌림은 39박 날개 교대 실패).
+ *   N-22(K5·K6·K7): R57 래치 자리 뺏김 '9박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 …(래치로 바꾸면 …)'[9박 보기] → 래치로 바꾸면 인사 성공, (s) 퇴장 이동 S7(당기기)·S9(넣기)·
+ *   S2(경로 바꾸기)·S0(리허설 1 미루기) '…— 그러면 N박 탑승(다시 계산해 확인)'[이동 박 보기]·'더 일찍 교대하고' 없음 → 따르면 그 박에 탑승, K7 X10 꼬리 '(그러면 18박 둘째 큰 우산 옮기기가
+ *   거부됨)' → 따르면 실제로 그 행동이 거부됨, O-47(리허설 1 + 6박 집게 옮기기) '6박 빨래집게 옮기기를 빼기'(10단계 우회 '1박 … 7박으로 옮기기'는 6박 BAD_SHIFT 부작용).
+ *   바뀐 기존 단언(계약 변경 K3): N-16·N-19 R24 첫 고칠 것 꼬리 '(같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)' → '(같은 박(45박) 맏이 막차 놓침의 처방이 바뀔 수 있음 —
+ *   고친 뒤 다시 진행해 확인)', N-20 R80 '(같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 … — 따로 고침)' → '…실패의 처방이 바뀔 수 있음 — …)'(예산 48 에서 동반 처방을 함께 확인하지 못함 — 단정 없는 단서),
+ *   P-10 기준 200/300 → 300/500. E2E_BASE 환경 변수로 이미 떠 있는 다른 서버(대조 빌드)를 볼 수 있다(그때는 빌드·서버를 띄우지 않음).
+ * 11단계 보완 추가(처방 따라하기 막는 결함 R185 — K7 의 짝 K7′ newlyAccepted):
+ *   N-23: R185(해법 B + 24박 맏이 날개 부채 3레일·3열로 옮기기 + 33박 맏이 큰 우산 3레일·3열 설치) 첫 고칠 것 '…24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인)
+ *   (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 퇴장 뒤 부위 큐 실패(턱)로 다시 멈춤 — …)'[24박 보기] — 따르면 31박 교대 성공·33박 설치 받아들여짐(원래
+ *   CELL_HAS_DEVICE)·인사 1회 → 0회·첫 실패 36박 턱(예고대로), 그 패널(R185@2) '…33박 큰 우산 설치를 빼거나 …'[33박 보기], 따르면 성공(인사 1회); T14 꼬리 '(그러면 41박 맏이 큰 우산
+ *   설치가 새로 받아들여짐)' → 따르면 41박 설치가 실제로 받아들여짐(원래 NO_TOOL); 대조 Q29 '1박에 막내가 턱 부채를 …(그 박 빈 칸에 넣기)' — 3박 연결이 살아나지만(목표 8박 이하 = 수단) 꼬리 없음.
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
@@ -72,7 +94,8 @@
  *                  8단계: N-11·N-12 는 hold, N-8e·N-14 는 bound, N-13 은 reh2, I-3i 는 keys·a11y 에 들고, blame = 7단계 넷 + N-11·N-12·N-8e·N-13·N-14.
  *                  9단계: N-15 는 bound, N-16 은 hold, P-9 는 fail 에 들고, blame 에 N-15·N-16 을 더하고, 새 묶음 lat = P-9 만.
  *                  9단계 보완: N-17 은 bound·blame.
- *                  10단계: N-18 은 bound·blame, N-19 는 hold·blame, N-20 은 bound·blame, P-10·I-3j 는 fail·lat(P-9 와 같은 실행), I-3j 는 a11y 에도)
+ *                  10단계: N-18 은 bound·blame, N-19 는 hold·blame, N-20 은 bound·blame, P-10·I-3j 는 fail·lat(P-9 와 같은 실행), I-3j 는 a11y 에도.
+ *                  11단계: P-11 은 fail·lat(P-9·P-10 다음), N-21 은 bound·blame, N-22 는 hold·blame. 11단계 보완: N-23 은 bound·blame)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -95,7 +118,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const QA_DIR = path.join(ROOT, 'docs', 'qa');
 const TMP_DIR = path.join(QA_DIR, 'tmp');
 const PORT = 4173;
-const BASE = `http://localhost:${PORT}/`;
+// 11단계: E2E_BASE 가 있으면 이미 떠 있는 그 서버만 본다(대조 빌드 확인용 — 빌드·서버를 띄우지 않음)
+const EXT_BASE = process.env.E2E_BASE || null;
+const BASE = EXT_BASE ?? `http://localhost:${PORT}/`;
 const SHOT_LIMIT = 500 * 1000; // 500KB(10진) — 장당 한도
 
 const argv = process.argv.slice(2);
@@ -175,6 +200,7 @@ async function ensureServer() {
     serverNote = `이미 떠 있는 ${BASE} 재사용(빌드 생략)`;
     return;
   }
+  if (EXT_BASE) throw new Error(`E2E_BASE ${EXT_BASE} 가 응답하지 않음(서버를 먼저 띄울 것)`);
   const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   if (!NO_BUILD) {
     process.stdout.write('· vite build … ');
@@ -2331,6 +2357,10 @@ async function scenarioRelink() {
  *  (scratchpad phase9/critic/pwplans9.json) 가운데 진단이 가장 무거운 넷 R237(B + 8박 둘째 꼬리 회전팔 1레일·4열 + 12박 맏이 날개 부채 1레일·2열로 옮기기 + 42박 둘째 꼬리 4·3 → 33박 의심)·
  *  R145(B + 8·14박 둘째 꼬리 부채 옮기기 1레일·5열·3레일·4열 + 16박 맏이 턱 4·2 → 31박 의심)·Y22(B 의 2박 둘째 꼬리 4·1 + 4박 꼬리 부채 1레일·5열 → 29박 의심)·
  *  M-main-81024(B 의 2박 둘째 꼬리 4·1 + 9박 맏이 인사 래치를 턱 바퀴에 → 32박 의심).
+ *  + 11단계(K1·O-46): 10단계 검토관 Chromium 최악 12계획(scratchpad phase10/critic/pwworst10.json) 가운데 11단계 Worker 줄 채움이 가장 무거운 다섯(UI 흐름 담당 lat-table.md —
+ *  R237·M-main-81024 는 위와 같은 계획) Q105(쉬며 걷기 − 8박 둘째 가동 + 9박 가동 + 5박 맏이 날개 4·3 → 35박 의심 + 막차 놓침)·T1(쉬며 걷기 + 13박 맏이 날개 4·2 + 20박 큰 우산 3레일·1열 +
+ *  24박 둘째 꼬리 부채 1레일·3열 → 41박 의심)·R134(날개 펄럭 해법의 6박 둘째 꼬리 못을 턱 바퀴·머리 경첩에 → 31박 의심)·T13(곧바로 달리기 + 24박 맏이 날개 부채 1레일·3열 +
+ *  25박 집게 2레일·2열로 + 28박 큰 우산 3레일·2열 → 44박 퇴장 뒤 큐)·R41(곧바로 달리기의 4박 맏이 연결을 인사 래치 → 날개 바퀴·날개 회전팔로 → 45박 막차 놓침).
  *  재는 법: 사례·기기마다 새 문맥 3회(차가운 JIT·빈 진단 캐시) — 실패 박 바로 앞 박으로 가서 '▶ 한 박' 클릭(Pixel 7 은 탭), 페이지 안 performance.now 로
  *   클릭(캡처 단계) → 패널 DOM(MutationObserver — '패널 보임')·→ 대기 목록([aria-busy="true"]·diag-pending)이 모두 채워진 때('줄 채움')·
  *   각각 뒤 rAF 2번('그리기까지', 관측). 앱 훅 __game.diagStats() 의 shellMs·fillMs·deferred·calls·hits 를 함께 적는다.
@@ -2338,7 +2368,8 @@ async function scenarioRelink() {
  *  판정(3회 최솟값 — 같은 기계에서 다른 담당의 무거운 명령이 겹칠 수 있어 사례마다 3회의 최솟값, 그중 최댓값으로 판정; 전체 최댓값은 관측으로 함께 적음):
  *   P-9  패널 보임(첫 열기·다시 열기) < 100ms PASS · 100~200 WARN · 그 이상 FAIL. 첫 열기 calls = 그 박 실패 수, 다시 열기 calls 0·hits ≥ 1(어기면 FAIL),
  *        J7 훅이 있으면 첫 열기 미룬 항목 = 실패 수·껍데기 대기 줄 = 실패 수, 다시 열기 미룬 항목 0·대기 줄 0.
- *   P-10 줄 채움(첫 열기) < 200ms PASS · 200~300 WARN · 그 이상 FAIL. 그리기까지(채움 뒤 rAF 2번)는 관측.
+ *   P-10 줄 채움(첫 열기) < 300ms PASS · 300~500 WARN · 그 이상 FAIL(11단계 K1·O-46 — 10단계는 200/300). 그리기까지(채움 뒤 rAF 2번)는 관측.
+ *        표본마다 __game.diagStats() 의 worker(줄을 Worker 로 채웠나)·syncCalls(주 스레드 진단 수)·workerMs 를 함께 적는다(판정은 P-11 (c)).
  *   I-3j J7 껍데기·채움·취소(1280×800 case174, 실패 2개): 껍데기 = 대기 줄 2·목록 aria-busy="true" 2·초점 = 패널 자체(fail-panel) → 채운 뒤 aria-busy="true" 0·
  *        목록 aria-busy="false"·초점 = 패널 첫 버튼(첫 [N박 보기])·#sr-live 끝에 ' · 고칠 것: {첫 고칠 것}' 한 번 / 클릭과 같은 작업에서 Esc → 패널 닫힘·
  *        diagStats canceled ≥ 1·calls 0(400ms 뒤에도 0 — 낡은 채우기가 돌지 않음).
@@ -2386,6 +2417,16 @@ const lat9Cases = () => [
     plan: { sol: 'main-B', remove: [[2, 'dul'], [9, 'mat']], add: [[2, 'dul', A8.tune('tailWheel', 4, 1)], [9, 'mat', { type: 'attach', tool: 'bowLatch', source: 'jawWheel', actuator: 'headHinge' }]] },
     at: 31,
   },
+  // 11단계(K1·O-46 — 10단계 검토관 Chromium 최악 pwworst10.json 가운데 11단계 Worker 줄 채움이 가장 무거운 다섯, 저장 해법을 고친 꼴로 옮김)
+  { id: 'Q105', plan: { sol: 'main-rest-walk', remove: [[8, 'dul'], [5, 'mat']], add: [[5, 'mat', A8.tune('wingWheel', 4, 3)], [9, 'dul', A8.start('tailWheel')]] }, at: 34 },
+  { id: 'T1', plan: { sol: 'main-rest-walk', remove: [], add: [[13, 'mat', A8.tune('wingWheel', 4, 2)], [20, 'mat', A8.install('umbrella', 2, 0)], [24, 'dul', A8.install('tailFan', 0, 2)]] }, at: 40 },
+  { id: 'R134', plan: { sol: 'main-flap-wing', remove: [[6, 'dul']], add: [[6, 'dul', { type: 'attach', tool: 'tailNail', source: 'jawWheel', actuator: 'headHinge' }]] }, at: 30 },
+  {
+    id: 'T13',
+    plan: { sol: 'main-run-straight', remove: [], add: [[24, 'mat', A8.install('wingFan', 0, 2)], [25, 'mat', { type: 'shift', actuator: 'clamp', cell: { r: 1, c: 1 } }], [28, 'mat', A8.install('umbrella', 2, 1)]] },
+    at: 43,
+  },
+  { id: 'R41', plan: { sol: 'main-run-straight', remove: [[4, 'mat']], add: [[4, 'mat', { type: 'attach', tool: 'bowLatch', source: 'wingWheel', actuator: 'wingArm' }]] }, at: 44 },
 ];
 const LAT9_REPS = 3;
 /** '한 박'으로 실패 패널을 띄우며 지연을 잰다(P-9·P-10). touch = 탭, 아니면 마우스 클릭 */
@@ -2456,6 +2497,11 @@ async function openTimed(page, at, touch) {
       fillMs: st ? r1(st.fillMs) : null,
       deferred: st?.deferred ?? null,
       diagMs: st ? r1(st.ms) : null,
+      // 11단계 K1: 줄을 Worker 로 채웠나·주 스레드 진단 수·Worker 계산 시간(옛 빌드에는 없음 → null)
+      worker: st && 'worker' in st ? st.worker : null,
+      syncCalls: st && 'syncCalls' in st ? st.syncCalls : null,
+      workerCalls: st && 'workerCalls' in st ? st.workerCalls : null,
+      workerMs: st && typeof st.workerMs === 'number' ? r1(st.workerMs) : null,
       fails: p?.querySelectorAll('.fail-list > li').length ?? 0,
       lists: [...(p?.querySelectorAll('[data-testid=diag-list]') ?? [])].map((l) => l.getAttribute('aria-busy')),
       focus: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? null,
@@ -2516,7 +2562,7 @@ async function scenarioLatency9() {
   const fillJ = worstMin((r) => r.first.fill);
   const shellMax = Math.max(maxOf(okRows, (r) => r.first.ms), maxOf(okRows, (r) => r.again.ms));
   const fillMax = maxOf(okRows, (r) => r.first.fill);
-  const fillOver = okRows.filter((r) => (r.first.fill ?? Infinity) >= 200).length;
+  const fillOver = okRows.filter((r) => (r.first.fill ?? Infinity) >= 300).length;
   const paintMax = maxOf(okRows, (r) => r.first.fillPaint);
   // 진단 횟수(__game.diagStats)가 있으면: 첫 열기 calls = 그 박 실패 수, 다시 열기 calls 0(캐시). J7 훅(deferred)이 있으면 첫 열기 미룬 항목 = 실패 수·껍데기 대기 줄 = 실패 수
   const hasStats = okRows.every((r) => r.first.calls !== null);
@@ -2528,7 +2574,13 @@ async function scenarioLatency9() {
       (!hasJ7 || (r.first.deferred === r.first.fails && r.first.shell?.pending === r.first.fails && r.again.deferred === 0 && r.again.shell?.pending === 0)),
   );
   const shellVerdict = rows.some((r) => r.err) || !structOk || shellJ >= 200 ? 'FAIL' : shellJ >= 100 ? 'WARN' : 'PASS';
-  const fillVerdict = rows.some((r) => r.err) || fillJ > 300 ? 'FAIL' : fillJ >= 200 ? 'WARN' : 'PASS';
+  // 11단계 K1·O-46: < 300 PASS · 300~500 WARN · 그 이상 FAIL(10단계 200/300)
+  const fillVerdict = rows.some((r) => r.err) || fillJ >= 500 ? 'FAIL' : fillJ >= 300 ? 'WARN' : 'PASS';
+  const wkN = okRows.filter((r) => r.first.worker === true).length;
+  const syncN = okRows.filter((r) => r.first.syncCalls === 0).length;
+  const wkNote = okRows.some((r) => r.first.worker !== null)
+    ? `Worker 로 채운 표본 ${wkN}/${okRows.length}·주 스레드 진단 0(syncCalls 0) ${syncN}/${okRows.length}`
+    : '(__game.diagStats().worker 없음 — 10단계 이전 빌드: 주 스레드 진단)';
   const list = (rs, f) => rs.map(f).join('/');
   const shellStr = G.map(
     (x) =>
@@ -2539,7 +2591,8 @@ async function scenarioLatency9() {
   );
   const fillStr = G.map(
     (x) =>
-      `${x.sn} ${x.c.id}: 줄 채움 ${list(x.ok, (r) => r.first.fill)}ms(최솟값 ${minOf(x.ok, (r) => r.first.fill)})·그리기까지 ${list(x.ok, (r) => r.first.fillPaint)}ms·훅 fillMs ${list(x.ok, (r) => r.first.fillMs)}·진단 ${list(x.ok, (r) => r.first.diagMs)}ms`,
+      `${x.sn} ${x.c.id}: 줄 채움 ${list(x.ok, (r) => r.first.fill)}ms(최솟값 ${minOf(x.ok, (r) => r.first.fill)})·그리기까지 ${list(x.ok, (r) => r.first.fillPaint)}ms·훅 fillMs ${list(x.ok, (r) => r.first.fillMs)}·진단 ${list(x.ok, (r) => r.first.diagMs)}ms` +
+      `${x.ok.some((r) => r.first.worker !== null) ? `·worker ${list(x.ok, (r) => (r.first.worker ? 'Y' : 'N'))}·syncCalls ${list(x.ok, (r) => r.first.syncCalls)}·Worker 계산 ${list(x.ok, (r) => r.first.workerMs ?? '-')}ms` : ''}`,
   );
   // 관측(판정 밖): 패널이 떠 있을 때 세 패널 보이는 비율 — 기기마다 첫 열기 중 최솟값(J8 — 1280×800 타임라인 67% 는 팀장 결정 O-36 으로 유지)
   const pvNote = specs
@@ -2553,7 +2606,7 @@ async function scenarioLatency9() {
     .join(', ');
   record(
     'P-9',
-    "(9단계 H2·10단계 J7) 실패 패널 보임 지연: 검토관 최악 case117·case174·worst-main-A-7·R211 + 9단계 Chromium 최악 R237·R145·Y22·M-main-81024 — '한 박' 클릭 → 패널 DOM(껍데기) 사례별 3회 최솟값 < 100ms(100~200 WARN, 그 이상 FAIL), 첫 열기 미룬 항목·대기 줄 = 실패 수, 다시 열기(캐시: calls 0·대기 줄 0)",
+    "(9단계 H2·10단계 J7) 실패 패널 보임 지연: 검토관 최악 case117·case174·worst-main-A-7·R211 + 9단계 Chromium 최악 R237·R145·Y22·M-main-81024 + 10단계 Chromium 최악 Q105·T1·R134·T13·R41 — '한 박' 클릭 → 패널 DOM(껍데기) 사례별 3회 최솟값 < 100ms(100~200 WARN, 그 이상 FAIL), 첫 열기 미룬 항목·대기 줄 = 실패 수, 다시 열기(캐시: calls 0·대기 줄 0)",
     specs.map(envLabel).join(' / '),
     shellVerdict,
     `${shellStr.join(' / ')}; 판정값(사례별 최솟값의 최댓값) ${shellJ}ms·전체 최댓값 ${shellMax}ms${structOk ? '' : ' — 진단 횟수·미룬 항목 불일치 ✕'}${hasStats ? '' : ' (__game.diagStats 없음 — 진단 횟수 확인 못 함)'}${hasJ7 ? '' : ' (J7 훅 deferred 없음 — 9단계 이전 빌드: 패널 = 줄까지 한 번에)'}; ` +
@@ -2561,10 +2614,10 @@ async function scenarioLatency9() {
   );
   record(
     'P-10',
-    "(10단계 J7) 실패 패널 줄 채움 지연: P-9 와 같은 8계획 × 2기기 × 새 문맥 3회 — '한 박' 클릭 → 원인·고칠 것 줄이 모두 채워진 때(대기 목록 없음) 사례별 3회 최솟값 < 200ms(200~300 WARN, 그 이상 FAIL), 그리기까지(채움 뒤 rAF 2번)는 관측",
+    "(10단계 J7·11단계 K1 O-46) 실패 패널 줄 채움 지연: P-9 와 같은 13계획(검토관 10단계 최악 다섯 Q105·T1·R134·T13·R41 포함) × 2기기 × 새 문맥 3회 — '한 박' 클릭 → 원인·고칠 것 줄이 모두 채워진 때(대기 목록 없음) 사례별 3회 최솟값 < 300ms(300~500 WARN, 그 이상 FAIL), 그리기까지(채움 뒤 rAF 2번)·표본마다 worker·syncCalls 는 관측",
     specs.map(envLabel).join(' / '),
     fillVerdict,
-    `${fillStr.join(' / ')}; 판정값(사례별 최솟값의 최댓값) ${fillJ}ms·전체 최댓값 ${fillMax}ms(200ms 이상 ${fillOver}/${okRows.length} 표본)·그리기까지 전체 최댓값 ${paintMax}ms(관측)`,
+    `${fillStr.join(' / ')}; 판정값(사례별 최솟값의 최댓값) ${fillJ}ms·전체 최댓값 ${fillMax}ms(300ms 이상 ${fillOver}/${okRows.length} 표본)·그리기까지 전체 최댓값 ${paintMax}ms(관측); ${wkNote}`,
   );
   await scenarioJ7Shell();
 }
@@ -2636,6 +2689,351 @@ async function scenarioJ7Shell() {
   } finally {
     await closePage(ctx, page);
   }
+}
+
+/**
+ * P-11 (11단계 K1 — 팀장 결정 O-46, 10단계 검토관 topGap 3) 진단 Web Worker·패널 버튼 위치 고정 — 1280×800(마우스)·Pixel 7·iPad Pro 11 가로·320×640(터치),
+ *  계획 R237(33박 의심 하나)·case174(45박 의심 + 막차 놓침 둘) — lat9Cases 와 같은 항목. 기기·계획마다 새 문맥 하나에서 차례로:
+ *  (c) 자연 열기(줄 넣기 늦춤 없음): '한 박' 클릭 → 줄 채움. __game.diagStats() worker = true·syncCalls = 0(주 스레드에서 diagnoseFailure 를 부르지 않음)·
+ *      workerCalls = 실패 수, __game.longTasks()(PerformanceObserver longtask > 50ms)에서 클릭 → 채움 구간의 긴 작업은 관측(무대 그리기 프레임 — 진단이 아님의 근거는 syncCalls 0).
+ *  (a) 진단 캐시를 비우고(__game.diagBudget(null)) 줄 넣기를 500ms 늦춘 채(__game.diagHold(500)) 다시 '한 박': 껍데기를 그린 뒤(패널 DOM 다음 rAF 2번 — 대기 줄 > 0) '⏮ 직전 박'·
+ *      '↺ 리허설 복원…'·'계속 보기'의 화면 사각형과 채운 뒤(rAF 2번) 사각형의 x·y 차 ≤ 2px, 껍데기에서 세 버튼이 화면 안·가운데 점이 그 버튼(덮이지 않음).
+ *  (b) 다시 캐시를 비우고 diagHold(600): '한 박' → 껍데기 그린 뒤 '⏮ 직전 박' 가운데를 250ms 뒤 실제 탭(1280 은 마우스 클릭) → 눌린 버튼 = btn-fail-rewind 하나·
+ *      누를 때 대기 줄 > 0(채우는 중)·직전 박으로 되감김(박 = 실패 박 − 1)·패널 닫힘.
+ *  (c') 동기 경로 대조(관측·같은 줄): __game.diagWorker(false)·캐시 비움 → 같은 '한 박'의 syncCalls·긴 작업(진단이 든 주 스레드 긴 작업이 보이는지)·줄이 (c)와 같은지.
+ *  (d) 폴백(1280×800): Worker 를 지운 페이지(addInitScript — window.Worker 없음)에서 같은 두 계획 → 동기 경로(worker false·route sync)로 (c)와 같은 줄.
+ *  스크린샷 69(320×640 R237 껍데기 — diagHold 3000)·70(같은 패널 채운 뒤 — 버튼 자리 그대로).
+ *  판정: 모든 기기·계획에서 (a)·(b)·(c) 와 (c') 같은 줄, 1280 의 (d) 가 맞으면 PASS(하나라도 어기거나 훅이 없으면 FAIL — 10단계 빌드는 diagHold·worker 가 없어 FAIL).
+ */
+const K1_320 = { name: '320×640', custom: { viewport: { width: 320, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } };
+const K1_IPAD = { name: 'iPad Pro 11 가로', device: 'iPad Pro 11 landscape' };
+const K1_BTNS = [
+  ['rewind', 'btn-fail-rewind'],
+  ['restore', 'btn-fail-restore'],
+  ['cont', 'btn-fail-continue'],
+];
+/** 페이지 안 계측: 클릭·패널·채움 시각, 껍데기 그린 뒤·채운 뒤 버튼 사각형, 눌린 버튼(채우는 중 탭) */
+const K1_INSTR = (btns) => {
+  const q = (window.__k1 = { click: null, panel: null, fill: null, posPaint: null, pos1: null, busyAtPaint: null, fillBeforePaint: null, filledPaint: false, press: [] });
+  const busy = () => {
+    const p = document.querySelector('[data-testid=fail-panel]');
+    return p ? p.querySelectorAll('[aria-busy="true"]').length : null;
+  };
+  const rect = (p) => {
+    const o = {};
+    for (const [k, t] of btns) {
+      const e = p.querySelector(`[data-testid=${t}]`);
+      if (!e) {
+        o[k] = null;
+        continue;
+      }
+      const b = e.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      o[k] = {
+        x: Math.round(b.x * 10) / 10,
+        y: Math.round(b.y * 10) / 10,
+        w: Math.round(b.width),
+        h: Math.round(b.height),
+        cx: b.x + b.width / 2,
+        cy: b.y + b.height / 2,
+        vis: b.top >= 0 && b.bottom <= innerHeight + 0.5 && b.left >= 0 && b.right <= innerWidth + 0.5,
+        hit: !!top && (top === e || e.contains(top)),
+      };
+    }
+    return o;
+  };
+  document.addEventListener('pointerdown', () => q.click === null && (q.click = performance.now()), { capture: true, once: true });
+  document.addEventListener('click', () => q.click === null && (q.click = performance.now()), { capture: true, once: true });
+  document.addEventListener(
+    'click',
+    (e) => {
+      const b = e.target?.closest?.('button');
+      q.press.push({ t: performance.now(), id: b?.getAttribute('data-testid') ?? e.target?.tagName ?? '?', busy: busy() });
+    },
+    true,
+  );
+  const mo = new MutationObserver(() => {
+    const p = document.querySelector('[data-testid=fail-panel]');
+    if (!p) return;
+    if (q.panel === null) {
+      q.panel = performance.now();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const pp = document.querySelector('[data-testid=fail-panel]');
+          if (!pp) return;
+          q.posPaint = rect(pp);
+          q.busyAtPaint = busy();
+          q.fillBeforePaint = q.fill !== null;
+        }),
+      );
+    }
+    if (q.fill === null && !p.querySelector('[aria-busy="true"]') && !p.querySelector('[data-testid=diag-pending]')) {
+      q.fill = performance.now();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const pp = document.querySelector('[data-testid=fail-panel]');
+          q.pos1 = pp ? rect(pp) : null;
+          q.filledPaint = true;
+        }),
+      );
+      mo.disconnect();
+    }
+  });
+  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-busy'] });
+};
+/** 페이지 안: 패널 줄(종류|버튼|글) — 경로 비교용 */
+const K1_LINES = () =>
+  [...(document.querySelector('[data-testid=fail-panel]')?.querySelectorAll('.diag') ?? [])].map(
+    (d) => `${d.classList.contains('cause') ? '원인' : '고칠 것'}|${d.querySelector('[data-testid^=diag-go-]')?.getAttribute('data-testid') ?? '-'}|${d.querySelector('.dtext')?.textContent?.trim() ?? ''}`,
+  );
+/** 페이지 안: 자연 열기 뒤 읽기(진단 경로·긴 작업·줄) */
+const K1_READ = () => {
+  const q = window.__k1;
+  const st = window.__game.diagStats();
+  const lt = typeof window.__game.longTasks === 'function' ? window.__game.longTasks() : null;
+  const p = document.querySelector('[data-testid=fail-panel]');
+  const win = lt ? lt.tasks.filter((t) => t.start + t.duration >= q.click - 1 && t.start <= (q.fill ?? q.click) + 1) : null;
+  return {
+    fill: q.fill !== null && q.click !== null ? Math.round((q.fill - q.click) * 10) / 10 : null,
+    worker: 'worker' in st ? st.worker : null,
+    syncCalls: 'syncCalls' in st ? st.syncCalls : null,
+    workerCalls: 'workerCalls' in st ? st.workerCalls : null,
+    calls: st.calls,
+    workerMs: typeof st.workerMs === 'number' ? Math.round(st.workerMs) : null,
+    diagMs: typeof st.ms === 'number' ? Math.round(st.ms) : null,
+    ltSupported: lt ? lt.supported : null,
+    long: win ? win.map((t) => [Math.round(t.start - q.click), Math.round(t.duration)]) : null,
+    fails: p?.querySelectorAll('.fail-list > li').length ?? 0,
+    route: typeof window.__game.diagWorker === 'function' ? window.__game.diagWorker()?.route ?? null : null,
+  };
+};
+async function scenarioK1() {
+  console.log('\n[P-11] 진단 Worker·패널 버튼 위치 고정·채우는 중 탭·긴 작업·폴백(11단계 K1) — 1280×800 · Pixel 7 · iPad Pro 11 가로 · 320×640');
+  const specs = [KBD_SPECS[0], PIXEL7, K1_IPAD, K1_320];
+  const cases = lat9Cases().filter((c) => c.id === 'R237' || c.id === 'case174');
+  const sn = (spec) => spec.name ?? spec.device;
+  const setPlanK = (page, c) => (c.plan.sol === 'main-A' ? editA(page, c.plan.remove, c.plan.add) : editSol(page, c.plan.sol, c.plan.remove, c.plan.add));
+  const gotoAt = async (page, at) => {
+    await g(
+      page,
+      (at) => {
+        window.__game.select(null);
+        window.__game.goto(at);
+      },
+      at,
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle(page);
+  };
+  const step = (page, touch) => (touch ? page.tap('[data-testid=btn-step]') : page.click('[data-testid=btn-step]'));
+  const shiftOf = (a, b) => {
+    if (!a || !b) return Infinity;
+    let m = 0;
+    for (const [k] of K1_BTNS) {
+      if (!a[k] || !b[k]) return Infinity;
+      m = Math.max(m, Math.abs(a[k].x - b[k].x), Math.abs(a[k].y - b[k].y));
+    }
+    return Math.round(m * 10) / 10;
+  };
+  const rows = [];
+  for (const spec of specs) {
+    const touch = !!ctxOptions(spec).hasTouch;
+    for (const c of cases) {
+      const { ctx, page } = await openPage(spec, `k1-${sn(spec)}-${c.id}`);
+      const r = { spec: sn(spec), id: c.id, at: c.at, errs: [] };
+      let stage = '준비';
+      try {
+        await fresh(page);
+        await g(page, () => window.__game.load('main'));
+        await settle(page);
+        const info = await setPlanK(page, c);
+        if (!info.ok) throw new Error('setPlan 실패');
+        // (c) 자연 열기
+        stage = '(c) 자연 열기';
+        await gotoAt(page, c.at);
+        await g(page, () => {
+          window.__game.diagHold?.(0);
+          window.__game.longTasks?.(true);
+          window.__game.diagStats(true);
+        });
+        await g(page, K1_INSTR, K1_BTNS);
+        await step(page, touch);
+        await waitGame(page, () => window.__k1.filledPaint === true, null, 15000);
+        await sleep(250); // 긴 작업 관측기는 작업이 끝난 뒤 알림
+        r.nat = await g(page, K1_READ);
+        r.nat.lines = await g(page, K1_LINES);
+        await closePanel(page);
+        // (a) 버튼 위치 — 줄 넣기 500ms 늦춤
+        stage = '(a) 버튼 위치';
+        await gotoAt(page, c.at);
+        r.hooks = await g(page, () => ({ hold: typeof window.__game.diagHold === 'function', budget: typeof window.__game.diagBudget === 'function', worker: typeof window.__game.diagWorker === 'function', lt: typeof window.__game.longTasks === 'function' }));
+        await g(page, () => {
+          window.__game.diagBudget?.(null);
+          window.__game.diagHold?.(500);
+          window.__game.diagStats(true);
+        });
+        await g(page, K1_INSTR, K1_BTNS);
+        await step(page, touch);
+        await waitGame(page, () => window.__k1.filledPaint === true, null, 15000);
+        r.pos = await g(page, () => ({ posPaint: window.__k1.posPaint, pos1: window.__k1.pos1, busyAtPaint: window.__k1.busyAtPaint, fillBeforePaint: window.__k1.fillBeforePaint }));
+        r.shift = shiftOf(r.pos.posPaint, r.pos.pos1);
+        await closePanel(page);
+        // 스크린샷(320×640 R237 만): 껍데기·채운 뒤
+        if (spec === K1_320 && c.id === 'R237' && r.hooks.hold) {
+          stage = '스크린샷';
+          await gotoAt(page, c.at);
+          await g(page, () => {
+            window.__game.diagBudget(null);
+            window.__game.diagHold(3000);
+          });
+          await step(page, touch);
+          await page._wfs('[data-testid=fail-panel]', { timeout: 10000 });
+          await sleep(300);
+          const pend = await g(page, () => document.querySelectorAll('[data-testid=fail-panel] [data-testid=diag-pending]').length);
+          if (pend > 0)
+            await shot(page, '69-P11-껍데기-원인계산중-버튼자리-R237-320x640', "(11단계 K1, 320×640) R237 33박 실패 패널 껍데기 — '원인 계산 중…' 대기 줄(진단은 Web Worker) 아래 '⏮ 직전 박'·'↺ 리허설 복원…'·'계속 보기'가 패널 아래 끝에 붙어 한 줄 — 줄 넣기를 3초 늦춘(__game.diagHold) 화면");
+          await waitFill(page, 10000);
+          await shot(page, '70-P11-채운뒤-버튼자리그대로-R237-320x640', '(11단계 K1, 320×640) 같은 패널 채운 뒤 — 원인·고칠 것 줄이 위로 자라고(패널 아래 끝 고정) 버튼 줄은 껍데기 때와 같은 자리');
+          await closePanel(page);
+        }
+        // (b) 채우는 중 '⏮ 직전 박' 실제 탭
+        stage = '(b) 채우는 중 탭';
+        await gotoAt(page, c.at);
+        await g(page, () => {
+          window.__game.diagBudget?.(null);
+          window.__game.diagHold?.(600);
+          window.__game.diagStats(true);
+        });
+        await g(page, K1_INSTR, K1_BTNS);
+        await step(page, touch);
+        await waitGame(page, () => window.__k1.posPaint !== null, null, 10000);
+        const at0 = await g(page, () => ({ p: window.__k1.posPaint?.rewind ?? null, busy: window.__k1.busyAtPaint }));
+        await sleep(250);
+        if (at0.p) {
+          if (touch) await page.touchscreen.tap(at0.p.cx, at0.p.cy);
+          else await page.mouse.click(at0.p.cx, at0.p.cy);
+        }
+        await sleep(900);
+        r.tap = await g(page, () => ({
+          press: window.__k1.press.filter((x) => x.id !== 'btn-step'),
+          beat: window.__game.beat(),
+          panel: !!document.querySelector('[data-testid=fail-panel]'),
+          canceled: window.__game.diagStats().canceled,
+        }));
+        r.tap.busyAtPaint = at0.busy;
+        r.tap.where = at0.p ? [Math.round(at0.p.cx), Math.round(at0.p.cy)] : null;
+        await g(page, () => window.__game.diagHold?.(0));
+        if (await page.locator('[data-testid=fail-panel]').count()) await closePanel(page);
+        // (c') 동기 경로 대조
+        if (r.hooks.worker) {
+          stage = "(c') 동기 대조";
+          await gotoAt(page, c.at);
+          await g(page, () => {
+            window.__game.diagWorker(false);
+            window.__game.diagBudget(null);
+            window.__game.longTasks?.(true);
+            window.__game.diagStats(true);
+          });
+          await g(page, K1_INSTR, K1_BTNS);
+          await step(page, touch);
+          await waitGame(page, () => window.__k1.filledPaint === true, null, 15000);
+          await sleep(250);
+          r.sync = await g(page, K1_READ);
+          r.sync.lines = await g(page, K1_LINES);
+          await closePanel(page);
+          await g(page, () => window.__game.diagWorker(true));
+        }
+      } catch (e) {
+        r.errs.push(`[${stage}] ${String(e.message).split('\n')[0]}`);
+      } finally {
+        await closePage(ctx, page);
+      }
+      rows.push(r);
+    }
+  }
+  // (d) 폴백 — Worker 를 지운 페이지(1280×800)
+  const fb = [];
+  {
+    const spec = KBD_SPECS[0];
+    const { ctx, page } = await openPage(spec, 'k1-noworker');
+    try {
+      await ctx.addInitScript(() => {
+        try {
+          delete window.Worker;
+        } catch {
+          /* 무시 */
+        }
+        try {
+          window.Worker = undefined;
+        } catch {
+          /* 무시 */
+        }
+      });
+      await fresh(page);
+      const hasWorker = await g(page, () => typeof window.Worker);
+      await g(page, () => window.__game.load('main'));
+      await settle(page);
+      for (const c of cases) {
+        const x = { id: c.id, hasWorker };
+        try {
+          const info = await setPlanK(page, c);
+          if (!info.ok) throw new Error('setPlan 실패');
+          await gotoAt(page, c.at);
+          await g(page, () => window.__game.diagStats(true));
+          await g(page, K1_INSTR, K1_BTNS);
+          await step(page, false);
+          await waitGame(page, () => window.__k1.filledPaint === true, null, 15000);
+          Object.assign(x, await g(page, K1_READ));
+          x.lines = await g(page, K1_LINES);
+          await closePanel(page);
+        } catch (e) {
+          x.err = String(e.message).split('\n')[0];
+        }
+        fb.push(x);
+      }
+    } finally {
+      await closePage(ctx, page);
+    }
+  }
+  const same = (a, b) => !!a && !!b && a.length > 0 && JSON.stringify(a) === JSON.stringify(b);
+  for (const r of rows) {
+    r.aOk = !!r.pos && r.pos.busyAtPaint > 0 && r.pos.fillBeforePaint === false && r.shift <= 2 && K1_BTNS.every(([k]) => r.pos.posPaint?.[k]?.vis && r.pos.posPaint?.[k]?.hit);
+    r.bOk = !!r.tap && r.tap.press.length === 1 && r.tap.press[0].id === 'btn-fail-rewind' && r.tap.press[0].busy > 0 && r.tap.beat === r.at && !r.tap.panel;
+    r.cOk = !!r.nat && r.nat.worker === true && r.nat.syncCalls === 0 && r.nat.workerCalls === r.nat.fails && r.nat.fails >= 1 && r.nat.lines.length > 0 && r.nat.ltSupported === true;
+    r.sOk = !!r.sync && r.sync.worker === false && r.sync.syncCalls === r.sync.fails && same(r.sync.lines, r.nat?.lines);
+    r.ok = !r.errs.length && r.aOk && r.bOk && r.cOk && r.sOk;
+  }
+  for (const x of fb) {
+    const w = rows.find((r) => r.spec === sn(KBD_SPECS[0]) && r.id === x.id);
+    x.same = same(x.lines, w?.nat?.lines);
+    x.ok = !x.err && x.hasWorker === 'undefined' && x.worker === false && x.route === 'sync' && x.syncCalls === x.fails && x.same;
+  }
+  const lng = (l) => (l ? (l.length ? l.map(([s, d]) => `${d}ms@${s}`).join(',') : '없음') : '훅 없음');
+  const posStr = (r) =>
+    r.pos
+      ? K1_BTNS.map(([k]) => {
+          const a = r.pos.posPaint?.[k];
+          const b = r.pos.pos1?.[k];
+          return `${k} ${a ? `(${Math.round(a.x)},${Math.round(a.y)})${a.vis && a.hit ? '' : '(가림·밖 ✕)'}` : '없음'}→${b ? `(${Math.round(b.x)},${Math.round(b.y)})` : '없음'}`;
+        }).join(' ')
+      : '-';
+  const str = (r) =>
+    `${r.spec} ${r.id}(${r.at + 1}박): (a) 버튼 이동 최대 ${r.shift === Infinity ? '측정 못 함' : `${r.shift}px`}(껍데기 그린 뒤 대기 줄 ${r.pos?.busyAtPaint ?? '-'}${r.pos?.fillBeforePaint ? '·그리기 전에 이미 채움 ✕' : ''}) [${posStr(r)}]${r.aOk ? '' : ' ✕'}; ` +
+    `(b) 250ms 뒤 '⏮ 직전 박' 자리 ${r.tap?.where ? `(${r.tap.where.join(',')})` : '없음'} ${KBD_SPECS[0].name === r.spec ? '클릭' : '탭'} → 눌림 ${r.tap?.press.map((x) => `${x.id}(대기 줄 ${x.busy})`).join(' ') || '없음'}·박 ${r.tap?.beat ?? '-'}·패널 ${r.tap?.panel ? '남음' : '닫힘'}${r.bOk ? '' : ' ✕'}; ` +
+    `(c) worker ${r.nat?.worker ?? '-'}·syncCalls ${r.nat?.syncCalls ?? '-'}·workerCalls ${r.nat?.workerCalls ?? '-'}/${r.nat?.fails ?? '-'}·줄 채움 ${r.nat?.fill ?? '-'}ms·Worker 계산 ${r.nat?.workerMs ?? '-'}ms·클릭→채움 긴 작업 [${lng(r.nat?.long)}]${r.cOk ? '' : ' ✕'}; ` +
+    `(c') 동기 대조 syncCalls ${r.sync?.syncCalls ?? '-'}·진단 ${r.sync?.diagMs ?? '-'}ms·긴 작업 [${lng(r.sync?.long)}]·같은 줄 ${same(r.sync?.lines, r.nat?.lines) ? '예' : '아니오'}${r.sOk ? '' : ' ✕'}` +
+    `${r.errs.length ? ` · 예외 ${r.errs.join(' | ')}` : ''}`;
+  const fbStr = fb
+    .map((x) => `${x.id}: window.Worker ${x.hasWorker}·route ${x.route ?? '-'}·worker ${x.worker ?? '-'}·syncCalls ${x.syncCalls ?? '-'}/${x.fails ?? '-'}·Worker 경로와 같은 줄 ${x.same ? '예' : '아니오'}${x.err ? ` 예외 ${x.err}` : ''}${x.ok ? '' : ' ✕'}`)
+    .join(' / ');
+  const ok = rows.length === specs.length * cases.length && rows.every((r) => r.ok) && fb.length === cases.length && fb.every((x) => x.ok);
+  record(
+    'P-11',
+    "(11단계 K1 — 팀장 결정 O-46) 진단 Web Worker·버튼 위치 고정: R237·case174 × 1280×800·Pixel 7·iPad Pro 11 가로·320×640 — (a) 껍데기 그린 뒤(대기 줄 > 0)와 채운 뒤 '⏮ 직전 박'·'↺ 리허설 복원…'·'계속 보기' 위치 차 ≤ 2px·껍데기에서 화면 안·가려지지 않음, (b) 줄 넣기를 늦춘 채(diagHold 600) 250ms 뒤 '⏮ 직전 박' 실제 탭(1280 클릭) → 채우는 중 그 버튼이 눌려 직전 박으로 되감김, (c) 클릭 → 줄 채움에 주 스레드 진단 0(worker true·syncCalls 0·workerCalls = 실패 수, 긴 작업은 관측), (c') 동기 경로(diagWorker(false))와 같은 줄, (d) Worker 를 지운 페이지 → 동기 폴백으로 같은 줄(1280×800)",
+    specs.map(envLabel).join(' / '),
+    ok ? 'PASS' : 'FAIL',
+    `${rows.map(str).join(' / ')}; (d) 폴백(1280×800, Worker 없음): ${fbStr}`,
+  );
 }
 
 /**
@@ -2765,6 +3163,12 @@ const outcomeUpto = (page, upto) =>
         first: f0 ? `${f0.beat}박 ${f0.reason}${f0.roleId ? ` ${f0.roleId}` : ''}` : '-',
         failsUpto: fails,
         suspAt: window.__game.report(upto)?.suspicionAfter ?? null,
+        // 11단계 K6: 배우별 퇴장 박·탑승
+        exitBeats: o.exitBeats,
+        boarded: o.boarded,
+        // 11단계 보완 K7′: 인사 횟수(R185 — 처방이 살린 장치 행동이 인사를 가림)
+        bowCount: o.bowCount,
+        earlyBows: o.earlyBows,
       };
     },
     upto,
@@ -2832,6 +3236,8 @@ const HO9 = (holder, part) => `${holder}: ${part} 필수 박(●)에 ‘교대�
 const GENERAL_HO = /장치 자리를 확인 — 목표 윤곽과 겹치게|장치 레일/;
 const INTRUDER_HEAD = (part) => `${part} 창에 다른 장치 그림자가 들면 ${part} 큐가 어긋남 — `;
 const RESIDUAL = (r, part) => ` (이것만 고치면 ${r}박(●) ${part} 큐에서 다시 어긋남 — 고친 뒤 다시 진행해 확인)`;
+/** 11단계 K3 동반 꼬리 단서(diagnose.ts coChangeText) — 동반 실패의 원래 처방이 이 편집과 함께 성립하는지 예산 안에서 확인하지 못하거나 무너지면 */
+const K3_CAVEAT = (F, what) => ` (같은 박(${F}박) ${what}의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)`;
 
 /**
  * N-11·N-12·N-8e·N-13 (8단계 G1~G6 — 7단계 완결성 검토관 결함, 팀장 결정) — Pixel 7.
@@ -3224,7 +3630,7 @@ async function scenarioBlame8(items) {
       // 10단계 J4(같은 박 동반 실패) 계약 변경: 첫 항목이 (3) 일반 갈래('오차 박을 탭해 …'[19]) → 계산된 꼬리 지목(17박 설치 빼기 — 빼면 45박 실패는 맏이 막차 놓침
       //   = 이 패널의 다른 항목뿐, 45박 의심 100 → 44). 원인 '부위별로 어긋남: 꼬리 19박(●)부터 — …' → '17박 둘째: … — 이 행동을 빼면 19박(●) 꼬리 큐가 통과함'.
       //   J6: 둘째 항목(막차 놓침)에 꼬리 '다른 부위도/부위별로' 줄 없음 — 원인 박 순서 끝의 17 이 빠짐. (3) 갈래 '부위별로 어긋남:'은 R155 가 맡는다.
-      lead: { go: 17, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)` },
+      lead: { go: 17, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${K3_CAVEAT(45, '맏이 막차 놓침')}` },
       more: [{ kind: 'fix', go: 12, actor: 'mat', text: '날개 장치는 필수 박(●)에만 움직이고 빈 박(○)엔 멈춰 있어야 함 — 12박 맏이가 맞춘 날개 바퀴(주기 4·위상 1)와 날개 캠 확인' }],
       causes: [{ go: 17, text: culpritLine(17, '둘째', '꼬리 회전팔을 1레일·4열에 설치', 19, '꼬리') }],
       order: [5, 17, 31, 34, 35], absentGo: [19], absentText: [/원인 하나로 정해지지 않음/, /^(다른 부위도|부위별로) 어긋남: 꼬리 /, /오차 박을 탭해/], noContra: true,
@@ -3234,7 +3640,7 @@ async function scenarioBlame8(items) {
         { label: '처방대로 17박 설치를 뺀 계획 — 45박 실패는 맏이 막차 놓침(동반)뿐·45박 의심 100 → 44', plan: vary(PLANS9.R24, [[17, 'dul']]), success: false, first: '45박 MISSED_BUS', upto: 45, suspAt: 44 },
         { label: '12·17박을 뺀 계획(= 해법 B)', plan: vary(PLANS9.R24, [[12, 'mat'], [17, 'dul']]), success: true },
       ],
-      shot: ['54-N16-다른부위-모순줄없음-부위별로-R24-pixel7', "(9단계 H6 a·10단계 J4·J6, R24 = 검토관 case24) 해법 B + 12박 맏이 날개 4·1 + 17박 둘째 꼬리 회전팔 1레일·4열: 45박 의심 + 막차 놓침 패널 첫 고칠 것 '꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)' [17박 보기](9단계 '오차 박을 탭해 …' 대신 계산된 지목), '(원인 하나로 정해지지 않음)' 줄 없음, 날개 처방 줄 [12박 보기], 둘째 항목에 꼬리 줄 되풀이 없음"],
+      shot: ['54-N16-다른부위-모순줄없음-부위별로-R24-pixel7', "(9단계 H6 a·10단계 J4·J6, R24 = 검토관 case24) 해법 B + 12박 맏이 날개 4·1 + 17박 둘째 꼬리 회전팔 1레일·4열: 45박 의심 + 막차 놓침 패널 첫 고칠 것 '꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)' [17박 보기](9단계 '오차 박을 탭해 …' 대신 계산된 지목, 11단계 K3 — 동반 처방을 예산 안에서 함께 확인하지 못해 단서), '(원인 하나로 정해지지 않음)' 줄 없음, 날개 처방 줄 [12박 보기], 둘째 항목에 꼬리 줄 되풀이 없음"],
     },
     // 10단계: R24 가 (1) 갈래가 되어 (3) 일반 갈래 '부위별로 어긋남:'(9단계 H6 b)은 R155 가 맡는다(UI 진단 담당 1 요청 — diagnose.test H6 (b) 와 같은 계획)
     {
@@ -3499,7 +3905,7 @@ async function scenarioBlame8(items) {
   rec(
     'N-16',
     4,
-    "(9단계 H1·H5·H6) R144(해법 B + 6박 막내 못→꼬리 부채 + 7박 막내 날개 4·3 + 13박 맏이 턱 4·1) 30박 의심 → 첫 고칠 것 '6박 연결을 빼거나 못·캠 연결(…)을 바꾸기 — 15박 꼬리 교대도 성립'[6박 보기] → 막내·6, 4박 날개 캠 연결 빼기 없음 — 처방 + 7박을 빼면 31박 날개 교대 성공(옛 처방 + 7박은 실패 = 교대를 잃음) / R1b(리허설 1 9박 막내 턱 2·0) 14박 걸쇠 유지 '움직임' → '9박 조정을 빼거나 …(그 전 값 주기 4·위상 0)'[9박 보기] → 막내·9, 빼면 성공 / R24(case24) → '(원인 하나로 정해지지 않음)' 모순 줄 0, 날개 처방 줄 [12박 보기] → 맏이·12, (10단계 J4) 첫 고칠 것 '17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)'[17박 보기] → 둘째·17 — 빼면 45박 실패는 막차 놓침뿐·의심 44 / R155(10단계, (3) 갈래 대표) '오차 박을 탭해 …'[5박] + '부위별로 어긋남: 턱 31박(○)부터 — 29박 맏이 …'[29박 보기] → 맏이·29, 모순 줄 0",
+    "(9단계 H1·H5·H6) R144(해법 B + 6박 막내 못→꼬리 부채 + 7박 막내 날개 4·3 + 13박 맏이 턱 4·1) 30박 의심 → 첫 고칠 것 '6박 연결을 빼거나 못·캠 연결(…)을 바꾸기 — 15박 꼬리 교대도 성립'[6박 보기] → 막내·6, 4박 날개 캠 연결 빼기 없음 — 처방 + 7박을 빼면 31박 날개 교대 성공(옛 처방 + 7박은 실패 = 교대를 잃음) / R1b(리허설 1 9박 막내 턱 2·0) 14박 걸쇠 유지 '움직임' → '9박 조정을 빼거나 …(그 전 값 주기 4·위상 0)'[9박 보기] → 막내·9, 빼면 성공 / R24(case24) → '(원인 하나로 정해지지 않음)' 모순 줄 0, 날개 처방 줄 [12박 보기] → 맏이·12, (10단계 J4·11단계 K3) 첫 고칠 것 '17박 꼬리 회전팔 설치를 빼거나 … (같은 박(45박) 맏이 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)'[17박 보기] → 둘째·17 — 빼면 45박 실패는 막차 놓침뿐·의심 44 / R155(10단계, (3) 갈래 대표) '오차 박을 탭해 …'[5박] + '부위별로 어긋남: 턱 31박(○)부터 — 29박 맏이 …'[29박 보기] → 맏이·29, 모순 줄 0",
   );
   rec(
     'N-17',
@@ -3543,6 +3949,68 @@ const OLD_WHEEL_FIX = (base) => vary(dropSol(base, [[5, 'mat']]), [[7, 'maknae']
 const OLD_WHEEL_TEXT = /7박에 막내가 날개 바퀴 ‘가동’\(그러면/;
 
 /**
+ * 11단계 계획(tests/fixtures/blamePlans.ts K3_CASES Q8·K4_CASES Q53·K6_CASES S0·S7·S9·S2·K7_O47_ITEMS 와 같은 항목, R57·X10 은 10단계 검토관 corpus10c.json(bowchk.ts·(q) 묶음)
+ * — .mjs 는 TS 고정물·말뭉치를 읽지 않으므로 여기 다시 적는다). '…F' = 패널 첫 고칠 것대로 고친 계획
+ */
+const ARM = (r, c) => A8.install('wingArm', r, c);
+const PLANS11 = {
+  // K3: 정각 탑승 해법 + 1박 맏이 날개 회전팔 2레일·3열 + 6박 둘째 꼬리 못 연결을 11박(꼬리 필수 박 — 거부)으로 → 35박 의심 + 둘째 막차 놓침
+  Q8: { sol: 'main-deadline-exact', remove: [[6, 'dul'], [1, 'mat']], add: [[1, 'mat', ARM(1, 2)], [11, 'dul', ATT('tailNail', 'tailWheel', 'tailArm')]] },
+  // K4: 해법 A + 2박 막내 하품 캠을 날개 바퀴에(빨래집게) + 1박 맏이 날개 회전팔 설치 빠뜨림 → 20박 막내 막차 놓침(날개 교대도 원래 실패)
+  Q53: { sol: 'main-A', remove: [[2, 'maknae'], [1, 'mat']], add: [[2, 'maknae', ATT('jawCam', 'wingWheel', 'clamp')]] },
+  // K5: 곧바로 달리기 해법의 9박 맏이 인사 래치 자리에 날개 캠 → 날개 바퀴 → 머리 경첩(래치 예약 없음) → 110박 인사 실패
+  R57: { sol: 'main-run-straight', remove: [[9, 'mat']], add: [[9, 'mat', ATT('wingCam', 'wingWheel', 'headHinge')]] },
+  // K6 (s) 퇴장 이동: S7 = B 의 34박 맏이 통로 이동을 36박으로(35박 퇴장 거부), S9 = B 의 35박 맏이 퇴장 빠뜨림,
+  //  S2 = 쉬며 걷기의 12박 막내 통로 이동 빠뜨림 + 2박 둘째 꼬리 2·1(13박 퇴장 거부), S0 = 리허설 1 의 9박 막내 퇴장을 6박으로(교대 전 — STILL_BOUND)
+  S7: { sol: 'main-B', remove: [[34, 'mat']], add: [[36, 'mat', WALK_PASS]] },
+  S9: { sol: 'main-B', remove: [[35, 'mat']], add: [] },
+  S2: { sol: 'main-rest-walk', remove: [[2, 'dul'], [12, 'maknae']], add: [[2, 'dul', A8.tune('tailWheel', 2, 1)]] },
+  S0: { sol: 'reh1-A', remove: [[9, 'maknae']], add: [[6, 'maknae', WALK_OUT]] },
+  // K7: X10 = A + 13박 맏이 큰 우산 3레일·3열 + 17박 맏이 집게 3레일·1열로 + 18박 둘째 큰 우산 3레일·4열로 → 36박 의심, O47 = 리허설 1 + 6박 막내 집게 2레일·2열로(QA O-47)
+  X10: {
+    sol: 'main-A',
+    remove: [],
+    add: [[13, 'mat', A8.install('umbrella', 2, 2)], [17, 'mat', { type: 'shift', actuator: 'clamp', cell: { r: 2, c: 0 } }], [18, 'dul', { type: 'shift', actuator: 'umbrella', cell: { r: 2, c: 3 } }]],
+  },
+  O47: { sol: 'reh1-A', remove: [], add: [[6, 'maknae', { type: 'shift', actuator: 'clamp', cell: { r: 1, c: 1 } }]] },
+  // 11단계 보완 K7′(tests/fixtures/blamePlans.ts K7P_CASES R185·T14·K7P_MEANS_ITEMS Q29 와 같은 항목):
+  //  R185 = 해법 B + 24박 맏이 날개 부채 3레일·3열로 옮기기 + 33박 맏이 큰 우산 3레일·3열 설치(원래 그 칸에 부채가 있어 CELL_HAS_DEVICE) → 31박 날개 교대 실패 → 45박 맏이 막차 놓침
+  R185: { sol: 'main-B', remove: [], add: [[24, 'mat', { type: 'shift', actuator: 'wingFan', cell: { r: 2, c: 2 } }], [33, 'mat', A8.install('umbrella', 2, 2)]] },
+  //  T14 = 해법 A − 10·11박 막내 + 7박 막내 날개 2·1 + 9박 막내 달려서 퇴장 + 33박 맏이 큰 우산 2레일·3열 + 41박 맏이 큰 우산 3레일·1열(원래 NO_TOOL) → 35박 의심
+  T14: {
+    sol: 'main-A',
+    remove: [[10, 'maknae'], [11, 'maknae']],
+    add: [[7, 'maknae', A8.tune('wingWheel', 2, 1)], [9, 'maknae', { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' }], [33, 'mat', A8.install('umbrella', 1, 2)], [41, 'mat', A8.install('umbrella', 2, 0)]],
+  },
+  //  Q29(대조) = 해법 B − 1박 막내 턱 부채 설치 + 5박 맏이 날개 4·0 → 3박 막내 하품 캠 연결 NO_SUCH_ACTUATOR·8박 턱 교대 실패 → 20박 막내 막차 놓침
+  Q29: { sol: 'main-B', remove: [[1, 'maknae'], [5, 'mat']], add: [[5, 'mat', A8.tune('wingWheel', 4, 0)]] },
+};
+{
+  const P = PLANS11;
+  P.Q8F = vary(P.Q8, [[1, 'mat']], [[1, 'mat', ARM(0, 1)]]); // 첫 고칠 것대로(1박 칸 1레일·2열)
+  P.Q8F2 = vary(P.Q8F, [[11, 'dul']], [[12, 'dul', ATT('tailNail', 'tailWheel', 'tailArm')]]); // + 둘째 처방(11박 연결 → 12박)
+  P.Q8OLD2 = vary(dropSol(P.Q8, [[4, 'dul']]), [[11, 'dul']], [[12, 'dul', ATT('tailNail', 'tailWheel', 'tailArm')]]); // 10단계 처방(4박 빼기) + 같은 둘째 처방
+  P.Q53F = vary(P.Q53, [[2, 'maknae']], [[2, 'maknae', ATT('jawCam', 'jawWheel', 'clamp')]]); // 첫 고칠 것대로(2박 동력원 → 턱 바퀴)
+  P.Q53F2 = vary(P.Q53F, [], [[1, 'mat', ARM(0, 1)]]); // + 맏이 처방(1박 날개 회전팔 1레일·2열) = 해법 A
+  P.Q53OLD = OLD_WHEEL_FIX(P.Q53); // 10단계 retune(5박 4·0 + 7박 막내 날개 바퀴 가동)
+  P.Q53OLD2 = vary(P.Q53OLD, [], [[1, 'mat', ARM(0, 1)]]); // + 맏이 실수 되돌림
+  P.R57F = vary(P.R57, [[9, 'mat']], [[9, 'mat', A8.latch]]); // 그 연결을 래치로 바꿈(= 곧바로 달리기 해법)
+  P.S7F = vary(P.S7, [[36, 'mat']], [[34, 'mat', WALK_PASS]]);
+  P.S9F = vary(P.S9, [], [[35, 'mat', WALK_OUT]]);
+  const RUN_OUT = { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' };
+  P.S2F = vary(dropSol(P.S2, [[13, 'maknae']]), [], [[13, 'maknae', RUN_OUT]]);
+  P.S2F2 = { sol: 'main-rest-walk', remove: [[12, 'maknae'], [13, 'maknae']], add: [[13, 'maknae', RUN_OUT]] }; // + 다른 부위 줄(2박 조정 2·0 = 해법 값)
+  P.S0F = vary(P.S0, [[6, 'maknae']], [[9, 'maknae', WALK_OUT]]);
+  P.X10F = vary(P.X10, [[13, 'mat']]);
+  P.O47F = vary(P.O47, [[6, 'maknae']]);
+  P.O47OLD = vary(dropSol(P.O47, [[1, 'maknae']]), [], [[7, 'maknae', { type: 'shift', actuator: 'clamp', cell: { r: 1, c: 0 } }]]); // 10단계 우회 처방 '1박 옮기기를 7박으로'
+  P.R185F = vary(P.R185, [[24, 'mat']]); // 첫 고칠 것대로(24박 옮기기 빼기)
+  P.R185F2 = vary(P.R185F, [[33, 'mat']]); // + 다음 패널 처방(33박 큰 우산 설치 빼기) = 해법 B
+  P.T14F = vary(P.T14, [[33, 'mat']]); // 첫 고칠 것대로(33박 큰 우산 설치 빼기)
+  P.Q29F = vary(P.Q29, [], [[1, 'maknae', A8.install('jawFan', 2, 0)]]); // 첫 고칠 것대로(1박 턱 부채 3레일·1열 넣기)
+}
+
+/**
  * N-18·N-19·N-20 (10단계 J1~J6 — 9단계 완결성 검토관 topGaps 1·2·3·5·6, 팀장 결정 O-41·O-43). 계획은 PLANS10.
  *  N-18 J1 모든 편집 처방에 같은 '고쳐짐'(교대 보존·새 실패 없음·의심 앞당김 없음)·J2 교대 실패 후보 확장(연결 값 바꾸기)
  *    WHEEL_A(Pixel 7) = 해법 A 의 2박 막내 못 동력원을 날개 바퀴로: 8박 시작에 날개 바퀴가 멈춰 턱 교대 실패 → 20박 막차 놓침. 9단계 첫 고칠 것 '5박 조정을 주기 4·위상 0으로 바꾸고
@@ -3570,11 +4038,13 @@ const OLD_WHEEL_TEXT = /7박에 막내가 날개 바퀴 ‘가동’\(그러면/
  *         4·0 이면 끝까지 성공, 9단계 값 2·0 이면 10박 POST_EXIT_CUE
  *    R80 = 36박 의심 + 턱 퇴장 뒤 큐: 첫 항목 첫 고칠 것 '꼬리 창에 … — 12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)'[12박 보기]
  *         → 둘째·12(9단계 '오차 박을 탭해 …'[13]) — 12박을 뺀 계획: 36박 의심 100 → 52·36박 실패는 턱 퇴장 뒤 큐(동반)뿐, 12·16박을 빼면 성공
- * 각 사례: (1) 패널 줄 전문·[N박 보기] → 그 배우·그 박(패널 닫힘), (2) 처방(또는 단서)의 편집을 브라우저 엔진으로 다시 계산(교대·받아들임·결과). 스크린샷 56~62.
+ * 11단계: N-21(K3·K4)·N-22(K5·K6·K7) — 계획은 PLANS11, 스크린샷 63~68. 11단계 보완: N-23(K7′ newlyAccepted — R185·T14·대조 Q29), 스크린샷 71.
+ * 각 사례: (1) 패널 줄 전문·[N박 보기] → 그 배우·그 박(패널 닫힘), (2) 처방(또는 단서)의 편집을 브라우저 엔진으로 다시 계산(교대·받아들임·결과·인사 횟수). 스크린샷 56~62.
  */
 async function scenarioBlame10(items) {
   console.log(`\n[J1~J6] 교대 보존 고쳐짐·후보 확장·신호 거부·줄 정리·값 순서·동반 실패 — Pixel 7 · 1280×800 (${[...items].join('·')})`);
   const P = PLANS10;
+  const P11 = PLANS11;
   const HO_JAW = HO9('막내', '턱');
   const CASES = [
     // ── N-18 (J1·J2) ──
@@ -3665,7 +4135,7 @@ async function scenarioBlame10(items) {
     },
     {
       id: 'R24', item: 'N-19', spec: 'pixel7', level: 'main', plan: PLANS9.R24, at: 44, failBeat: 45, first: '45박 SUSPICION', rej: ['34:mat:move:REQUIRED_BEAT_CONFLICT', '35:mat:move:REQUIRED_BEAT_CONFLICT'],
-      lead: { go: 17, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(45박) 맏이 막차 놓침은 이 패널의 다른 항목 — 따로 고침)` },
+      lead: { go: 17, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}17박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${K3_CAVEAT(45, '맏이 막차 놓침')}` },
       items2: 2,
       liAbsent: [{ li: 1, re: /^(다른 부위도|부위별로) 어긋남: 꼬리 / }],
       hos: [],
@@ -3700,7 +4170,7 @@ async function scenarioBlame10(items) {
     },
     {
       id: 'R80', item: 'N-20', spec: 'pixel7', level: 'main', plan: P.R80, at: 35, failBeat: 36, first: '36박 SUSPICION',
-      lead: { go: 12, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)` },
+      lead: { go: 12, actor: 'dul', text: `${INTRUDER_HEAD('꼬리')}12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${K3_CAVEAT(36, '턱 퇴장 뒤 부위 큐 실패')}` },
       lines: [{ kind: 'cause', go: 12, actor: 'dul', text: culpritLine(12, '둘째', '꼬리 회전팔을 1레일·4열에 설치', 17, '꼬리') }],
       items2: 2,
       absent: [/오차 박을 탭해/],
@@ -3709,7 +4179,195 @@ async function scenarioBlame10(items) {
         { label: '처방대로 12박 설치를 뺀 계획 — 36박 의심 100 → 52, 36박 실패는 턱 퇴장 뒤 큐(동반)뿐', plan: vary(P.R80, [[12, 'dul']]), success: false, first: '36박 POST_EXIT_CUE jaw', upto: 36, suspAt: 52, failsUpto: 1 },
         { label: '12·16박을 뺀 계획(= 해법 B)', plan: vary(P.R80, [[12, 'dul'], [16, 'mat']]), success: true },
       ],
-      shot: ['62-N20-동반실패-12박설치지목-R80-pixel7', "(10단계 J4, R80) 해법 B + 12박 둘째 꼬리 회전팔 + 16박 맏이 턱 4·2: 36박 의심 + 턱 퇴장 뒤 큐 패널 첫 고칠 것 '꼬리 창에 … — 12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)' [12박 보기] — 9단계 '오차 박을 탭해 …' 대신 계산된 지목"],
+      shot: ['62-N20-동반실패-12박설치지목-R80-pixel7', "(10단계 J4, R80) 해법 B + 12박 둘째 꼬리 회전팔 + 16박 맏이 턱 4·2: 36박 의심 + 턱 퇴장 뒤 큐 패널 첫 고칠 것 '꼬리 창에 … — 12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)' [12박 보기] — 9단계 '오차 박을 탭해 …' 대신 계산된 지목(11단계 K3 — 동반 꼬리는 단서)"],
+    },
+    // ── N-21 (11단계 K3·K4) ──
+    {
+      id: 'Q8', item: 'N-21', spec: 'pixel7', level: 'main', plan: P11.Q8, at: 34, failBeat: 35, first: '35박 SUSPICION', rej: ['11:dul:attach:REQUIRED_BEAT_CONFLICT', '35:dul:move:REQUIRED_BEAT_CONFLICT'],
+      lead: {
+        go: 1, actor: 'mat',
+        text: `의심(오차 +4·노출 +10)이 한도에 닿지 않게 — 1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립${K3_CAVEAT(35, '둘째 막차 놓침')}`,
+      },
+      lines: [
+        {
+          kind: 'cause', go: 1, actor: 'mat',
+          text: `1박 맏이: 날개 회전팔을 2레일·3열에 설치 — 설치 칸을 1레일·2열로 바꾸면 35박까지 의심 74 < 100, 39박 날개 교대도 성공(다시 계산해 확인)${K3_CAVEAT(35, '둘째 막차 놓침')}`,
+        },
+      ],
+      items2: 2,
+      // 10단계 첫 고칠 것 '4박 꼬리 회전팔 설치를 빼거나 …'(둘째 꼬리 교대를 고칠 장치를 지움)·'따로 고침' 단정 없음, 4박 버튼 없음
+      absent: [/4박 꼬리 회전팔 설치를 빼/, /따로 고침/],
+      absentGo: [4],
+      acts: [{ label: '첫 고칠 것대로(1박 칸 1레일·2열) — 4박 둘째 꼬리 회전팔 설치(둘째 꼬리 장치) 그대로 받아들여짐', plan: P11.Q8F, beat: 4, actor: 'dul', type: 'install', want: 'ok' }],
+      hos: [
+        { label: '첫 고칠 것대로 — 39박 날개', plan: P11.Q8F, beat: 39, role: 'wing', ok: true },
+        { label: '첫 고칠 것 + 둘째 패널 처방(11박 연결 → 12박) — 19박 꼬리', plan: P11.Q8F2, beat: 19, role: 'tail', ok: true },
+        { label: '10단계 첫 고칠 것(4박 꼬리 회전팔 설치 빼기) + 같은 둘째 처방 — 19박 꼬리(막다른 길)', plan: P11.Q8OLD2, beat: 19, role: 'tail', ok: false },
+      ],
+      outs: [
+        { label: '첫 고칠 것대로 — 35박 의심 102 → 74·35박까지 실패는 둘째 막차 놓침(동반)뿐', plan: P11.Q8F, success: false, first: '35박 MISSED_BUS', upto: 35, failsUpto: 1, suspAt: 74 },
+        { label: '둘째 처방까지 따름', plan: P11.Q8F2, success: true },
+      ],
+      shot: ['63-N21-의심처방-1박날개칸-꼬리장치보존-Q8-pixel7', "(11단계 K3, 검토관 Q8) 정각 탑승 해법 + 1박 맏이 날개 회전팔 2레일·3열 + 11박 둘째 꼬리 못 연결(거부): 35박 의심 + 둘째 막차 놓침 패널 첫 고칠 것 '…1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립 (같은 박(35박) 둘째 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)' [1박 보기] — 10단계의 '4박 꼬리 회전팔 설치를 빼거나 …'(둘째 꼬리 교대를 고칠 장치를 지움) 없음"],
+    },
+    {
+      id: 'Q8@2', item: 'N-21', spec: 'pixel7', level: 'main', plan: P11.Q8F, at: 34, failBeat: 35, first: '35박 MISSED_BUS', rej: ['11:dul:attach:REQUIRED_BEAT_CONFLICT', '35:dul:move:REQUIRED_BEAT_CONFLICT'],
+      lead: {
+        go: 12, actor: 'dul',
+        text: `${HO9('둘째', '꼬리')}11박 꼬리 못 연결을 12박으로 옮기기(지금 11박에서는 거부됨: 11박은 꼬리 필수 박 — 작업과 연기를 동시에 예약할 수 없음) — 그러면 19박 꼬리 교대 성공(다시 계산해 확인)`,
+      },
+      items2: 1,
+      outs: [{ label: '둘째 처방대로(11박 연결 → 12박)', plan: P11.Q8F2, success: true }],
+    },
+    {
+      id: 'Q53', item: 'N-21', spec: '1280', level: 'main', plan: P11.Q53, at: 19, failBeat: 20, first: '20박 MISSED_BUS', rej: ['4:mat:attach:NO_SUCH_ACTUATOR', '11:maknae:move:STILL_BOUND'],
+      lead: { go: 2, actor: 'maknae', text: `${HO_JAW}2박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) — 그러면 8박 턱 교대 성공(다시 계산해 확인)` },
+      items2: 1,
+      absent: [OLD_WHEEL_TEXT, /7박에 막내가 날개 바퀴 ‘가동’/, /5박 조정을 주기 4·위상 0으로 바꾸고/],
+      absentGo: [5, 7],
+      hos: [
+        { label: '원래 계획 — 39박 날개(원래 실패 — 1박 맏이 날개 회전팔 빠뜨림)', plan: P11.Q53, beat: 39, role: 'wing', ok: false },
+        { label: '첫 고칠 것대로(2박 동력원 → 턱 바퀴) — 8박 턱', plan: P11.Q53F, beat: 8, role: 'jaw', ok: true },
+        { label: '첫 고칠 것 + 맏이 패널 처방(1박 날개 회전팔) — 39박 날개', plan: P11.Q53F2, beat: 39, role: 'wing', ok: true },
+        { label: '10단계 retune(5박 4·0 + 7박 막내 날개 바퀴 가동) — 8박 턱', plan: P11.Q53OLD, beat: 8, role: 'jaw', ok: true },
+        { label: '10단계 retune + 맏이 실수를 해법대로 되돌림 — 39박 날개(막다른 길)', plan: P11.Q53OLD2, beat: 39, role: 'wing', ok: false },
+      ],
+      outs: [{ label: '첫 고칠 것 + 맏이 처방(= 해법 A)', plan: P11.Q53F2, success: true }],
+      shot: ['64-N21-교대실패처방-2박연결바퀴-턱바퀴로-retune없음-Q53-1280x800', "(11단계 K4, 검토관 Q53 — 1280×800) 해법 A + 2박 막내 하품 캠을 날개 바퀴에 + 1박 맏이 날개 회전팔 빠뜨림: 20박 막차 놓침 패널 첫 고칠 것 '…2박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) — 그러면 8박 턱 교대 성공(다시 계산해 확인)' [2박 보기] — 10단계의 '5박 조정을 주기 4·위상 0으로 바꾸고 7박에 막내가 날개 바퀴 ‘가동’'(맏이 날개 교대를 고칠 길의 박자를 바꿈) 없음"],
+    },
+    {
+      id: 'Q53@2', item: 'N-21', spec: '1280', level: 'main', plan: P11.Q53F, at: 44, failBeat: 45, first: '45박 MISSED_BUS', rej: ['4:mat:attach:NO_SUCH_ACTUATOR', '42:mat:move:REQUIRED_BEAT_CONFLICT', '43:mat:move:REQUIRED_BEAT_CONFLICT'],
+      lead: { go: 1, actor: 'mat', text: `${HO9('맏이', '날개')}1박에 맏이가 날개 회전팔을 1레일·2열에 설치(그 박 빈 칸에 넣기) — 그러면 39박 날개 교대 성공(다시 계산해 확인)` },
+      items2: 1,
+      outs: [{ label: '맏이 처방대로(= 해법 A)', plan: P11.Q53F2, success: true }],
+    },
+    // ── N-22 (11단계 K5·K6·K7) ──
+    {
+      id: 'R57', item: 'N-22', spec: 'pixel7', level: 'main', plan: P11.R57, at: 109, failBeat: 110, first: '110박 BOW', rej: [],
+      lead: {
+        go: 9, actor: 'mat',
+        text: '9박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)',
+      },
+      texts: [{ kind: '원인', text: '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음' }],
+      absent: [/퇴장 전 빈 박에/],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 날개 캠 → 머리 경첩 연결(받아들여져 머리 경첩 자리를 차지)', plan: P11.R57, beat: 9, actor: 'mat', want: 'ok' },
+        { label: '처방대로 래치로 바꾼 계획 — 9박 맏이 인사 래치 연결', plan: P11.R57F, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      outs: [
+        { label: '처방대로 래치로 바꾼 계획(= 곧바로 달리기 해법) — 인사 성공', plan: P11.R57F, success: true },
+        { label: '(관측) 빼기만 한 계획 — 래치 예약이 없어 110박 인사 실패(빼기는 자리를 비울 뿐 — 래치는 따로 넣어야 함)', plan: vary(P11.R57, [[9, 'mat']]), success: false, first: '110박 BOW' },
+      ],
+      shot: ['65-N22-인사래치자리-9박연결을래치로-R57-pixel7', "(11단계 K5, 검토관 R57) 곧바로 달리기 해법의 9박 맏이 인사 래치 자리에 날개 캠 → 머리 경첩: 110박 인사 실패 패널 첫 고칠 것 '9박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' [9박 보기] — 10단계 일반 문구 '퇴장 전 빈 박에 ‘설치 → 인사 래치’…' 대신"],
+    },
+    {
+      id: 'S7', item: 'N-22', spec: 'pixel7', level: 'main', plan: P11.S7, at: 44, failBeat: 45, first: '45박 MISSED_BUS', rej: ['35:mat:move:NOT_ADJACENT'],
+      lead: { go: 34, actor: 'mat', text: '맏이: 45박(20:56:45)까지 출구에 닿도록 36박 맏이 이동(‘걸어서 2레일·3열로 이동’)을 34박으로 당기기 — 그러면 35박 탑승(다시 계산해 확인)' },
+      absent: [/더 일찍 교대하고/],
+      outs: [{ label: '처방대로(36박 이동을 34박으로 = 해법 B) — 35박 탑승', plan: P11.S7F, success: true, board: ['mat', 35] }],
+      shot: ['66-N22-퇴장이동-36박이동을34박으로당기기-S7-pixel7', "(11단계 K6, 검토관 (s) S7) 해법 B 의 34박 맏이 통로 이동을 36박으로: 45박 막차 놓침 패널 첫 고칠 것 '맏이: 45박(20:56:45)까지 출구에 닿도록 36박 맏이 이동(‘걸어서 2레일·3열로 이동’)을 34박으로 당기기 — 그러면 35박 탑승(다시 계산해 확인)' [34박 보기] — 10단계 일반 문구 '…더 일찍 교대하고 이동' 없음"],
+    },
+    {
+      id: 'S9', item: 'N-22', spec: 'pixel7', level: 'main', plan: P11.S9, at: 44, failBeat: 45, first: '45박 MISSED_BUS', rej: [],
+      lead: { go: 35, actor: 'mat', text: '맏이: 45박(20:56:45)까지 출구에 닿도록 35박에 맏이가 ‘걸어서 트랩으로 퇴장’(그 박 빈 칸에 넣기) — 그러면 35박 탑승(다시 계산해 확인)' },
+      texts: [{ kind: '원인', text: '맏이의 퇴장(출구로 이동) 예약이 없음' }],
+      absent: [/더 일찍 교대하고/],
+      outs: [{ label: '처방대로(35박 퇴장 넣기 = 해법 B) — 35박 탑승', plan: P11.S9F, success: true, board: ['mat', 35] }],
+    },
+    {
+      id: 'S2', item: 'N-22', spec: 'pixel7', level: 'main', plan: P11.S2, at: 19, failBeat: 20, first: '20박 MISSED_BUS', rej: ['13:maknae:move:NOT_ADJACENT'],
+      lead: {
+        go: 13, actor: 'maknae',
+        text: '막내: 20박(20:55:30)까지 출구에 닿도록 13박 막내 퇴장 이동을 ‘달려서 2레일·3열 → 트랩으로 퇴장’으로 바꾸기(지금 ‘걸어서 트랩으로 퇴장’ — 거부됨: 3레일·2열에서는 트랩으로 나갈 수 없음) — 그러면 13박 탑승(다시 계산해 확인)',
+      },
+      lines: [
+        { kind: 'cause', go: 2, actor: 'dul', text: '다른 부위도 어긋남: 꼬리 19박(●) 교대 실패부터 — 2박 둘째: 꼬리 바퀴를 주기 2·위상 1로 조정 — 조정을 주기 2·위상 0으로 바꾸면 19박 꼬리 교대 성공(다시 계산해 확인)' },
+      ],
+      absent: [/더 일찍 교대하고/],
+      outs: [
+        { label: '처방대로(13박 경로 바꾸기) — 13박 탑승·첫 실패가 29박 의심으로 뒤로(2박 꼬리 조정은 다른 부위 줄의 몫)', plan: P11.S2F, success: false, first: '29박 SUSPICION', board: ['maknae', 13] },
+        { label: '처방 + 다른 부위 줄(2박 조정 2·0)', plan: P11.S2F2, success: true, board: ['maknae', 13] },
+      ],
+      shot: ['67-N22-퇴장이동-13박경로바꾸기-S2-pixel7', "(11단계 K6, 검토관 (s) S2) 쉬며 걷기 해법의 12박 막내 통로 이동 빠뜨림 + 2박 둘째 꼬리 2·1: 20박 막차 놓침 패널 첫 고칠 것 '…13박 막내 퇴장 이동을 ‘달려서 2레일·3열 → 트랩으로 퇴장’으로 바꾸기(지금 ‘걸어서 트랩으로 퇴장’ — 거부됨: 3레일·2열에서는 트랩으로 나갈 수 없음) — 그러면 13박 탑승(다시 계산해 확인)' [13박 보기], 다른 부위 줄 [2박 보기]"],
+    },
+    {
+      id: 'S0', item: 'N-22', spec: 'pixel7', level: 'rehearsal1', plan: P11.S0, at: 15, failBeat: 16, first: '16박 MISSED_BUS', rej: ['6:maknae:move:STILL_BOUND'],
+      lead: {
+        go: 9, actor: 'maknae',
+        text: '막내: 16박(20:55:18)까지 출구에 닿도록 6박 막내 퇴장 이동을 9박으로 미루기(지금 6박에서는 거부됨: 턱 역할 소품을 쥔 채로는 나갈 수 없음 — 먼저 턱 필수 박에 자리에서 교대해 손을 떼야 함) — 그러면 9박 탑승(다시 계산해 확인)',
+      },
+      absent: [/더 일찍 교대하고/],
+      outs: [{ label: '처방대로(6박 퇴장을 9박으로 = 리허설 1 해법) — 9박 탑승', plan: P11.S0F, success: true, board: ['maknae', 9] }],
+    },
+    {
+      id: 'X10', item: 'N-22', spec: 'pixel7', level: 'main', plan: P11.X10, at: 35, failBeat: 36, first: '36박 SUSPICION', rej: [],
+      lead: { go: 13, actor: 'mat', text: `${INTRUDER_HEAD('꼬리')}13박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 18박 둘째 큰 우산 옮기기가 거부됨)` },
+      lines: [{ kind: 'cause', go: 13, actor: 'mat', text: culpritLine(13, '맏이', '큰 우산을 3레일·3열에 설치', 21, '꼬리') }],
+      acts: [
+        { label: '원래 계획 — 18박 둘째 큰 우산 옮기기', plan: P11.X10, beat: 18, actor: 'dul', type: 'shift', want: 'ok' },
+        { label: '처방대로 13박 설치를 뺀 계획 — 18박 둘째 큰 우산 옮기기(꼬리가 예고한 대로 거부)', plan: P11.X10F, beat: 18, actor: 'dul', type: 'shift', want: 'NO_SUCH_ACTUATOR' },
+      ],
+      outs: [{ label: '처방대로 — 36박까지 실패 0·첫 실패가 44박 턱 퇴장 뒤 큐(17박 집게 옮기기 — 다른 원인)로 뒤로', plan: P11.X10F, success: false, first: '44박 POST_EXIT_CUE jaw', upto: 36, failsUpto: 0 }],
+      shot: ['68-N22-부작용꼬리-18박옮기기거부-X10-pixel7', "(11단계 K7, 검토관 X10) 해법 A + 13박 맏이 큰 우산 3레일·3열 + 17박 집게 옮기기 + 18박 둘째 큰 우산 옮기기: 36박 의심 패널 첫 고칠 것 '꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 13박 큰 우산 설치를 빼거나 … (그러면 18박 둘째 큰 우산 옮기기가 거부됨)' [13박 보기] — 다른 고쳐짐이 없어 부작용을 밝히고 처방"],
+    },
+    {
+      id: 'O47', item: 'N-22', spec: 'pixel7', level: 'rehearsal1', plan: P11.O47, at: 15, failBeat: 16, first: '16박 MISSED_BUS', rej: ['9:maknae:move:STILL_BOUND'],
+      lead: { go: 6, actor: 'maknae', text: `${HO_JAW}6박 빨래집게 옮기기를 빼기 — 그러면 8박 턱 교대 성공(다시 계산해 확인)` },
+      // 10단계 우회 처방 '1박 빨래집게 옮기기를 7박으로 옮기기'(6박 옮기기를 거부되게 만들어 고침) 없음, 부작용 꼬리 없음(부작용 없는 고쳐짐)
+      absent: [/7박으로 옮기기/, /\(그러면 \d+박 [^)]*거부됨\)/],
+      absentGo: [7],
+      acts: [{ label: '10단계 우회 처방(1박 옮기기를 7박으로) — 6박 막내 옮기기가 새로 거부됨(BAD_SHIFT — 부작용)', plan: P11.O47OLD, beat: 6, actor: 'maknae', type: 'shift', want: 'BAD_SHIFT' }],
+      outs: [{ label: '처방대로 6박 옮기기를 뺀 계획(= 리허설 1 해법)', plan: P11.O47F, success: true }],
+    },
+    // ── N-23 (11단계 보완 K7′ — 처방 따라하기 막는 결함 R185) ──
+    {
+      id: 'R185', item: 'N-23', spec: 'pixel7', level: 'main', plan: P11.R185, at: 44, failBeat: 45, first: '45박 MISSED_BUS',
+      rej: ['33:mat:install:CELL_HAS_DEVICE', '34:mat:move:REQUIRED_BEAT_CONFLICT', '35:mat:move:REQUIRED_BEAT_CONFLICT'],
+      lead: {
+        go: 24, actor: 'mat',
+        text: `${HO9('맏이', '날개')}24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인) (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 퇴장 뒤 부위 큐 실패(턱)로 다시 멈춤 — 고친 뒤 다시 진행해 확인)`,
+      },
+      lines: [{ kind: 'cause', go: 33, actor: 'mat', text: '33박 맏이 행동 거부 — 3레일·3열에 이미 장치가 있음' }],
+      items2: 1,
+      acts: [
+        { label: '원래 계획 — 33박 맏이 큰 우산 설치(그 칸에 날개 부채)', plan: P11.R185, beat: 33, actor: 'mat', type: 'install', want: 'CELL_HAS_DEVICE' },
+        { label: '처방대로 24박 옮기기를 뺀 계획 — 33박 맏이 큰 우산 설치(꼬리가 밝힌 대로 새로 받아들여짐)', plan: P11.R185F, beat: 33, actor: 'mat', type: 'install', want: 'ok' },
+      ],
+      hos: [{ label: '처방대로 — 31박 날개', plan: P11.R185F, beat: 31, role: 'wing', ok: true }],
+      outs: [
+        { label: '원래 계획 — 인사는 완주(105→106박)', plan: P11.R185, success: false, first: '45박 MISSED_BUS', bow: 1 },
+        { label: '처방대로 — 35박 탑승·첫 실패 36박 턱(잔여 예고대로)·큰 우산이 머리 창을 가려 인사 0회', plan: P11.R185F, success: false, first: '36박 POST_EXIT_CUE jaw', board: ['mat', 35], bow: 0 },
+        { label: '처방 + 다음 패널 처방(33박 설치도 뺌 = 해법 B) — 인사 1회', plan: P11.R185F2, success: true, bow: 1 },
+      ],
+      shot: ['71-N23-새로받아들여짐-33박큰우산설치-R185-pixel7', "(11단계 보완 K7′, 처방 따라하기 막는 결함 R185) 해법 B + 24박 맏이 날개 부채 3레일·3열로 옮기기 + 33박 맏이 큰 우산 3레일·3열 설치(원래 거부): 45박 막차 놓침 패널 첫 고칠 것 '…24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인) (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 …)' [24박 보기] — 처방이 살리는 목표 뒤 장치 행동을 밝힘"],
+    },
+    {
+      id: 'R185@2', item: 'N-23', spec: 'pixel7', level: 'main', plan: P11.R185F, at: 35, failBeat: 36, first: '36박 POST_EXIT_CUE jaw', rej: [],
+      lead: { go: 33, actor: 'mat', text: `${INTRUDER_HEAD('턱')}33박 큰 우산 설치를 빼거나 턱 창에 그림자가 닿지 않는 칸에 두기` },
+      lines: [{ kind: 'cause', go: 33, actor: 'mat', text: culpritLine(33, '맏이', '큰 우산을 3레일·3열에 설치', 36, '턱') }],
+      items2: 1,
+      outs: [{ label: '다음 패널 처방대로(33박 설치도 뺌 = 해법 B)', plan: P11.R185F2, success: true, bow: 1 }],
+    },
+    {
+      id: 'T14', item: 'N-23', spec: 'pixel7', level: 'main', plan: P11.T14, at: 34, failBeat: 35, first: '35박 SUSPICION', rej: [],
+      lead: { go: 33, actor: 'mat', text: `${INTRUDER_HEAD('꼬리')}33박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 41박 맏이 큰 우산 설치가 새로 받아들여짐)` },
+      lines: [{ kind: 'cause', go: 33, actor: 'mat', text: culpritLine(33, '맏이', '큰 우산을 2레일·3열에 설치', 35, '꼬리') }],
+      acts: [
+        { label: '원래 계획 — 41박 맏이 큰 우산 설치(우산이 이미 무대에)', plan: P11.T14, beat: 41, actor: 'mat', type: 'install', want: 'NO_TOOL' },
+        { label: '처방대로 33박 설치를 뺀 계획 — 41박 맏이 큰 우산 설치(새로 받아들여짐)', plan: P11.T14F, beat: 41, actor: 'mat', type: 'install', want: 'ok' },
+      ],
+    },
+    {
+      id: 'Q29', item: 'N-23', spec: '1280', level: 'main', plan: P11.Q29, at: 19, failBeat: 20, first: '20박 MISSED_BUS',
+      rej: ['3:maknae:attach:NO_SUCH_ACTUATOR', '11:maknae:move:STILL_BOUND', '18:dul:move:CELL_OCCUPIED', '19:dul:move:NOT_ADJACENT'],
+      lead: { go: 1, actor: 'maknae', text: `${HO_JAW}1박에 막내가 턱 부채를 3레일·1열에 설치(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공(다시 계산해 확인)` },
+      // 목표(8박) 이하에서 살아나는 3박 연결은 처방의 수단 — 밝히지 않음
+      absent: [/새로 받아들여짐/],
+      acts: [
+        { label: '원래 계획 — 3박 막내 하품 캠 연결', plan: P11.Q29, beat: 3, actor: 'maknae', want: 'NO_SUCH_ACTUATOR' },
+        { label: '처방대로 1박 턱 부채를 넣은 계획 — 3박 막내 하품 캠 연결(목표 8박 이하 — 수단)', plan: P11.Q29F, beat: 3, actor: 'maknae', want: 'ok' },
+      ],
+      hos: [{ label: '처방대로 — 8박 턱', plan: P11.Q29F, beat: 8, role: 'jaw', ok: true }],
     },
   ].filter((c) => items.has(c.item));
   const setPlan10 = (page, pl) => (pl.sol === 'main-A' ? editA(page, pl.remove, pl.add) : editSol(page, pl.sol, pl.remove, pl.add));
@@ -3782,7 +4440,7 @@ async function scenarioBlame10(items) {
           const acts = [];
           for (const x of c.acts ?? []) {
             await setPlan10(page, x.plan);
-            const a = await g(page, ({ beat, actor }) => window.__game.report(beat)?.actions.find((y) => y.actorId === actor && y.action.type === 'attach') ?? null, { beat: x.beat, actor: x.actor });
+            const a = await g(page, ({ beat, actor, type }) => window.__game.report(beat)?.actions.find((y) => y.actorId === actor && y.action.type === type) ?? null, { beat: x.beat, actor: x.actor, type: x.type ?? 'attach' });
             const got = a ? (a.ok ? 'ok' : a.reason) : '-';
             acts.push({ ...x, got, pass: got === x.want });
           }
@@ -3791,7 +4449,9 @@ async function scenarioBlame10(items) {
             await setPlan10(page, x.plan);
             const o = await outcomeUpto(page, x.upto ?? c.failBeat);
             const ok =
-              o.success === x.success && (x.first === undefined || o.first === x.first) && (x.failsUpto === undefined || o.failsUpto === x.failsUpto) && (x.suspAt === undefined || o.suspAt === x.suspAt);
+              o.success === x.success && (x.first === undefined || o.first === x.first) && (x.failsUpto === undefined || o.failsUpto === x.failsUpto) && (x.suspAt === undefined || o.suspAt === x.suspAt) &&
+              (x.board === undefined || (o.exitBeats?.[x.board[0]] === x.board[1] && o.boarded?.[x.board[0]] === true)) &&
+              (x.bow === undefined || o.bowCount === x.bow);
             outs.push({ ...x, o, ok });
           }
           const leadOk = !!lead && lead.kind === '고칠 것' && lead.lead && lead.li === 0 && lead.go === `diag-go-${c.lead.go}` && lead.text === c.lead.text && !(c.leadNot ?? []).some((re) => re.test(lead.text));
@@ -3802,11 +4462,14 @@ async function scenarioBlame10(items) {
             !(c.absentGo ?? []).some((n) => pointed.includes(n)) &&
             !(c.liAbsent ?? []).some((x) => fp.diag.some((d) => d.li === x.li && x.re.test(d.text)));
           const linesOk = lines.every((l) => l.found && l.ui?.selectedActor === l.actor && l.ui?.planBeat === l.go && l.ui?.overlay === false);
+          // 11단계: 버튼 없는 줄(전문 일치)
+          const texts = (c.texts ?? []).map((t) => ({ ...t, found: fp.diag.some((d) => d.kind === t.kind && d.text === t.text) }));
+          const textsOk = texts.every((t) => t.found);
           const ok =
             info.ok && fp.panel && fp.beat === c.failBeat && eng.first === c.first && JSON.stringify(eng.rej) === JSON.stringify(c.rej ?? eng.rej) &&
-            (c.items2 === undefined || nItems === c.items2) && leadOk && goOk && absentOk && linesOk &&
+            (c.items2 === undefined || nItems === c.items2) && leadOk && goOk && absentOk && linesOk && textsOk &&
             hos.every((x) => x.pass) && acts.every((x) => x.pass) && outs.every((x) => x.ok) && !/undefined|NaN/.test(fp.diag.map((d) => d.text).join(' '));
-          rows.push({ c, ok, info, ms, fp, eng, lead, leadOk, go, goOk, absentOk, lines, linesOk, nItems, hos, acts, outs, env: envLabel(spec) });
+          rows.push({ c, ok, info, ms, fp, eng, lead, leadOk, go, goOk, absentOk, lines, linesOk, texts, textsOk, nItems, hos, acts, outs, env: envLabel(spec) });
         } catch (e) {
           rows.push({ c, ok: false, err: `[${stage}] ${String(e.message).split('\n')[0]}`, env: envLabel(spec) });
         }
@@ -3825,10 +4488,11 @@ async function scenarioBlame10(items) {
         `${diagStr({ diag: r.fp.diag.map((d) => ({ ...d, kind: `${d.li > 0 ? `[${d.li + 1}째 항목] ` : ''}${d.kind}` })) })}; ` +
         `첫 고칠 것(맨 앞 ${r.lead?.lead ? '예' : '아니오'}·전문 ${r.leadOk ? '일치' : '불일치 ✕'}) [${r.c.lead.go}박 보기] → ${uiStr(r.go)}${r.goOk ? '' : ' ✕'}` +
         `${r.lines.length ? `; 그 밖의 줄 ${r.lines.map((l) => `${l.kind === 'fix' ? '고칠 것' : '원인'}「${l.text}」${l.found ? '' : '(없음 ✕)'}[${l.go}박 보기] → ${uiStr(l.ui)}`).join(', ')}${r.linesOk ? '' : ' ✕'}` : ''}` +
+        `${r.texts?.length ? `; 버튼 없는 줄 ${r.texts.map((t) => `${t.kind}「${t.text}」${t.found ? '' : '(없음 ✕)'}`).join(', ')}` : ''}` +
         `; 없어야 할 문구·버튼 ${r.absentOk ? '없음' : '있음 ✕'}` +
         `${r.hos.length ? `; 교대 다시 계산 ${r.hos.map((x) => `${x.label} → ${x.beat}박 ${x.role} 교대 ${x.got ? `${x.got.ok ? '성공' : '실패'}(장치 IoU ${x.got.dev.map(fix2).join('/')})` : '없음'}${x.pass ? '' : ' ✕'}`).join(', ')}` : ''}` +
         `${r.acts.length ? `; 행동 다시 계산 ${r.acts.map((x) => `${x.label} → ${x.got}${x.pass ? '' : ' ✕'}`).join(', ')}` : ''}` +
-        `${r.outs.length ? `; ${r.outs.map((x) => `${x.label} → ${x.o.success ? '성공' : `실패(첫 ${x.o.first})`}·의심 ${x.o.susp}${x.failsUpto !== undefined ? `·${x.upto}박까지 실패 ${x.o.failsUpto}건` : ''}${x.suspAt !== undefined ? `·${x.upto}박 의심 ${x.o.suspAt}` : ''}${x.ok ? '' : ' ✕'}`).join(', ')}` : ''}` +
+        `${r.outs.length ? `; ${r.outs.map((x) => `${x.label} → ${x.o.success ? '성공' : `실패(첫 ${x.o.first})`}·의심 ${x.o.susp}${x.failsUpto !== undefined ? `·${x.upto}박까지 실패 ${x.o.failsUpto}건` : ''}${x.suspAt !== undefined ? `·${x.upto}박 의심 ${x.o.suspAt}` : ''}${x.board ? `·${x.board[0]} 퇴장 ${x.o.exitBeats?.[x.board[0]] ?? '없음'}박(탑승 ${x.o.boarded?.[x.board[0]]})` : ''}${x.bow !== undefined ? `·인사 ${x.o.bowCount}회` : ''}${x.ok ? '' : ' ✕'}`).join(', ')}` : ''}` +
         `; 클릭 → 패널 ${r.ms ?? '-'}ms${r.ok ? '' : ' ✕'}`;
   const rec = (item, n, title) => {
     if (!items.has(item)) return;
@@ -3849,7 +4513,22 @@ async function scenarioBlame10(items) {
   rec(
     'N-20',
     2,
-    "(10단계 J3·J4 — topGap 3, 팀장 결정 O-41) X74 → '7박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)'[7박 보기] → 막내·7, 따르면 끝까지 성공(9단계 값 2·0 이면 10박 퇴장 뒤 큐 실패) / R80 → 첫 고칠 것 '12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패는 이 패널의 다른 항목 — 따로 고침)'[12박 보기] → 둘째·12 — 빼면 36박 의심 52·남는 실패는 동반 실패뿐, 12·16박을 빼면 성공",
+    "(10단계 J3·J4 — topGap 3, 팀장 결정 O-41) X74 → '7박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)'[7박 보기] → 막내·7, 따르면 끝까지 성공(9단계 값 2·0 이면 10박 퇴장 뒤 큐 실패) / R80 → 첫 고칠 것 '12박 꼬리 회전팔 설치를 빼거나 … (같은 박(36박) 턱 퇴장 뒤 부위 큐 실패의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)'(11단계 K3 단서)[12박 보기] → 둘째·12 — 빼면 36박 의심 52·남는 실패는 동반 실패뿐, 12·16박을 빼면 성공",
+  );
+  rec(
+    'N-21',
+    4,
+    "(11단계 K3·K4 — 10단계 검토관 topGap 1·2) Q8 → 첫 고칠 것 '1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립 (같은 박(35박) 둘째 막차 놓침의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)'[1박 보기] → 맏이·1, 의심 원인 줄에도 같은 꼬리, 10단계 '4박 꼬리 회전팔 설치를 빼'·'따로 고침' 없음 — 따르면 4박 둘째 꼬리 장치가 남고 35박 실패는 둘째 막차 놓침뿐(의심 74), 둘째 패널 '11박 꼬리 못 연결을 12박으로 옮기기 …'[12박 보기] → 둘째·12 를 따르면 성공(10단계 빼기 + 같은 처방은 19박 꼬리 교대 실패) / Q53(1280×800) → '2박 하품 캠 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) — 그러면 8박 턱 교대 성공'[2박 보기] → 막내·2, retune '…7박에 막내가 날개 바퀴 ‘가동’' 없음 — 따르면 맏이 패널 '1박에 맏이가 날개 회전팔을 …(그 박 빈 칸에 넣기)'[1박 보기], 따르면 성공(10단계 retune + 맏이 실수 되돌림은 39박 날개 교대 실패)",
+  );
+  rec(
+    'N-22',
+    7,
+    "(11단계 K5·K6·K7 — topGap 4·6·9b) R57 → 첫 고칠 것 '9박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'[9박 보기] → 맏이·9, 래치로 바꾸면 인사 성공 / (s) 퇴장 이동 S7(당기기)·S9(넣기)·S2(경로 바꾸기)·S0(리허설 1 미루기) '…— 그러면 N박 탑승(다시 계산해 확인)'[이동 박 보기] → 그 배우·그 박, '더 일찍 교대하고' 없음 — 따르면 그 박에 탑승 / K7 X10 '…13박 큰 우산 설치를 빼거나 … (그러면 18박 둘째 큰 우산 옮기기가 거부됨)'[13박 보기] — 따르면 18박 옮기기가 실제로 거부되고 36박까지 실패 0, O-47 '6박 빨래집게 옮기기를 빼기 — 그러면 8박 턱 교대 성공'[6박 보기](부작용 꼬리 없음·10단계 우회 '…7박으로 옮기기'는 6박 BAD_SHIFT 에 기댐)",
+  );
+  rec(
+    'N-23',
+    4,
+    "(11단계 보완 K7′ — 처방 따라하기 막는 결함 R185) R185 → 첫 고칠 것 '…24박 날개 부채 옮기기를 빼기 — 그러면 31박 날개 교대 성공(다시 계산해 확인) (그러면 33박 맏이 큰 우산 설치가 새로 받아들여짐) (이것만 고치면 36박 퇴장 뒤 부위 큐 실패(턱)로 다시 멈춤 — …)'[24박 보기] → 맏이·24 — 따르면 31박 교대 성공·33박 설치가 실제로 받아들여짐(원래 CELL_HAS_DEVICE)·인사 1 → 0회·첫 실패 36박 턱(예고대로), 그 패널 '…33박 큰 우산 설치를 빼거나 …'[33박 보기] → 맏이·33, 따르면 성공(인사 1회) / T14 꼬리 '(그러면 41박 맏이 큰 우산 설치가 새로 받아들여짐)' → 따르면 41박 설치 받아들여짐(원래 NO_TOOL) / 대조 Q29(1280×800) '1박에 막내가 턱 부채를 …(그 박 빈 칸에 넣기)'[1박 보기] — 3박 연결이 살아나지만 목표(8박) 이하라 꼬리 없음",
   );
 }
 
@@ -6525,8 +7204,10 @@ async function main() {
     if (want('bound') || want('blame')) await scenarioRelink();
     if (want('fail') || want('blame')) await scenarioPanelFit();
     // 9단계: P-9(패널 첫 열기 지연)는 fail 묶음에 들고, lat 로 따로 돌릴 수도 있다
-    if (want('fail') || want('lat')) await scenarioLatency9(); // P-9·P-10·I-3j(10단계)
-    else if (want('a11y')) await scenarioJ7Shell(); // 10단계 I-3j 만
+    if (want('fail') || want('lat')) {
+      await scenarioLatency9(); // P-9·P-10·I-3j(10단계)
+      await scenarioK1(); // 11단계 P-11
+    } else if (want('a11y')) await scenarioJ7Shell(); // 10단계 I-3j 만
     // 8단계: N-11·N-12 는 hold, N-8e·N-14(보완) 는 bound, N-13 은 reh2 묶음에 들고, blame 으로 다섯 모두(7단계 넷과 함께) 돌릴 수 있다
     {
       const b8 = new Set();
@@ -6542,6 +7223,10 @@ async function main() {
       const b10 = new Set();
       if (want('bound') || want('blame')) b10.add('N-18').add('N-20');
       if (want('hold') || want('blame')) b10.add('N-19');
+      // 11단계(K3~K7): N-21 은 bound, N-22 는 hold 묶음에 들고 blame 으로 모두
+      if (want('bound') || want('blame')) b10.add('N-21');
+      if (want('hold') || want('blame')) b10.add('N-22');
+      if (want('bound') || want('blame')) b10.add('N-23'); // 11단계 보완 K7′(R185)
       if (b10.size) await scenarioBlame10(b10);
     }
     if (want('reh2')) await scenarioReh2();

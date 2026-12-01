@@ -18,7 +18,7 @@
  * → 8박 가동 → 39박 교대(c = (n+2) mod 4 ∈ {0,1} ⇔ n ≡ 2,3 mod 4 = 날개 필수 박). 막내 11박·둘째 27박(아래 34·35박 변형)·맏이 43박 퇴장 → 잠금 43박.
  */
 import type { Action, CellRef, FailReason, HandoverChange, HandoverGroup, Plan } from '../../src/core/index';
-import { MAIN_A_ITEMS, MAIN_B_ITEMS, REH1_A_ITEMS, REH2_A_ITEMS, editItems, planOf, type Item } from '../../src/levels/solutions';
+import { MAIN_A_ITEMS, MAIN_B_ITEMS, REH1_A_ITEMS, REH2_A_ITEMS, SOLUTIONS, editItems, planOf, type Item } from '../../src/levels/solutions';
 import { CELLS } from '../../src/levels/stage';
 import { M1_ITEMS, M2_ITEMS, M3_TARGETS, O12_ITEMS, m3Items } from './o12Plans';
 import { T1_ITEMS } from './o9Plans';
@@ -2506,3 +2506,370 @@ export const J2_CASES: readonly J2Case[] = [
     ],
   },
 ];
+
+// ───────────── 11단계 (엔진) K3·K4·K6·K7 고정물 — 검토관 새 적대 말뭉치(phase10 critic corpus10c.json)·9단계 검토관 corpus9.json·10단계 처방 따라하기 말뭉치 ─────────────
+
+/** 저장 해법 하나의 항목(바탕 해법 + 실수 편집으로 사례를 적는다) */
+export const solItems = (id: string): Item[] => {
+  const sol = SOLUTIONS.find((x) => x.id === id);
+  if (!sol) throw new Error(`해법 없음: ${id}`);
+  return sol.plan.entries.map((e) => [e.beat, e.actor, e.action] as Item);
+};
+const walkTo = (r: number, c: number): Action => ({ type: 'move', path: [{ r, c }], gait: 'walk' });
+const walkExit: Action = { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' };
+
+/**
+ * K3: 대기 역할 후보 장치 보호·동반 꼬리 유효성. 패널(첫 실패 박)에 의심 한도 실패와 동반 실패가 함께 있다.
+ *  - forbiddenDrop: 10단계 의심 반사실이 첫 고칠 것으로 낸 편집(동반 실패 역할의 장치를 지움) — 11단계는 이것을 고르면 안 된다. 없으면 null.
+ *  - co: 의심 패널의 동반 실패, coFix: 그 실패의 원래 처방이 무엇으로 정해지는가(교대 지목 / 역할 큐 지목)
+ *  - stillFixable: 의심 지목과 그 원래 처방을 함께 적용해도 원래 처방의 목표가 이뤄지는가(손 셈)
+ */
+export interface K3Case {
+  id: string;
+  title: string;
+  levelId: 'main' | 'rehearsal2';
+  items: Item[];
+  panel: { beat: number; reasons: FailReason[] };
+  forbiddenDrop: [number, string] | null;
+  co: { reason: FailReason; actorId?: string; roleId?: string };
+  coFix: 'handover' | 'roleCue';
+  stillFixable: boolean;
+  why: string[];
+}
+
+export const K3_CASES: readonly K3Case[] = [
+  {
+    id: 'Q8',
+    title: '정각 탑승 해법 + 1박 맏이 날개 회전팔 2레일·3열 + 6박 둘째 꼬리 못 연결을 11박으로 밂',
+    levelId: 'main',
+    items: editItems(solItems('main-deadline-exact'), [[6, 'dul'], [1, 'mat']], [[1, 'mat', { type: 'install', tool: 'wingArm', cell: { r: 1, c: 2 } }], [11, 'dul', { type: 'attach', tool: 'tailNail', source: 'tailWheel', actuator: 'tailArm' }]]),
+    panel: { beat: 35, reasons: ['SUSPICION', 'MISSED_BUS'] },
+    forbiddenDrop: [4, 'dul'],
+    co: { reason: 'MISSED_BUS', actorId: 'dul' },
+    coFix: 'handover',
+    stillFixable: true,
+    why: [
+      '11박은 꼬리 필수 박(홀수, R-4.4)이라 둘째의 연결이 REQUIRED_BEAT_CONFLICT 로 거부 → 꼬리 회전팔(4박 1레일·5열 설치, 둘째 작업대)에 신호 없음 → 19박 꼬리 교대 실패 → 35박 MISSED_BUS.',
+      '날개 회전팔이 2레일·3열(통로 열)에 있어 날개 그림자가 틀려 오차가 쌓이고, 신호 없는 꼬리 장치도 꼬리 큐를 맞추지 못해 35박 의심 ≥ 100.',
+      '10단계 의심 지목 "4박 꼬리 회전팔 설치를 빼기"는 꼬리 오차는 없애지만 꼬리 교대를 고칠 원래 길(11박 연결을 12박으로)의 장치를 없앤다 — 꼬리 회전팔은 둘째가 연결하려 한(11박 거부된 연결의 대상) 후보 장치 O(꼬리, 19).' +
+        ' K3: 원래 실패하던 대기 교대의 자기 장치를 치우는 편집은 그 교대도 성립시킬 때만 고쳐짐 → 4박 빼기는 19박 꼬리 교대를 성립시키지 못해 버림.',
+      '동반 실패(둘째 막차 놓침)의 원래 처방 = 11박 연결을 12박(꼬리 빈 박 — 짝수라 R-4.4 충돌 없음)으로 옮기기. 11단계 의심 지목은 1박 맏이 날개 회전팔 칸 바꾸기(날개 장치 — 꼬리 장치·꼬리 바퀴·둘째 항목 밖)라' +
+        ' 그 처방과 같은 (박, 배우)를 고치지 않고 꼬리 길을 건드리지 않음 → 함께 적용해도 12박 연결이 받아들여져 19박 꼬리 교대 성립 → stillFixable = true.',
+    ],
+  },
+  {
+    id: 'R153',
+    title: '정각 탑승 해법 + 6박 둘째 꼬리 못을 턱 바퀴·머리 경첩에 연결',
+    levelId: 'main',
+    items: editItems(solItems('main-deadline-exact'), [[6, 'dul']], [[6, 'dul', { type: 'attach', tool: 'tailNail', source: 'jawWheel', actuator: 'headHinge' }]]),
+    panel: { beat: 35, reasons: ['SUSPICION', 'MISSED_BUS'] },
+    forbiddenDrop: [4, 'dul'],
+    co: { reason: 'MISSED_BUS', actorId: 'dul' },
+    coFix: 'handover',
+    stillFixable: false,
+    why: [
+      '꼬리 못이 머리 경첩(고정물)에 걸려 꼬리 회전팔에 신호 없음 → 19박 꼬리 교대 실패 → 35박 MISSED_BUS. 턱 바퀴 박자로 머리 경첩이 움직여 오차가 쌓여 35박 의심 ≥ 100.',
+      '10단계 의심 지목 "4박 꼬리 회전팔 설치를 빼기"는 연결 대상이 후보가 아닌(고정물) 둘째가 설치한 꼬리 장치를 치운다 — O(꼬리, 19) = 둘째가 설치한 꼬리 회전팔 → K3 로 버림.',
+      '동반 실패의 원래 처방 = 6박 연결의 작동기·바퀴를 꼬리 회전팔·꼬리 바퀴로 바꾸기(같은 6박 둘째 항목). 의심을 내리는 편집이 그 6박 연결을 빼는 것이면 두 처방이 같은 (박, 배우)를 다르게 고쳐 원래 처방을 그대로 따를 수 없다 → stillFixable = false(꼬리 대신 단서).',
+    ],
+  },
+  {
+    id: 'Q44',
+    title: '정각 탑승 해법 + 4박 맏이 날개 캠을 머리 경첩에 + 8박 둘째 꼬리 바퀴 가동을 5박으로 밂',
+    levelId: 'main',
+    items: editItems(solItems('main-deadline-exact'), [[8, 'dul'], [4, 'mat']], [[4, 'mat', { type: 'attach', tool: 'wingCam', source: 'wingWheel', actuator: 'headHinge' }], [5, 'dul', { type: 'start', wheel: 'tailWheel' }]]),
+    panel: { beat: 35, reasons: ['SUSPICION', 'MISSED_BUS'] },
+    forbiddenDrop: null,
+    co: { reason: 'MISSED_BUS', actorId: 'dul' },
+    coFix: 'handover',
+    stillFixable: true,
+    why: [
+      '5박은 꼬리 필수 박(홀수)이라 둘째의 가동이 거부 → 꼬리 바퀴 멈춤 → 19박 꼬리 교대 실패 → 35박 MISSED_BUS. 날개 캠이 머리 경첩을 날개 박자로 움직여 오차가 쌓임 → 35박 의심 ≥ 100.',
+      '의심 지목(4박 맏이 연결 빼기)은 맏이 항목·날개 바퀴 박자 밖의 머리 경첩만 건드린다 — 꼬리 장치·꼬리 바퀴·둘째 항목과 무관.',
+      '동반 실패의 원래 처방(꼬리 바퀴 가동을 빈 짝수 박으로)은 그 편집과 함께 적용해도 19박 꼬리 교대를 성립 → stillFixable = true(꼬리가 참). 10단계 검토관 "거짓"은 의심 원인 줄에 동반 꼬리가 없던 것(UI 몫).',
+    ],
+  },
+  {
+    id: 'T47@2',
+    title: '리허설 2 쉬며 걷기 + 1박 막내 턱 바퀴 4·1 + 4박 맏이 턱 바퀴 4·1(처방 따라하기 2단계 계획)',
+    levelId: 'rehearsal2',
+    items: editItems(solItems('reh2-rest-walk'), [], [[1, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 1 }], [4, 'mat', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 1 }]]),
+    panel: { beat: 7, reasons: ['SUSPICION', 'POST_EXIT_CUE'] },
+    forbiddenDrop: null,
+    co: { reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    coFix: 'roleCue',
+    stillFixable: true,
+    why: [
+      '사전 설치 턱 장치(집게, 리허설 2)의 바퀴 위상이 1박·4박에 두 번 4·1 로 바뀌어 필수 박 발화·빈 박 정지가 어긋남 → 오차 누적 → 7박 의심 한도(20, 리허설 2) + 마지막 퇴장 뒤 턱 큐 실패.',
+      '역할 큐 지목(F = 첫 턱 큐 실패 박)의 원래 처방과 의심 지목이 같은 1박 조정 빼기 — 함께 적용하면 F 까지 턱 큐 통과(원래 처방의 목표). 7박 턱 퇴장 뒤 실패는 4박 맏이 조정이 남긴 다른 원인 → 꼬리 "따로 고침"이 참.',
+    ],
+  },
+  {
+    id: 'T72@2',
+    title: '리허설 2 달리기 + 4박 맏이 턱 바퀴 4·3 + 5박 맏이 집게 1레일·1열로 옮기기(처방 따라하기 2단계 계획)',
+    levelId: 'rehearsal2',
+    items: editItems(solItems('reh2-run'), [], [[4, 'mat', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 3 }], [5, 'mat', { type: 'shift', actuator: 'clamp', cell: { r: 0, c: 0 } }]]),
+    panel: { beat: 7, reasons: ['SUSPICION', 'POST_EXIT_CUE'] },
+    forbiddenDrop: null,
+    co: { reason: 'POST_EXIT_CUE', roleId: 'jaw' },
+    coFix: 'roleCue',
+    stillFixable: true,
+    why: [
+      '4박 턱 바퀴 위상 4·3 으로 필수 박 발화·빈 박 정지가 어긋나고 5박 집게를 1레일·1열(조명 쪽 — 그림자가 커짐, R-2.3)로 옮겨 윤곽이 틀림 → 오차 누적 → 7박 의심 한도 + 턱 퇴장 뒤 큐 실패.',
+      '역할 큐 지목과 의심 지목이 같은 4박 조정 빼기 — 함께 적용하면 그 처방의 목표(F 까지 턱 큐 통과)가 이뤄짐. 7박 실패는 5박 옮기기가 남긴 다른 원인.',
+    ],
+  },
+];
+
+/**
+ * K4: 공유 바퀴 박자 편집 금지·연결 바퀴 우선. 막내(턱)의 못·캠이 날개 바퀴에 걸렸고(날개 바퀴 = 맏이가 5박에 처음 맞춘 바퀴), 날개 교대는 다른 실수로 원래 실패.
+ *  - retune 은 (i) 8박 턱 교대를 성립시켜도 날개 바퀴 박자를 바꿔 원래 실패하던 날개 교대의 길을 없앰 → rejected(breaks 날개)
+ *  - foreignRoles = ['wing'], linkFirst = true, blameHandover culprit = 그 연결의 동력원만 턱 바퀴로(무리 device)
+ */
+export interface K4Case {
+  id: string;
+  title: string;
+  items: Item[];
+  wing: number;
+  link: { beat: number; tool: string; actuator: string };
+  why: string[];
+}
+export const K4_CASES: readonly K4Case[] = [
+  {
+    id: 'Q53',
+    title: '해법 A + 2박 막내 하품 캠을 날개 바퀴에(빨래집게) + 1박 맏이 날개 회전팔 설치 빠뜨림',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae'], [1, 'mat']], [[2, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'clamp' }]]),
+    wing: 39,
+    link: { beat: 2, tool: 'jawCam', actuator: 'clamp' },
+    why: [
+      '집게 신호가 날개 바퀴(8박 시작엔 아직 멈춤 — 맏이 가동은 8박)에 걸려 8박 턱 교대 실패. 날개 회전팔이 없어 4박 맏이 연결 거부 → 39박 날개 교대 실패(원래 실패).',
+      '10단계 retune "5박 조정 4·0 + 7박 날개 바퀴 가동"은 맏이가 5박에 처음 맞춘 날개 바퀴의 위상·가동을 바꾼다 → W(날개, 39) 박자 편집, 날개 교대를 성립시키지 못하므로 K4 로 버림(breaks 날개 39).',
+      '처방 순서: 막내 자신의 연결이 다른 역할 바퀴에 걸림(linkFirst) → 연결 바퀴 바꾸기가 먼저. 동력원만 턱 바퀴(막내가 3박 조정·5박 가동으로 맞춘 바퀴)로 바꾸면 해법 A 의 박자(4·0, 5박 가동) → 8박 턱 교대 성공.',
+    ],
+  },
+  {
+    id: 'Q72',
+    title: '해법 B + 3박 막내 하품 캠을 날개 바퀴에(턱 부채) + 4박 맏이 날개 캠 연결 빠뜨림',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [4, 'mat']], [[3, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'jawFan' }]]),
+    wing: 31,
+    link: { beat: 3, tool: 'jawCam', actuator: 'jawFan' },
+    why: [
+      '턱 부채 캠이 날개 바퀴에 걸려 8박 턱 교대 실패. 날개 부채에 신호가 없어 31박 날개 교대 실패(원래 실패) — 날개 바퀴는 맏이가 5박에 처음 맞춘(4·2) 바퀴.',
+      'retune(5박 맏이 조정 위상 + 7박 날개 바퀴 가동)은 W(날개, 31) 박자 편집 → 날개 교대 미성립 → 버림. 연결 바퀴 바꾸기(3박 동력원 → 턱 바퀴, 막내가 2박에 맞춘 4·0) = 해법 B → 8박 턱 교대 성공.',
+    ],
+  },
+  {
+    id: 'Y220',
+    title: '해법 A + 2박 막내 못을 날개 바퀴에 + 1박 맏이 날개 회전팔 2레일·2열',
+    items: editItems(MAIN_A_ITEMS, [[2, 'maknae'], [1, 'mat']], [[2, 'maknae', { type: 'attach', tool: 'jawNail', source: 'wingWheel', actuator: 'clamp' }], [1, 'mat', { type: 'install', tool: 'wingArm', cell: { r: 1, c: 1 } }]]),
+    wing: 39,
+    link: { beat: 2, tool: 'jawNail', actuator: 'clamp' },
+    why: [
+      '9단계 검토관 Y220(QA O-45). 날개 회전팔이 2레일·2열이라 날개 그림자가 목표와 어긋나 39박 날개 교대 실패(원래 실패).',
+      'retune 은 맏이가 맞춘 날개 바퀴 박자를 바꿈 → 버림. 막내 연결을 날개 바퀴에서 턱 바퀴로 옮겨 거는 것은 날개 바퀴 박자도 날개 장치도 바꾸지 않음(다른 장치를 그 바퀴에서 떼는 연결 — 11단계 (b1) 정의) → 요구 없음 → 8박 턱 교대 성공(해법 A 박자).',
+    ],
+  },
+  {
+    id: 'Y259',
+    title: '해법 B + 3박 막내 못을 날개 바퀴에 + 4박 맏이 래치를 날개 부채에 + 5박 맏이 날개 바퀴 4·1',
+    items: editItems(MAIN_B_ITEMS, [[3, 'maknae'], [4, 'mat'], [5, 'mat']], [[3, 'maknae', { type: 'attach', tool: 'jawNail', source: 'wingWheel', actuator: 'jawFan' }], [4, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'wingFan' }], [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 1 }]]),
+    wing: 31,
+    link: { beat: 3, tool: 'jawNail', actuator: 'jawFan' },
+    why: [
+      '9단계 검토관 Y259. 날개 부채에 래치(한 번만 발화)라 31박 날개 교대 실패(원래 실패). 날개 바퀴는 맏이가 5박에 처음 맞춘 바퀴.',
+      'retune 은 그 박자를 바꿈 → 버림. 3박 막내 못의 동력원만 턱 바퀴로(막내가 2박에 4·0, 5박 가동) → 8박 턱 교대 성공.',
+    ],
+  },
+];
+
+/**
+ * K6: 퇴장 이동 실수의 계산 처방(probeExitMove) — 검토관 (s) 퇴장·이동 묶음 대표. 모두 그 배우 교대는 이미 성공(또는 역할 없음)이고 마감 박에 MISSED_BUS.
+ * expect: 고를 편집(종류·원래 박·새 박·이동)과 탑승 박.
+ */
+export interface K6Case {
+  id: string;
+  title: string;
+  levelId: 'main' | 'rehearsal1';
+  items: Item[];
+  actorId: string;
+  deadline: number;
+  expect: { kind: 'move' | 'path' | 'insert'; beat: number; toBeat: number; action: Action; boardBeat: number; rejectedReason: string | null };
+  why: string[];
+}
+export const K6_CASES: readonly K6Case[] = [
+  {
+    id: 'S0',
+    title: '리허설 1 + 9박 막내 퇴장 이동을 6박으로 당김(교대 8박 전)',
+    levelId: 'rehearsal1',
+    items: editItems(REH1_A_ITEMS, [[9, 'maknae']], [[6, 'maknae', walkExit]]),
+    actorId: 'maknae',
+    deadline: 16,
+    expect: { kind: 'move', beat: 6, toBeat: 9, action: walkExit, boardBeat: 9, rejectedReason: 'STILL_BOUND' },
+    why: [
+      '6박엔 막내가 아직 턱을 쥠(8박 교대) → 퇴장 거부 STILL_BOUND(역할을 쥔 채 퇴장 불가) → 다른 퇴장 예약 없음 → 16박 MISSED_BUS. 8박 교대는 성공.',
+      '앞 빈 박(5·4·3박)은 모두 교대 전이라 같은 거부 → 당기기 없음. 뒤 빈 박: 7박(교대 전, 거부) → 9박(교대 뒤, 막내 자리에서 트랩으로 한 걸음 — 리허설 1 출구는 막내 자리·통로에서) → 9박 탑승 = 리허설 1 해법.',
+    ],
+  },
+  {
+    id: 'S7',
+    title: '해법 B + 34박 맏이 통로 이동을 36박으로 밂',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[34, 'mat']], [[36, 'mat', walkTo(1, 2)]]),
+    actorId: 'mat',
+    deadline: 45,
+    expect: { kind: 'move', beat: 36, toBeat: 34, action: walkTo(1, 2), boardBeat: 35, rejectedReason: null },
+    why: [
+      '35박 퇴장 이동은 맏이가 아직 통로(2레일·3열)에 없어 거부(NOT_ADJACENT — 종합 무대 트랩은 통로에서만) → 36박에 통로로 가도 퇴장 예약이 없음 → 45박 MISSED_BUS. 31박 교대는 성공.',
+      '항목 순서: 거부된 35박 퇴장 먼저 — 앞 빈 박(34·33·32)엔 통로에 없어 합법 아님. 다음 받아들여진 36박 통로 이동을 앞 빈 박 34박으로 당기면 35박 퇴장이 받아들여져 35박 탑승(해법 B 그대로).',
+    ],
+  },
+  {
+    id: 'S9',
+    title: '해법 B + 35박 맏이 퇴장 이동 빠뜨림',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[35, 'mat']]),
+    actorId: 'mat',
+    deadline: 45,
+    expect: { kind: 'insert', beat: 35, toBeat: 35, action: walkExit, boardBeat: 35, rejectedReason: null },
+    why: [
+      '34박에 통로에 섰지만 퇴장 예약이 없음 → 45박 MISSED_BUS. 거부된 이동이 없으므로 (c) 마지막 받아들여진 이동(34박) 뒤 첫 빈 박 35박에 출구로 가는 합법 이동(통로 → 트랩 걷기, 출구 거리 0) 넣기 → 35박 탑승.',
+    ],
+  },
+  {
+    id: 'S2',
+    title: '쉬며 걷기 해법 + 12박 막내 통로 이동 빠뜨림 + 2박 둘째 꼬리 바퀴 2·1',
+    levelId: 'main',
+    items: editItems(solItems('main-rest-walk'), [[2, 'dul'], [12, 'maknae']], [[2, 'dul', { type: 'tune', wheel: 'tailWheel', period: 2, phase: 1 }]]),
+    actorId: 'maknae',
+    deadline: 20,
+    expect: { kind: 'path', beat: 13, toBeat: 13, action: { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' }, boardBeat: 13, rejectedReason: 'NOT_ADJACENT' },
+    why: [
+      '막내가 통로로 가지 않아 13박 퇴장 거부(NOT_ADJACENT) → 20박 MISSED_BUS. 8박 교대는 성공(꼬리 조정 실수는 19박 꼬리 교대의 몫 — 다른 항목).',
+      '(a) 13박 퇴장을 다른 빈 박으로 옮겨도 통로에 없어 모두 거부. (b) 거부된 13박 항목을 그 박에 할 수 있는 이동 중 출구 거리가 가장 짧은 것으로: 달려서 통로 → 트랩(두 걸음, 출구 거리 0) → 13박 탑승.' +
+        ' (c) 12박에 통로 이동 넣기도 같은 효과지만 (b) 가 먼저.',
+    ],
+  },
+  {
+    id: 'S17',
+    title: '쉬며 걷기 해법 + 42박 맏이 통로 이동을 44박으로 밂',
+    levelId: 'main',
+    items: editItems(solItems('main-rest-walk'), [[42, 'mat']], [[44, 'mat', walkTo(1, 2)]]),
+    actorId: 'mat',
+    deadline: 45,
+    expect: { kind: 'move', beat: 44, toBeat: 42, action: walkTo(1, 2), boardBeat: 43, rejectedReason: null },
+    why: ['43박 퇴장 거부(통로에 없음) → 45박 MISSED_BUS. 44박 통로 이동을 앞 빈 박 42박으로 당기면 43박 퇴장 → 43박 탑승.'],
+  },
+  {
+    id: 'S114',
+    title: '정각 탑승 해법 + 35박 둘째 퇴장을 36박으로 밂(마감 뒤)',
+    levelId: 'main',
+    items: editItems(solItems('main-deadline-exact'), [[35, 'dul']], [[36, 'dul', walkExit]]),
+    actorId: 'dul',
+    deadline: 35,
+    expect: { kind: 'move', beat: 36, toBeat: 35, action: walkExit, boardBeat: 35, rejectedReason: null },
+    why: ['둘째 마감 35박(정각 탑승)인데 퇴장이 36박 → 35박 MISSED_BUS. 마감 뒤 항목(너무 늦음)을 앞 빈 박 35박으로 당기면 35박 정각 탑승(SPEC: 마감 박 정각 탑승 허용).'],
+  },
+  {
+    id: 'S119',
+    title: '해법 B + 35박 맏이 퇴장을 32박으로 당김(통로 이동 34박 전)',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [[35, 'mat']], [[32, 'mat', walkExit]]),
+    actorId: 'mat',
+    deadline: 45,
+    expect: { kind: 'move', beat: 32, toBeat: 35, action: walkExit, boardBeat: 35, rejectedReason: 'NOT_ADJACENT' },
+    why: [
+      '32박엔 아직 통로에 없어 퇴장 거부 → 34박 통로 이동 뒤 퇴장 예약 없음 → 45박 MISSED_BUS.',
+      '당기기: 32박 퇴장의 앞 빈 박은 통로 전이라 합법 아님, 34박 통로 이동을 33박으로 당겨도 32박 퇴장은 여전히 그 앞이라 탑승 못 함. 미루기: 32박 퇴장 → 33박(통로 전, 거부) → 35박(34박 통로 도착 뒤) → 35박 탑승.',
+    ],
+  },
+];
+
+/**
+ * K7: 부작용 처방 금지. newlyRejected = 편집 밖 항목 중 원래 받아들여지다 목표 박 이하에서 새로 거부된 행동.
+ *  - O47(QA O-47, M-r1-82001): 리허설 1 + 6박 막내 집게를 2레일·2열로 옮기기. 10단계 처방 '1박 빨래집게 옮기기를 7박으로 옮기기'는 6박 옮기기를 거부되게 만들어 피한 우회
+ *    (부작용) — 11단계는 창에 닿던 장치를 창 밖으로 옮긴 6박 옮기기 빼기(부작용 없음)를 고른다.
+ *  - X46: 해법 B + 16박 맏이 큰 우산 3레일·3열 설치 + 33박 맏이 쌍못을 턱 바퀴·큰 우산에 연결. 날개 큐를 고치는 지목은 큰 우산 설치 빼기뿐이고 그러면 33박 연결이 새로 거부(NO_SUCH_ACTUATOR)
+ *    — 다른 고쳐짐이 없을 때만 고르고 newlyRejected 로 밝힌다.
+ */
+export const K7_O47_ITEMS: Item[] = editItems(REH1_A_ITEMS, [], [[6, 'maknae', { type: 'shift', actuator: 'clamp', cell: { r: 1, c: 1 } }]]);
+export const K7_X46_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [], [
+  [16, 'mat', { type: 'install', tool: 'umbrella', cell: { r: 2, c: 2 } }],
+  [33, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'umbrella' }],
+]);
+export const WHY_K7 = [
+  'O47: 리허설 1 집게는 1박에 2레일·1열(턱 창 칸)로 옮겨지고 6박에 2레일·2열(창 밖)로 다시 옮겨져 8박 교대 실패 → 16박 MISSED_BUS.' +
+    ' 1박 옮기기를 7박으로 미루면 6박 시점 집게가 아직 3레일·1열이라 2레일·2열로의 옮기기가 대각선(BAD_SHIFT — R-5.6 옮기기는 같은 열 다른 레일·옆 열만)으로 거부되고 7박에 2레일·1열로 → 교대 성공.' +
+    ' 목표(8박) 이하에서 원래 받아들여진 6박 옮기기가 거부되는 부작용 처방. 부작용 없는 고쳐짐 = 6박 옮기기 빼기(집게가 2레일·1열에 남음 = 리허설 1 해법).',
+  'X46: 큰 우산(맏이 작업대)이 16박 3레일·3열에 서서 날개 창을 가리고 33박 연결로 턱 박자에 움직여 34박 날개 큐 실패 → 36박 퇴장 뒤 큐 실패.' +
+    ' 33박 연결만 빼면 우산 그림자가 남아 34박 실패 그대로, 우산 설치를 빼면 34박까지 날개 큐 통과 — 그때 33박 연결은 대상이 없어 NO_SUCH_ACTUATOR 로 새로 거부(목표 박 34 이하).',
+];
+
+/**
+ * 11단계 보완 [K7′] (K7 의 짝 — 처방 따라하기 막는 결함 R185): newlyAccepted = 편집 밖 장치 행동 중 목표 박 뒤에 있고 원래 거부됐는데 편집 뒤 받아들여지는 것.
+ * 목표 뒤라 목표를 이룬 수단일 수 없고, 계획에 적혀 있었지만 원래 무대에서는 일어나지 않던 장치 변화가 처방이 확인한 범위(목표·패널 박) 밖까지 무대를 바꾼다 —
+ * 고르는 순서는 그대로 두고 '(그러면 {b}박 {배우} {행동}이 새로 받아들여짐)'으로 밝힌다. 목표 박 이하의 새 받아들여짐(넣은 설치로 연결이 살아남 등)은 수단이라 세지 않는다.
+ */
+export interface K7pCase {
+  id: string;
+  title: string;
+  levelId: string;
+  items: Item[];
+  /** 지목 함수: 교대 지목(blameHandover) · 역할 큐 지목(blameRoleCue) */
+  kind: 'handover' | 'roleCue';
+  roleId: string;
+  /** 목표 박(교대 박 T · 역할 큐 실패 박 F) */
+  goalBeat: number;
+  /** 지목(10단계·11단계와 같음 — 고르는 순서는 바뀌지 않음) */
+  culprit: { beat: number; actor: string; removed: boolean };
+  /** 기대 newlyAccepted(박 순) */
+  accepted: Array<{ beat: number; actor: string; type: Action['type']; origReason: string }>;
+  why: string[];
+}
+export const K7P_CASES: readonly K7pCase[] = [
+  {
+    id: 'R185',
+    title: '해법 B + 24박 맏이 날개 부채를 3레일·3열로 옮기기 + 33박 맏이 큰 우산을 3레일·3열에 설치',
+    levelId: 'main',
+    items: editItems(MAIN_B_ITEMS, [], [
+      [24, 'mat', { type: 'shift', actuator: 'wingFan', cell: { r: 2, c: 2 } }],
+      [33, 'mat', { type: 'install', tool: 'umbrella', cell: { r: 2, c: 2 } }],
+    ]),
+    kind: 'handover',
+    roleId: 'wing',
+    goalBeat: 31,
+    culprit: { beat: 24, actor: 'mat', removed: true },
+    accepted: [{ beat: 33, actor: 'mat', type: 'install', origReason: 'CELL_HAS_DEVICE' }],
+    why: [
+      '원래: 24박에 날개 부채가 3레일·3열로 옮겨져 31박 날개 교대 실패(장치 그림자 IoU 0.27) → 맏이가 역할을 쥔 채라 34·35박 이동이 REQUIRED_BEAT_CONFLICT 로 거부 → 45박 MISSED_BUS.' +
+        ' 33박 큰 우산 설치는 3레일·3열에 이미 날개 부채가 있어 CELL_HAS_DEVICE 로 거부 — 원래 무대에 큰 우산은 없고 인사는 105→106박 완주(bowCount 1).',
+      '지목 = 24박 옮기기 빼기(부채가 제자리에 남아 31박 교대 성공). 그러면 3레일·3열이 비어 33박 큰 우산 설치가 받아들여짐(목표 31 뒤 — 새로 받아들여짐).' +
+        ' 큰 우산 그림자가 턱 창(36박 퇴장 뒤 큐 실패 — 잔여로 예고)과 머리 창(103~110박 인사 분류 모두 X — 105박 래치는 발화하지만 인사 미완주, 110박 BOW)을 가린다.',
+      '34·35박 맏이 이동이 받아들여지는 것은 교대 목표 자체의 결과(배우 행동)라 세지 않음. 33박 설치까지 빼면 처음부터 성공(연쇄 2번 — 다음 패널 처방).',
+    ],
+  },
+  {
+    id: 'T14',
+    title: '해법 A − 10·11박 막내 + 7박 막내 날개 바퀴 2·1 + 9박 막내 달려서 퇴장 + 33박 맏이 큰 우산 2레일·3열 + 41박 맏이 큰 우산 3레일·1열',
+    levelId: 'main',
+    items: editItems(MAIN_A_ITEMS, [[10, 'maknae'], [11, 'maknae']], [
+      [7, 'maknae', { type: 'tune', wheel: 'wingWheel', period: 2, phase: 1 }],
+      [9, 'maknae', { type: 'move', path: [{ r: 1, c: 2 }, { exit: 'trap' }], gait: 'run' }],
+      [33, 'mat', { type: 'install', tool: 'umbrella', cell: { r: 1, c: 2 } }],
+      [41, 'mat', { type: 'install', tool: 'umbrella', cell: { r: 2, c: 0 } }],
+    ]),
+    kind: 'roleCue',
+    roleId: 'tail',
+    goalBeat: 35,
+    culprit: { beat: 33, actor: 'mat', removed: true },
+    accepted: [{ beat: 41, actor: 'mat', type: 'install', origReason: 'NO_TOOL' }],
+    why: [
+      '원래: 33박 큰 우산(2레일·3열)이 꼬리 창에 그림자를 드리워 35박 꼬리 큐 어긋남(의심 패널). 41박 두 번째 큰 우산 설치는 우산이 이미 무대에 있어(작업대에 없음) NO_TOOL 로 거부.',
+      '지목 = 33박 우산 설치 빼기(침입). 그러면 41박 우산 설치가 받아들여져 3레일·1열에 큰 우산이 선다(목표 F = 35 뒤 — 새로 받아들여짐, 처방이 확인하지 않은 박의 무대 변화).',
+    ],
+  },
+];
+/**
+ * K7′ 대조(목표 박 이하의 새 받아들여짐은 세지 않음 — 수단): 해법 B − 1박 막내 턱 부채 설치 + 5박 맏이 날개 바퀴 4·0(Q29).
+ * 8박 턱 교대 지목 = 1박 턱 부채 설치 넣기 — 그러면 3박 막내 하품 캠 연결(원래 NO_SUCH_ACTUATOR)이 받아들여져 교대를 이룬다(3 ≤ 목표 8).
+ */
+export const K7P_MEANS_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[1, 'maknae']], [[5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }]]);
