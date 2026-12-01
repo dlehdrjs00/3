@@ -12,6 +12,12 @@ export const BACKOFF_MAX_MS = 8_000;
 export const COMMAND_TIMEOUT_MS = 8_000;
 export const PING_INTERVAL_MS = 5_000;
 export const REQUEST_TIMEOUT_MS = 8_000;
+/**
+ * 보낸 ping에 이만큼 아무 응답(서버 메시지)이 없으면 연결이 죽었다고 본다.
+ * 반쯤 열린(좀비) 소켓 — 화면 잠금·앱 전환 뒤 복귀, 와이파이↔LTE 전환 — 은 close 이벤트가 오지 않아
+ * '연결됨'으로 남은 채 아무것도 받지 못한다. 화면 복귀·온라인 전환 때와 주기 ping 때 이 시간으로 확인한다.
+ */
+export const LIVENESS_TIMEOUT_MS = 3_500;
 
 /** attempt 0 → 0.5초, 1 → 1초, 2 → 2초 … 최대 8초 */
 export function backoffDelay(attempt: number, base = BACKOFF_BASE_MS, max = BACKOFF_MAX_MS): number {

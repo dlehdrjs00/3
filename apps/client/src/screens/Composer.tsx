@@ -185,6 +185,8 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
   const [justSent, setJustSent] = useState<number | null>(null);
   const line2Ref = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef(false);
+  /** 제출 버튼을 누르기 시작한 순간의 조합 상태 (pointerdown) */
+  const pressRef = useRef<{ composing: boolean; at: number } | null>(null);
   const c = d.composer;
   const ev: DraftEval = evaluateDraft(draft, { c, myQuestions: cards, myQueue: d.myQueue });
   const gate = submitGate(ev, c, { now, startedAt: d.startedAt, turnDeadline: d.turnDeadline, sending });
@@ -195,12 +197,18 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
   }, [d.turnIndex, justSent]);
 
   const submit = async () => {
-    if (composingRef.current) {
-      // 한글 조합 중에 제출 버튼을 누르면 조합 중인 글자가 빠진 채 보내질 수 있다 → 확정만 시키고 다시 누르게 한다
+    // 버튼을 누르기 시작한 순간(pointerdown)에 조합 중이었는지도 본다: Chromium(Android Chrome)은 탭의 mousedown에서
+    // 입력란 포커스가 빠지며 조합이 먼저 확정(compositionend)되고, 그다음 click이 와서 composingRef만으로는 못 막는다.
+    const press = pressRef.current;
+    pressRef.current = null;
+    const composingAtPress = press !== null && press.composing && Date.now() - press.at < 1500;
+    if (composingRef.current || composingAtPress) {
+      // 한글 조합 중에 제출 버튼을 누르면 미완성 글자(예: 'ㄲ')가 그대로 보내질 수 있다 → 확정만 시키고 다시 누르게 한다
       const el = document.activeElement as HTMLElement | null;
       el?.blur?.();
       composingRef.current = false;
-      client.announce('입력 중인 글자를 확정했어요. 확인한 뒤 다시 제출해 주세요.');
+      // 눈에 보이는 안내(토스트 — 화면 낭독기에도 읽힘). 낭독 전용 알림만으로는 탭한 사람이 보낸 줄로 착각한다.
+      client.toast('입력 중인 글자를 확정했어요. 확인한 뒤 다시 제출해 주세요.', 'info');
       return;
     }
     if (!gate.enabled || !ev.inputs) {
@@ -333,7 +341,16 @@ export function Composer({ d, now, cards }: { d: RoleDebateView; now: number; ca
                 <span class="dock-time-label">{!started ? '시작까지' : !c.isMyTurn ? '내 턴까지' : urgent ? '곧 마감' : '내 턴'}</span>
                 <span class="dock-time-num">{started ? secs : Math.max(0, Math.ceil((d.startedAt - now) / 1000))}초</span>
               </span>
-              <button type="button" class="btn btn-primary btn-large btn-block" disabled={!gate.enabled} aria-describedby="submit-reason" onClick={() => void submit()}>
+              <button
+                type="button"
+                class="btn btn-primary btn-large btn-block"
+                disabled={!gate.enabled}
+                aria-describedby="submit-reason"
+                onPointerDown={() => {
+                  pressRef.current = { composing: composingRef.current, at: Date.now() };
+                }}
+                onClick={() => void submit()}
+              >
                 {gate.label}
               </button>
             </div>

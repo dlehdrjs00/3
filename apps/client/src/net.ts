@@ -9,6 +9,9 @@
  *    응답이 8초 안에 없으면 재연결 → resume 후 같은 commandId로 재전송(중복이면 서버가 원래 영수증을 돌려줌)
  *  - 영수증: accepted 조용히 / rejected 토스트 / stale 최신 뷰 반영 후 의도가 유효하면 새 commandId로 1회 재시도 / duplicate 무시
  *  - ping/pong 5초마다 → 서버 시계 오프셋(RTT/2 보정, 이동 평균) → serverNow()
+ *  - 살아 있는지 확인: 보낸 ping에 LIVENESS_TIMEOUT_MS 동안 아무 메시지도 없으면(반쯤 열린 '좀비' 소켓) 소켓을 버리고 재연결.
+ *    화면 복귀(visibilitychange)·온라인 전환 때는 곧바로 ping을 보내 확인한다.
+ *    죽은 소켓의 close()는 닫기 핸드셰이크가 끝나지 않아 onclose가 한참(수십 초) 늦으므로 기다리지 않고 끊긴 것으로 처리한다.
  */
 import { GAME_ID } from '@de/devils-edit/client-safe';
 import type { CommandMap, CommandType, GameView } from '@de/devils-edit/client-safe';
@@ -17,6 +20,7 @@ import { BaseClient, type CommandOptions, type GameClient } from './client';
 import { ClockEstimator, sampleFromPong } from './lib/clock';
 import {
   COMMAND_TIMEOUT_MS,
+  LIVENESS_TIMEOUT_MS,
   PING_INTERVAL_MS,
   REQUEST_TIMEOUT_MS,
   backoffDelay,
@@ -57,6 +61,8 @@ export interface LiveClientOptions {
   commandTimeoutMs?: number;
   requestTimeoutMs?: number;
   pingIntervalMs?: number;
+  /** 보낸 ping에 응답이 없을 때 연결이 죽었다고 보는 시간 */
+  livenessTimeoutMs?: number;
   backoffBaseMs?: number;
   backoffMaxMs?: number;
   storage?: KeyValueStorage | null;
@@ -73,6 +79,14 @@ export class LiveClient extends BaseClient implements GameClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private quickPings: ReturnType<typeof setTimeout>[] = [];
+  /** 응답(서버 메시지)을 기다리는 가장 오래된 ping을 보낸 시각. 무엇이든 받으면 null */
+  private awaitingSince: number | null = null;
+  /** 서버에서 마지막으로 무엇이든 받은 시각 */
+  private lastRecvAt = 0;
+  /** 화면 복귀·온라인 전환 때 보낸 확인 ping의 시간 제한 */
+  private probeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 지금 소켓을 close 이벤트를 기다리지 않고 끊긴 것으로 처리 (죽은 소켓용) */
+  private abandonSocket: (() => void) | null = null;
   /** 재연결을 멈춤 (replaced, 방 나가기) */
   private halted = false;
   private reqSeq = 0;
@@ -89,6 +103,7 @@ export class LiveClient extends BaseClient implements GameClient {
       commandTimeoutMs: options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS,
       requestTimeoutMs: options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
       pingIntervalMs: options.pingIntervalMs ?? PING_INTERVAL_MS,
+      livenessTimeoutMs: options.livenessTimeoutMs ?? LIVENESS_TIMEOUT_MS,
       backoffBaseMs: options.backoffBaseMs ?? 500,
       backoffMaxMs: options.backoffMaxMs ?? 8000,
     };
@@ -130,29 +145,52 @@ export class LiveClient extends BaseClient implements GameClient {
         this.startPing();
         resolve(ws);
       };
-      ws.onmessage = (ev) => this.onMessage(ev.data);
+      // 버린 소켓에 뒤늦게 온 메시지는 무시한다
+      ws.onmessage = (ev) => {
+        if (this.ws === ws) this.onMessage(ev.data);
+      };
       ws.onerror = () => {
         /* close에서 처리 */
       };
-      ws.onclose = () => {
-        const wasOpening = this.openPromise !== null;
-        this.openPromise = null;
-        if (this.ws === ws) this.ws = null;
-        this.joinedOnSocket = false;
-        this.stopPing();
-        for (const [id, r] of this.requests) {
-          clearTimeout(r.timer);
-          r.reject(new Error('연결이 끊겼어요.'));
-          this.requests.delete(id);
-        }
-        for (const p of this.pending.values()) {
-          p.sent = false;
-          if (p.timer) clearTimeout(p.timer);
-          p.timer = undefined;
+      let closed = false;
+      const handleClose = () => {
+        if (closed) return;
+        closed = true;
+        if (this.abandonSocket === abandon) this.abandonSocket = null;
+        const current = this.ws === ws;
+        const wasOpening = current && this.openPromise !== null;
+        if (current) {
+          this.openPromise = null;
+          this.ws = null;
+          this.joinedOnSocket = false;
+          this.stopPing();
+          for (const [id, r] of this.requests) {
+            clearTimeout(r.timer);
+            r.reject(new Error('연결이 끊겼어요.'));
+            this.requests.delete(id);
+          }
+          for (const p of this.pending.values()) {
+            p.sent = false;
+            if (p.timer) clearTimeout(p.timer);
+            p.timer = undefined;
+          }
         }
         if (wasOpening) reject(new Error('서버에 연결할 수 없어요.'));
-        this.onSocketLost();
+        // 이미 버리고 새 소켓을 연 뒤 옛 소켓의 close가 늦게 오면 아무것도 하지 않는다
+        if (current) this.onSocketLost();
       };
+      const abandon = () => {
+        ws.onclose = null;
+        ws.onmessage = null;
+        try {
+          ws.close(4000, 'timeout');
+        } catch {
+          /* 무시 */
+        }
+        handleClose();
+      };
+      this.abandonSocket = abandon;
+      ws.onclose = handleClose;
     });
     return this.openPromise;
   }
@@ -188,11 +226,11 @@ export class LiveClient extends BaseClient implements GameClient {
     }
   }
 
-  /** 화면 복귀·온라인 전환 시 즉시 재시도 */
+  /** 화면 복귀·온라인 전환 시 즉시 재시도 (소켓이 열려 있다고 나오면 살아 있는지 ping으로 확인) */
   private kick(): void {
     if (this.halted || !this.store.get().session) return;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.sendPing();
+      this.probeLiveness();
       return;
     }
     if (this.reconnectTimer) {
@@ -203,10 +241,33 @@ export class LiveClient extends BaseClient implements GameClient {
     void this.reconnectNow();
   }
 
-  /** 응답이 없을 때 소켓을 버리고 새로 연결 (onclose → 재연결 → resume → 재전송) */
+  /** ping을 보내고 LIVENESS_TIMEOUT_MS 안에 아무 메시지도 없으면 소켓을 버리고 재연결 */
+  private probeLiveness(): void {
+    const ws = this.ws;
+    const sentAt = Date.now();
+    this.sendPing();
+    if (this.probeTimer) clearTimeout(this.probeTimer);
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = undefined;
+      if (this.halted || this.ws !== ws) return;
+      // 확인 ping을 보낸 뒤 아무것도 받지 못했다
+      if (this.lastRecvAt < sentAt) {
+        this.forceReconnect();
+        // 사람이 막 화면으로 돌아온 참이므로 백오프를 기다리지 않고 바로 다시 연결
+        this.kick();
+      }
+    }, this.opt.livenessTimeoutMs);
+  }
+
+  /**
+   * 응답이 없을 때 소켓을 버리고 새로 연결 (재연결 → resume → 같은 commandId로 재전송).
+   * 죽은(반쯤 열린) 소켓은 close()의 닫기 핸드셰이크가 끝나지 않아 onclose가 수십 초 늦으므로 기다리지 않는다.
+   */
   private forceReconnect(): void {
     const ws = this.ws;
-    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) && this.abandonSocket) {
+      this.abandonSocket();
+    } else if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       try {
         ws.close(4000, 'timeout');
       } catch {
@@ -230,10 +291,18 @@ export class LiveClient extends BaseClient implements GameClient {
 
   private startPing(): void {
     this.stopPing();
+    this.awaitingSince = null;
     this.sendPing();
     // 처음 몇 번은 빠르게 표본을 모은다
     this.quickPings = [setTimeout(() => this.sendPing(), 1000), setTimeout(() => this.sendPing(), 2500)];
-    this.pingTimer = setInterval(() => this.sendPing(), this.opt.pingIntervalMs);
+    this.pingTimer = setInterval(() => {
+      // 앞서 보낸 ping에 한참 아무 응답이 없으면 죽은 소켓으로 본다
+      if (this.awaitingSince !== null && Date.now() - this.awaitingSince >= this.opt.livenessTimeoutMs) {
+        this.forceReconnect();
+        return;
+      }
+      this.sendPing();
+    }, this.opt.pingIntervalMs);
   }
 
   private stopPing(): void {
@@ -241,10 +310,13 @@ export class LiveClient extends BaseClient implements GameClient {
     this.pingTimer = undefined;
     for (const t of this.quickPings) clearTimeout(t);
     this.quickPings = [];
+    if (this.probeTimer) clearTimeout(this.probeTimer);
+    this.probeTimer = undefined;
+    this.awaitingSince = null;
   }
 
   private sendPing(): void {
-    this.send({ t: 'ping', clientTime: Date.now() });
+    if (this.send({ t: 'ping', clientTime: Date.now() }) && this.awaitingSince === null) this.awaitingSince = Date.now();
   }
 
   /* ───────────── 요청/응답 ───────────── */
@@ -388,6 +460,7 @@ export class LiveClient extends BaseClient implements GameClient {
   private closeQuietly(): void {
     const ws = this.ws;
     this.ws = null;
+    this.abandonSocket = null;
     this.joinedOnSocket = false;
     this.stopPing();
     if (ws) {
@@ -504,6 +577,9 @@ export class LiveClient extends BaseClient implements GameClient {
   /* ───────────── 수신 ───────────── */
 
   private onMessage(data: unknown): void {
+    // 무엇이든 받았으면 연결은 살아 있다
+    this.awaitingSince = null;
+    this.lastRecvAt = Date.now();
     if (typeof data !== 'string') return;
     let m: ServerMessage<GameView>;
     try {

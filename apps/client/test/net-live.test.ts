@@ -213,6 +213,78 @@ describe('LiveClient (가짜 서버)', () => {
     expect(mock.received.some((x) => x.t === 'resume')).toBe(true);
   });
 
+  /**
+   * 반쯤 열린(좀비) 소켓 흉내: 첫 연결은 입장 응답 뒤 TCP 읽기를 멈춰(pause) 아무것도 오가지 않고,
+   * 닫기 핸드셰이크에도 답하지 않는다. 클라이언트는 close 이벤트를 받지 못한다.
+   */
+  async function zombieServer() {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise<void>((r) => wss.once('listening', () => r()));
+    const port = (wss.address() as { port: number }).port;
+    const state = { connections: 0, resumes: 0 };
+    wss.on('connection', (ws) => {
+      state.connections++;
+      ws.on('message', (raw) => {
+        const m = JSON.parse(String(raw)) as ClientMessage;
+        if (m.t === 'ping') return send(ws, { t: 'pong', clientTime: m.clientTime, serverNow: Date.now() });
+        if (m.t === 'create') {
+          joined(ws, m.reqId, 1);
+          setTimeout(() => (ws as unknown as { _socket: { pause(): void } })._socket.pause(), 30);
+        }
+        if (m.t === 'resume') {
+          state.resumes++;
+          joined(ws, m.reqId, 3, { phase: 'round', n: 3 });
+        }
+      });
+    });
+    cleanup.push(
+      () =>
+        new Promise<void>((r) => {
+          for (const s of wss.clients) s.terminate();
+          wss.close(() => r());
+        }),
+    );
+    return { url: `ws://127.0.0.1:${port}/ws`, state };
+  }
+
+  it('좀비 소켓: 주기 ping에 응답이 없으면 close를 기다리지 않고 새 소켓으로 resume', async () => {
+    const z = await zombieServer();
+    const c = new LiveClient(z.url, { commandTimeoutMs: 5000, requestTimeoutMs: 1000, backoffBaseMs: 20, backoffMaxMs: 80, pingIntervalMs: 100, livenessTimeoutMs: 150, storage: memStorage() });
+    cleanup.push(() => c.dispose());
+    expect(await c.create('지수')).toBe(true);
+    await until(() => z.state.resumes === 1 && c.store.get().conn === 'online' && c.store.get().version === 3, 3000);
+    expect(z.state.connections).toBe(2);
+  });
+
+  it('좀비 소켓: 화면 복귀(kick) 때 확인 ping에 응답이 없으면 바로 재연결', async () => {
+    const z = await zombieServer();
+    // 주기 ping은 길게 두어 화면 복귀 확인 경로만 시험한다
+    const c = new LiveClient(z.url, { commandTimeoutMs: 5000, requestTimeoutMs: 1000, backoffBaseMs: 2000, backoffMaxMs: 4000, pingIntervalMs: 60_000, livenessTimeoutMs: 150, storage: memStorage() });
+    cleanup.push(() => c.dispose());
+    expect(await c.create('지수')).toBe(true);
+    await new Promise((r) => setTimeout(r, 2700)); // 시작 직후의 빠른 ping(1초·2.5초)이 지나간 뒤
+    expect(z.state.connections).toBe(1);
+    const t0 = Date.now();
+    (c as unknown as { kick(): void }).kick();
+    await until(() => z.state.resumes === 1 && c.store.get().conn === 'online', 2000);
+    // 확인 시간(150ms) + 즉시 재연결 — 백오프(2초)를 기다리지 않는다
+    expect(Date.now() - t0).toBeLessThan(1500);
+  });
+
+  it('살아 있는 연결은 확인 ping 때문에 다시 연결하지 않는다', async () => {
+    const mock = await mockServer((m, ws) => {
+      if (m.t === 'create') joined(ws, m.reqId, 1);
+    });
+    cleanup.push(() => mock.close());
+    const c = new LiveClient(mock.url, { commandTimeoutMs: 5000, requestTimeoutMs: 1000, backoffBaseMs: 20, backoffMaxMs: 80, pingIntervalMs: 50, livenessTimeoutMs: 150, storage: memStorage() });
+    cleanup.push(() => c.dispose());
+    await c.create('지수');
+    (c as unknown as { kick(): void }).kick();
+    await new Promise((r) => setTimeout(r, 600));
+    expect(mock.connections).toBe(1);
+    expect(c.store.get().conn).toBe('online');
+  });
+
   it("'replaced'를 받으면 재연결을 멈추고 안내", async () => {
     const mock = await mockServer((m, ws) => {
       if (m.t === 'create') {
