@@ -1,0 +1,356 @@
+{
+  "kind": "vitest",
+  "status": "finished",
+  "runDir": "/tmp/claude-0/-home-user-3/f0945938-ae86-53c1-842c-11be573fc73e/scratchpad/p7-final/wt/test-results/vitest/20261201T054217Z_839267b",
+  "command": "vitest run",
+  "npmScript": "test",
+  "argv": [
+    "/tmp/claude-0/-home-user-3/f0945938-ae86-53c1-842c-11be573fc73e/scratchpad/p7-final/wt/node_modules/.bin/vitest",
+    "run"
+  ],
+  "cwd": "/tmp/claude-0/-home-user-3/f0945938-ae86-53c1-842c-11be573fc73e/scratchpad/p7-final/wt",
+  "git": {
+    "commit": "839267b8ad257f7cd16a49a01d01a24e96f62936",
+    "short": "839267b",
+    "branch": "HEAD",
+    "dirty": false,
+    "dirtyFiles": [],
+    "dirtyFileCount": 0
+  },
+  "env": {
+    "node": "v22.23.5",
+    "os": "linux 6.18.44-fc-v1045 x64",
+    "cpuCount": 4,
+    "availableParallelism": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemMB": 16087,
+    "loadavgAtStart": [
+      1.25,
+      1.17,
+      1.12
+    ],
+    "ci": false,
+    "label": null
+  },
+  "vitestVersion": "5.1.2",
+  "config": {
+    "retry": 0,
+    "testTimeout": 60000,
+    "hookTimeout": 60000,
+    "pool": "forks",
+    "maxWorkers": 3,
+    "fileParallelism": null,
+    "isolate": true,
+    "include": [
+      "tests/**/*.test.ts",
+      "packages/**/*.test.ts",
+      "apps/**/*.test.ts"
+    ],
+    "sequence": {
+      "shuffle": false,
+      "concurrent": false
+    }
+  },
+  "seed": "섞지 않음(sequence.shuffle 꺼짐 — 파일 순서는 기본 sequencer, 테스트 순서는 정의 순서)",
+  "startedAt": "2026-12-01T05:42:17.673Z",
+  "plannedFiles": 22,
+  "reason": "passed",
+  "result": "passed",
+  "endedAt": "2026-12-01T05:42:36.900Z",
+  "durationMs": 19227,
+  "loadavgAtEnd": [
+    1.75,
+    1.29,
+    1.16
+  ],
+  "files": {
+    "total": 22,
+    "failed": 0,
+    "passed": 22
+  },
+  "tests": {
+    "total": 588,
+    "passed": 588,
+    "failed": 0,
+    "skipped": 0,
+    "pending": 0
+  },
+  "failedNames": [],
+  "flakyNames": [],
+  "unhandledErrors": 0,
+  "note": null,
+  "slowest": [
+    {
+      "file": "tests/acceptance/m4-concurrency.test.ts",
+      "fullName": "M4 고정 시드 1만 건 무작위 명령(실제 분석기·실제 사전·실제 어댑터·room-core.command) > 시드 20261130, 10방 × 1000건: 매 명령 뒤 합계 2·음수 없음·모델 일치, 끝에 원장 재생 = DB 잔액, 영수증 합 = 원장, 집계 = 독립 계산",
+      "durationMs": 10191
+    },
+    {
+      "file": "tests/bypass.test.ts",
+      "fullName": "체계적 탐색 > 띄어쓰기·경계 부호·응답칩으로 쪼개 무료로 통과하는 것은 정책 목록뿐이다",
+      "durationMs": 7622
+    },
+    {
+      "file": "packages/word-mass/src/adapter/atomicity.test.ts",
+      "fullName": "원자성·합계(고정 시드 1만 건) > 무작위 명령 1만 건에서 매 단계 불변식 유지",
+      "durationMs": 6288
+    },
+    {
+      "file": "tests/bypass.test.ts",
+      "fullName": "체계적 탐색 > 두 낱말을 붙여 써서 이동어가 줄어드는 것은 조사·서술격 조사 동형(다·같이·거의)뿐이다",
+      "durationMs": 2281
+    },
+    {
+      "file": "tests/acceptance/m3-input.test.ts",
+      "fullName": "M3 표시한 분석 = 실제(클라이언트와 같은 모듈의 미리보기 → 서버 영수증) > 코퍼스 전체: 사전 예문·카드 openers·골든 턴·연습 턴·3.5 표 입력",
+      "durationMs": 1582
+    },
+    {
+      "file": "tests/bypass.test.ts",
+      "fullName": "체계적 탐색 > 이동 표면형(2~3음절)에 숫자를 붙여 끼우면 언제나 오류다",
+      "durationMs": 1494
+    },
+    {
+      "file": "apps/server/src/security.test.ts",
+      "fullName": "V1 재수정: 프로토콜 프레임(V1-B1)·쓰기 버퍼(V1-B2)·HTTP 요청 홍수(V1-B3) > 쓰기 버퍼(IP 합): 연결 하나하나는 상한 아래여도 같은 IP의 쌓인 버퍼 합이 maxIpBufferedBytes를 넘으면 끊는다, 다른 IP는 따로",
+      "durationMs": 1360
+    },
+    {
+      "file": "packages/word-mass/src/analyzer/analyzer.test.ts",
+      "fullName": "사전·컴파일 > 우회 불가: 생성된 모든 이동 표면형은 단독 분석에서 이동어로 센다(구조가 가장 앞선 표제어 전부)",
+      "durationMs": 1140
+    },
+    {
+      "file": "apps/server/src/security.test.ts",
+      "fullName": "V1 마무리: IP 1초 창 유지(V1-R1)·HTTP 요청 본문(V1-R2)·HTTP 시간 제한 > HTTP 시간 제한(운영값 머리 10초·요청 15초·keep-alive 5초·검사 1초, 시험은 짧게): 머리를 끝내지 않는 연결은 408로 닫히고, keep-alive로 쉬는 시간은 세지 않으며, WebSocket은 영향 없음",
+      "durationMs": 1009
+    },
+    {
+      "file": "apps/server/src/security.test.ts",
+      "fullName": "V1 처리 비용 폭주: ping 버킷·프레임 창·IP 벌점·maxPayload > 정상 클라이언트 최대 버스트(운영값, 같은 1초 창): 재연결 직후 resume + 몰린 ack 300 + send 재전송, RATE_LIMITED 자동 재시도 2번씩 — 같은 IP 두 사람이 동시에 해도 연결 유지·모든 프레임에 응답",
+      "durationMs": 995
+    }
+  ],
+  "modules": [
+    {
+      "file": "tests/bypass.test.ts",
+      "state": "passed",
+      "tests": 88,
+      "failed": 0,
+      "durationMs": 11923,
+      "collectMs": 544,
+      "workerId": 1,
+      "concurrencyId": 1
+    },
+    {
+      "file": "tests/content.test.ts",
+      "state": "passed",
+      "tests": 61,
+      "failed": 0,
+      "durationMs": 540,
+      "collectMs": 482,
+      "workerId": 8,
+      "concurrencyId": 1
+    },
+    {
+      "file": "tests/recovery.test.ts",
+      "state": "passed",
+      "tests": 15,
+      "failed": 0,
+      "durationMs": 1325,
+      "collectMs": 128,
+      "workerId": 7,
+      "concurrencyId": 2
+    },
+    {
+      "file": "tests/acceptance/m1-ledger.test.ts",
+      "state": "passed",
+      "tests": 43,
+      "failed": 0,
+      "durationMs": 561,
+      "collectMs": 345,
+      "workerId": 10,
+      "concurrencyId": 2
+    },
+    {
+      "file": "tests/acceptance/m2-insufficient.test.ts",
+      "state": "passed",
+      "tests": 17,
+      "failed": 0,
+      "durationMs": 61,
+      "collectMs": 335,
+      "workerId": 20,
+      "concurrencyId": 3
+    },
+    {
+      "file": "tests/acceptance/m3-input.test.ts",
+      "state": "passed",
+      "tests": 32,
+      "failed": 0,
+      "durationMs": 2389,
+      "collectMs": 338,
+      "workerId": 6,
+      "concurrencyId": 1
+    },
+    {
+      "file": "tests/acceptance/m4-concurrency.test.ts",
+      "state": "passed",
+      "tests": 8,
+      "failed": 0,
+      "durationMs": 10522,
+      "collectMs": 454,
+      "workerId": 2,
+      "concurrencyId": 2
+    },
+    {
+      "file": "tests/acceptance/m5-end-retention.test.ts",
+      "state": "passed",
+      "tests": 17,
+      "failed": 0,
+      "durationMs": 625,
+      "collectMs": 323,
+      "workerId": 12,
+      "concurrencyId": 1
+    },
+    {
+      "file": "tests/acceptance/m6-golden.test.ts",
+      "state": "passed",
+      "tests": 5,
+      "failed": 0,
+      "durationMs": 503,
+      "collectMs": 366,
+      "workerId": 11,
+      "concurrencyId": 3
+    },
+    {
+      "file": "apps/client/src/net.test.ts",
+      "state": "passed",
+      "tests": 12,
+      "failed": 0,
+      "durationMs": 38,
+      "collectMs": 24,
+      "workerId": 19,
+      "concurrencyId": 2
+    },
+    {
+      "file": "apps/client/src/pending.test.ts",
+      "state": "passed",
+      "tests": 15,
+      "failed": 0,
+      "durationMs": 72,
+      "collectMs": 28,
+      "workerId": 18,
+      "concurrencyId": 1
+    },
+    {
+      "file": "apps/client/src/seatreq.test.ts",
+      "state": "passed",
+      "tests": 20,
+      "failed": 0,
+      "durationMs": 160,
+      "collectMs": 28,
+      "workerId": 16,
+      "concurrencyId": 1
+    },
+    {
+      "file": "apps/client/src/storage.test.ts",
+      "state": "passed",
+      "tests": 4,
+      "failed": 0,
+      "durationMs": 14,
+      "collectMs": 16,
+      "workerId": 21,
+      "concurrencyId": 1
+    },
+    {
+      "file": "apps/server/src/recovery.test.ts",
+      "state": "passed",
+      "tests": 7,
+      "failed": 0,
+      "durationMs": 206,
+      "collectMs": 67,
+      "workerId": 14,
+      "concurrencyId": 3
+    },
+    {
+      "file": "apps/server/src/security.test.ts",
+      "state": "passed",
+      "tests": 43,
+      "failed": 0,
+      "durationMs": 10347,
+      "collectMs": 166,
+      "workerId": 3,
+      "concurrencyId": 3
+    },
+    {
+      "file": "apps/server/src/server.test.ts",
+      "state": "passed",
+      "tests": 4,
+      "failed": 0,
+      "durationMs": 191,
+      "collectMs": 89,
+      "workerId": 13,
+      "concurrencyId": 2
+    },
+    {
+      "file": "packages/room-core/src/roomCore.test.ts",
+      "state": "passed",
+      "tests": 47,
+      "failed": 0,
+      "durationMs": 435,
+      "collectMs": 74,
+      "workerId": 9,
+      "concurrencyId": 1
+    },
+    {
+      "file": "packages/word-mass/src/adapter/adapter.test.ts",
+      "state": "passed",
+      "tests": 24,
+      "failed": 0,
+      "durationMs": 122,
+      "collectMs": 50,
+      "workerId": 17,
+      "concurrencyId": 3
+    },
+    {
+      "file": "packages/word-mass/src/adapter/atomicity.test.ts",
+      "state": "passed",
+      "tests": 1,
+      "failed": 0,
+      "durationMs": 6291,
+      "collectMs": 31,
+      "workerId": 4,
+      "concurrencyId": 3
+    },
+    {
+      "file": "packages/word-mass/src/adapter/review.test.ts",
+      "state": "passed",
+      "tests": 15,
+      "failed": 0,
+      "durationMs": 305,
+      "collectMs": 50,
+      "workerId": 15,
+      "concurrencyId": 2
+    },
+    {
+      "file": "packages/word-mass/src/analyzer/analyzer.test.ts",
+      "state": "passed",
+      "tests": 105,
+      "failed": 0,
+      "durationMs": 3714,
+      "collectMs": 312,
+      "workerId": 5,
+      "concurrencyId": 2
+    },
+    {
+      "file": "packages/word-mass/src/ledger/pure.test.ts",
+      "state": "passed",
+      "tests": 5,
+      "failed": 0,
+      "durationMs": 9,
+      "collectMs": 15,
+      "workerId": 22,
+      "concurrencyId": 2
+    }
+  ]
+}

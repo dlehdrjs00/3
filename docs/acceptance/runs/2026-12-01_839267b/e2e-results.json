@@ -1,0 +1,359 @@
+{
+ "source": "e2e/out/results.json(실행 직후 사본: test-results/e2e/20261201T053803Z_839267b/out/results.json)",
+ "note": "스크린샷 경로·확인 항목 detail·smallTargets·messageArea는 뺐다. 원본은 test-results(커밋하지 않음)에 있다.",
+ "command": "npm run e2e (node e2e/run.mjs)",
+ "git": {
+  "commit": "839267b8ad257f7cd16a49a01d01a24e96f62936",
+  "short": "839267b",
+  "dirty": false
+ },
+ "ranAt": "2026-12-01T05:41:50.989Z",
+ "startedAt": "2026-12-01T05:38:03.033Z",
+ "endedAt": "2026-12-01T05:41:51.013Z",
+ "wrapperDurationMs": 227980,
+ "runnerTotalMs": 227704,
+ "exitCode": 0,
+ "environment": {
+  "browser": "Chromium 158.0.8127.36 (Playwright 1.63.0, headless)",
+  "node": "v22.23.5",
+  "dictVersion": "wm-dict-1.1",
+  "realDevices": false,
+  "webkit": false,
+  "note": "Android·iPad는 Chromium 에뮬레이션(뷰포트·UA·터치·DPR). WebKit·Safari·실기기에서는 실행하지 않았다."
+ },
+ "loadavgAtStart": [
+  0.16,
+  0.98,
+  1.06
+ ],
+ "loadavgAtEnd": [
+  1.89,
+  1.27,
+  1.15
+ ],
+ "totals": {
+  "scenarios": 18,
+  "passed": 18,
+  "failed": 0,
+  "checks": 704,
+  "checksPassed": 704,
+  "checksFailed": 0
+ },
+ "failedNames": [],
+ "observations": {
+  "crossTabLockStuckAfterTimeout": false
+ },
+ "scenarios": [
+  {
+   "id": "E1",
+   "title": "두 기기 한 판: 방 만들기·코드 입장·카드·시작·기준 대화 여섯 단계(대안 방 포함)",
+   "pass": true,
+   "result": "PASS",
+   "checks": 126,
+   "checksPassed": 126,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 7937,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)"
+   ]
+  },
+  {
+   "id": "E2",
+   "title": "IME 조합·분해형(NFD)·제로폭 붙여넣기",
+   "pass": true,
+   "result": "PASS",
+   "checks": 29,
+   "checksPassed": 29,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 5280,
+   "devices": [
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)"
+   ]
+  },
+  {
+   "id": "E3",
+   "title": "휴대폰 자동완성 흉내(단어 단위 대치) → 데스크톱과 같은 원장",
+   "pass": true,
+   "result": "PASS",
+   "checks": 16,
+   "checksPassed": 16,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 2741,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E4",
+   "title": "중복 탭(3번 탭) · 같은 좌석 두 탭 동시 발송",
+   "pass": true,
+   "result": "PASS",
+   "checks": 27,
+   "checksPassed": 27,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 6343,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E5",
+   "title": "연결 복귀: send 직후 끊김 → 같은 commandId 재전송 · 컨텍스트 닫고 재방문",
+   "pass": true,
+   "result": "PASS",
+   "checks": 21,
+   "checksPassed": 21,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 3867,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)"
+   ]
+  },
+  {
+   "id": "E6",
+   "title": "종료 직전 재접속 · 20분 만료 · 24시간 삭제",
+   "pass": true,
+   "result": "PASS",
+   "checks": 28,
+   "checksPassed": 28,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 4333,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)"
+   ]
+  },
+  {
+   "id": "E7",
+   "title": "손 내밀기: 표시·숨기기·거두기, 강제 양도 없음 · 낭독 한 번(로비·대화 안내 줄)",
+   "pass": true,
+   "result": "PASS",
+   "checks": 22,
+   "checksPassed": 22,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 5202,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)"
+   ]
+  },
+  {
+   "id": "E8",
+   "title": "골든 대화(카드 3종 × 16 수락 턴) + 새 판 2회차",
+   "pass": true,
+   "result": "PASS",
+   "checks": 102,
+   "checksPassed": 102,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 14474,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)"
+   ]
+  },
+  {
+   "id": "E9",
+   "title": "레이아웃: 6개 뷰포트 × 홈·로비·대화·종료",
+   "pass": true,
+   "result": "PASS",
+   "checks": 75,
+   "checksPassed": 75,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 15369,
+   "devices": [
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "Pixel 7 가로 863x360 (Android Chrome 에뮬레이션, Chromium)",
+    "iPad Pro 11 세로 834x1194 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)",
+    "iPad Pro 11 가로 1194x834 (뷰포트·UA·터치만 에뮬레이션, Chromium — WebKit 아님)",
+    "작은 휴대폰 360x740 (Pixel 7 UA·터치, DPR 3, Chromium 에뮬레이션)"
+   ]
+  },
+  {
+   "id": "E10",
+   "title": "60초 혼자 연습",
+   "pass": true,
+   "result": "PASS",
+   "checks": 19,
+   "checksPassed": 19,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 6109,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E11",
+   "title": "사전 버전 고정(wm-dict-1 방 vs 현재 방) · 사전 내용 지문 안내",
+   "pass": true,
+   "result": "PASS",
+   "checks": 21,
+   "checksPassed": 21,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 4173,
+   "devices": [
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)"
+   ]
+  },
+  {
+   "id": "E12",
+   "title": "[낱말로 만들기] 빌더(검색·형태·무료 팔레트·동형어 자동 뜻) · 받은 낱말 칩",
+   "pass": true,
+   "result": "PASS",
+   "checks": 35,
+   "checksPassed": 35,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 4412,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E13",
+   "title": "움직임 줄이기(토글·저장·기기 설정) · 낱말 카드 저장 · 대화상자·서랍 접근성",
+   "pass": true,
+   "result": "PASS",
+   "checks": 34,
+   "checksPassed": 34,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 6852,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 가로 863x360 (Android Chrome 에뮬레이션, Chromium)"
+   ]
+  },
+  {
+   "id": "E14",
+   "title": "연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N5) · 제한 끊김(1008·1009·1013) 백오프 · 새 오류 코드(RATE_LIMITED 등) · 종료 뒤 늦은 send",
+   "pass": true,
+   "result": "PASS",
+   "checks": 61,
+   "checksPassed": 61,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 100426,
+   "devices": [
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)"
+   ]
+  },
+  {
+   "id": "E15",
+   "title": "접근성: 키보드만으로 한 판(C6) · 칩 이름(C7) · 알림 잇기(C8) · 긴 메시지 확인(C10) · aria-label(C17) · <dialog> 대체 경로(H1)",
+   "pass": true,
+   "result": "PASS",
+   "checks": 25,
+   "checksPassed": 25,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 6470,
+   "devices": [
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)",
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)"
+   ]
+  },
+  {
+   "id": "E16",
+   "title": "비보안 컨텍스트(LAN 접속과 같은 조건, H5): 만들기·입장·보내기·같은 commandId 재전송·링크 복사 대체 경로 · 보안 헤더(C18, N5 CSP connect-src 요청 Host)",
+   "pass": true,
+   "result": "PASS",
+   "checks": 13,
+   "checksPassed": 13,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 2998,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E17",
+   "title": "좌석 복구(7단계): 방 만들기·입장·새 판 응답 유실 → 같은 요청 키 재전송·recover · 응답 전 탭 닫기·새로 고침 · 두 탭·두 참가자 동시 새 판 · 의도한 떠남",
+   "pass": true,
+   "result": "PASS",
+   "checks": 38,
+   "checksPassed": 38,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 22748,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  },
+  {
+   "id": "E18",
+   "title": "좌석 복구(7단계): 저장소를 못 쓰는 브라우저 · 서버 재시작(파일 DB) 뒤 같은 키·recover · 결과 미확인(15초) 뒤 확인",
+   "pass": true,
+   "result": "PASS",
+   "checks": 12,
+   "checksPassed": 12,
+   "failedCheckLabels": [],
+   "error": null,
+   "pageErrors": 0,
+   "consoleErrors": 0,
+   "ms": 5904,
+   "devices": [
+    "Pixel 7 세로 412x839 (Android Chrome 에뮬레이션, Chromium)",
+    "데스크톱 1280x800 (Chromium, 마우스·키보드)"
+   ]
+  }
+ ]
+}
