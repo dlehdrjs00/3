@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T02:29:15.953Z",
+  "generatedAt": "2026-12-01T02:59:25.137Z",
   "title": "《악마의 편집》 기기 점검 — Chromium 기기 에뮬레이션 결과 (실기기 결과 아님)",
   "environment": {
     "os": "Ubuntu 24.04.5 LTS (커널 6.18.44-fc-v1045)",
@@ -9,44 +9,163 @@
     "chromium": "158.0.8127.36",
     "engines": "Chromium만 (WebKit·Firefox 미설치) — 모바일은 Playwright 기기 에뮬레이션, 실기기 아님",
     "command": "cd /home/user/3 && node tests/e2e/device-checks.mjs",
-    "date": "2026-12-01T02:29:15.953Z",
+    "date": "2026-12-01T02:59:25.137Z",
     "git": {
-      "head": "1811f1d",
+      "head": "d7af9aa",
       "branch": "ccr-9706bb52-fwwnw2",
       "uncommitted": [
-        " M apps/client/src/styles.css",
-        " M apps/client/src/ui/hooks.ts",
+        " M README.md",
         " M artifacts/e2e-device/01-lobby-desktop.png",
         " M artifacts/e2e-device/01-lobby-ipad7.png",
         " M artifacts/e2e-device/01-lobby-pixel7.png",
+        " M artifacts/e2e-device/09-r1-reveal-desktop.png",
+        " M artifacts/e2e-device/09-r1-reveal-ipad7.png",
+        " M artifacts/e2e-device/09-r1-reveal-pixel7.png",
+        " M artifacts/e2e-device/14-r2-reveal-desktop.png",
+        " M artifacts/e2e-device/14-r2-reveal-ipad7.png",
+        " M artifacts/e2e-device/14-r2-reveal-pixel7.png",
+        " M artifacts/e2e-device/D1-I-after-tap-while-composing-ipad7.png",
         " M artifacts/e2e-device/D1-P-after-tap-while-composing-pixel7.png",
-        " M artifacts/e2e-device/D4-P1-debate-landscape-pixel7.png",
-        " M artifacts/e2e-device/D4-P2-cut-landscape-pixel7.png",
-        " M artifacts/e2e-device/D5a-P-after-return-pixel7.png",
-        " M tests/e2e/device-checks.mjs",
-        "?? artifacts/e2e-device/09-r1-reveal-desktop.png",
-        "?? artifacts/e2e-device/09-r1-reveal-ipad7.png",
-        "?? artifacts/e2e-device/09-r1-reveal-pixel7.png",
-        "?? artifacts/e2e-device/14-r2-reveal-desktop.png",
-        "?? artifacts/e2e-device/14-r2-reveal-ipad7.png",
-        "?? artifacts/e2e-device/14-r2-reveal-pixel7.png",
-        "?? artifacts/e2e-device/D1-I-after-tap-while-composing-ipad7.png",
-        "?? artifacts/e2e-device/D3-I-keyboard-ios-sim-ipad7.png",
-        "?? artifacts/e2e-device/D3-I-keyboard-ios-sim-line2-ipad7.png",
-        "?? artifacts/e2e-device/D3-I-keyboard-resize-ipad7.png",
-        "?? artifacts/e2e-device/D3-I-keyboard-resize-line2-ipad7.png",
-        "?? artifacts/e2e-device/D3-P-keyboard-resize-line2-pixel7.png",
-        "?? artifacts/e2e-device/D4-I1-debate-landscape-ipad7.png",
-        "?? artifacts/e2e-device/D4-I2-cut-landscape-ipad7.png",
-        "?? artifacts/e2e-device/D4-P3-jury-landscape-pixel7.png",
-        "?? artifacts/e2e-device/D5a-I-after-return-ipad7.png"
+        " M artifacts/e2e-device/D3-I-keyboard-ios-sim-ipad7.png",
+        " M artifacts/e2e-device/D3-I-keyboard-ios-sim-line2-ipad7.png",
+        " M artifacts/e2e-device/D3-I-keyboard-resize-ipad7.png",
+        " M artifacts/e2e-device/D3-I-keyboard-resize-line2-ipad7.png",
+        " M artifacts/e2e-device/D4-I1-debate-landscape-ipad7.png",
+        " M artifacts/e2e-device/D4-I2-cut-landscape-ipad7.png",
+        " M artifacts/e2e-device/D4-I3-jury-landscape-ipad7.png",
+        " M artifacts/e2e-device/D4-P3-jury-landscape-pixel7.png",
+        " M artifacts/e2e-device/D5a-I-after-return-ipad7.png",
+        " M artifacts/e2e-lan/02-lobby-desktop.png",
+        " M artifacts/e2e-lan/02-lobby-ipad.png",
+        " M artifacts/e2e-lan/02-lobby-pixel7.png",
+        " M artifacts/e2e-lan/03-briefing-desktop.png",
+        " M artifacts/e2e-lan/03-briefing-ipad.png",
+        " M artifacts/e2e-lan/03-briefing-pixel7.png",
+        " M artifacts/e2e-lan/04-debate-desktop.png",
+        " M artifacts/e2e-lan/04-debate-ipad.png",
+        " M artifacts/e2e-lan/04-debate-pixel7.png",
+        " M artifacts/e2e-lan/05-cut-desktop.png",
+        " M artifacts/e2e-lan/05-cut-ipad.png",
+        " M artifacts/e2e-lan/05-cut-pixel7.png",
+        " M artifacts/e2e-lan/06-jury-desktop.png",
+        " M artifacts/e2e-lan/06-jury-ipad.png",
+        " M artifacts/e2e-lan/06-jury-pixel7.png",
+        " M artifacts/e2e-lan/07-reveal-desktop.png",
+        " M artifacts/e2e-lan/07-reveal-ipad.png",
+        " M artifacts/e2e-lan/07-reveal-pixel7.png",
+        " M artifacts/e2e-lan/08-ended-desktop.png",
+        " M artifacts/e2e-lan/08-ended-ipad.png",
+        " M artifacts/e2e-lan/08-ended-pixel7.png",
+        " M artifacts/e2e-lan/report.json",
+        " M artifacts/e2e/02-lobby-desktop.png",
+        " M artifacts/e2e/02-lobby-ipad-landscape.png",
+        " M artifacts/e2e/02-lobby-ipad-portrait.png",
+        " M artifacts/e2e/02-lobby-pixel7-landscape.png",
+        " M artifacts/e2e/02-lobby-pixel7-portrait.png",
+        " M artifacts/e2e/03-briefing-desktop.png",
+        " M artifacts/e2e/03-briefing-ipad-landscape.png",
+        " M artifacts/e2e/03-briefing-ipad-portrait.png",
+        " M artifacts/e2e/03-briefing-pixel7-landscape.png",
+        " M artifacts/e2e/03-briefing-pixel7-portrait.png",
+        " M artifacts/e2e/04-debate-turn1-burst-desktop.png",
+        " M artifacts/e2e/04-debate-turn1-burst-ipad-landscape.png",
+        " M artifacts/e2e/04-debate-turn1-burst-pixel7-portrait.png",
+        " M artifacts/e2e/05-debate-auto-desktop.png",
+        " M artifacts/e2e/05-debate-auto-ipad-landscape.png",
+        " M artifacts/e2e/05-debate-auto-pixel7-portrait.png",
+        " M artifacts/e2e/06-debate-mid-desktop.png",
+        " M artifacts/e2e/06-debate-mid-ipad-landscape.png",
+        " M artifacts/e2e/06-debate-mid-ipad-portrait.png",
+        " M artifacts/e2e/06-debate-mid-pixel7-landscape.png",
+        " M artifacts/e2e/06-debate-mid-pixel7-portrait.png",
+        " M artifacts/e2e/06b-debate-rotated-newline-pixel7-landscape.png",
+        " M artifacts/e2e/07-cut-desktop.png",
+        " M artifacts/e2e/07-cut-ipad-landscape.png",
+        " M artifacts/e2e/07-cut-ipad-portrait.png",
+        " M artifacts/e2e/07-cut-pixel7-landscape.png",
+        " M artifacts/e2e/07-cut-pixel7-portrait.png",
+        " M artifacts/e2e/08-jury-desktop.png",
+        " M artifacts/e2e/08-jury-ipad-landscape.png",
+        " M artifacts/e2e/08-jury-ipad-portrait.png",
+        " M artifacts/e2e/08-jury-pixel7-landscape.png",
+        " M artifacts/e2e/08-jury-pixel7-portrait.png",
+        " M artifacts/e2e/09-reveal-desktop.png",
+        " M artifacts/e2e/09-reveal-ipad-landscape.png",
+        " M artifacts/e2e/09-reveal-ipad-portrait.png",
+        " M artifacts/e2e/09-reveal-pixel7-landscape.png",
+        " M artifacts/e2e/09-reveal-pixel7-portrait.png",
+        " M artifacts/e2e/10-reveal-apology-revised-desktop.png",
+        " M artifacts/e2e/10-reveal-apology-revised-ipad-landscape.png",
+        " M artifacts/e2e/10-reveal-apology-revised-pixel7-portrait.png",
+        " M artifacts/e2e/11-r2-briefing-desktop.png",
+        " M artifacts/e2e/11-r2-briefing-ipad-landscape.png",
+        " M artifacts/e2e/11-r2-briefing-ipad-portrait.png",
+        " M artifacts/e2e/11-r2-briefing-pixel7-landscape.png",
+        " M artifacts/e2e/11-r2-briefing-pixel7-portrait.png",
+        " M artifacts/e2e/12-r2-debate-desktop.png",
+        " M artifacts/e2e/12-r2-debate-ipad-landscape.png",
+        " M artifacts/e2e/12-r2-debate-ipad-portrait.png",
+        " M artifacts/e2e/12-r2-debate-pixel7-landscape.png",
+        " M artifacts/e2e/12-r2-debate-pixel7-portrait.png",
+        " M artifacts/e2e/13-r2-jury-desktop.png",
+        " M artifacts/e2e/13-r2-jury-ipad-landscape.png",
+        " M artifacts/e2e/13-r2-jury-ipad-portrait.png",
+        " M artifacts/e2e/13-r2-jury-pixel7-landscape.png",
+        " M artifacts/e2e/13-r2-jury-pixel7-portrait.png",
+        " M artifacts/e2e/14-r2-reveal-desktop.png",
+        " M artifacts/e2e/14-r2-reveal-ipad-landscape.png",
+        " M artifacts/e2e/14-r2-reveal-ipad-portrait.png",
+        " M artifacts/e2e/14-r2-reveal-pixel7-landscape.png",
+        " M artifacts/e2e/14-r2-reveal-pixel7-portrait.png",
+        " M artifacts/e2e/15-ended-desktop.png",
+        " M artifacts/e2e/15-ended-ipad-landscape.png",
+        " M artifacts/e2e/15-ended-ipad-portrait.png",
+        " M artifacts/e2e/15-ended-pixel7-landscape.png",
+        " M artifacts/e2e/15-ended-pixel7-portrait.png",
+        " M artifacts/e2e/layout-02-lobby-desktop.png",
+        " M artifacts/e2e/layout-02-lobby-ipad-portrait.png",
+        " M artifacts/e2e/layout-02-lobby-pixel7-landscape.png",
+        " M artifacts/e2e/layout-03-briefing-desktop.png",
+        " M artifacts/e2e/layout-03-briefing-ipad-portrait.png",
+        " M artifacts/e2e/layout-03-briefing-pixel7-landscape.png",
+        " M artifacts/e2e/layout-03b-tutorial-step3-ipad-portrait.png",
+        " M artifacts/e2e/layout-04-debate-desktop.png",
+        " M artifacts/e2e/layout-04-debate-ipad-portrait.png",
+        " M artifacts/e2e/layout-04-debate-pixel7-landscape.png",
+        " M artifacts/e2e/layout-04-debate-role-draft-ipad-portrait.png",
+        " M artifacts/e2e/layout-05-replaced-pixel7-landscape.png",
+        " M artifacts/e2e/layout-05-takeover-pixel7-portrait-takeover.png",
+        " M artifacts/e2e/layout-06-cut-desktop.png",
+        " M artifacts/e2e/layout-06-cut-ipad-portrait.png",
+        " M artifacts/e2e/layout-06-cut-pixel7-landscape.png",
+        " M artifacts/e2e/layout-06b-cut-dialog-desktop.png",
+        " M artifacts/e2e/layout-06b-cut-selected-ipad-portrait.png",
+        " M artifacts/e2e/layout-07-jury-desktop.png",
+        " M artifacts/e2e/layout-07-jury-ipad-portrait.png",
+        " M artifacts/e2e/layout-07-jury-pixel7-landscape.png",
+        " M artifacts/e2e/layout-07b-ballot-filled-pixel7-landscape.png",
+        " M artifacts/e2e/layout-08-reveal-desktop.png",
+        " M artifacts/e2e/layout-08-reveal-ipad-portrait.png",
+        " M artifacts/e2e/layout-08-reveal-pixel7-landscape.png",
+        " M artifacts/e2e/layout-09-ended-desktop.png",
+        " M artifacts/e2e/layout-09-ended-ipad-portrait.png",
+        " M artifacts/e2e/layout-09-ended-pixel7-landscape.png",
+        " M artifacts/e2e/layouts-report.json",
+        " M artifacts/e2e/report.json",
+        " M docs/SPEC.md",
+        " M docs/acceptance-report.md",
+        " M docs/device-matrix.md",
+        " M docs/human-playtest.md",
+        " M docs/real-device-run-log.md",
+        " M docs/review-findings.md",
+        "?? docs/real-device-guide.md"
       ]
     },
     "server": "PORT=19140 HOST=127.0.0.1 DB_PATH=<임시> CLIENT_DIST=<별도 빌드 폴더> npx tsx apps/server/src/main.ts (startServer, 자식 프로세스 그룹)",
     "clientBuild": {
       "dir": "<임시 폴더, 끝나면 삭제>",
       "how": "npx vite build apps/client --outDir <임시> --emptyOutDir",
-      "tail": " | ✓ built in 112ms",
+      "tail": " | ✓ built in 113ms",
       "servedMatches": true
     },
     "network": "기기별 TCP 중계: pixel7 127.0.0.1:19141, ipad7 127.0.0.1:19142 → 서버 19140 (끊김·좀비 소켓 흉내). context.setOffline은 열린 WebSocket을 끊지 않아(탐색 실험) 중계에서 끊는다",
@@ -99,7 +218,7 @@
       "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1"
     }
   ],
-  "durationMs": 462824,
+  "durationMs": 462764,
   "summary": {
     "checks": 48,
     "passed": 48,
@@ -117,22 +236,22 @@
       "측정값": {
         "ok": true,
         "local": [
-          "assets/index-Bf7LOXL6.css",
-          "assets/index-DlQbkv9Z.js"
+          "assets/index-CcnsWPTA.js",
+          "assets/index-DUN0jlRG.css"
         ],
         "served": [
-          "assets/index-Bf7LOXL6.css",
-          "assets/index-DlQbkv9Z.js"
+          "assets/index-CcnsWPTA.js",
+          "assets/index-DUN0jlRG.css"
         ]
       }
     },
     {
       "id": "L1",
       "기기": "전체",
-      "항목": "방 8GBR: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19141, http://127.0.0.1:19142)로 입장",
+      "항목": "방 G48R: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19141, http://127.0.0.1:19142)로 입장",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
-        "code": "8GBR",
+        "code": "G48R",
         "players": [
           "하린",
           "태오",
@@ -143,11 +262,11 @@
     {
       "id": "D5b-1",
       "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
-      "항목": "로비: Pixel 연결 순간 끊김 → 549ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건",
+      "항목": "로비: Pixel 연결 순간 끊김 → 553ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "cutConnections": 3,
-        "rejoinMs": 549,
+        "rejoinMs": 553,
         "newSockets": 1,
         "domOfflineSeen": {
           "desktop": [],
@@ -209,11 +328,11 @@
     {
       "id": "D5b-2",
       "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
-      "항목": "공방 중 Pixel 연결 순간 끊김 → 551ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지)",
+      "항목": "공방 중 Pixel 연결 순간 끊김 → 510ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지)",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "cut": 1,
-        "rejoinMs": 551,
+        "rejoinMs": 510,
         "deskOfflineFrames": [],
         "jurorFramesDuringWindow": [],
         "pixelConn": "●연결됨"
@@ -222,23 +341,23 @@
     {
       "id": "D5c-1",
       "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
-      "항목": "공방 중 새로고침 → 89ms 만에 resume, 155ms 안에 작성기 — 같은 좌석·역할·단계·원문",
+      "항목": "공방 중 새로고침 → 97ms 만에 resume, 156ms 안에 작성기 — 같은 좌석·역할·단계·원문",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "before": {
-          "seat": "s_crk52u6fol",
+          "seat": "s_d5wybkmjjz",
           "role": "B",
           "lines": 2
         },
         "after": {
-          "seat": "s_crk52u6fol",
+          "seat": "s_d5wybkmjjz",
           "role": "B",
           "stage": "debate",
           "lines": 2,
           "turnIndex": 2
         },
-        "rejoinMs": 89,
-        "composerMs": 155
+        "rejoinMs": 97,
+        "composerMs": 156
       }
     },
     {
@@ -393,26 +512,26 @@
     {
       "id": "D5a-P",
       "기기": "Pixel 7 (devices['Pixel 7'] 412×839, 터치)",
-      "항목": "화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 55ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개)",
+      "항목": "화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 51ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개)",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
-        "rejoinMs": 55,
+        "rejoinMs": 51,
         "before": {
-          "seat": "s_crk52u6fol",
+          "seat": "s_d5wybkmjjz",
           "role": "B",
           "stage": "debate",
           "turnIndex": 6,
-          "turnDeadline": 1796091809955,
-          "startedAt": 1796091704955,
+          "turnDeadline": 1796093619167,
+          "startedAt": 1796093514167,
           "lines": 6
         },
         "after": {
-          "seat": "s_crk52u6fol",
+          "seat": "s_d5wybkmjjz",
           "role": "B",
           "stage": "debate",
           "turnIndex": 8,
-          "turnDeadline": 1796091839955,
-          "startedAt": 1796091704955,
+          "turnDeadline": 1796093649167,
+          "startedAt": 1796093514167,
           "lines": 8
         },
         "missed": [
@@ -433,16 +552,16 @@
       "측정값": {
         "before": {
           "turnIndex": 6,
-          "turnDeadline": 1796091809955
+          "turnDeadline": 1796093619167
         },
         "after": {
           "turnIndex": 8,
-          "turnDeadline": 1796091839955,
-          "expected": 1796091839955
+          "turnDeadline": 1796093649167,
+          "expected": 1796093649167
         },
-        "desk": 1796091839955,
+        "desk": 1796093649167,
         "domCountdown": "13초",
-        "remainingMs": 11967
+        "remainingMs": 11964
       }
     },
     {
@@ -454,7 +573,7 @@
         "value": "설거지만 했어. 지갑은 아냐 ",
         "counter": "16/15",
         "over": true,
-        "err": "자유 줄은 공백·부호 포함 15자까지예요.",
+        "err": "자유 줄은 공백·부호 포함 15자까지예요. 끝 공백도 1자로 세요. 끝 공백을 지우면 보낼 수 있어요.",
         "disabled": true,
         "button": "제출 (1줄)",
         "reason": "줄 1: 자유 줄은 공백·부호 포함 15자까지예요.",
@@ -578,20 +697,20 @@
       "항목": "발췌: Pixel이 끊긴 채 30초 마감 → 유예(+30초) 시작 후 복귀(27.2초 끊김) → deadline이 유예 시작 값 그대로·graceUsed 유지·2.5초 뒤에도 안 늘어남",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
-        "origDeadline": 1796091914955,
-        "graceDeadline": 1796091944955,
-        "graceSeenAfterCutStartMs": 29995,
-        "offlineMs": 27196,
-        "rejoinMs": 56,
+        "origDeadline": 1796093724167,
+        "graceDeadline": 1796093754167,
+        "graceSeenAfterCutStartMs": 29991,
+        "offlineMs": 27192,
+        "rejoinMs": 52,
         "v1": {
-          "deadline": 1796091944955,
+          "deadline": 1796093754167,
           "graceUsed": true,
           "mySeal": null
         },
         "v2": {
-          "deadline": 1796091944955,
+          "deadline": 1796093754167,
           "graceUsed": true,
-          "desk": 1796091944955
+          "desk": 1796093754167
         },
         "selectionKeptAfterReconnect": true,
         "countdownLabel": "추가 유예 남은 시간",
@@ -633,19 +752,19 @@
       "항목": "배심: iPad 배심원이 끊긴 채 45초 마감 → 유예(+30초) 시작 후 복귀(42.7초 끊김) → deadline 그대로·graceUsed 유지·안 늘어남",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
-        "origDeadline": 1796091964276,
-        "graceDeadline": 1796091994276,
-        "offlineMs": 42743,
-        "rejoinMs": 53,
+        "origDeadline": 1796093773487,
+        "graceDeadline": 1796093803487,
+        "offlineMs": 42747,
+        "rejoinMs": 52,
         "v1": {
-          "deadline": 1796091994276,
+          "deadline": 1796093803487,
           "graceUsed": true,
           "myBallot": null
         },
         "v2": {
-          "deadline": 1796091994276,
+          "deadline": 1796093803487,
           "graceUsed": true,
-          "desk": 1796091994276
+          "desk": 1796093803487
         },
         "selectionKeptAfterReconnect": {
           "a": "true",
@@ -661,7 +780,7 @@
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "ballot": {
-          "seatId": "s_dyxtw6pczc",
+          "seatId": "s_ihppoaipdd",
           "issueA": "true",
           "issueB": "hold"
         },
@@ -781,7 +900,7 @@
     {
       "id": "T2-4",
       "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
-      "항목": "iPad 턴 5 선서 답 탭 제출 → 5번 '아니'",
+      "항목": "iPad 턴 5 선서 답 탭 제출 → 5번 '응'",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "l": {
@@ -789,7 +908,7 @@
           "turn": 4,
           "speaker": "B",
           "kind": "answer",
-          "text": "아니",
+          "text": "응",
           "sworn": true,
           "auto": false
         }
@@ -804,7 +923,7 @@
         "value": "설거지만 했어. 지갑은 아냐 ",
         "counter": "16/15",
         "over": true,
-        "err": "자유 줄은 공백·부호 포함 15자까지예요.",
+        "err": "자유 줄은 공백·부호 포함 15자까지예요. 끝 공백도 1자로 세요. 끝 공백을 지우면 보낼 수 있어요.",
         "disabled": true,
         "button": "제출 (1줄)",
         "reason": "줄 1: 자유 줄은 공백·부호 포함 15자까지예요.",
@@ -1023,26 +1142,26 @@
     {
       "id": "D5a-I",
       "기기": "iPad gen 7 (devices['iPad (gen 7)'] 810×1080, 터치)",
-      "항목": "화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 62ms 만에 새 연결로 resume: 같은 좌석·역할·단계, 놓친 턴 자동 확정",
+      "항목": "화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 57ms 만에 새 연결로 resume: 같은 좌석·역할·단계, 놓친 턴 자동 확정",
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
-        "rejoinMs": 62,
+        "rejoinMs": 57,
         "newSockets": 5,
         "before": {
-          "seat": "s_dyxtw6pczc",
+          "seat": "s_ihppoaipdd",
           "role": "B",
           "stage": "debate",
           "turnIndex": 9,
-          "startedAt": 1796091972948,
+          "startedAt": 1796093782156,
           "lines": 9
         },
         "after": {
-          "seat": "s_dyxtw6pczc",
+          "seat": "s_ihppoaipdd",
           "role": "B",
           "stage": "debate",
           "turnIndex": 11,
-          "turnDeadline": 1796092152948,
-          "startedAt": 1796091972948,
+          "turnDeadline": 1796093962156,
+          "startedAt": 1796093782156,
           "lines": 11
         },
         "missed": [
@@ -1060,16 +1179,16 @@
       "결과": "통과 (Chromium 에뮬레이션)",
       "측정값": {
         "after": {
-          "seat": "s_dyxtw6pczc",
+          "seat": "s_ihppoaipdd",
           "role": "B",
           "stage": "debate",
           "turnIndex": 11,
-          "turnDeadline": 1796092152948,
-          "startedAt": 1796091972948,
+          "turnDeadline": 1796093962156,
+          "startedAt": 1796093782156,
           "lines": 11
         },
-        "expected": 1796092152948,
-        "desk": 1796092152948
+        "expected": 1796093962156,
+        "desk": 1796093962156
       }
     },
     {
@@ -1108,7 +1227,7 @@
           "apology": null
         },
         "ballot": {
-          "seatId": "s_crk52u6fol",
+          "seatId": "s_d5wybkmjjz",
           "issueA": "false",
           "issueB": "true"
         }
@@ -1158,7 +1277,7 @@
   "measures": {
     "D5b_lobby": {
       "cutConnections": 3,
-      "rejoinMs": 549,
+      "rejoinMs": 553,
       "newSockets": 1,
       "domOfflineSeen": {
         "desktop": [],
@@ -1192,25 +1311,25 @@
       "compositionEvents": [
         {
           "type": "compositionstart",
-          "at": 1796091780254,
+          "at": 1796093589480,
           "data": "",
           "target": "line1-text"
         },
         {
           "type": "compositionupdate",
-          "at": 1796091780254,
+          "at": 1796093589481,
           "data": "ㄲ",
           "target": "line1-text"
         },
         {
           "type": "compositionupdate",
-          "at": 1796091780256,
+          "at": 1796093589483,
           "data": "까",
           "target": "line1-text"
         },
         {
           "type": "compositionend",
-          "at": 1796091780917,
+          "at": 1796093590161,
           "data": "까",
           "target": "line1-text"
         }
@@ -1218,45 +1337,45 @@
       "focusEvents": [
         {
           "type": "focusout",
-          "at": 1796091780917,
+          "at": 1796093590161,
           "target": "line1-text"
         },
         {
           "type": "focusin",
-          "at": 1796091780917,
+          "at": 1796093590162,
           "target": "btn btn-primary btn-large btn-block"
         },
         {
           "type": "focusout",
-          "at": 1796091780918,
+          "at": 1796093590162,
           "target": "BUTTON"
         }
       ],
       "endedByTap": true
     },
     "D5a_pixel": {
-      "t0": 1796091807459,
-      "tBack": 1796091827464,
+      "t0": 1796093616673,
+      "tBack": 1796093636677,
       "connections": 1,
       "freezeErr": null,
       "activeErr": null,
-      "rejoinMs": 55,
+      "rejoinMs": 51,
       "before": {
-        "seat": "s_crk52u6fol",
+        "seat": "s_d5wybkmjjz",
         "role": "B",
         "stage": "debate",
         "turnIndex": 6,
-        "turnDeadline": 1796091809955,
-        "startedAt": 1796091704955,
+        "turnDeadline": 1796093619167,
+        "startedAt": 1796093514167,
         "lines": 6
       },
       "after": {
-        "seat": "s_crk52u6fol",
+        "seat": "s_d5wybkmjjz",
         "role": "B",
         "stage": "debate",
         "turnIndex": 8,
-        "turnDeadline": 1796091839955,
-        "startedAt": 1796091704955,
+        "turnDeadline": 1796093649167,
+        "startedAt": 1796093514167,
         "lines": 8
       },
       "missed": [
@@ -1283,20 +1402,20 @@
       "events": [
         {
           "type": "visibilitychange",
-          "at": 1796091807463,
+          "at": 1796093616675,
           "state": "hidden"
         },
         {
           "type": "offline",
-          "at": 1796091807465
+          "at": 1796093616677
         },
         {
           "type": "online",
-          "at": 1796091827464
+          "at": 1796093636677
         },
         {
           "type": "visibilitychange",
-          "at": 1796091827465,
+          "at": 1796093636679,
           "state": "visible"
         }
       ]
@@ -1332,39 +1451,39 @@
       }
     },
     "D6_cut": {
-      "origDeadline": 1796091914955,
-      "graceDeadline": 1796091944955,
-      "graceSeenAfterCutStartMs": 29995,
-      "offlineMs": 27196,
-      "rejoinMs": 56,
+      "origDeadline": 1796093724167,
+      "graceDeadline": 1796093754167,
+      "graceSeenAfterCutStartMs": 29991,
+      "offlineMs": 27192,
+      "rejoinMs": 52,
       "v1": {
-        "deadline": 1796091944955,
+        "deadline": 1796093754167,
         "graceUsed": true,
         "mySeal": null
       },
       "v2": {
-        "deadline": 1796091944955,
+        "deadline": 1796093754167,
         "graceUsed": true,
-        "desk": 1796091944955
+        "desk": 1796093754167
       },
       "selectionKeptAfterReconnect": true,
       "countdownLabel": "추가 유예 남은 시간",
       "sealedStart": 9
     },
     "D6_jury": {
-      "origDeadline": 1796091964276,
-      "graceDeadline": 1796091994276,
-      "offlineMs": 42743,
-      "rejoinMs": 53,
+      "origDeadline": 1796093773487,
+      "graceDeadline": 1796093803487,
+      "offlineMs": 42747,
+      "rejoinMs": 52,
       "v1": {
-        "deadline": 1796091994276,
+        "deadline": 1796093803487,
         "graceUsed": true,
         "myBallot": null
       },
       "v2": {
-        "deadline": 1796091994276,
+        "deadline": 1796093803487,
         "graceUsed": true,
-        "desk": 1796091994276
+        "desk": 1796093803487
       },
       "selectionKeptAfterReconnect": {
         "a": "true",
@@ -1395,31 +1514,31 @@
       "compositionEvents": [
         {
           "type": "compositionstart",
-          "at": 1796092003259,
+          "at": 1796093812470,
           "data": "",
           "target": "line1-text"
         },
         {
           "type": "compositionupdate",
-          "at": 1796092003259,
+          "at": 1796093812470,
           "data": "ㄹ",
           "target": "line1-text"
         },
         {
           "type": "compositionupdate",
-          "at": 1796092003275,
+          "at": 1796093812472,
           "data": "렬",
           "target": "line1-text"
         },
         {
           "type": "compositionupdate",
-          "at": 1796092003277,
+          "at": 1796093812474,
           "data": "렸",
           "target": "line1-text"
         },
         {
           "type": "compositionend",
-          "at": 1796092003955,
+          "at": 1796093813150,
           "data": "렸",
           "target": "line1-text"
         }
@@ -1427,17 +1546,17 @@
       "focusEvents": [
         {
           "type": "focusout",
-          "at": 1796092003956,
+          "at": 1796093813150,
           "target": "line1-text"
         },
         {
           "type": "focusin",
-          "at": 1796092003956,
+          "at": 1796093813150,
           "target": "btn btn-primary btn-large btn-block"
         },
         {
           "type": "focusout",
-          "at": 1796092003956,
+          "at": 1796093813150,
           "target": "BUTTON"
         }
       ],
@@ -1462,28 +1581,28 @@
       }
     },
     "D5a_ipad": {
-      "t0": 1796092119952,
-      "tBack": 1796092139956,
+      "t0": 1796093929162,
+      "tBack": 1796093949167,
       "connections": 1,
       "freezeErr": null,
       "activeErr": null,
-      "rejoinMs": 62,
+      "rejoinMs": 57,
       "newSockets": 5,
       "before": {
-        "seat": "s_dyxtw6pczc",
+        "seat": "s_ihppoaipdd",
         "role": "B",
         "stage": "debate",
         "turnIndex": 9,
-        "startedAt": 1796091972948,
+        "startedAt": 1796093782156,
         "lines": 9
       },
       "after": {
-        "seat": "s_dyxtw6pczc",
+        "seat": "s_ihppoaipdd",
         "role": "B",
         "stage": "debate",
         "turnIndex": 11,
-        "turnDeadline": 1796092152948,
-        "startedAt": 1796091972948,
+        "turnDeadline": 1796093962156,
+        "startedAt": 1796093782156,
         "lines": 11
       },
       "connText": "●연결됨",
@@ -1822,57 +1941,57 @@
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091807969
+          "at": 1796093617183
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091808970
+          "at": 1796093618184
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091810973
+          "at": 1796093620186
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091814975
+          "at": 1796093624188
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091822979
+          "at": 1796093632191
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091889538
+          "at": 1796093698764
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091890540
+          "at": 1796093699766
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091892543
+          "at": 1796093701771
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091896546
+          "at": 1796093705773
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091904552
+          "at": 1796093713774
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19141/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091912555
+          "at": 1796093721776
         }
       ],
       "pageErrors": [],
@@ -1883,62 +2002,62 @@
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091923251
+          "at": 1796093732457
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091924253
+          "at": 1796093733459
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091926255
+          "at": 1796093735461
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091930257
+          "at": 1796093739463
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091938259
+          "at": 1796093747465
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091946261
+          "at": 1796093755466
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091954262
+          "at": 1796093763469
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796091962265
+          "at": 1796093771470
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796092126005
+          "at": 1796093935221
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796092127022
+          "at": 1796093936238
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796092129038
+          "at": 1796093938255
         },
         {
           "type": "error",
           "text": "WebSocket connection to 'ws://127.0.0.1:19142/ws' failed: Error in connection establishment: net::ERR_INTERNET_DISCONNECTED",
-          "at": 1796092133050
+          "at": 1796093942265
         }
       ],
       "pageErrors": [],
@@ -1988,7 +2107,7 @@
         "status": "accepted"
       },
       {
-        "t": "460.0",
+        "t": "459.9",
         "type": "sealCut",
         "status": "accepted"
       }
@@ -2005,12 +2124,12 @@
         "status": "accepted"
       },
       {
-        "t": "57.2",
+        "t": "57.1",
         "type": "submitTurn",
         "status": "accepted"
       },
       {
-        "t": "88.9",
+        "t": "89.0",
         "type": "submitTurn",
         "status": "accepted"
       },
@@ -2020,7 +2139,7 @@
         "status": "accepted"
       },
       {
-        "t": "177.1",
+        "t": "177.0",
         "type": "submitTurn",
         "status": "accepted"
       },
@@ -2030,7 +2149,7 @@
         "status": "accepted"
       },
       {
-        "t": "461.7",
+        "t": "461.6",
         "type": "submitBallot",
         "status": "accepted"
       }
@@ -2047,7 +2166,7 @@
         "status": "accepted"
       },
       {
-        "t": "280.2",
+        "t": "280.1",
         "type": "submitTurn",
         "status": "accepted"
       },
@@ -2057,7 +2176,7 @@
         "status": "accepted"
       },
       {
-        "t": "340.2",
+        "t": "340.1",
         "type": "submitTurn",
         "status": "accepted"
       },
@@ -2067,7 +2186,7 @@
         "status": "accepted"
       },
       {
-        "t": "400.1",
+        "t": "400.0",
         "type": "submitTurn",
         "status": "accepted"
       },
@@ -2087,7 +2206,7 @@
     "  다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
     "  이 컴퓨터에서만: http://localhost:19140  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
     "  상태 확인:       http://localhost:19140/healthz",
-    "  데이터:          /tmp/de-e2e-19140-JIpNlQ/e2e.sqlite (복원한 방 0개)",
+    "  데이터:          /tmp/de-e2e-19140-Pxxdlr/e2e.sqlite (복원한 방 0개)",
     "  접속이 안 될 때",
     "   · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
     "   · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
@@ -2096,62 +2215,62 @@
     "  종료: Ctrl+C"
   ],
   "timeline": [
-    "[   0.0s] 클라이언트 별도 빌드 → /tmp/de-device-dist-sgASmp",
-    "[   0.7s] 빌드 완료:  | ✓ built in 112ms",
-    "[   1.2s] server 시작: http://127.0.0.1:19140 (DB /tmp/de-e2e-19140-JIpNlQ/e2e.sqlite, pid 15865)",
+    "[   0.0s] 클라이언트 별도 빌드 → /tmp/de-device-dist-J9sSJw",
+    "[   0.6s] 빌드 완료:  | ✓ built in 113ms",
+    "[   1.2s] server 시작: http://127.0.0.1:19140 (DB /tmp/de-e2e-19140-Pxxdlr/e2e.sqlite, pid 23050)",
     "[   1.2s] ✔ [ENV-1] 서버가 이번 빌드(별도 폴더)를 내려 줌 (index.html 자산 해시 일치)",
     "[   1.2s] Chromium 158.0.8127.36 · Playwright 1.63.0 · Node v22.23.5",
-    "[   3.8s] ✔ [L1] 방 8GBR: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19141, http://127.0.0.1:19142)로 입장",
-    "[   8.0s] ✔ [D5b-1] 로비: Pixel 연결 순간 끊김 → 549ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건 @pixel7",
-    "[   8.7s] 1판 브리핑",
+    "[   3.8s] ✔ [L1] 방 G48R: 데스크톱 방장 + Pixel 7·iPad가 TCP 중계 주소(http://127.0.0.1:19141, http://127.0.0.1:19142)로 입장",
+    "[   8.0s] ✔ [D5b-1] 로비: Pixel 연결 순간 끊김 → 553ms 만에 자동 복귀, 3.5초 더 지켜봐도 데스크톱·iPad 화면에 '끊김' 한 번도 안 보임(DOM 관찰) · 끊김 뷰 0건 @pixel7",
+    "[   8.6s] 1판 브리핑",
     "[   8.9s] ✔ [R1] 1판 배정: A=데스크톱(첫 발언) · B=Pixel 7 · 배심원=iPad",
     "[   8.9s] ✔ [B0] 기준 빌드 고정값: 턴 15초 × 12턴, 연타 토큰 3/3, 남은 질문 5",
-    "[   8.9s] 1판 공방 시작 S=2026-12-01T02:21:44.955Z",
+    "[   8.9s] 1판 공방 시작 S=2026-12-01T02:51:54.167Z",
     "[  27.2s] ✔ [T1] Pixel 턴 2 선서 답 탭 제출 → 2번 '응' @pixel7",
-    "[  46.2s] ✔ [D5b-2] 공방 중 Pixel 연결 순간 끊김 → 551ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지) @pixel7",
-    "[  46.4s] ✔ [D5c-1] 공방 중 새로고침 → 89ms 만에 resume, 155ms 안에 작성기 — 같은 좌석·역할·단계·원문 @pixel7",
-    "[  57.3s] ✔ [T3] Pixel 턴 4 강제 질문 탭 제출 → 4번 선서 질문 @pixel7",
-    "[  73.6s] ✔ [D3-P-1] 화면 키보드(뷰포트 412×839 → 412×500): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음 @pixel7",
+    "[  46.2s] ✔ [D5b-2] 공방 중 Pixel 연결 순간 끊김 → 510ms 만에 복귀, 데스크톱 뷰에 끊김 0건, 배심원(iPad)에게 간 메시지 0건(공방 중 무발행 유지) @pixel7",
+    "[  46.4s] ✔ [D5c-1] 공방 중 새로고침 → 97ms 만에 resume, 156ms 안에 작성기 — 같은 좌석·역할·단계·원문 @pixel7",
+    "[  57.2s] ✔ [T3] Pixel 턴 4 강제 질문 탭 제출 → 4번 선서 질문 @pixel7",
+    "[  73.5s] ✔ [D3-P-1] 화면 키보드(뷰포트 412×839 → 412×500): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음 @pixel7",
     "[  87.7s] ✔ [D1-P-1] 조합 중('까' 조합 중) Enter → 전송 안 됨, 입력 '내가 안 했다니까' 유지 @pixel7",
     "[  88.7s] ✔ [D1-P-2] 조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '까' 보존 + 보이는 안내 @pixel7",
-    "[  89.0s] ✔ [D1-P-3] 확정 후 제출 → 커밋 원문 = 확정 원문 '내가 안 했다니까' (9/15, 화면 9/15) @pixel7",
-    "[ 134.8s] ✔ [D5a-P] 화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 55ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개) @pixel7",
+    "[  89.1s] ✔ [D1-P-3] 확정 후 제출 → 커밋 원문 = 확정 원문 '내가 안 했다니까' (9/15, 화면 9/15) @pixel7",
+    "[ 134.8s] ✔ [D5a-P] 화면 잠금·앱 전환 흉내(숨김+동결) + 오프라인 20초(소켓 닫힘) → 복귀 51ms: 같은 좌석·역할(B)·단계(공방), 그 사이 턴 7~8의 줄 2개 자동 확정(내 턴 1개) @pixel7",
     "[ 134.8s] ✔ [D6-P] 복귀 후 공방 마감이 다시 시작되지 않음: turnDeadline = startedAt + (턴 9) × 15초, 데스크톱과 같은 절대 시각, startedAt 불변 @pixel7",
     "[ 147.1s] ✔ [D2-P-1] 15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구 @pixel7",
     "[ 147.1s] ✔ [D2-P-2] 공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15) @pixel7",
     "[ 147.2s] ✔ [D2-P-3] ' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능 @pixel7",
     "[ 147.4s] ✔ [D2-P-4] 서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 ' @pixel7",
     "[ 177.5s] ✔ [D4-P1] 공방 중 세로→가로 회전: 초안 '돌려도 그대로야' 유지(8/15) → 가로 상태로 다음 내 턴에 제출 성공 @pixel7",
-    "[ 191.9s] 1판 발췌 시작 deadline=2026-12-01T02:25:14.955Z",
-    "[ 192.6s] ✔ [D4-P2] 발췌 중 시작 줄 9 선택 후 세로→가로 회전 → 선택 유지(aria-selected·봉인 버튼 문구) @pixel7",
+    "[ 191.9s] 1판 발췌 시작 deadline=2026-12-01T02:55:24.167Z",
+    "[ 192.5s] ✔ [D4-P2] 발췌 중 시작 줄 9 선택 후 세로→가로 회전 → 선택 유지(aria-selected·봉인 버튼 문구) @pixel7",
     "[ 226.2s] ✔ [D6-cut] 발췌: Pixel이 끊긴 채 30초 마감 → 유예(+30초) 시작 후 복귀(27.2초 끊김) → deadline이 유예 시작 값 그대로·graceUsed 유지·2.5초 뒤에도 안 늘어남 @pixel7",
     "[ 226.2s] ✔ [D4-P2b] 복귀 후 그대로 봉인 성공 (시작 줄 9, 선택 재접속 뒤에도 유지) @pixel7",
-    "[ 227.1s] ✔ [D4-I3] 배심 중 쟁점 A 참·쟁점 B 보류 선택 후 세로→가로 회전 → 선택 유지 @ipad7",
+    "[ 227.0s] ✔ [D4-I3] 배심 중 쟁점 A 참·쟁점 B 보류 선택 후 세로→가로 회전 → 선택 유지 @ipad7",
     "[ 275.2s] ✔ [D6-jury] 배심: iPad 배심원이 끊긴 채 45초 마감 → 유예(+30초) 시작 후 복귀(42.7초 끊김) → deadline 그대로·graceUsed 유지·안 늘어남 @ipad7",
     "[ 275.5s] ✔ [D4-I3b] 복귀 후 회전된(가로) 화면에서 투표 성공 — 선택 재접속 뒤에도 유지 @ipad7",
     "[ 275.9s] ✔ [D2-P5] 원문 공개 후 배심원(iPad) 화면에도 10번 줄이 앞뒤 공백 포함 ' 지갑은 내가 안 가져갔어 ' 그대로 @ipad7",
     "[ 276.7s] 2판 브리핑",
     "[ 276.9s] ✔ [R2] 2판 배정: 배역 = iPad(첫 발언)·데스크톱, 배심원 = Pixel 7 (역할 교대)",
-    "[ 276.9s] 2판 공방 시작 S=2026-12-01T02:26:12.948Z",
-    "[ 280.3s] ✔ [T2-0] iPad 턴 1 강제 질문 탭 제출 → 1번 @ipad7",
+    "[ 276.9s] 2판 공방 시작 S=2026-12-01T02:56:22.156Z",
+    "[ 280.2s] ✔ [T2-0] iPad 턴 1 강제 질문 탭 제출 → 1번 @ipad7",
     "[ 310.7s] ✔ [D1-I-1] 조합 중('렸' 조합 중) Enter → 전송 안 됨, 입력 '난 영수증 안 버렸' 유지 @ipad7",
     "[ 311.7s] ✔ [D1-I-2] 조합 중 [제출] 탭 → 전송 안 됨 + 입력 중이던 '렸' 보존 + 보이는 안내 @ipad7",
     "[ 312.1s] ✔ [D1-I-3] 확정 후 제출 → 커밋 원문 = 확정 원문 '난 영수증 안 버렸어' (11/15, 화면 11/15) @ipad7",
-    "[ 340.3s] ✔ [T2-4] iPad 턴 5 선서 답 탭 제출 → 5번 '아니' @ipad7",
+    "[ 340.2s] ✔ [T2-4] iPad 턴 5 선서 답 탭 제출 → 5번 '응' @ipad7",
     "[ 370.1s] ✔ [D2-I-1] 15자 본문 + 뒤 공백 1개 → 글자 수 16/15·빨간 표시·제출 불가·이유 문구 @ipad7",
     "[ 370.1s] ✔ [D2-I-2] 공백만(3칸) → 제출 불가·'빈 줄' 안내 (글자 수 3/15) @ipad7",
     "[ 370.2s] ✔ [D2-I-3] ' ' + 13자 + ' ' (앞뒤 공백 포함 15자) → 15/15·제출 가능 @ipad7",
     "[ 370.4s] ✔ [D2-I-4] 서버 커밋 원문이 앞뒤 공백 포함 그대로 — 보낸 값·내 뷰·상대 뷰(desktop)·상대 화면 .line-text 모두 ' 지갑은 내가 안 가져갔어 ' @ipad7",
     "[ 386.5s] ✔ [D3-I-1] 화면 키보드(뷰포트 810×1080 → 810×700): 줄 1·줄 2(연타) 입력란 각각 포커스했을 때 입력란·[제출]·남은 시간이 보이는 영역 안, 가려짐 없음 @ipad7",
-    "[ 388.1s] ✔ [D3-I-2] iOS 방식 JS 흉내(레이아웃 1080px 유지, visualViewport 680px): 줄 1·줄 2(연타) 입력란 각각에서 입력란·[제출]·남은 시간이 보이는 영역(위 680px) 안 @ipad7",
+    "[ 388.0s] ✔ [D3-I-2] iOS 방식 JS 흉내(레이아웃 1080px 유지, visualViewport 680px): 줄 1·줄 2(연타) 입력란 각각에서 입력란·[제출]·남은 시간이 보이는 영역(위 680px) 안 @ipad7",
     "[ 400.5s] ✔ [D4-I1] 공방 중 세로→가로 회전: 초안 '가로로 봐도 같아' 유지 → 가로 상태로 다음 내 턴에 제출 성공 @ipad7",
-    "[ 446.9s] ✔ [D5a-I] 화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 62ms 만에 새 연결로 resume: 같은 좌석·역할·단계, 놓친 턴 자동 확정 @ipad7",
+    "[ 446.9s] ✔ [D5a-I] 화면 잠금 흉내 + 반쯤 열린(좀비) 소켓 20초 → 복귀 후 57ms 만에 새 연결로 resume: 같은 좌석·역할·단계, 놓친 턴 자동 확정 @ipad7",
     "[ 446.9s] ✔ [D6-I] 복귀 후 공방 마감 비재시작: turnDeadline = startedAt + (턴 12) × 15초, 데스크톱과 같음 @ipad7",
     "[ 461.0s] ✔ [D4-I2] 발췌 중 시작 줄 10 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 봉인 성공 @ipad7",
     "[ 462.1s] ✔ [D4-P3] 배심 중 쟁점 A 거짓·쟁점 B 참 선택 후 세로→가로 회전 → 선택 유지 → 가로에서 투표 성공 @pixel7",
-    "[ 462.8s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 0개 제외) 0개 · 페이지 오류 0개 @desktop",
-    "[ 462.8s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 11개 제외) 0개 · 페이지 오류 0개 @pixel7",
-    "[ 462.8s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 12개 제외) 0개 · 페이지 오류 0개 @ipad7",
-    "[ 462.8s] ✔ [Q2] 가로 스크롤 없음 (전체 페이지 스크린샷 9장)"
+    "[ 462.7s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 0개 제외) 0개 · 페이지 오류 0개 @desktop",
+    "[ 462.7s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 11개 제외) 0개 · 페이지 오류 0개 @pixel7",
+    "[ 462.7s] ✔ [Q1] 콘솔 오류(망 끊김 흉내로 생긴 연결 오류 12개 제외) 0개 · 페이지 오류 0개 @ipad7",
+    "[ 462.7s] ✔ [Q2] 가로 스크롤 없음 (전체 페이지 스크린샷 9장)"
   ]
 }
