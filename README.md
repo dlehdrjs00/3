@@ -16,21 +16,24 @@
 - **Node.js 22.13 이상**: 내장 `node:sqlite`를 씁니다. 실행할 때 `ExperimentalWarning: SQLite is an experimental feature`가 한 번 출력되는데, 정상입니다.
 - npm 10 이상
 - (브라우저 검증 스크립트만) Playwright + Chromium: 아래 ‘브라우저 검증’ 참고
+- (휴대폰·태블릿) 자유 줄 글자 수를 `Intl.Segmenter`로 셉니다: Chrome 87 이상, Safari 14.1 이상(iPadOS 14.5 이상), Firefox 125 이상. 이보다 오래된 브라우저에서는 화면의 글자 수가 근사로 계산되어 서버 판정과 다를 수 있습니다.
 
 ## 설치
 
 ```bash
-npm install
+npm install        # 또는 잠금 파일 그대로 설치: npm ci
 ```
 
 ## 실행
 
 ```bash
 npm run build      # 클라이언트 빌드 → apps/client/dist
-npm start          # 방 서버 + 정적 파일 → http://localhost:8787
+npm start          # 방 서버 + 정적 파일 (이 컴퓨터에서는 http://localhost:8787)
 ```
 
-- 서버가 시작되면 이 컴퓨터 주소와 **같은 Wi-Fi용 LAN 주소**(예: `http://192.168.0.10:8787`)를 출력합니다. 휴대폰·태블릿은 LAN 주소로 접속합니다.
+- 서버가 시작되면 맨 위 구분선 사이에 **`휴대폰·태블릿에서 열 주소:`** 가 나옵니다(예시: `http://192.168.0.10:8787` — 실제 주소는 여러분 컴퓨터의 시작 안내를 보세요). 같은 Wi-Fi의 휴대폰·태블릿은 이 주소로 접속합니다.
+- `http://localhost:8787`은 **이 컴퓨터에서만** 열립니다. 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않습니다.
+- 휴대폰·태블릿 접속 절차(같은 Wi-Fi·게스트망, 방화벽 허용, 절전·주소 변경 주의, 문제 해결, 기록 방법)는 **`docs/real-device-guide.md`** 를 보세요. 이 저장소의 작업 환경(클라우드 컨테이너)에서는 실기기 접속을 확인하지 못했습니다.
 - 환경 변수
   - `PORT`: 기본 8787
   - `HOST`: 기본 0.0.0.0
@@ -60,15 +63,26 @@ npm start          # 방 서버 + 정적 파일 → http://localhost:8787
 | 기준 장면 5줄(E1)을 엔진으로 재생 | `npx vitest run tests/acceptance/e1-reference-scene.test.ts` | 1초 |
 | 실서버 + 브라우저 3대(데스크톱 키보드, Pixel 7 터치, iPad 터치)로 2판 실시간 완주 | `npm run test:e2e` | 약 6분 |
 | 기기 회전·새로고침·좌석 넘겨받기 | `npm run test:layouts` | 약 3분 |
+| 기기 점검 에뮬레이션 D1~D6(한글 조합·15자·화면 키보드·회전·잠금 복귀·마감) | `npm run test:device` | 약 8분 |
+| 루프백이 아닌 주소로 3인 1판 완주(LAN 경로) | `npm run test:lan` | 약 4~5분 |
 
 ## 테스트
 
 ```bash
-npm test                 # 단위·인수·규칙 검토·보안 테스트 전체 (vitest, 50개 파일·848개)
+npm test                 # 전체 단위·인수·규칙·보안·도구 테스트 (vitest, 964개 — 0458b0b 기준)
 npm run typecheck        # 서버·공용 타입 검사 (클라이언트: npx tsc -p apps/client/tsconfig.json --noEmit)
 npm run validate:content # 사건 카드 데이터 검증 (문자 수·제약·변형 조합)
 npm run sim              # E6: 고정 시드 1,000판 시뮬레이션 → docs/sim-report.md
 ```
+
+플레이가 끝난 뒤의 사실 기록(관찰자·진행자 전용, 서버 DB를 **읽기 전용**으로 엶):
+
+```bash
+npm run playtest:report -- [--db data/devils-edit.sqlite] [--room <코드>] [--out <저장소 밖 경로.md>] [--list]
+```
+
+- `--db` 기본은 `DB_PATH` 환경 변수, 없으면 `data/devils-edit.sqlite`(서버 기본값). `--room`을 생략하면 가장 최근 방, `--out`을 생략하면 표준 출력, `--list`는 방 목록만 보여 줍니다.
+- 보고서에는 사실표·답변 연결·개별 배심표가 들어 있습니다. 플레이 중에는 참가자에게 보여 주지 말고, 실수로 커밋되지 않게 저장소 밖에 저장하세요. 절차는 `docs/human-playtest.md`, 모양은 `docs/playtest-report-sample.md`(가짜 진행 샘플).
 
 ### 브라우저 검증
 
@@ -78,7 +92,11 @@ Playwright(Chromium)가 필요합니다. 이 저장소의 스크립트는 `requi
 npm run shots            # 화면 17종 × 기기 4종 스크린샷 + 가로 넘침·터치 대상·키보드·UX 점검 → artifacts/screens/
 npm run test:e2e         # 실서버 3인 2판 완주 → artifacts/e2e/
 npm run test:layouts     # 회전·새로고침·좌석 넘겨받기
+npm run test:device      # 기기 점검 에뮬레이션 D1~D6: 한글 조합·15자·화면 키보드·회전·잠금 복귀·마감 비재시작 → artifacts/e2e-device/ (약 8분)
+npm run test:lan         # 루프백이 아닌 주소(이 컴퓨터의 LAN IPv4)로 3인 1판 완주 — 실기기와 같은 서버 경로 → artifacts/e2e-lan/ (약 4~5분)
 ```
+
+이 스크립트들의 모바일 결과는 모두 **Chromium 기기 에뮬레이션**(Pixel 7, iPad gen 7 — iPad도 엔진은 Chromium)이며 실기기 결과가 아닙니다. 결과 요약과 실기기 점검표는 `docs/device-matrix.md`에 있습니다.
 
 ## 검수 기록
 
@@ -86,7 +104,11 @@ npm run test:layouts     # 회전·새로고침·좌석 넘겨받기
 |---|---|
 | `docs/acceptance-report.md` | 검수 ID(E1~E6)별 실행 환경·입력·관측 결과·판정 |
 | `docs/review-findings.md` | 검수자 5명이 찾은 결함과 처리 결과(수정·부분·유지·후속) |
-| `docs/device-matrix.md` | Android Chrome·iPad Safari 세로/가로: 실기기 / 에뮬레이션 / 미검증 구분 |
+| `docs/device-matrix.md` | Android Chrome·iPad Safari 세로/가로: 실기기 / 에뮬레이션 / 미검증 구분, 에뮬레이션 결과 요약, 사람이 채우는 실기기 점검표(R0~R11)와 점검 순서 |
+| `docs/real-device-guide.md` | 사용자 컴퓨터에서 서버를 켜고 휴대폰·태블릿으로 접속하는 안내(준비물·시작 안내 읽는 법·문제 해결·보안·기록 방법). 작업 환경에서 실기기 접속은 확인하지 못함 |
+| `docs/real-device-run-log.md` | 실기기 검증 전 실행 경로 기록: 깨끗한 클론에서 README 절차 재현, 서버 시작 안내 개선, 비루프백 주소 3인 완주(Chromium 에뮬레이션) |
+| `docs/build-verification.md` | 최종 빌드 검증 기록(커밋·환경·명령·결과) — 통합 책임자 작성 예정 |
+| `docs/playtest-report-sample.md` | `npm run playtest:report` 보고서 샘플 — 가짜 시계 자동 진행 결과이며 사람 플레이 기록이 아님 |
 | `docs/sim-report.md` | E6 시뮬레이션 보고서(정책별 승률·보류율·사실 정확도) |
 | `docs/content-review.md` | 사건 카드 검토표(질문·사실표·변형·제약·연타 덫) |
 | `docs/human-playtest.md` | **사람 대상 재미·균형 검증 인계서**(자동 테스트와 별개, 아직 수행 안 함) |
@@ -94,18 +116,21 @@ npm run test:layouts     # 회전·새로고침·좌석 넘겨받기
 
 ### 검증 범위 요약
 
-- **자동으로 검증한 것**
+- **자동으로 검증한 것**(규칙·자동화 검증)
   - 규칙(E1~E4)
   - 공개 전 누출 없음과 1회 확정(E5)
   - 1,000판 교착·미답·불법 창·초과 자원 0건(E6)
   - 좌석 탈취·입력 악용·XSS·경로 탈출 방어
-  - 실서버 3인 브라우저 완주
-- **에뮬레이션만 한 것**: 모바일 결과는 모두 Chromium 기기 에뮬레이션입니다(Pixel 7, iPad gen 7).
-- **미검증(사람 검증으로 인계)**
+  - 자유 줄 15자 판정의 클라이언트·서버 일치(무작위 5,000건)
+  - 실서버 3인 브라우저 완주(Chromium 데스크톱·기기 에뮬레이션)
+- **에뮬레이션만 한 것**: 모바일 결과는 모두 Chromium 기기 에뮬레이션입니다(Pixel 7, iPad gen 7 — iPad도 엔진은 Chromium). 기기 점검 D1~D6과 루프백이 아닌 주소로의 완주도 같은 에뮬레이션이며, 이 컨테이너의 주소는 사용자의 Wi-Fi에서 접근할 수 없습니다.
+- **미검증(사람 검증으로 인계)** — **실기기·사람 검증은 아직 수행하지 않았습니다.** 자동 검증은 이를 대신하지 않습니다.
+  - 실기기 접속(사용자 Wi-Fi에서 휴대폰·태블릿으로)
   - iPad Safari(WebKit) 실기기
   - Android 실제 한글 IME·화면 키보드
   - 재미·균형
   - 두 번째 판에서 실제로 해명 창과 맞폭로 창 사이를 바꾸는지
+- **검증 기준값(검증이 끝날 때까지 바꾸지 않음)**: 12턴 × 15초 = 정확히 180초, 접근성 모드 25초/턴(두 배역 동의), 연타 토큰 3, 선서 질문 5회, 발췌 30초·배심 45초·미제출 시 단계마다 1회 유예 30초, 사건 3개(지갑과 설거지 → 단체 과제 파일 → 합주실 예약), 점수는 브리프 규칙. 자세한 표는 `docs/device-matrix.md` 1-1.
 
 ## 구조
 
@@ -125,7 +150,7 @@ tests/                acceptance(E1~E5), review(규칙 적합성), security(보�
 
 ## 보안 주의
 
-- LAN에서는 평문 `ws://`로 통신합니다. **공용 Wi-Fi에서는 같은 망의 누군가가 배역의 사실표나 재접속 키를 엿볼 수 있습니다.** 믿을 수 있는 망에서 플레이하세요(TLS는 후속 과제).
+- LAN에서는 평문 `ws://`로 통신합니다. **공용 Wi-Fi에서는 같은 망의 누군가가 배역의 사실표나 재접속 키를 엿볼 수 있습니다.** 믿을 수 있는 망에서 플레이하세요(TLS는 후속 과제). 휴대폰·태블릿 접속 안내와 보안 주의는 `docs/real-device-guide.md`(1·9절)에 있습니다.
 - 방 코드는 4자이고, 시작 전 로비 방에만 새 좌석으로 들어갈 수 있습니다. 기존 좌석은 서버가 발급한 재접속 키로만 되찾을 수 있습니다.
 - 서버 한도
   - IP당 동시 연결 64개, IP당 방 만들기 분당 10개, 서버 전체 방 2,000개

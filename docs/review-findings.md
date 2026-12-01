@@ -57,3 +57,64 @@
 | bad-window 문구 | U | note | 엔진 오류 문구가 화면에서 쓰지 않는 ‘창’ 용어 | ‘…들어가야 캡처할 수 있어요.’로 수정 | 수정 |
 | 라운드/판 | U | note | ‘라운드’와 ‘판’ 용어 혼용 | E2E 스크립트가 접근성 이름으로 버튼을 찾으므로 함께 바꿔야 함 | 후속 |
 | 실기기 | E·U | note | 모든 모바일 결과가 Chromium 에뮬레이션 | `docs/device-matrix.md` 2절·`artifacts/ux/notes.md` 4.1을 사람 검증으로 인계 | 후속 |
+
+## 5. 2026-12-01 실기기 준비 단계
+
+> 실기기·사람 플레이테스트 전에 한 검토·수정·자동 검증의 기록이다. 근거: 커밋 `169fc95`(자유 줄 공백 계약)·`e16e2cb`(기록 도구·LAN 경로)·`1811f1d`·`0458b0b`(기기 점검 E2E·텍스트 적대 검토·클라이언트 수정)의 메시지, `artifacts/e2e-device/report.json`(수정 후)·`artifacts/e2e-device/before-fix/report.json`(수정 전), `artifacts/e2e-lan/report.json`.
+> 브라우저 결과는 모두 **Chromium 에뮬레이션**(Playwright 기기 프리셋, WebKit 없음)이고 실기기 결과가 아니다. LAN 시험 주소 `192.0.2.2`는 클라우드 컨테이너 내부 주소라 사용자 Wi-Fi의 기기에서 접근할 수 없다. 실기기 칸은 모두 미검증이며 `docs/device-matrix.md`·`docs/human-playtest.md`로 인계한다.
+> 검토자·출처: T = 텍스트 적대 검토(`tests/review/text-edges.test.ts`), D = 기기 점검(`tests/e2e/device-checks.mjs`), L = LAN 경로 검증(`tests/e2e/lan-path.mjs`), P = 플레이테스트 기록 도구.
+
+### 5.1 계약 수정
+
+| ID | 출처 | 발견 | 처리 | 상태 | 확인 테스트·스크립트 |
+|---|---|---|---|---|---|
+| R8 | R | 자유 줄 앞뒤 공백을 잘라 낸 뒤 셈 — 브리프 “공백과 부호 포함 15자”와 불일치(15자 본문 + 공백 = 입력 16자 통과) | 커밋 `169fc95`: NFC 입력을 앞뒤 공백까지 포함해 세고 허용되면 그대로 저장·표시(`.line-text { white-space: pre-wrap }`). 공백만·줄바꿈·제어문자·비정상 결합은 계속 거절. 닉네임·고정 질문 정책은 그대로(1절 R8 행) | 수정 | `rules-text`, `e4-text` › ‘자유 줄 앞뒤 공백 계약’, `tests/review/text-edges.test.ts` |
+
+### 5.2 텍스트 적대 검토 (`tests/review/text-edges.test.ts`)
+
+고정 시드 무작위 **5,000건**(한 줄 4,000 + 연타 둘째 줄 1,000)을 클라이언트 `evaluateDraft`(서버가 보낸 제약 위), 서버 엔진 `submitTurn`(JSON 왕복 payload — 원문과 클라이언트 전송문 둘 다), `checkFreeLine`에 넣어 길이·통과 여부·오류 종류·확정 원문을 비교했다 → **불일치 0**. 경계 표(정확히 15자·16자·앞만/뒤만 공백·공백만·탭·줄바꿈·제로폭·NFD·전각 공백·이모지 ZWJ), 닉네임·고정 질문 정책 불변, 저장·모든 뷰·내보내기의 앞뒤 공백 보존도 같은 파일에서 확인한다. 보고 6건:
+
+| ID | 출처 | 발견 | 처리 | 상태 | 확인 테스트·스크립트 |
+|---|---|---|---|---|---|
+| TX1 | T | 닉네임 문서 과장: SPEC 8절 “닉네임(클라이언트 사전 검사 `checkText` 기본값 = 서버 `normalizeNickname`)”은 일반 공백 패딩에서만 성립. 앞뒤의 탭·BOM·줄바꿈, 뒤에 붙은 U+3164(한글 채움 문자)·U+2800(점자 빈칸)은 서버만 통과, ZWJ 이모지·키캡은 클라이언트만 통과 | 문서 정정(SPEC 8절, `docs/acceptance-report.md` E4 (5)): 앞뒤 공백을 잘라 낸 뒤 세는 점은 같고, 숨은 문자·이모지 판정은 서로 다른 함수라 일부 다르다. 두 함수의 차이 자체는 현재 동작 기록으로 남김(입력란은 한 줄이라 줄바꿈은 실사용 영향 적음) | 부분 | `text-edges` › ‘[기존 불일치 기록 — 이번 변경과 무관] …’, ‘일반 공백(Zs)이 앞뒤에 붙은 닉네임 …’ |
+| TX2 | T | 끝 공백 안내 없음: 모바일 키보드의 추천어 선택·마침표 두 번이 끝 공백을 자동으로 붙이면, 보이는 글자는 15자 이내인데 16자로 거절되고 이유가 보이지 않음 | 작성기: 앞뒤 공백 때문에만 15자를 넘으면 ‘끝(앞·앞뒤) 공백도 1자로 세요. … 공백을 지우면 보낼 수 있어요.’ 안내(`edgeSpaceHint`). 판정은 서버와 같은 `checkFreeLine` 그대로. 실제 키보드가 끝 공백을 붙이는지는 실기기 미검증 → `docs/device-matrix.md` 3절 R4, `docs/human-playtest.md` A1 | 수정 | `apps/client/test/composer.test.ts` › ‘자유 줄 앞뒤 공백 안내’(단위). 기기 점검 E2E(02:29Z 실행)는 이 안내를 넣기 전이라 D2-P-1·D2-I-1은 16/15 거절만 확인 |
+| TX3 | T | 공백만 카운터: 공백만 16칸 이상이면 글자 수가 붉은 초과(16/15) 표시인데 제출 막힘 이유는 ‘빈 줄’이라 엇갈림 | 공백만(soft 오류)일 때는 카운터 초과 표시를 하지 않음(`Composer.tsx` `.over`는 soft가 아닐 때만) | 수정 | `text-edges` › ‘공백만 입력은 … soft’(판정 값). 화면 표시는 DOM 자동 검사 없음(기기 점검 E2E D2-P-2·D2-I-2는 이 변경 전 실행, 3칸만) |
+| TX4 | T | 전각 공백 들여쓰기: 앞뒤 공백 보존으로 전각 공백 14개 + ‘응’ 같은 들여 쓴 자유 줄이 통과·보존(pre-wrap으로 그대로 보임). 선서 표시는 원문이 아닌 별도 태그라 위조는 아님 | 제품 변경 없음. 배심원이 들여 쓴 자유 줄·‘⚖’ 글자 자유 줄을 선서 줄로 오인하는지를 사람 검증 관찰 항목으로(`docs/human-playtest.md` A2, `docs/device-matrix.md` 3절 R10, 3절 S12와 함께) | 유지 | `text-edges` 5절 ‘전각 공백 14개 + 글자 1개 …’ |
+| TX5 | T | 보이지 않는 글자: U+16FE4(결합 부호)·U+1D159(기호)는 기본 무시 문자가 아니어서 숨은 문자 검사에 걸리지 않음 — 이것만으로 된 자유 줄·닉네임이 빈 줄처럼 보이면서 통과(2026-12-01 문서 작업 중 `checkFreeLine`·`normalizeNickname`으로 재확인: U+1D159 15개 통과, U+16FE4 1개 통과) | 차단 목록 확장 여부는 콘텐츠 정책 결정이 필요 — 이번 범위 밖 | 후속 | – |
+| TX6 | T | `Intl.Segmenter`가 없는 구형 브라우저에서는 클라이언트 글자 수가 코드 포인트 근사로 바뀌어 서버 판정(Node 22, Segmenter 있음)과 다를 수 있음. 최종 판정은 서버라 규칙 우회는 없음 | 근사 폴백 유지, 최소 지원 버전 명시: `Intl.Segmenter` 기준 Chrome·Android Chrome 87, Safari·iPadOS Safari 14.1, Firefox 125 이상(그 밖의 기능 — `<dialog>`·`:has()` 등 — 의 버전은 따로 확인하지 않음). 명시한 곳: `docs/real-device-guide.md` ‘최소 지원 브라우저’, `docs/device-matrix.md` 1-2절·3절 R9, 사람 검증 기기 기록의 브라우저 버전 칸(`docs/human-playtest.md` 3-2·8-1) | 유지 | – |
+
+### 5.3 기기 점검 E2E (`npm run test:device` = `tests/e2e/device-checks.mjs`, Chromium 에뮬레이션)
+
+실서버 + 실제 빌드 클라이언트로 3인 2판을 실시간으로 진행한다(데스크톱 1280×800 마우스 · Pixel 7 412×839 터치 · iPad gen 7 810×1080 터치, 기기별 TCP 중계로 끊김·좀비 소켓 흉내). 한글 IME는 CDP 조합 이벤트, 화면 키보드는 뷰포트 축소(Android 방식)와 `visualViewport` JS 흉내(iOS 방식), 회전은 뷰포트 변경, 잠금은 `visibilityState`·`Page.setWebLifecycleState`로 흉내 냈다 — 실제 WebKit·IME 앱·화면 키보드·센서가 아니다. **수정 전 빌드 40/48**(실패 8: D1-P-2·D1-P-3·D1-I-2·D1-I-3·D3-I-1·D3-I-2·D5a-I·D6-I, `before-fix/report.json`) → **수정 후 48/48**(`report.json`).
+
+| ID | 출처 | 종류 | 발견 | 처리 | 상태 | 확인 테스트·스크립트 |
+|---|---|---|---|---|---|---|
+| DV1 | D | 결함(입력) | 한글 조합 중 [제출] 탭: 그대로 전송되어 확인 기회 없이 커밋되고, 입력란이 비워지며 안내가 없음. iPad에서는 쓰던 중인 미완성 줄 ‘난 영수증 안 버렸’이 커밋됨(수정 전 D1-P-2·3, D1-I-2·3 실패) | 작성기: 누르는 순간(`pointerdown`) 조합 중이면 전송하지 않고 조합만 확정한 뒤 ‘입력 중인 글자를 확정했어요. 확인한 뒤 다시 제출해 주세요.’ 안내. 확정 후 제출 = 확정 원문 | 수정 | `test:device` D1-P-1~3·D1-I-1~3(Chromium 에뮬레이션, CDP 조합 흉내). Gboard·삼성 키보드·iPad 키보드는 실기기 미검증(`docs/device-matrix.md` 3절 R1·R2) |
+| DV2 | D | 결함(복귀) | 화면 잠금·앱 전환 뒤 반쯤 열린(좀비) 소켓: 화면은 ‘●연결됨’인데 새 연결 0개, ‘턴 10/12’에 멈춘 채 놓친 턴이 반영되지 않음(수정 전 D5a-I·D6-I 실패) | 클라이언트(`apps/client/src/net.ts`): 화면 복귀·온라인 전환 때 확인 ping을 보내 3.5초 안에 아무 메시지도 없으면 close를 기다리지 않고 새 소켓으로 resume. 주기 ping 무응답도 같은 처리. 수정 후 복귀 62ms, 같은 좌석·역할·단계, 공방 마감 비재시작 | 수정 | `apps/client/test/net-live.test.ts` › ‘좀비 소켓: …’ 2건·‘살아 있는 연결은 …’, `test:device` D5a-P·D5a-I·D6-P·D6-I. 실기기는 `docs/device-matrix.md` 3절 R7 |
+| DV3 | D | 결함(가림) | iPad 폭에서 화면 키보드가 뜨면 남은 시간이 보이지 않고(D3-I-1: 위 턴 막대는 스크롤로 사라지고 아래 막대에는 시간 칩이 없음), iOS 방식에서는 줄 2(연타) 입력란이 [제출] 막대에 가려짐(D3-I-2) | 키보드가 떠 있으면 아래 막대에 남은 시간 칩 표시(`html[data-kb] .dock-time`), 입력란을 보이게 스크롤할 때 막대의 실제 높이를 잼(`useViewportInsets`) | 수정 | `test:device` D3-I-1·D3-I-2, D3-P-1(Chromium 에뮬레이션). 실기기는 `docs/device-matrix.md` 3절 R5 |
+| DN1 | D | note | Playwright `context.setOffline`은 이미 열린 WebSocket을 끊지 않음(탐색 실험) — 오프라인 흉내만으로는 끊김을 재현할 수 없음 | 기기별 TCP 중계(`127.0.0.1:19141`·`19142`)에서 연결을 끊거나 반쯤 열린 채 두어 흉내(`report.json` `environment.network`). 실기기에서 OS가 소켓을 닫는 시점은 기기마다 다름 → 사람 검증 A1(잠금 복귀) | 유지 | `test:device` D5a·D5b |
+| DN2 | D | note | 복귀 때 resume이 두 번 나가는 경우가 있음(기기 점검 작업자 보고, `report.json`에 별도 수치 없음) | 같은 좌석의 같은 최신 뷰로 돌아오고, 이전 세션은 새 입장이 성공했을 때만 정리되므로(S5) 무해로 판단 | 유지 | `test:device` D5a-P·D5a-I·D5c-1(같은 좌석·역할·단계) |
+| DN3 | D | note | iPad iOS 방식 흉내(`visualViewport` 680px)에서 [제출]·남은 시간 막대 아래 끝이 676px — 보이는 영역까지 여유 4px | 통과 기준은 만족(D3-I-2). 실제 iOS 키보드 높이·추천 막대에 따라 가려질 수 있어 실기기 확인 | 후속 | `test:device` D3-I-2 측정값, 실기기는 `docs/device-matrix.md` 3절 R5·`docs/human-playtest.md` A1 |
+| DN4 | D | note | 회전 뒤 발췌 목록의 스크롤 위치(기기 점검 작업자 보고). 선택 유지·봉인은 통과 | 회전 뒤 선택한 시작 줄이 보이는지는 실기기 회전에서 확인 | 후속 | `test:device` D4-P2·D4-P2b·D4-I2(선택 유지·봉인). 실기기는 `docs/device-matrix.md` 3절 R6 |
+
+### 5.4 LAN 경로 검증 (`npm run test:lan` = `tests/e2e/lan-path.mjs`)
+
+루프백이 아닌 주소(`http://192.0.2.2:<포트>`, 컨테이너 내부)로 3인 1판 완주: IP별 한도·Origin 검사·Host 헤더·비보안 컨텍스트가 실기기와 같은 서버 경로에서 적용됨을 확인 — **35/35**(Chromium 에뮬레이션, `artifacts/e2e-lan/report.json`). 사용자 Wi-Fi·공유기·방화벽·게스트망은 재현하지 않았다(`docs/real-device-run-log.md`).
+
+| ID | 출처 | 발견 | 처리 | 상태 | 확인 테스트·스크립트 |
+|---|---|---|---|---|---|
+| LAN1 | L | 서버 시작 안내에서 다른 기기용 주소가 `localhost` 다음 줄에 작게 나오고, 가상 어댑터 주소가 섞이며, 방화벽·게스트망·평문 안내가 없음 | `apps/server/src/banner.ts`: ‘휴대폰·태블릿에서 열 주소’를 맨 위 구분선 사이에, `localhost`는 ‘이 컴퓨터에서만’, 가상·VPN·자동 사설 IP 구분, 같은 Wi-Fi·방화벽·절전·IP 변경·평문 통신 주의 | 수정 | `apps/server/test/startup-banner.test.ts`(18개), `test:lan` LN1 |
+| LAN2 | L | 같은 기기라도 접속 주소(출처)가 바뀌면 ‘이어서 하기’ 정보(localStorage)가 따라오지 않음 — 서버 컴퓨터의 IP가 게임 중 바뀌거나 절전 뒤 다른 주소가 되면 시작된 방에 다시 앉을 수 없음(새 좌석 입장은 로비에서만) | 완화만: 시작 안내·`docs/real-device-run-log.md` 6절·`docs/human-playtest.md` 3-4(절전·재시작 금지, DHCP 예약으로 주소 고정). 다른 출처에서 좌석을 되찾는 수단은 후속 | 후속 | `test:lan` 관찰 OL1 |
+
+### 5.5 플레이테스트 기록 도구
+
+| ID | 출처 | 발견 | 처리 | 상태 | 확인 테스트·스크립트 |
+|---|---|---|---|---|---|
+| PT1 | P | 다음 사건으로 넘어가면 직전 판의 원문·봉인·배심표·사과표가 사라지고 history 요약만 남아, 3판 뒤 사실 기록을 만들 수 없음 | 끝난 판 전체를 서버 전용 보관(`GameState.archive`, 공개 진입 때 깊은 복사, 공개 후 사과표 변경 반영, rematch 때 유지, 뷰·내보내기 미포함). **상한 32판**(`ARCHIVE_MAX`, 넘으면 오래된 판부터 버림). `npm run playtest:report`가 DB를 읽기 전용으로 열어 관찰자 보고서를 만든다(의도 추정 없음, 사람 관찰 칸은 빈칸). 보관 기능 이전 방은 현재 판과 history 요약만 | 유지 | `packages/devils-edit/test/engine.archive.test.ts`(상한·흐름·뷰 불변·누출 없음), `tests/tools/playtest-report.test.ts` |
+| PT2 | P | 방 **보관 기한 6시간**(마지막 갱신 후)이 지나면 서버가 방을 지워 보관된 판도 사라짐 | 보고서 머리말에 삭제 예정 시각 표시, 사람 검증 절차에 ‘끝난 직후 저장’(`docs/human-playtest.md` 9절). 보관 기한 자체는 변경하지 않음 | 유지 | `tools/playtest-report.ts`(삭제 예정 시각), `docs/playtest-report-sample.md` |
+
+### 5.6 변함없는 잔여 한계
+
+- **D3-잔여**(후속): 공방 뒤 배심원이 받는 메시지의 `version` 증가 폭으로 공방 중 수동 제출 총계를 추정할 수 있다(어느 턴·무슨 내용인지는 아님). 좌석별 버전 체계가 필요하다.
+- **S11**(후속): LAN 통신이 평문 `ws://`(http)다. 같은 Wi-Fi에서 배역의 사실표·재접속 키를 엿볼 수 있으므로 믿을 수 있는 망에서만 한다(서버 시작 안내·README·`docs/human-playtest.md` 12절).
+- 사람 대상 플레이테스트는 아직 수행하지 않았다(`docs/human-playtest.md`). 이 절의 어떤 결과도 실기기 검증이나 재미·균형 검증이 아니다.
