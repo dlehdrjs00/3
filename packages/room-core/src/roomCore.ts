@@ -337,6 +337,12 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       });
     },
 
+    recover() {
+      // 좌석 복구 계약 v2 고정 시점의 자리표시(7단계 계약 커밋). 서버 구현 담당이 R4대로 바꾼다.
+      assertOpen();
+      throw new RoomError('REQUEST_NOT_FOUND', '그 요청으로 앉은 좌석을 찾지 못했어요.');
+    },
+
     command(seat, env) {
       // ---- 봉투 검증 ----
       if (!seat || typeof seat !== 'object' || typeof seat.seatId !== 'string') {
