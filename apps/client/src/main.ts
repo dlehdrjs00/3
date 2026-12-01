@@ -1,12 +1,20 @@
 /**
  * 진입점: 해시 라우팅(#/ 홈, #/join/CODE, #/room/ROOMID, #/practice)과 화면 크기(키보드) 대응.
+ * 앱 시작: 6단계 새 판 요청 표시('wm:rematchAsk:*')를 지우고, 주인 없는 보류 요청 기록을 확인한다(좌석 복구 계약 v2 R6).
+ * 홈·입장 화면은 스스로 확인하므로, 그 밖의 화면(방·연습)으로 시작할 때만 잠시 뒤 한 번 확인한다(되찾은 좌석은 저장만, 자동 이동 없음).
  */
 import { closeAllDialogs } from './dialogs.ts';
 import { h, replaceChildren } from './dom.ts';
 import { mountHome } from './home.ts';
+import { listRecords } from './pending.ts';
 import { mountPractice } from './practice.ts';
 import { mountJoin, mountRoom } from './room.ts';
+import { sweepRecords } from './seatreq.ts';
+import { clearLegacyRematchAsk } from './storage.ts';
 import { appBar } from './ui.ts';
+
+/** 앱 시작 뒤 보류 기록을 확인하기까지(첫 화면의 좌석 복귀가 먼저 연결을 쓰게) */
+const STARTUP_SWEEP_DELAY_MS = 2_000;
 
 const app = document.getElementById('app') as HTMLElement;
 let unmount: (() => void) | null = null;
@@ -76,6 +84,14 @@ function watchViewport(): void {
   document.addEventListener('focusout', () => window.setTimeout(set, 50));
 }
 
+clearLegacyRematchAsk();
 window.addEventListener('hashchange', route);
 watchViewport();
 route();
+{
+  const start = location.hash || '#/';
+  const selfSweeping = start === '#/' || start === '#' || start.startsWith('#/join/');
+  if (!selfSweeping && listRecords().length > 0) {
+    window.setTimeout(() => void sweepRecords().catch(() => undefined), STARTUP_SWEEP_DELAY_MS);
+  }
+}

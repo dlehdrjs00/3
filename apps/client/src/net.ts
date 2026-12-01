@@ -5,10 +5,17 @@
  * - 끊기면 지수 백오프(최대 10초)로 다시 연결하고, 묶여 있던 좌석이 있으면 먼저 resume 한다.
  * - 응답을 못 받은 명령(cmd)은 resume 뒤 **같은 봉투(같은 commandId)** 로 다시 보낸다.
  *   서버는 같은 좌석·같은 commandId 에 처음 처리한 결과를 그대로 돌려준다(중복 처리 없음).
- * - 결과를 알 수 없게 된 create/join 은 다시 보내지 않는다(방이 두 개 생기거나 좌석을 두 번 차지하지 않도록).
- * - 아직 보내지 못한 create/join 은 화면이 떠나면 취소하고(AbortSignal → cancel), 15초 안에 연결되지 않으면 실패로 알린다
- *   (나중에 연결이 돌아왔을 때 사용자가 포기한 방 만들기·입장이 뒤늦게 실행되지 않게).
- *   이미 보낸 뒤 취소된 create/join 의 응답(joined)은 쓰지 않고, 원래 묶음으로 되돌리거나(resume) 연결을 놓는다.
+ * - create/join 은 요청 키(requestKey, 좌석 복구 계약 v2 R1)를 싣는다. 서버는 같은 키를 한 번만 실행하고, 다시 오면 처음 배정한
+ *   방·좌석을 돌려준다(recovered). 그래서 **응답 유실**(보낸 뒤 연결이 끊김)이면, 그 요청을 기다리는 화면이 살아 있는 동안
+ *   다시 연결되는 대로 **같은 메시지(같은 키·같은 내용)** 를 다시 보낸다(새 판은 옛 방 좌석 복귀 뒤). 끊긴 뒤 15초 안에 다시 싣지
+ *   못하면 UNCONFIRMED(결과 미확인)로 알린다. 보류 기록(pending.ts)은 부른 쪽이 남겨 두고 나중에 recover로 확인한다.
+ *   요청 키가 없는 create/join(시험·구버전 호환)은 예전처럼 다시 보내지 않고 DISCONNECTED로 끝낸다.
+ * - **의도한 떠남**(화면이 떠나 AbortSignal → cancel)은 응답 유실과 다르다: 자동 재전송을 멈춘다. 아직 한 번도 싣지 않았으면
+ *   서버는 모른다. 이미 실었으면 늦게 온 응답을 화면에 쓰지 않고(원래 묶음으로 되돌리거나 연결을 놓음) onLate로만 알려
+ *   부른 쪽이 좌석을 기록하게 한다(좌석 반납 leave는 범위 밖, R9). 15초 안에 연결되지 않은 create/join 도 실패로 알린다.
+ * - recover(R4)는 실행하지 않고 그 키의 결과만 묻는다. 끊기면 다시 보내지 않고 DISCONNECTED(부른 쪽이 나중에 다시 확인).
+ * - 오류(TransportError)에는 info가 붙는다: reply(서버가 이 요청에 직접 답한 오류) · maybeSent(이 탭이 이 요청을 소켓에 실은 적이 있음).
+ *   보류 기록을 지울지(결과 확정) 남길지(결과 미확인)는 부른 쪽이 이것으로 정한다.
  * - 서버가 RATE_LIMITED(빈도 제한, 저장 안 함)로 답한 명령은 0.5~2초 뒤 **같은 봉투**로 자동으로 다시 보낸다.
  * - 지수 백오프 횟수는 연결이 열렸다는 것만으로 초기화하지 않는다(열리자마자 닫히는 연결에서 0.5초 고정 재시도가 되지 않게).
  *   좌석 복귀(joined)가 성공하거나 몇 초 동안 안정적으로 열려 있을 때만 0으로 되돌린다.
@@ -31,10 +38,18 @@ import type {
 import { GAME_ID } from '../../../packages/word-mass/src/contracts.ts';
 import { newReqId } from './ids.ts';
 
+export interface TransportInfo {
+  /** 서버가 이 요청에 직접 답한 오류다(전송 계층이 만든 끊김·취소·시간 초과가 아님) */
+  reply?: boolean;
+  /** 이 탭이 이 요청을 소켓에 실은 적이 있다(서버에 닿았을 수 있음) */
+  maybeSent?: boolean;
+}
+
 export class TransportError extends Error {
   constructor(
     public readonly code: string,
     message: string,
+    public readonly info: TransportInfo = {},
   ) {
     super(message);
     this.name = 'TransportError';
@@ -64,8 +79,12 @@ export type ConnEvent = ServerMessage | ResumeFailed;
 interface Pending {
   reqId: string;
   msg: ClientMessage;
-  kind: 'create' | 'join' | 'cmd' | 'ping';
+  kind: 'create' | 'join' | 'recover' | 'cmd' | 'ping';
   sent: boolean;
+  /** 한 번이라도 소켓에 실었다(지금 sent가 아니어도: 끊겨서 다시 보낼 차례) */
+  everSent?: boolean;
+  /** 보낸 뒤 화면이 떠나(취소) 쓰지 않게 된 요청의 응답이 오면 알린다 */
+  onLate?: (m: ServerMessage) => void;
   resolve: (m: ServerMessage) => void;
   reject: (e: TransportError) => void;
   /** 보낸 뒤 화면이 떠나 취소됨(응답이 와도 쓰지 않는다) */
@@ -79,8 +98,15 @@ interface Pending {
 }
 
 export interface RequestOptions {
-  /** 화면이 떠날 때 abort 하면 아직 보내지 않은 요청을 취소한다 */
+  /** 화면이 떠날 때(의도한 떠남) abort 하면 요청을 취소한다: 아직 싣지 않았으면 보내지 않고, 실었으면 자동 재전송을 멈춘다 */
   signal?: AbortSignal;
+}
+
+export interface SeatRequestOptions extends RequestOptions {
+  /** 좌석 복구 계약 v2 R1: 보내기 전에 만든 요청 키(같은 요청을 다시 보낼 때는 같은 키) */
+  requestKey?: string;
+  /** 취소한 뒤(이미 실은 요청) 늦게 도착한 응답(joined 또는 error). 화면에는 쓰지 않고 좌석 기록 등에만 쓴다 */
+  onLate?: (m: ServerMessage) => void;
 }
 
 interface Waiter {
@@ -142,12 +168,24 @@ export class Connection {
   private statusListeners = new Set<(s: ConnStatus) => void>();
   status: ConnStatus = { state: 'idle', retryAt: null, attempt: 0 };
 
+  private readonly onOnline = (): void => this.retryNow(false);
+  private readonly onVisible = (): void => {
+    if (document.visibilityState === 'visible') this.retryNow(false);
+  };
+
   constructor(private readonly url: () => string = wsUrl) {
     // 온라인 복귀·화면 복귀는 저절로 일어나는 사건이다: 서버가 제한으로 닫은 벌점 중에는 기다림을 줄이지 않는다
-    window.addEventListener('online', () => this.retryNow(false));
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.retryNow(false);
-    });
+    window.addEventListener('online', this.onOnline);
+    document.addEventListener('visibilitychange', this.onVisible);
+  }
+
+  /** 잠깐 쓰는 연결(보류 기록 확인용)을 버린다: 요청·묶음을 정리하고 창 사건 처리기도 뗀다 */
+  dispose(): void {
+    this.release();
+    window.removeEventListener('online', this.onOnline);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.listeners.clear();
+    this.statusListeners.clear();
   }
 
   on(fn: (e: ConnEvent) => void): () => void {
@@ -172,12 +210,30 @@ export class Connection {
 
   // ---------------------------------------------------------------- 공개 요청
 
-  create(options: unknown, opts: RequestOptions = {}): Promise<JoinResult> {
-    return this.request({ t: 'create', reqId: newReqId(), gameId: GAME_ID, options }, 'create', opts.signal).then((m) => this.joinedResult(m));
+  create(options: unknown, opts: SeatRequestOptions = {}): Promise<JoinResult> {
+    const msg: ClientMessage = { t: 'create', reqId: newReqId(), gameId: GAME_ID, options };
+    if (opts.requestKey) msg.requestKey = opts.requestKey;
+    return this.request(msg, 'create', opts.signal, opts.onLate).then((m) => this.joinedResult(m));
   }
 
-  join(code: string, opts: RequestOptions = {}): Promise<JoinResult> {
-    return this.request({ t: 'join', reqId: newReqId(), gameId: GAME_ID, code }, 'join', opts.signal).then((m) => this.joinedResult(m));
+  join(code: string, opts: SeatRequestOptions = {}): Promise<JoinResult> {
+    const msg: ClientMessage = { t: 'join', reqId: newReqId(), gameId: GAME_ID, code };
+    if (opts.requestKey) msg.requestKey = opts.requestKey;
+    return this.request(msg, 'join', opts.signal, opts.onLate).then((m) => this.joinedResult(m));
+  }
+
+  /**
+   * 좌석 복구 계약 v2 R4: 요청 키의 결과만 묻는다(실행하지 않음). 찾으면 joined(result.recovered = true)이고 이 연결이 그 좌석에 묶인다.
+   * abandon=true면 서버에 기록이 없을 때 '포기' 묘비를 남겨, 늦게 도착한 원래 요청이 나중에 실행되지 않게 한다.
+   * 끊기면 다시 보내지 않는다(DISCONNECTED).
+   */
+  recover(requestKey: string, abandon: boolean, opts: RequestOptions = {}): Promise<JoinResult> {
+    return this.request({ t: 'recover', reqId: newReqId(), gameId: GAME_ID, requestKey, abandon }, 'recover', opts.signal).then((m) => this.joinedResult(m));
+  }
+
+  /** 서버가 제한(1008·1009·1013)으로 닫은 벌점 중인가(이때는 덧붙는 확인 연결을 열지 않는다) */
+  penalized(): boolean {
+    return this.limitStrikes > 0;
   }
 
   /**
@@ -188,15 +244,15 @@ export class Connection {
     const p = this.pending.get(reqId);
     if (!p || p.cancelled) return;
     this.clearPendingTimers(p);
-    const err = new TransportError('CANCELLED', '요청을 취소했어요.');
     if (!p.sent) {
+      // 지금 소켓에 실려 있지 않다: 목록에서 빼면 다시 보내지 않는다(전에 실은 적이 있으면 서버에 닿았을 수 있음)
       this.pending.delete(reqId);
-      p.reject(err);
+      p.reject(new TransportError('CANCELLED', '요청을 취소했어요.', { maybeSent: !!p.everSent }));
       this.idleIfUnused();
       return;
     }
     p.cancelled = true;
-    p.reject(err);
+    p.reject(new TransportError('CANCELLED', '요청을 취소했어요.', { maybeSent: true }));
   }
 
   /** 좌석 복귀. 이후 끊겼다 다시 연결되면 자동으로 다시 복귀한다 */
@@ -232,7 +288,7 @@ export class Connection {
     for (const p of [...this.pending.values()]) {
       this.pending.delete(p.reqId);
       this.clearPendingTimers(p);
-      p.reject(new TransportError('RELEASED', '방을 떠났어요.'));
+      if (!p.cancelled) p.reject(new TransportError('RELEASED', '방을 떠났어요.', { maybeSent: !!p.everSent }));
     }
     window.clearTimeout(this.reconnectTimer);
     window.clearTimeout(this.resumeRetryTimer);
@@ -248,7 +304,7 @@ export class Connection {
     return m.result;
   }
 
-  private request(msg: ClientMessage, kind: Pending['kind'], signal?: AbortSignal): Promise<ServerMessage> {
+  private request(msg: ClientMessage, kind: Pending['kind'], signal?: AbortSignal, onLate?: (m: ServerMessage) => void): Promise<ServerMessage> {
     return new Promise<ServerMessage>((resolve, reject) => {
       if (kind === 'cmd' && !this.binding) {
         reject(new TransportError('NOT_BOUND', '먼저 방에 들어가야 해요.'));
@@ -258,9 +314,9 @@ export class Connection {
         reject(new TransportError('CANCELLED', '요청을 취소했어요.'));
         return;
       }
-      const p: Pending = { reqId: msg.reqId, msg, kind, sent: false, resolve, reject };
+      const p: Pending = { reqId: msg.reqId, msg, kind, sent: false, resolve, reject, onLate };
       this.pending.set(p.reqId, p);
-      if (kind === 'create' || kind === 'join') {
+      if (kind === 'create' || kind === 'join' || kind === 'recover') {
         p.connectTimer = window.setTimeout(() => this.connectTimedOut(p), CONNECT_TIMEOUT_MS);
         signal?.addEventListener('abort', () => this.cancel(p.reqId), { once: true });
       }
@@ -274,12 +330,16 @@ export class Connection {
     window.clearTimeout(p.rateTimer);
   }
 
-  /** 15초 안에 보내지 못한 create/join: 실패로 알리고, 다른 일이 없으면 재연결도 멈춘다 */
+  /**
+   * 15초 안에 (다시) 싣지 못한 create/join/recover: 실패로 알리고, 다른 일이 없으면 재연결도 멈춘다.
+   * 한 번이라도 실었던 요청이면 결과를 모르는 것이므로 UNCONFIRMED(보류 기록은 부른 쪽이 남긴다)
+   */
   private connectTimedOut(p: Pending): void {
     if (this.pending.get(p.reqId) !== p || p.sent) return;
     this.pending.delete(p.reqId);
     this.clearPendingTimers(p);
-    p.reject(new TransportError('CONNECT_TIMEOUT', '서버에 연결하지 못했어요.'));
+    if (p.everSent) p.reject(new TransportError('UNCONFIRMED', '연결이 끊겨 결과를 아직 확인하지 못했어요.', { maybeSent: true }));
+    else p.reject(new TransportError('CONNECT_TIMEOUT', '서버에 연결하지 못했어요.'));
     this.idleIfUnused();
   }
 
@@ -396,7 +456,14 @@ export class Connection {
         // 같은 봉투로 다시 보낸다(resume 뒤)
         p.sent = false;
       } else if (p.cancelled) {
+        // 의도한 떠남 뒤의 요청: 다시 보내지 않는다
         this.pending.delete(p.reqId);
+      } else if ((p.kind === 'create' || p.kind === 'join') && hasRequestKey(p.msg)) {
+        // 응답 유실: 서버가 실행했는지 모른다. 같은 키·같은 내용으로 다시 연결되면 다시 보낸다(서버가 한 번만 실행, R3).
+        // 끊긴 때부터 15초 안에 다시 싣지 못하면 UNCONFIRMED
+        p.sent = false;
+        window.clearTimeout(p.connectTimer);
+        p.connectTimer = window.setTimeout(() => this.connectTimedOut(p), CONNECT_TIMEOUT_MS);
       } else {
         this.pending.delete(p.reqId);
         this.clearPendingTimers(p);
@@ -404,6 +471,7 @@ export class Connection {
           new TransportError(
             'DISCONNECTED',
             p.kind === 'ping' ? '연결이 끊겼어요.' : '연결이 끊겨 요청 결과를 알 수 없어요. 잠시 뒤 다시 시도해 주세요.',
+            { maybeSent: true },
           ),
         );
       }
@@ -518,6 +586,7 @@ export class Connection {
         continue;
       }
       p.sent = true;
+      p.everSent = true;
       this.rawSendText(raw);
     }
   }
@@ -580,7 +649,8 @@ export class Connection {
             if (p.kind === 'cmd' || p.kind === 'create') {
               this.pending.delete(p.reqId);
               this.clearPendingTimers(p);
-              p.reject(err);
+              // 서버가 이 요청에 답한 것이 아니다(옛 방 복귀 실패). 전에 실었던 새 판 요청이면 결과를 모른다
+              if (!p.cancelled) p.reject(new TransportError(m.code, m.message, { maybeSent: !!p.everSent }));
             }
           }
           this.emit({ t: 'resumeFailed', roomId, code: m.code, message: m.message });
@@ -601,9 +671,14 @@ export class Connection {
       const p = this.pending.get(reqId);
       if (p) {
         if (p.cancelled) {
-          // 화면이 떠난 뒤 도착한 응답: 쓰지 않는다
+          // 화면이 떠난 뒤 도착한 응답: 화면에는 쓰지 않는다. 부른 쪽이 좌석·보류 기록만 정리하게 알린다(onLate)
           this.pending.delete(reqId);
           this.clearPendingTimers(p);
+          try {
+            p.onLate?.(m);
+          } catch (err) {
+            console.error('[연결] 늦은 응답 처리 중 오류', err);
+          }
           if (m.t === 'joined') this.dropUnwantedSeat();
           else this.idleIfUnused();
           return;
@@ -628,7 +703,7 @@ export class Connection {
           }
           this.pending.delete(reqId);
           this.clearPendingTimers(p);
-          p.reject(new TransportError(m.code, m.message));
+          p.reject(new TransportError(m.code, m.message, { reply: true, maybeSent: true }));
           return;
         }
         this.pending.delete(reqId);
@@ -662,6 +737,11 @@ export class Connection {
       this.idleIfUnused();
     }
   }
+}
+
+/** 요청 키를 실은 create/join 인가(응답을 잃으면 같은 메시지로 다시 보낼 수 있다) */
+function hasRequestKey(msg: ClientMessage): boolean {
+  return (msg.t === 'create' || msg.t === 'join') && typeof msg.requestKey === 'string' && msg.requestKey.length > 0;
 }
 
 /** 문자열의 UTF-8 바이트 수 */

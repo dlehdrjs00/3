@@ -1,12 +1,21 @@
 /**
  * 홈: 방 만들기 · 초대 코드로 들어가기(6자) · 60초 혼자 연습 · 무료어/이동어 예시 · 종료·삭제 시점.
+ *
+ * 방 만들기(좌석 복구 계약 v2 R6·R7): 보내기 전에 보류 기록(요청 키)을 적는다. 응답을 잃으면(보낸 뒤 끊김) 이 화면이 있는 동안
+ * 같은 키로 다시 보낸다. 15초 안에 다시 보내지 못해 결과를 모르면 기록을 남기고, 다시 누르면 **같은 기록·같은 키**로 보낸다
+ * (같은 탭 연타도 같은 기록). 그래서 서버가 이미 만든 방이 있으면 새로 만들지 않고 그 방·좌석으로 간다.
+ * 이 화면을 떠나면(의도한 떠남) 다시 보내지 않는다. 기록은 남아 다음 확인(앱 시작·홈·입장·종료 화면)에서 recover로 정리된다.
+ * 홈을 열면 주인 없는 보류 기록을 확인해, 이미 앉아 있던 방을 찾으면 '이 기기에서 들어갔던 방' 목록에 더한다(자동 이동 없음).
  */
+import { GAME_ID } from '../../../packages/word-mass/src/contracts.ts';
 import { CURRENT_DICT_VERSION } from '../../../packages/word-mass/src/dict/registry.ts';
 import { announce, h, replaceChildren, setLiveText } from './dom.ts';
 import { dictDefFor } from './lex.ts';
 import { CONNECT_TIMEOUT_MS, connection, type ConnStatus } from './net.ts';
+import { CREATE_PURPOSE, ORPHAN_AFTER_MS, type PendingRecord } from './pending.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
-import { allSeats, clearCards, loadCards, saveSeat } from './storage.ts';
+import { sendSeatRequest, sweepRecords } from './seatreq.ts';
+import { allSeats, clearCards, loadCards, storageAvailable } from './storage.ts';
 import { appBar, freePolicyTable, movingExamples, NO_ACCOUNT_LINE, RULE_LINE, timingNote } from './ui.ts';
 
 const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -27,6 +36,33 @@ export function pendingConnText(s: ConnStatus, openText: string): string {
   return s.state === 'open' ? openText : CONNECTING_TEXT;
 }
 
+/** 요청을 보낸 뒤 연결이 끊겨 다시 연결되기를 기다리는 동안(응답 유실 복구 중)의 문장 */
+export const RESENDING_TEXT = '연결이 끊겼어요. 다시 연결되면 같은 요청으로 이어서 보내요(방이나 좌석이 둘 생기지 않아요).';
+
+/**
+ * 좌석 요청(create/join)을 기다리는 동안의 연결 문장. 이 요청을 기다리는 사이 연결이 한 번이라도 열렸으면(sawOpen) 끊긴 뒤에는
+ * RESENDING_TEXT(같은 요청으로 이어서 보냄), 아니면 CONNECTING_TEXT. 연결 중·재연결 대기는 같은 문장(N1)
+ */
+export function seatRequestConnText(s: ConnStatus, openText: string, sawOpen: boolean): string {
+  if (s.state === 'open') return openText;
+  return sawOpen ? RESENDING_TEXT : CONNECTING_TEXT;
+}
+
+/** 기기 저장소를 못 쓰는 브라우저의 복구 범위 안내(좌석 복구 계약 v2 R6, ARCHITECTURE 10.2 결정 7) */
+export const NO_STORAGE_TEXT =
+  '이 브라우저에서는 새로 고치거나 탭을 닫으면 좌석으로 돌아오지 못할 수 있어요. 기기 저장소를 쓸 수 없어서, 연결이 끊겼다 돌아오는 것만 이 탭 안에서 이어져요. 새로 고친 뒤에는 내가 연 새 판이라도 초대 코드로 들어가면 상대 자리에 앉게 되니, 상대가 먼저 들어가게 해 주세요.';
+
+/** 저장소를 못 쓸 때만 보이는 안내 문단(스스로 읽히지 않는 보통 문단) */
+export function noStorageNote(): HTMLElement | null {
+  return storageAvailable() ? null : h('p', { class: 'hint storage-note' }, NO_STORAGE_TEXT);
+}
+
+/** 되찾은 좌석 안내(홈 상태 줄) */
+export function foundSeatsText(codes: string[]): string {
+  const list = codes.filter((c) => c).join(', ');
+  return `응답을 받지 못했던 요청으로 이미 앉아 있던 방${list ? `(코드 ${list})` : ''}을 찾았어요. 아래 '이 기기에서 들어갔던 방'에서 돌아갈 수 있어요.`;
+}
+
 export function mountHome(root: HTMLElement): () => void {
   const def = dictDefFor(CURRENT_DICT_VERSION);
   const conn = connection();
@@ -38,17 +74,32 @@ export function mountHome(root: HTMLElement): () => void {
   /** 상태 문단(role=status)은 스스로 읽히므로 announce()로 다시 알리지 않는다(N1) */
   const setStatus = (text: string, again = false): void => setLiveText(status, text, again);
 
+  /** 이 화면이 연 방 만들기 보류 기록. 결과를 모른 채 끝나면 남아 있어 다시 누를 때 같은 키로 보낸다 */
+  let createRec: PendingRecord | null = null;
   const createBtn = h('button', { type: 'button', class: 'btn primary big' }, '방 만들기');
   createBtn.addEventListener('click', async () => {
     if (createBtn.getAttribute('aria-disabled') === 'true') return;
     // 누르는 동안 포커스를 잃지 않도록 disabled 대신 aria-disabled(C6)
     createBtn.setAttribute('aria-disabled', 'true');
     offStatus?.();
-    offStatus = conn.onStatus((st) => setStatus(pendingConnText(st, '방을 만드는 중…')));
+    let sawOpen = false;
+    offStatus = conn.onStatus((st) => {
+      if (st.state === 'open') sawOpen = true;
+      setStatus(seatRequestConnText(st, '방을 만드는 중…', sawOpen));
+    });
     try {
-      const r = await conn.create({}, { signal: abort.signal });
+      // 보류 기록을 먼저 적고 그 키로 보낸다. joined면 seatreq가 좌석을 저장하고 기록을 지운다
+      const r = await sendSeatRequest({
+        spec: { kind: 'create', gameId: GAME_ID, params: {}, purpose: CREATE_PURPOSE },
+        shared: false,
+        reuse: createRec,
+        signal: abort.signal,
+        onRecord: (rec) => {
+          createRec = rec;
+        },
+      });
+      createRec = null;
       if (!alive) return;
-      saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code: (r.view as { code?: string }).code ?? '' });
       location.hash = `#/room/${r.roomId}`;
     } catch (e) {
       if (!alive) return;
@@ -98,22 +149,61 @@ export function mountHome(root: HTMLElement): () => void {
 
   const practiceBtn = h('a', { class: 'btn big', href: '#/practice' }, '60초 혼자 연습');
 
-  // 이 기기에서 들어가 있던 방
-  const seats = allSeats();
-  const resumeList =
-    seats.length > 0
-      ? h(
-          'section',
-          { class: 'card resume' },
-          h('h2', null, '이 기기에서 들어갔던 방'),
-          h(
-            'ul',
-            { class: 'resume-list' },
-            seats.map((s) => h('li', null, h('a', { class: 'btn small', href: `#/room/${s.roomId}` }, `코드 ${s.code} · 돌아가기`))),
-          ),
-          h('p', { class: 'hint' }, '끝난 방은 24시간 뒤 지워져요. 지워진 방은 열리지 않아요.'),
-        )
-      : null;
+  // 이 기기에서 들어가 있던 방(보류 기록 확인으로 되찾은 좌석·다른 탭이 저장한 좌석이 생기면 다시 그린다)
+  const resumeList = h('section', { class: 'card resume' });
+  let resumeKey = '';
+  const renderResume = (): void => {
+    const seats = allSeats();
+    const key = seats.map((s) => `${s.roomId}:${s.code}`).join('|');
+    if (key === resumeKey && resumeList.childNodes.length > 0) return;
+    resumeKey = key;
+    resumeList.hidden = seats.length === 0;
+    if (seats.length === 0) {
+      resumeList.textContent = '';
+      return;
+    }
+    // 목록 안의 링크에 키보드 포커스가 있었으면 다시 그린 뒤 같은 방 링크로 돌려놓는다
+    const focusedRoom = (document.activeElement as HTMLElement | null)?.closest?.('.resume-list a')?.getAttribute('href') ?? null;
+    replaceChildren(
+      resumeList,
+      h('h2', null, '이 기기에서 들어갔던 방'),
+      h(
+        'ul',
+        { class: 'resume-list' },
+        seats.map((s) => h('li', null, h('a', { class: 'btn small', href: `#/room/${s.roomId}` }, `코드 ${s.code} · 돌아가기`))),
+      ),
+      h('p', { class: 'hint' }, '끝난 방은 24시간 뒤 지워져요. 지워진 방은 열리지 않아요.'),
+    );
+    if (focusedRoom) resumeList.querySelector<HTMLElement>(`a[href="${focusedRoom}"]`)?.focus({ preventScroll: true });
+  };
+  renderResume();
+  const onStorage = (e: StorageEvent): void => {
+    if (e.key === null || e.key.startsWith('wm:seat:')) renderResume();
+  };
+  window.addEventListener('storage', onStorage);
+
+  // 주인 없는 보류 기록 확인(R6): 이미 앉아 있던 방을 찾으면 목록에 더하고 상태 줄로 한 번 알린다(자동 이동 없음).
+  // 다른 탭이 아직 기다리는 기록이 있으면 그 탭이 사라졌을 때를 위해 조금 뒤 몇 번만 다시 본다
+  let sweepTimer = 0;
+  let sweepsLeft = 3;
+  const sweep = (): void => {
+    void sweepRecords().then(
+      (res) => {
+        if (!alive) return;
+        if (res.found.length > 0) {
+          renderResume();
+          // 방 만들기를 기다리는 중이면 그 상태 문장을 덮지 않는다
+          if (createBtn.getAttribute('aria-disabled') !== 'true') setStatus(foundSeatsText(res.found.map((f) => f.code)), true);
+        }
+        if ((res.waitingElsewhere > 0 || res.unchecked > 0) && sweepsLeft > 0) {
+          sweepsLeft -= 1;
+          sweepTimer = window.setTimeout(sweep, ORPHAN_AFTER_MS + 2_000);
+        }
+      },
+      () => undefined,
+    );
+  };
+  sweep();
 
   // 저장한 낱말 카드
   const cardsBox = h('section', { class: 'card saved-cards' });
@@ -190,7 +280,7 @@ export function mountHome(root: HTMLElement): () => void {
         h('p', { class: 'rule' }, RULE_LINE),
         h('p', { class: 'hint' }, NO_ACCOUNT_LINE),
       ),
-      h('section', { class: 'card actions-card', 'aria-label': '시작하기' }, h('div', { class: 'big-actions' }, createBtn, practiceBtn), joinForm, status),
+      h('section', { class: 'card actions-card', 'aria-label': '시작하기' }, h('div', { class: 'big-actions' }, createBtn, practiceBtn), joinForm, status, noStorageNote()),
       resumeList,
       h(
         'section',
@@ -222,6 +312,9 @@ export function mountHome(root: HTMLElement): () => void {
   return () => {
     alive = false;
     offStatus?.();
+    window.clearTimeout(sweepTimer);
+    window.removeEventListener('storage', onStorage);
+    // 의도한 떠남: 방 만들기 자동 재전송을 멈춘다(보류 기록은 남겨 다음 확인에서 정리)
     abort.abort();
   };
 }

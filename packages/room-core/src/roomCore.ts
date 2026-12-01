@@ -12,11 +12,21 @@
  * 방을 닫거나 지운 트랜잭션을 커밋한 뒤에는 트랜잭션 밖에서 PRAGMA wal_checkpoint(TRUNCATE)를 실행한다.
  *
  * node:sqlite는 동기식이라 단일 프로세스 안에서 트랜잭션이 자연히 직렬화된다. 이 순서가 "서버 커밋 순서"다.
+ *
+ * 좌석 복구 계약 v2(contracts.ts R1~R5, 7단계):
+ * - create·join에 requestKey가 있으면 한 트랜잭션(BEGIN IMMEDIATE) 안에서 req_hash로 기록을 찾고 분기한다:
+ *   'done' + 같은 지문 → 그 방·좌석으로 복구(재실행 없음, recovered: true, 닫힌 방이면 닫힌 방 뷰) / 다른 지문 → REQUEST_KEY_REUSED,
+ *   'abandoned'·'purged' → REQUEST_EXPIRED, 기록 없음 → 원래 처리 + 같은 트랜잭션에서 'done' 기록(거절·오류는 기록 없음).
+ *   좌석 key_hash = hashKey(requestKey), JoinResult.reconnectKey = requestKey.
+ * - recover는 실행하지 않고 결과만 되찾는다. 기록이 없고 abandon이면 같은 트랜잭션에서 'abandoned' 묘비를 남긴다.
+ * - tick이 방을 지우는 트랜잭션에서 그 방의 'done' 기록을 'purged' 묘비로 바꾸고(room_id·seat_id·fp 지움),
+ *   보관 기한(REQUEST_TOMBSTONE_MS)이 지난 묘비는 tick이 지운다(지운 뒤 WAL 체크포인트, 핵심 규칙 7과 같게).
  */
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   MAX_COMMANDS_PER_SEAT,
+  REQUEST_TOMBSTONE_MS,
   RoomError,
   type AdapterResult,
   type Clock,
@@ -32,7 +42,17 @@ import {
   type Tx,
 } from './contracts.ts';
 import { DEFAULT_CODE_ALPHABET, assertValidAlphabet, generateCode, normalizeCode, type RandomBytes } from './codes.ts';
-import { hashKey, keyMatches, looksLikeKey, looksLikeRoomId, newReconnectKey, newRoomId } from './keys.ts';
+import {
+  hashKey,
+  keyMatches,
+  looksLikeKey,
+  looksLikeRequestKey,
+  looksLikeRoomId,
+  newReconnectKey,
+  newRoomId,
+  requestFingerprint,
+  requestHash,
+} from './keys.ts';
 import { CoreStore } from './store.ts';
 
 export interface RoomCoreOptions {
@@ -60,12 +80,22 @@ export interface RoomSnapshot {
   view: unknown;
 }
 
-/** 계약 RoomCoreApi에 전송 계층이 쓰는 조회 함수 두 개를 더한 것 */
+/** 요청 종류(R2 지문의 kind) */
+export type RequestKind = 'create' | 'join';
+
+/** 계약 RoomCoreApi에 전송 계층이 쓰는 조회 함수들을 더한 것 */
 export interface RoomCore extends RoomCoreApi {
   /** 좌석 기준 최신 뷰와 방 버전. 방이 없으면 null */
   snapshot(gameId: string, roomId: string, seatId: SeatId): RoomSnapshot | null;
   /** 방에 앉은 좌석 id 목록(없으면 빈 배열) */
   seatsOf(gameId: string, roomId: string): SeatId[];
+  /**
+   * 좌석 복구 계약 v2 R3의 (a)·(b)만: 같은 요청(kind·input·requestKey)의 이전 실행 결과를 실행 없이 되찾는다.
+   * 'done' + 같은 지문 → JoinResult(recovered: true), 다른 지문 → REQUEST_KEY_REUSED, 묘비 → REQUEST_EXPIRED,
+   * 기록 없음 → null(아무것도 쓰지 않는다). input은 create면 options, join이면 초대 코드(create·join과 같은 지문 규칙).
+   * 전송 계층이 방 생성 수·join 실패 창이 찼을 때 '새로 실행하지는 않지만 이미 실행된 것은 돌려준다'(R8)에 쓴다
+   */
+  lookupRequest(gameId: string, kind: RequestKind, input: unknown, requestKey: string): JoinResult | null;
 }
 
 /** 첫 방 버전 */
@@ -88,7 +118,18 @@ const MSG = {
   roomClosed: '이미 닫힌 방이에요. 더 보내거나 바꿀 수 없어요.',
   commandIdReused: '이미 다른 종류의 명령에 쓴 명령 ID예요. 새 명령 ID로 보내 주세요.',
   tooManyCommands: '이 방에서 보낼 수 있는 명령 수를 넘었어요. 대화를 끝내고 새 판을 열어 주세요.',
+  badRequestKey: '요청 키 형식이 올바르지 않아요.',
+  requestKeyReused: '이 요청 키는 이미 다른 요청에 썼어요. 새 요청 키로 보내 주세요.',
+  requestExpired: '그 요청은 이미 끝났거나 보관 기한이 지났어요. 처음부터 다시 해 주세요.',
+  requestNotFound: '그 요청으로 앉은 좌석을 찾지 못했어요.',
 } as const;
+
+/** 요청 키 처리용 준비 값(트랜잭션 밖에서 계산: 키 형식·해시·지문) */
+interface PreparedRequest {
+  key: string;
+  hash: string;
+  fp: string;
+}
 
 /** 어댑터 내부 예외 표시(전체 롤백 후 INTERNAL로 바꾼다) */
 class AdapterFailure extends Error {
@@ -238,6 +279,59 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
     }
   }
 
+  /** R2의 params: create는 options(없거나 null이면 {}), join은 정규화한 코드(정규화할 수 없으면 원래 값) */
+  function requestParams(kind: RequestKind, input: unknown): unknown {
+    if (kind === 'create') return input === undefined || input === null ? {} : input;
+    return normalizeCode(input, alphabet) ?? input;
+  }
+
+  /** R1·R2: 키 형식 확인(아니면 BAD_REQUEST), 요청 기록 해시·내용 지문 계산. requestKey가 없으면 null(예전 방식) */
+  function prepareRequest(gameId: string, kind: RequestKind, input: unknown, requestKey: unknown): PreparedRequest | null {
+    if (requestKey === undefined) return null;
+    if (!looksLikeRequestKey(requestKey)) throw new RoomError('BAD_REQUEST', MSG.badRequestKey);
+    let fp: string;
+    try {
+      fp = requestFingerprint(gameId, kind, requestParams(kind, input));
+    } catch {
+      // 표현할 수 없는 값·너무 깊은 중첩(실제 옵션은 깊이 1)
+      throw new RoomError('BAD_REQUEST', MSG.badRequest);
+    }
+    return { key: requestKey, hash: requestHash(requestKey), fp };
+  }
+
+  /**
+   * 'done' 기록의 좌석으로 복구한 결과(R3 (a)·R4). 트랜잭션 안에서 부른다.
+   * 방이 닫혔어도(종료) 있는 동안은 닫힌 방의 현재 뷰를 준다(다시 열지 않는다). 방·좌석이 없으면(묘비로 바뀌기 전의 틈) REQUEST_EXPIRED.
+   * 좌석의 key_hash가 이 요청 키의 것인지도 확인한다(기록이 가리키는 좌석이 다른 사람 것이면 돌려주지 않는다)
+   */
+  function recoveredSeat(
+    adapter: GameAdapter<any, any>,
+    gameId: string,
+    roomId: string,
+    seatId: SeatId,
+    key: string,
+    now: number,
+  ): JoinResult {
+    const meta = store.getRoom(gameId, roomId);
+    if (!meta) throw new RoomError('REQUEST_EXPIRED', MSG.requestExpired);
+    const seat = store.seats(roomId).find((s) => s.seatId === seatId);
+    if (!seat || !keyMatches(seat.keyHash, key)) throw new RoomError('REQUEST_EXPIRED', MSG.requestExpired);
+    const view = safeView(adapter, meta, seatId, now);
+    return { gameId, roomId, seatId, reconnectKey: key, version: meta.version, view, recovered: true };
+  }
+
+  /**
+   * R3 (a)·(b): 같은 요청 키의 기록이 있으면 실행하지 않고 결과를 정한다. 기록이 없으면 null(호출자가 실행한다).
+   * 트랜잭션 안에서 부른다. 다른 게임의 기록이면 지문(gameId 포함)이 다르므로 REQUEST_KEY_REUSED다
+   */
+  function priorResult(adapter: GameAdapter<any, any>, gameId: string, req: PreparedRequest, now: number): JoinResult | null {
+    const rec = store.findRequest(req.hash);
+    if (rec === null) return null;
+    if (rec.state !== 'done') throw new RoomError('REQUEST_EXPIRED', MSG.requestExpired);
+    if (rec.gameId !== gameId || rec.fp !== req.fp) throw new RoomError('REQUEST_KEY_REUSED', MSG.requestKeyReused);
+    return recoveredSeat(adapter, gameId, rec.roomId, rec.seatId, req.key, now);
+  }
+
   const api: RoomCore = {
     register(adapter) {
       assertOpen();
@@ -250,11 +344,17 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       adapters.set(adapter.gameId, adapter);
     },
 
-    create(gameId, options, requester) {
+    create(gameId, options, requester, requestKey) {
       const adapter = adapterOf(gameId);
+      const prepared = prepareRequest(gameId, 'create', options, requestKey);
       const now = clock.now();
       let changed: string[] = [];
       const result = transaction<JoinResult>(() => {
+        // R3: 같은 요청 키의 기록이 있으면 실행하지 않는다(새 판의 요청자 확인도 실행할 때만 한다)
+        if (prepared) {
+          const prior = priorResult(adapter, gameId, prepared, now);
+          if (prior) return prior;
+        }
         const req = verifiedRequester(requester);
         const code = uniqueCode(gameId);
         const roomId = newRoomId(random);
@@ -268,7 +368,8 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
         }
         if (!init.ok) throw new RoomError(init.code, init.message);
         const seatId = adapter.seatIds[0];
-        const reconnectKey = newReconnectKey(random);
+        // R1: 요청 키가 있으면 그것이 이 좌석의 재접속 키다(서버는 해시만 저장)
+        const reconnectKey = prepared ? prepared.key : newReconnectKey(random);
         store.insertSeat(roomId, seatId, hashKey(reconnectKey), now);
         try {
           adapter.onSeatJoined(txh, meta, seatId, now);
@@ -276,19 +377,29 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
           throw new AdapterFailure(e);
         }
         changed = (init.changedRooms ?? []).filter((r) => r !== roomId);
+        // R3 (c): 실행에 성공했을 때만 같은 트랜잭션에서 'done' 기록
+        if (prepared) store.insertRequestDone(prepared.hash, gameId, prepared.fp, roomId, seatId, now);
         const view = safeView(adapter, meta, seatId, now);
         return { gameId, roomId, seatId, reconnectKey, version: meta.version, view };
       });
-      emit(unique(changed).map((r) => [gameId, r] as const));
+      // 복구(재실행 없음)는 바뀐 방이 없다
+      if (result.recovered !== true) emit(unique(changed).map((r) => [gameId, r] as const));
       return result;
     },
 
-    join(gameId, code) {
+    join(gameId, code, requestKey) {
       const adapter = adapterOf(gameId);
       const norm = normalizeCode(code, alphabet);
-      if (!norm) throw new RoomError('ROOM_NOT_FOUND', MSG.roomNotFound);
+      // R2: 지문은 정규화한 코드(정규화할 수 없으면 원래 값). 기록 조회가 코드 검사보다 먼저다(같은 키 + 다른 내용 → REQUEST_KEY_REUSED)
+      const prepared = prepareRequest(gameId, 'join', code, requestKey);
+      if (!norm && !prepared) throw new RoomError('ROOM_NOT_FOUND', MSG.roomNotFound);
       const now = clock.now();
       const result = transaction<JoinResult>(() => {
+        if (prepared) {
+          const prior = priorResult(adapter, gameId, prepared, now);
+          if (prior) return prior;
+        }
+        if (!norm) throw new RoomError('ROOM_NOT_FOUND', MSG.roomNotFound);
         const meta0 = store.getRoomByCode(gameId, norm);
         if (!meta0) throw new RoomError('ROOM_NOT_FOUND', MSG.roomNotFound);
         const taken = new Set(store.seats(meta0.roomId).map((s) => s.seatId));
@@ -301,7 +412,8 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
           throw new AdapterFailure(e);
         }
         if (!check.ok) throw new RoomError(check.code, check.message);
-        const reconnectKey = newReconnectKey(random);
+        // R1: 요청 키가 있으면 그것이 이 좌석의 재접속 키다
+        const reconnectKey = prepared ? prepared.key : newReconnectKey(random);
         store.insertSeat(meta0.roomId, seatId, hashKey(reconnectKey), now);
         try {
           adapter.onSeatJoined(txh, meta0, seatId, now);
@@ -311,10 +423,12 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
         // 상대 입장은 방 상태 변화다(준비 가능 여부가 바뀜) → 버전+1
         store.bumpVersion(meta0.roomId);
         const meta: RoomMeta = { ...meta0, version: meta0.version + 1 };
+        // R3 (c): 같은 트랜잭션에서 'done' 기록
+        if (prepared) store.insertRequestDone(prepared.hash, gameId, prepared.fp, meta.roomId, seatId, now);
         const view = safeView(adapter, meta, seatId, now);
         return { gameId, roomId: meta.roomId, seatId, reconnectKey, version: meta.version, view };
       });
-      emit([[gameId, result.roomId]]);
+      if (result.recovered !== true) emit([[gameId, result.roomId]]);
       return result;
     },
 
@@ -337,10 +451,36 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
       });
     },
 
-    recover() {
-      // 좌석 복구 계약 v2 고정 시점의 자리표시(7단계 계약 커밋). 서버 구현 담당이 R4대로 바꾼다.
-      assertOpen();
-      throw new RoomError('REQUEST_NOT_FOUND', '그 요청으로 앉은 좌석을 찾지 못했어요.');
+    recover(gameId, requestKey, abandon) {
+      // R4: 실행하지 않고 요청 키의 결과만 되찾는다
+      const adapter = adapterOf(gameId);
+      if (!looksLikeRequestKey(requestKey)) throw new RoomError('BAD_REQUEST', MSG.badRequestKey);
+      const hash = requestHash(requestKey);
+      const now = clock.now();
+      // 기록 없음은 예외로 바로 던지면 abandon 묘비까지 롤백되므로, 트랜잭션은 결과를 돌려주고 커밋한 뒤에 던진다
+      const out = transaction<JoinResult | null>(() => {
+        const rec = store.findRequest(hash);
+        if (rec === null) {
+          // abandon: 늦게 도착한 원래 요청이 나중에 실행되지 않게 묘비(해시·게임·시각만)를 남긴다
+          if (abandon === true) store.insertRequestAbandoned(hash, gameId, now, now + REQUEST_TOMBSTONE_MS);
+          return null;
+        }
+        if (rec.state !== 'done') throw new RoomError('REQUEST_EXPIRED', MSG.requestExpired);
+        // 다른 게임의 기록: 이 게임에는 그 요청으로 앉은 좌석이 없다(그 키는 이 게임에서 이미 REQUEST_KEY_REUSED라 묘비가 필요 없다)
+        if (rec.gameId !== gameId) return null;
+        return recoveredSeat(adapter, gameId, rec.roomId, rec.seatId, requestKey, now);
+      });
+      if (out === null) throw new RoomError('REQUEST_NOT_FOUND', MSG.requestNotFound);
+      return out;
+    },
+
+    lookupRequest(gameId, kind, input, requestKey) {
+      const adapter = adapterOf(gameId);
+      if (kind !== 'create' && kind !== 'join') throw new RoomError('BAD_REQUEST', MSG.badRequest);
+      const prepared = prepareRequest(gameId, kind, input, requestKey);
+      if (!prepared) throw new RoomError('BAD_REQUEST', MSG.badRequestKey);
+      const now = clock.now();
+      return transaction<JoinResult | null>(() => priorResult(adapter, gameId, prepared, now));
     },
 
     command(seat, env) {
@@ -575,6 +715,8 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
               } catch (e) {
                 throw new AdapterFailure(e);
               }
+              // R5: 방을 지우는 같은 트랜잭션에서 그 방의 요청 기록을 묘비로(지운 방을 같은 키로 되살리지 않게)
+              store.retireRoomRequests(roomId, now + REQUEST_TOMBSTONE_MS);
               store.deleteRoomRows(roomId);
               pu.push({ gameId, roomId });
             }
@@ -588,6 +730,12 @@ export function createRoomCore(opts: RoomCoreOptions): RoomCore {
         } catch (e) {
           failure = e instanceof RoomError ? e : new RoomError('INTERNAL', MSG.internal);
         }
+      }
+      // R5: 보관 기한이 지난 묘비(해시·시각만)를 지운다. 지웠으면 방을 지운 때와 같이 체크포인트한다
+      try {
+        if (transaction(() => store.deleteExpiredRequests(now)) > 0) needCheckpoint = true;
+      } catch (e) {
+        failure = e instanceof RoomError ? e : new RoomError('INTERNAL', MSG.internal);
       }
       // 방을 닫거나 지운 트랜잭션을 커밋한 뒤(트랜잭션 밖) WAL 체크포인트. 앞서 끝나지 못한 것도 여기서 다시 시도(N2)
       if (needCheckpoint || checkpointPending) checkpoint();

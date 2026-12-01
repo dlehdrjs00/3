@@ -2,7 +2,7 @@
 /**
  * E2E·모바일 검수(전역 Playwright, Chromium만). 실제 서버 + 실제 화면 + 두 기기 에뮬레이션.
  *
- *   npm run e2e                    # npm run build 후 E1~E16 전부
+ *   npm run e2e                    # npm run build 후 E1~E18 전부
  *   npm run e2e -- --no-build      # dist가 이미 최신이면 빌드 건너뛰기
  *   npm run e2e -- --only=E1,E4    # 일부만
  *
@@ -2049,19 +2049,168 @@ const homeCreateBtn = (P) => P.locator('.home .big-actions button.primary');
 const seatKeys = (P) => P.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wm:seat:')));
 const sentOf = (P, t) => P.__rec.sent.filter((j) => j && j.t === t);
 const homeStatus = (P) => P.locator('.actions-card .form-status').innerText();
-/** 이 기기 저장소의 새 판 요청 표시: 'wm:rematchAsk:<방 ID>:<요청 토큰>'(요청마다 키 하나, CN5-R2)과 토큰 없는 옛 형식 키. [{k: 방 ID 뒤 꼬리, v: 값}] */
-const askMarks = (P, roomId) =>
-  P.evaluate((id) => {
-    const head = `wm:rematchAsk:${id}`;
-    const out = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k === head || k.startsWith(`${head}:`)) out.push({ k: k.slice(head.length), v: localStorage.getItem(k) });
+/** 6단계 새 판 요청 표시('wm:rematchAsk:*') 키 수. 7단계부터 쓰지 않고 앱 시작 때 지운다(storage.ts clearLegacyRematchAsk) */
+const legacyAskCount = (P) => P.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wm:rematchAsk:')).length);
+
+// ---------------------------------------------------------------------------
+// 좌석 복구(7단계, 좌석 복구 계약 v2) 보조 — E14·E17·E18.
+// 요청 키·재접속 키 원문은 확인 문구·세부(detail)에 넣지 않는다(같은지만 비교, 저장소 값은 화면 안에서 비교).
+// ---------------------------------------------------------------------------
+
+const REQ_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+/** 요청을 보낸 뒤 연결이 끊겨 다시 연결되기를 기다리는 동안의 상태 문장(home.ts RESENDING_TEXT)의 일부 */
+const RESENDING_PART = '다시 연결되면 같은 요청으로 이어서 보내요';
+/** 저장소를 못 쓰는 브라우저 안내(home.ts NO_STORAGE_TEXT)의 앞부분 */
+const NO_STORAGE_PART = '이 브라우저에서는 새로 고치거나 탭을 닫으면 좌석으로 돌아오지 못할 수 있어요';
+/** 보류 기록에 있어도 되는 필드(R6: 원문 없음) */
+const REQ_FIELDS = new Set(['at', 'gameId', 'key', 'kind', 'owner', 'params', 'purpose', 'released', 'touchedAt']);
+const norm = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+
+/** 이 기기 보류 요청 기록('wm:req:*') 요약(키 원문은 꺼내지 않음). 저장소가 막혀 있으면 null */
+const reqRecs = (P) =>
+  P.evaluate(() => {
+    try {
+      return Object.keys(localStorage)
+        .filter((k) => k.startsWith('wm:req:'))
+        .map((k) => {
+          const v = JSON.parse(localStorage.getItem(k) || '{}');
+          return { purpose: v.purpose, kind: v.kind, released: v.released === true, keyOk: /^[A-Za-z0-9_-]{43}$/.test(v.key || ''), fields: Object.keys(v).sort() };
+        });
+    } catch {
+      return null;
     }
-    return out;
-  }, roomId);
-const ASK_TOKEN_TAIL = /^:[A-Za-z0-9_-]{12}$/;
-const isAskMark = (m, s) => ASK_TOKEN_TAIL.test(m.k) && new RegExp(`^\\{"s":"${s}","at":\\d+\\}$`).test(m.v ?? '');
+  });
+/** 이 기기에 저장된 좌석(재접속 키 없이). 저장소가 막혀 있으면 null */
+const seatsOf = (P) =>
+  P.evaluate(() => {
+    try {
+      return Object.keys(localStorage)
+        .filter((k) => k.startsWith('wm:seat:'))
+        .map((k) => {
+          const v = JSON.parse(localStorage.getItem(k) || '{}');
+          return { roomId: v.roomId, seatId: v.seatId, code: v.code };
+        });
+    } catch {
+      return null;
+    }
+  });
+const seatIn = async (P, roomId) => (await seatsOf(P))?.find((x) => x.roomId === roomId) ?? null;
+/** 저장된 좌석의 재접속 키가 그 요청 키와 같은가(R1: 요청 키 = 좌석 키). 키는 화면 안에서만 비교한다 */
+const seatKeyIs = (P, roomId, key) =>
+  typeof key !== 'string'
+    ? Promise.resolve(false)
+    : P.evaluate(
+        ([id, k]) => {
+          try {
+            return JSON.parse(localStorage.getItem(`wm:seat:${id}`) || '{}').reconnectKey === k;
+          } catch {
+            return false;
+          }
+        },
+        [roomId, key],
+      );
+/** 화면이 보낸 create·join·recover 프레임(서버에 닿았는지와 무관) */
+const seatReqs = (P, t) => P.__rec.sent.filter((j) => j && j.t === t);
+/** 모두 형식이 맞는 같은 요청 키인가 */
+const sameKeys = (frames) => frames.length > 0 && frames.every((f) => REQ_KEY_RE.test(f.requestKey ?? '') && f.requestKey === frames[0].requestKey);
+/** 서버가 그 reqId에 보낸 joined(화면에 전달했는지와 무관) */
+const joinedOf = (P, reqId) => P.__rec.recv.filter((j) => j && j.t === 'joined' && j.reqId === reqId);
+const errorsOf = (P, code) => P.__rec.recv.filter((j) => j && j.t === 'error' && j.code === code);
+const endedStatus = (P) => P.locator('.page.ended .form-status').innerText().catch(() => '');
+
+/**
+ * 그 종류(create·join) 요청에 서버가 보낸 첫 joined를 화면에 주지 않는다(서버는 이미 커밋 = 응답만 유실). 반환 st.lost = {reqId, roomId, seatId, raw, conn}.
+ * o.drop(기본 true): 곧바로 연결을 끊는다. o.refuseMs: 끊은 뒤 그만큼 다시 연결을 거절(기본 1000, 0이면 거절 안 함, null이면 풀 때까지).
+ * drop=false면 끊지 않고 응답만 붙잡는다(st.deliver()로 늦게 화면에 줄 수 있다)
+ */
+function loseFirstJoined(P, t, o = {}) {
+  const drop = o.drop !== false;
+  const refuseMs = o.refuseMs === undefined ? 1000 : o.refuseMs;
+  const st = { reqIds: new Set(), lost: null };
+  P.__rec.control.onClientMessage = (j) => {
+    if (j && j.t === t) st.reqIds.add(j.reqId);
+    return undefined;
+  };
+  P.__rec.control.onServerMessage = (j, raw, conn) => {
+    if (j && j.t === 'joined' && st.reqIds.has(j.reqId) && !st.lost) {
+      st.lost = { reqId: j.reqId, roomId: j.result.roomId, seatId: j.result.seatId, raw, conn };
+      if (drop) {
+        if (refuseMs !== 0) P.__rec.control.refuse = true;
+        setTimeout(() => dropConnection(P), 0);
+        if (refuseMs) setTimeout(() => (P.__rec.control.refuse = false), refuseMs);
+      }
+      return 'handled';
+    }
+    return undefined;
+  };
+  st.deliver = () => st.lost.conn.ws.send(st.lost.raw);
+  return st;
+}
+
+/** 그 종류 요청의 첫 프레임을 서버에 보내지 않고 붙잡는다. held.release()로 그 연결의 서버 쪽에 늦게 보낸다. keepServer면 화면 쪽이 닫혀도 서버 쪽 연결을 살려 둔다 */
+function holdFirst(P, t, keepServer = false) {
+  const held = { raw: null, srv: null, reqId: null };
+  P.__rec.control.onClientMessage = (j, raw, conn) => {
+    if (j && j.t === t && !held.raw) {
+      held.raw = raw;
+      held.srv = conn.srv;
+      held.reqId = j.reqId;
+      if (keepServer) conn.keepServer = true;
+      return 'handled';
+    }
+    return undefined;
+  };
+  held.release = () => held.srv.send(held.raw);
+  return held;
+}
+
+/** 가로채기 처리기를 모두 풀고 재연결 거절도 푼다 */
+function clearTap(P) {
+  P.__rec.control.onClientMessage = null;
+  P.__rec.control.onServerMessage = null;
+  P.__rec.control.refuse = false;
+}
+
+/**
+ * 종료 화면 새 판 상자의 글자 변화를 window.__boxHist에 모은다(지금 글자부터, 60자까지).
+ * 같은 순서로 window.__boxBtns에 그때 상자 안 단추 이름('|'로 이음, 없으면 '')을 남긴다('확인 중' 상자에 [들어가기]가 없는지 보려고)
+ */
+function boxSpy() {
+  window.__boxHist = [];
+  window.__boxBtns = [];
+  const box = document.querySelector('.ended .rematch');
+  let last = null;
+  const tick = () => {
+    const t = (box?.textContent || '').replace(/\s+/g, ' ').slice(0, 60);
+    if (t === last) return;
+    window.__boxHist.push((last = t));
+    window.__boxBtns.push([...(box?.querySelectorAll('button') ?? [])].map((b) => (b.textContent || '').trim()).join('|'));
+  };
+  tick();
+  new MutationObserver(tick).observe(box, { childList: true, subtree: true, characterData: true });
+}
+const boxHist = (P) => P.evaluate(() => window.__boxHist ?? []);
+const boxBtns = (P) => P.evaluate(() => window.__boxBtns ?? []);
+
+/** 부분 시나리오: 예외가 나도 실패 확인 하나로 남기고 다음 부분으로 넘어간다(수정 전 빌드에서 어느 확인이 깨지는지 모두 보이게) */
+async function part(s, label, fn) {
+  try {
+    await fn();
+  } catch (e) {
+    s.ok(false, `${label} 예외: ${(e && e.message ? e.message : String(e)).split('\n')[0]}`);
+  }
+}
+
+/** 이 시나리오 화면들이 보낸 요청 키가 서버 로그에 하나도 없는가(키·해시는 로그에 남기지 않는다, R8) */
+async function keysNotInLog(s, srvs) {
+  const keys = new Set();
+  for (const p of s.pages) for (const j of p.__rec?.sent ?? []) if (j && typeof j.requestKey === 'string') keys.add(j.requestKey);
+  let lines = [];
+  for (const x of srvs) lines = lines.concat((await x.log().catch(() => ({ lines: [] }))).lines);
+  const text = lines.join('\n');
+  const leaked = [...keys].filter((k) => text.includes(k)).length;
+  s.ok(keys.size > 0 && leaked === 0, `서버 로그 ${lines.length}줄에 이 시나리오의 요청 키(= 좌석 재접속 키) ${keys.size}개 중 ${leaked}개(키 원문 노출 없음)`);
+}
 
 /** 선택자에 맞는 요소(낭독 영역)의 글자 변경을 기록한다(window[key] = [바뀐 글자, …]). 빈 글자로 비우는 것은 세지 않는다 */
 const liveSpy = (P, selector, key) =>
@@ -2134,8 +2283,8 @@ async function E14({ s, srv, H }) {
   await sleep(3000);
   const attemptsAfter = P.__rec.attempts.length;
   s.ok(
-    P.url().endsWith('#/practice') && (await seatKeys(P)).length === 0 && sentOf(P, 'create').length === 0 && P.__rec.conns.length === 0 && attemptsAfter - attemptsBefore <= 1,
-    `C1 화면을 떠나면 보내지 못한 방 만들기 취소: 연결이 돌아와도 #/practice 그대로, 좌석 저장 0, create 프레임 0, 연결 시도 멈춤(${attemptsBefore} → 3초 뒤 ${attemptsAfter})`,
+    P.url().endsWith('#/practice') && (await seatKeys(P)).length === 0 && sentOf(P, 'create').length === 0 && P.__rec.conns.length === 0 && attemptsAfter - attemptsBefore <= 1 && (await reqRecs(P)).length === 0,
+    `C1 화면을 떠나면 보내지 못한 방 만들기 취소: 연결이 돌아와도 #/practice 그대로, 좌석 저장 0, create 프레임 0, 연결 시도 멈춤(${attemptsBefore} → 3초 뒤 ${attemptsAfter}), 한 번도 싣지 않은 요청의 보류 기록 0(R6)`,
   );
 
   // (2) C1 — 입장도 같다(몰래 좌석 차지 없음)
@@ -2163,8 +2312,8 @@ async function E14({ s, srv, H }) {
   await sleep(2500);
   const seatRow = (await A.locator('.seat-row').nth(1).innerText()).replace(/\s+/g, ' ');
   s.ok(
-    seatRow.includes('아직 안 들어옴') && sentOf(Q, 'join').length === 0 && (await seatKeys(Q)).length === 0,
-    `C1 입장을 그만두면 연결이 돌아와도 좌석을 차지하지 않음(A 로비 "${seatRow}", join 프레임 0)`,
+    seatRow.includes('아직 안 들어옴') && sentOf(Q, 'join').length === 0 && (await seatKeys(Q)).length === 0 && (await reqRecs(Q)).length === 0,
+    `C1 입장을 그만두면 연결이 돌아와도 좌석을 차지하지 않음(A 로비 "${seatRow}", join 프레임 0, 보류 기록 0)`,
   );
 
   // (3) C1 — 15초 안에 연결되지 않으면 실패로 알리고 재연결을 멈춘다(브라우저 시계)
@@ -2478,53 +2627,60 @@ async function E14({ s, srv, H }) {
     'C3 A가 [낱말로 만들기] 서랍을 연 채 B가 끝냄 → A 종료 화면 위에 서랍·초안 없음',
   );
 
-  // (9) C15 — 새 판 요청의 응답이 끊김으로 사라지면 '확인 중' → 다시 연결된 뒤 '상대가 열었다'고 단정하지 않는다
-  const createReqs = new Set();
-  A.__rec.control.onClientMessage = (j) => {
-    if (j && j.t === 'create') createReqs.add(j.reqId);
-    return undefined;
-  };
-  A.__rec.control.onServerMessage = (j) => {
-    if (j && j.t === 'joined' && createReqs.has(j.reqId)) {
-      A.__rec.control.refuse = true;
-      setTimeout(() => dropConnection(A), 0);
-      return 'handled';
-    }
-    return undefined;
-  };
+  // (9) C15(7단계 갱신, 좌석 복구 계약 v2 R1·R3·R6) — 새 판 요청의 응답만 끊김으로 사라짐(서버는 이미 새 판을 만들고 커밋).
+  //     6단계: '확인 중' → 다시 연결된 뒤 '누가 열었는지 확인하지 못했어요'(그 상자의 [들어가기]가 내 판의 B 좌석을 차지할 수 있었다, ACCEPTANCE 8.2-1·22).
+  //     7단계: 화면이 기다리는 동안 다시 연결되는 대로 **같은 reqId·같은 요청 키**로 다시 보낸다 → 서버는 다시 실행하지 않고 처음 배정한
+  //     A 좌석을 돌려준다(recovered) → 곧바로 새 판 로비. 새 판 방은 하나, B 좌석은 비어 있다
+  const nC9 = seatReqs(A, 'create').length;
+  const lostR = loseFirstJoined(A, 'create', { refuseMs: 1000 });
+  const c9a = await srv.counts();
   await A.getByRole('button', { name: '새 판 열기' }).click();
-  const checking = await pollUntil(async () => {
-    const t = await A.locator('.page.ended').innerText();
-    return t.includes('새 판이 열렸는지 확인 중') ? t : null;
-  }, 5000);
-  s.ok(!!checking, "C15 새 판 응답 전에 끊김 → '새 판이 열렸는지 확인 중'");
-  await sleep(1000);
-  A.__rec.control.refuse = false;
-  A.__rec.control.onClientMessage = null;
-  A.__rec.control.onServerMessage = null;
-  await A.locator('.rematch-unknown').waitFor({ timeout: 10_000 });
-  const note = await A.locator('.rematch').innerText();
+  const resending9 = await pollUntil(async () => (await endedStatus(A)).includes(RESENDING_PART), 5000);
+  await A.locator('.big-code').waitFor({ timeout: 10_000 });
+  clearTap(A);
+  const newCode = (await A.locator('.big-code').innerText()).trim();
+  const newRoomId = roomIdOf(A);
   const stOld = await srv.room(roomId);
-  const newCode = stOld.room?.rematch_code;
-  const bNote = await B.locator('.rematch').innerText();
-  const seatsA = await A.evaluate(() => Object.values(localStorage).filter((v) => v.includes('"code"')).map((v) => JSON.parse(v).code));
+  const stNew = await srv.room(newRoomId);
+  const c9b = await srv.counts();
+  const creates9 = seatReqs(A, 'create').slice(nC9);
+  const joined9 = lostR.lost ? joinedOf(A, lostR.lost.reqId) : [];
   s.ok(
-    !!newCode && note.includes(`새 판이 열렸어요: 코드 ${newCode}`) && note.includes('누가 열었는지 확인하지 못했어요') && !note.includes('상대가 새 판을 열었어요') && !seatsA.includes(newCode),
-    `C15 다시 연결된 뒤 A: "새 판이 열렸어요: 코드 ${newCode}" + 누가 열었는지 모름(상대가 열었다고 단정하지 않음), 새 판 좌석 키 없음`,
+    !!lostR.lost &&
+      resending9 &&
+      creates9.length === 2 &&
+      creates9[0].reqId === creates9[1].reqId &&
+      sameKeys(creates9) &&
+      joined9.length === 2 &&
+      joined9[1].result.recovered === true &&
+      newRoomId === lostR.lost.roomId &&
+      stOld.room?.rematch_code === newCode &&
+      sameJson(stNew.seatIds, ['A']) &&
+      c9b.rooms - c9a.rooms === 1 &&
+      (await seatIn(A, newRoomId))?.seatId === 'A' &&
+      (await reqRecs(A)).length === 0,
+    `C15 새 판 응답만 유실(서버 커밋 뒤 끊김) → 상태 줄 "…${RESENDING_PART}…" → 같은 reqId·같은 요청 키로 create ${creates9.length}번 → 두 번째 응답 recovered → 새 판 로비(코드 ${newCode}, A 좌석). 서버 새 판 방 +${c9b.rooms - c9a.rooms}, 좌석 ${(stNew.seatIds ?? []).join('')}(B 비어 있음), 보류 기록 0`,
+    JSON.stringify({ resending9, creates: creates9.length, joined: joined9.map((j) => j.result.recovered === true), seatIds: stNew.seatIds, rooms: c9b.rooms - c9a.rooms }),
   );
-  s.ok(bNote.includes(`상대가 새 판을 열었어요: 코드 ${newCode}`), `요청하지 않은 B는 그대로 "상대가 새 판을 열었어요: 코드 ${newCode}"`);
-  // N2: 상태 줄도 판정에 맞춘다 · 그 뒤 뷰가 와도(상대 접속 변화) 상자를 다시 그리지 않아 [들어가기]의 키보드 포커스가 남는다
-  const stUnknown = await A.locator('.page.ended .form-status').innerText();
-  await A.locator('.rematch').getByRole('button', { name: '들어가기' }).focus();
-  const nViewA = A.__rec.recv.filter((j) => j && j.t === 'view').length;
-  await B.reload();
-  await B.locator('.receipt-table').waitFor();
-  await mustPoll(() => A.__rec.recv.filter((j) => j && j.t === 'view').length >= nViewA + 1, 5000, 'B 접속 변화 뷰');
+  // 요청하지 않은 B는 그대로 '상대가 새 판을 열었어요'. N2: B가 [들어가기]에 포커스를 둔 채 옛 방 뷰가 와도(A 기기 다른 탭이 옛 방을 열었다 닫음)
+  // 상자를 다시 그리지 않는다. 그 A 다른 탭의 옛 방 종료 화면은 이 기기에 새 판 좌석이 있으므로 '새 판을 열었어요'
+  const bNote = norm(await B.locator('.rematch').innerText());
+  await B.locator('.rematch').getByRole('button', { name: '들어가기' }).focus();
+  const nViewB = B.__rec.recv.filter((j) => j && j.t === 'view').length;
+  const Aold = await s.page(ctxA, 'A-oldroom');
+  await Aold.goto(roomUrl);
+  await Aold.locator('.receipt-table').waitFor();
+  const aOldBox = await pollUntil(async () => {
+    const t = norm(await Aold.locator('.rematch').innerText());
+    return t.includes(newCode) ? t : null;
+  }, 5000);
+  await mustPoll(() => B.__rec.recv.filter((j) => j && j.t === 'view').length >= nViewB + 1, 5000, 'A 접속 변화 뷰');
+  await Aold.close();
   await sleep(300);
-  const focA = await A.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement?.textContent || '').trim()}`);
+  const focB = await B.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement?.textContent || '').trim()}`);
   s.ok(
-    stUnknown.includes('누가 열었는지는 확인하지 못했어요') && !stUnknown.includes('확인 중') && focA === 'BUTTON 들어가기',
-    `N2 상태 줄 "${stUnknown}"(더는 '확인 중' 아님), B 새로 고침으로 뷰가 ${A.__rec.recv.filter((j) => j && j.t === 'view').length - nViewA}개 와도 A 포커스 "${focA}" 유지`,
+    bNote.includes(`상대가 새 판을 열었어요: 코드 ${newCode}`) && focB === 'BUTTON 들어가기' && !!aOldBox && aOldBox.startsWith(`새 판을 열었어요: 코드 ${newCode}`),
+    `요청하지 않은 B는 "상대가 새 판을 열었어요: 코드 ${newCode}", N2 옛 방 뷰가 ${B.__rec.recv.filter((j) => j && j.t === 'view').length - nViewB}개 와도 B 포커스 "${focB}" 유지. A 기기 다른 탭의 옛 방 종료 화면은 "${aOldBox ?? '-'}"`,
   );
 
   // (10) C4·C11 — 끊긴 채 시간이 지나면 원문·손 내밀기를 화면에서 지운다 + 종료 뒤 늦은 send 는 ROOM_CLOSED → 종료 화면
@@ -2592,44 +2748,64 @@ async function E14({ s, srv, H }) {
     `종료 뒤 늦은 send → 서버 ${late.response.outcome.code}(STALE 아님), 응답의 뷰로 자연스럽게 종료 화면`,
   );
 
-  // (10b) N2 — 새 판 요청(create)이 서버에 닿기 전에 끊김 → '확인 중' → 다시 연결된 뒤 '열리지 않음' + [새 판 열기]가 다시 보이고 키보드 포커스가 그 단추로
+  // (10b) N2(7단계 갱신) — 새 판 요청(create)이 서버에 닿기 전에 끊김. 6단계: '확인 중' → 다시 연결된 뒤 '열리지 않음' + [새 판 열기].
+  //       7단계: 화면이 기다리는 동안 다시 연결되면 같은 reqId·같은 요청 키로 다시 보낸다 → 서버에는 그것이 처음 실행이라 새 판 하나가 열린다.
+  //       기다리는 동안 [새 판 열기]는 누를 수 없고(aria-disabled) 키보드 포커스는 그 단추에 남는다
+  let dropped10b = 0;
   C.__rec.control.onClientMessage = (j) => {
-    if (j && j.t === 'create') {
+    if (j && j.t === 'create' && dropped10b === 0) {
+      dropped10b += 1;
       C.__rec.control.refuse = true;
       setTimeout(() => dropConnection(C), 0);
       return 'handled';
     }
     return undefined;
   };
+  const c10a = await srv.counts();
+  const nC10b = seatReqs(C, 'create').length;
   await C.getByRole('button', { name: '새 판 열기' }).focus();
   await C.keyboard.press('Enter');
-  const chkC = await pollUntil(async () => (await C.locator('.rematch').innerText()).includes('새 판이 열렸는지 확인 중'), 5000);
-  const focChk = await C.evaluate(() => document.activeElement?.className || document.activeElement?.tagName);
+  const res10b = await pollUntil(async () => (await endedStatus(C)).includes(RESENDING_PART), 5000);
+  const focChk = await focusDesc(C);
+  const busy10b = await C.locator('.rematch-open').getAttribute('aria-disabled');
   await sleep(800);
-  C.__rec.control.onClientMessage = null;
-  C.__rec.control.refuse = false;
-  const reopened = await pollUntil(async () => (await C.getByRole('button', { name: '새 판 열기' }).count()) === 1, 10_000);
-  const stC = await C.locator('.page.ended .form-status').innerText();
-  const focC = await C.evaluate(() => (document.activeElement?.textContent || '').trim());
+  clearTap(C);
+  await C.locator('.big-code').waitFor({ timeout: 10_000 });
+  const creates10b = seatReqs(C, 'create').slice(nC10b);
+  const joined10b = joinedOf(C, creates10b[0]?.reqId);
   const stR3 = await srv.room(R3.roomId);
+  const c10b = await srv.counts();
+  const cCode = (await C.locator('.big-code').innerText()).trim();
   s.ok(
-    chkC && focChk.includes('rematch-note') && reopened && stC.includes('새 판이 열리지 않았어요') && focC === '새 판 열기' && !stR3.room?.rematch_code,
-    `N2 create가 서버에 닿기 전 끊김 → '확인 중'(포커스는 안내 문장) → 다시 연결된 뒤 "${stC}", [새 판 열기] 다시 보임·포커스 "${focC}"(서버 새 판 없음)`,
+    dropped10b === 1 &&
+      res10b &&
+      focChk.includes('새 판 열기') &&
+      busy10b === 'true' &&
+      creates10b.length === 2 &&
+      creates10b[0].reqId === creates10b[1].reqId &&
+      sameKeys(creates10b) &&
+      joined10b.length === 1 &&
+      joined10b[0].result.recovered !== true &&
+      c10b.rooms - c10a.rooms === 1 &&
+      stR3.room?.rematch_code === cCode &&
+      (await reqRecs(C)).length === 0,
+    `N2 create가 서버에 닿기 전 끊김 → 상태 줄 "…${RESENDING_PART}…", [새 판 열기] aria-disabled·포커스 "${focChk}" → 다시 연결되면 같은 요청 키로 다시 보냄(create ${creates10b.length}번, 서버에는 첫 실행) → 새 판 로비(코드 ${cCode}), 새 판 방 +${c10b.rooms - c10a.rooms}`,
   );
-  await C.keyboard.press('Enter');
-  await C.locator('.big-code').waitFor({ timeout: 8000 });
-  s.ok(true, 'N2 다시 [새 판 열기](Enter) → 새 판 로비');
 
-  // (10c) 클라이언트 N5(a·b) — create가 서버에 닿지 않아 '열리지 않음'으로 판정한 뒤 상대가 새 판을 열면:
-  //       상태 줄을 상자와 같은 사실로 바꾸고, 결과를 잃은 create가 있었던 화면이므로 '상대가 열었어요'로 단정하지 않는다(v15c 재현)
+  // (10c) 클라이언트 N5(a·b)(7단계 갱신) — create가 서버에 닿지 않은 채 15초 안에 다시 연결되지 않으면 결과 미확인(UNCONFIRMED, 기록은 남김).
+  //       다시 연결되면 recover(abandon)로 확인 → 서버에 없음(늦게 온 원래 요청도 실행되지 않게 묘비) → '새 판이 열리지 않았어요'.
+  //       그 뒤 상대가 새 판을 열면 상자는 '상대가 새 판을 열었어요'(이 기기 요청이 열지 않았음을 서버에서 확인했으므로 단정해도 맞다),
+  //       상태 줄도 상자와 같은 사실, 새 판 코드 낭독 1번, 키보드 포커스 [들어가기]. 6단계의 '누가 열었는지 모름'은 없다
   const ctxG = await s.context('desktop');
   const ctxK = await s.context('desktop');
-  const G = await s.page(ctxG, 'G');
+  await ctxG.clock.install();
+  const G = await s.page(ctxG, 'G-clock');
   const K = await s.page(ctxK, 'K');
   await setupRoom(s, srv, G, K, { label: 'N5 방' });
   await endNow(K);
   await G.locator('.receipt-table').waitFor();
   await K.locator('.receipt-table').waitFor();
+  const c10c0 = await srv.counts();
   G.__rec.control.onClientMessage = (j) => {
     if (j && j.t === 'create') {
       G.__rec.control.refuse = true;
@@ -2638,40 +2814,56 @@ async function E14({ s, srv, H }) {
     }
     return undefined;
   };
-  await G.evaluate(readSpyInit);
   await G.getByRole('button', { name: '새 판 열기' }).focus();
   await G.keyboard.press('Enter');
-  await pollUntil(async () => (await G.locator('.rematch').innerText()).includes('새 판이 열렸는지 확인 중'), 5000);
-  await sleep(800);
-  G.__rec.control.onClientMessage = null;
-  G.__rec.control.refuse = false;
-  await mustPoll(async () => (await G.locator('.page.ended .form-status').innerText()).includes('새 판이 열리지 않았어요'), 10_000, 'N5 열리지 않음 판정');
+  await mustPoll(async () => (await endedStatus(G)).includes(RESENDING_PART), 5000, 'N5 다시 보낼 차례 안내');
+  await G.clock.runFor(16_000);
+  const unconfG = await mustPoll(async () => {
+    const t = await endedStatus(G);
+    return t.includes('아직 확인하지 못했어요') ? t : null;
+  }, 5000, 'N5 결과 미확인 안내');
+  const recsG = await reqRecs(G);
+  clearTap(G);
+  // 배너 [지금 다시 연결]을 누르면 키보드 포커스가 그 단추로 옮겨 가므로 누르지 않고, 예약된 자동 재연결을 시계로 당긴다
+  await G.clock.runFor(11_000);
+  await mustPoll(async () => (await endedStatus(G)).includes('새 판이 열리지 않았어요'), 10_000, 'N5 열리지 않음 확인');
+  const c10c1 = await srv.counts();
+  const recoverG = seatReqs(G, 'recover');
+  const focG0 = await focusDesc(G);
+  s.ok(
+    recsG?.length === 1 &&
+      recsG[0].released &&
+      recoverG.length === 1 &&
+      recoverG[0].abandon === true &&
+      errorsOf(G, 'REQUEST_NOT_FOUND').length === 1 &&
+      c10c1.rooms === c10c0.rooms &&
+      c10c1.requests.abandoned - c10c0.requests.abandoned === 1 &&
+      (await reqRecs(G)).length === 0 &&
+      focG0.includes('새 판 열기'),
+    `N5 create가 서버에 닿지 않고 15초 동안 다시 연결되지 않음 → "${unconfG}"(보류 기록 남김) → 다시 연결되면 recover(abandon) → REQUEST_NOT_FOUND(묘비 +${c10c1.requests.abandoned - c10c0.requests.abandoned}, 방 그대로) → '새 판이 열리지 않았어요', 포커스 "${focG0}"`,
+  );
+  await G.evaluate(readSpyInit);
   await press(K, K.getByRole('button', { name: '새 판 열기' }));
   await K.locator('.big-code').waitFor();
   const kCode = (await K.locator('.big-code').innerText()).trim();
   await mustPoll(async () => (await G.locator('.rematch').innerText()).includes(kCode), 5000, 'G 상자에 새 판 코드');
   await sleep(300);
-  const gBox = (await G.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const gSt = await G.locator('.page.ended .form-status').innerText();
+  const gBox = norm(await G.locator('.rematch').innerText());
+  const gSt = await endedStatus(G);
   const gReads = await readLog(G);
   const gFocus = await G.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement?.textContent || '').trim()}`);
   s.ok(
-    gBox.includes(`새 판이 열렸어요: 코드 ${kCode}`) &&
-      gBox.includes('누가 열었는지 확인하지 못했어요') &&
-      !gBox.includes('상대가 새 판을 열었어요') &&
-      gSt === `새 판이 열렸어요(코드 ${kCode}). 누가 열었는지는 확인하지 못했어요.` &&
-      !gReads.some((r) => r.text.includes('상대가 새 판을 열었어요')) &&
-      gReads.filter((r) => r.text.includes(kCode)).length === 1 &&
-      gFocus === 'BUTTON 들어가기',
-    `N5(a·b) '열리지 않음' 판정 뒤 상대가 새 판(코드 ${kCode})을 열면 상자는 '누가 열었는지 확인하지 못했어요'(단정 안 함), 상태 줄 "${gSt}"(상자와 같은 사실), 새 판 코드 낭독 1번, 포커스 "${gFocus}"`,
+    gBox.startsWith(`상대가 새 판을 열었어요: 코드 ${kCode}`) && gSt === `상대가 새 판을 열었어요(코드 ${kCode}).` && gReads.filter((r) => r.text.includes(kCode)).length === 1 && gFocus === 'BUTTON 들어가기',
+    `N5(a·b) 이 기기 요청이 열지 않았음을 확인한 뒤 상대가 새 판(코드 ${kCode})을 열면 상자 '상대가 새 판을 열었어요', 상태 줄 "${gSt}"(상자와 같은 사실), 새 판 코드 낭독 1번, 포커스 "${gFocus}"`,
     JSON.stringify({ gReads, gBox }),
   );
   await G.keyboard.press('Enter');
   await G.locator('.big-code').waitFor({ timeout: 8000 });
-  s.ok((await G.locator('.big-code').innerText()).trim() === kCode, `N5 [들어가기](Enter) → 상대가 연 새 판 로비(코드 ${kCode})`);
+  s.ok((await G.locator('.big-code').innerText()).trim() === kCode && (await seatIn(G, roomIdOf(G)))?.seatId === 'B', `N5 [들어가기](Enter) → 상대가 연 새 판 로비(코드 ${kCode})의 B 좌석`);
 
-  // (10d) 클라이언트 N5 경합 — create가 옛 연결에 붙잡혀 있다가 '열리지 않음' 판정 뒤에 서버에서 처리되면(v15b c 재현):
-  //       내가 연 판일 수 있으므로 '상대가 열었어요'로 단정하지 않는다. 상대 화면은 그대로 '상대가 새 판을 열었어요'
+  // (10d) 클라이언트 N5 경합(7단계 갱신) — create가 옛 연결에 붙잡혀 서버에 늦게 닿는 경우(v15b c 재현).
+  //       6단계: '열리지 않음' 판정 뒤 늦게 처리되어 '누가 열었는지 모름'. 7단계: 화면은 새 연결에서 같은 요청 키로 다시 보내 새 판을 열고(첫 실행),
+  //       옛 연결의 같은 요청이 늦게 닿아도 서버는 다시 실행하지 않고 같은 A 좌석을 돌려준다(recovered) → 새 판 방은 하나
   const ctxM = await s.context('desktop');
   const ctxN = await s.context('desktop');
   const M = await s.page(ctxM, 'M');
@@ -2680,11 +2872,13 @@ async function E14({ s, srv, H }) {
   await endNow(N);
   await M.locator('.receipt-table').waitFor();
   await N.locator('.receipt-table').waitFor();
-  const heldCreate = { raw: null, srv: null };
+  const c10d0 = await srv.counts();
+  const heldCreate = { raw: null, srv: null, reqId: null };
   M.__rec.control.onClientMessage = (j, raw, conn) => {
     if (j && j.t === 'create' && !heldCreate.raw) {
       heldCreate.raw = raw;
       heldCreate.srv = conn.srv;
+      heldCreate.reqId = j.reqId;
       // 화면 쪽만 닫는다(서버 쪽 옛 연결은 살아 있고, create 는 아직 서버에 닿지 않았다)
       conn.keepServer = true;
       setTimeout(() => {
@@ -2698,27 +2892,30 @@ async function E14({ s, srv, H }) {
     }
     return undefined;
   };
-  await M.evaluate(readSpyInit);
   await press(M, M.getByRole('button', { name: '새 판 열기' }));
-  await mustPoll(async () => (await M.locator('.page.ended .form-status').innerText()).includes('새 판이 열리지 않았어요'), 10_000, 'N5 경합: 열리지 않음 판정');
+  await M.locator('.big-code').waitFor({ timeout: 10_000 });
   M.__rec.control.onClientMessage = null;
+  const lateCode = (await M.locator('.big-code').innerText()).trim();
+  const mRoom = roomIdOf(M);
+  const nJoined0 = joinedOf(M, heldCreate.reqId).length;
   heldCreate.srv.send(heldCreate.raw);
-  const lateCode = await mustPoll(async () => (await srv.room(R5.roomId)).room?.rematch_code ?? null, 5000, '늦은 create 처리');
-  await mustPoll(async () => (await M.locator('.rematch').innerText()).includes(lateCode), 5000, 'M 상자에 늦은 새 판 코드');
+  await mustPoll(() => joinedOf(M, heldCreate.reqId).length > nJoined0, 5000, '옛 연결의 늦은 create 응답');
   await sleep(300);
-  const mBox = (await M.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const mSt = await M.locator('.page.ended .form-status').innerText();
-  const mReads = await readLog(M);
-  const nBox = (await N.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const lateJoined = joinedOf(M, heldCreate.reqId);
+  const c10d1 = await srv.counts();
+  const stM = await srv.room(mRoom);
+  const nBox = norm(await N.locator('.rematch').innerText());
   s.ok(
-    mBox.includes(`새 판이 열렸어요: 코드 ${lateCode}`) &&
-      mBox.includes('누가 열었는지 확인하지 못했어요') &&
-      !mBox.includes('상대가 새 판을 열었어요') &&
-      mSt === `새 판이 열렸어요(코드 ${lateCode}). 누가 열었는지는 확인하지 못했어요.` &&
-      !mReads.some((r) => r.text.includes('상대가 새 판을 열었어요')) &&
-      nBox.includes(`상대가 새 판을 열었어요: 코드 ${lateCode}`),
-    `N5 '열리지 않음' 판정 뒤 옛 연결의 create가 늦게 처리돼 새 판(코드 ${lateCode})이 생기면 요청한 쪽은 "${mSt}"(상대가 열었다고 단정 안 함, 상자와 같음), 상대 쪽은 '상대가 새 판을 열었어요'`,
-    JSON.stringify({ mReads, mBox, nBox }),
+    lateJoined.length === 2 &&
+      lateJoined[0].result.recovered !== true &&
+      lateJoined[1].result.recovered === true &&
+      lateJoined[1].result.roomId === mRoom &&
+      c10d1.rooms - c10d0.rooms === 1 &&
+      sameJson(stM.seatIds, ['A']) &&
+      (await srv.room(R5.roomId)).room?.rematch_code === lateCode &&
+      nBox.startsWith(`상대가 새 판을 열었어요: 코드 ${lateCode}`),
+    `N5 경합: 화면은 새 연결에서 같은 요청 키로 새 판(코드 ${lateCode})을 열고, 옛 연결에 붙잡혔던 같은 create가 늦게 닿아도 recovered(같은 방·A 좌석) — 새 판 방 +${c10d1.rooms - c10d0.rooms}, 상대 쪽은 '상대가 새 판을 열었어요'`,
+    JSON.stringify({ late: lateJoined.map((j) => j.result.recovered === true), seatIds: stM.seatIds, nBox }),
   );
   try {
     heldCreate.srv.close();
@@ -2726,30 +2923,29 @@ async function E14({ s, srv, H }) {
     // 무시
   }
 
-  // (10e) CN5-R — 결과를 잃은 create 표시는 화면 메모리가 아니라 이 기기 저장소(wm:rematchAsk:<방 ID>)에 있다:
-  //       새로 고친 화면과 같은 방 종료 화면을 연 다른 탭도 늦게 처리된 새 판을 '상대가 열었어요'로 단정하지 않는다(n5x r1·t1 재현).
-  //       표시에는 원문·코드가 없다(키 꼬리는 요청 토큰, 값은 {s, at}뿐)
-  const askM = await askMarks(M, R5.roomId);
-  await M.reload();
-  await M.locator('.receipt-table').waitFor();
-  await mustPoll(async () => (await M.locator('.rematch').innerText()).includes(lateCode), 5000, 'M 새로 고침 뒤 새 판 코드');
-  const mBoxR = (await M.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  // (10e) CN5-R(7단계 갱신) — 6단계의 'wm:rematchAsk:<방 ID>' 표시는 쓰지 않는다(결과를 모른다는 것만 알 뿐 되찾지 못했다, 8.2-22).
+  //       앱을 시작하면 옛 표시를 지운다. 새 판 좌석이 이 기기에 저장돼 있으면 같은 방 종료 화면을 연 다른 탭은 '새 판을 열었어요'([들어가기] = 내 좌석)
+  await M.evaluate((id) => {
+    localStorage.setItem(`wm:rematchAsk:${id}:abcdefghijkl`, '{"s":"lost","at":1}');
+    localStorage.setItem(`wm:rematchAsk:${id}`, 'lost');
+  }, R5.roomId);
   const M2 = await s.page(ctxM, 'M2-tab');
   await M2.goto(`${srv.base}/#/room/${R5.roomId}`);
   await M2.locator('.receipt-table').waitFor();
   await mustPoll(async () => (await M2.locator('.rematch').innerText()).includes(lateCode), 5000, 'M2 탭 새 판 코드');
-  const m2Box = (await M2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const unknownBox = (t) => t.includes(`새 판이 열렸어요: 코드 ${lateCode}`) && t.includes('누가 열었는지 확인하지 못했어요') && !t.includes('상대가 새 판을 열었어요');
+  const m2Box = norm(await M2.locator('.rematch').innerText());
+  const legacyLeft = await legacyAskCount(M2);
+  const recsM2 = await reqRecs(M2);
+  await press(M2, M2.locator('.rematch').getByRole('button', { name: '들어가기' }));
+  await M2.locator('.big-code').waitFor({ timeout: 8000 });
   s.ok(
-    askM.length === 1 && isAskMark(askM[0], 'lost') && unknownBox(mBoxR) && unknownBox(m2Box),
-    `CN5-R 결과를 잃은 create 표시 wm:rematchAsk:<방 ID>${askM.map((m) => `${m.k.slice(0, 4)}…=${m.v}`).join(',')}(원문·코드 없음)가 기기에 남아, 새로 고친 화면과 같은 방 다른 탭 모두 "새 판이 열렸어요: 코드 ${lateCode}" + 누가 열었는지 모름('상대가 열었어요'로 단정 안 함)`,
-    JSON.stringify({ mBoxR, m2Box }),
+    legacyLeft === 0 && recsM2.length === 0 && m2Box.startsWith(`새 판을 열었어요: 코드 ${lateCode}`) && roomIdOf(M2) === mRoom && (await seatIn(M2, mRoom))?.seatId === 'A' && (await srv.room(mRoom)).seats === 1,
+    `CN5-R 옛 표시 wm:rematchAsk 2개를 넣고 새 탭을 열면 앱 시작에서 지움(남은 ${legacyLeft}개), 보류 기록 ${recsM2.length}개, 다른 탭 상자 "${m2Box.slice(0, 30)}…" → [들어가기] = 같은 새 판의 A 좌석(새 판 좌석 1개)`,
   );
   await M2.close();
 
-  // (10f) CN5-R — 같은 기기 두 탭: 탭1이 정상으로 새 판을 열면 탭2 상자는 '상대가 새 판을 열었어요'로 보인 적 없이
-  //       (탭1 응답 전: 누가 열었는지 모름 → 탭1이 좌석을 저장하면 storage 사건으로) '새 판을 열었어요'(이 기기가 연 판)로 끝난다.
-  //       누른 탭1 상자는 응답 전까지 그대로(깜박임 없음). 탭2 [들어가기]는 저장된 좌석으로 가고 빈 좌석을 차지하지 않는다
+  // (10f) CN5-R(7단계 갱신) — 같은 기기 두 탭: 탭1이 새 판을 여는 동안(응답 전) 탭2 상자는 '새 판을 확인하고 있어요'(코드 입장 [들어가기] 없음).
+  //       탭1이 좌석을 저장하면(storage 사건) '새 판을 열었어요'. '상대가 새 판을 열었어요'로 보인 적 없음. 탭2 [들어가기]는 저장된 좌석으로 간다
   const ctxX = await s.context('desktop');
   const ctxY = await s.context('desktop');
   const X = await s.page(ctxX, 'X');
@@ -2761,68 +2957,49 @@ async function E14({ s, srv, H }) {
   await endNow(Y);
   await X.locator('.receipt-table').waitFor();
   await X2.locator('.receipt-table').waitFor();
-  const boxSpy = () => {
-    window.__boxHist = [];
-    const box = document.querySelector('.ended .rematch');
-    let last = null;
-    const tick = () => {
-      const t = (box?.textContent || '').replace(/\s+/g, ' ').slice(0, 60);
-      if (t !== last) window.__boxHist.push((last = t));
-    };
-    tick();
-    new MutationObserver(tick).observe(box, { childList: true, subtree: true, characterData: true });
-  };
   await X.evaluate(boxSpy);
   await X2.evaluate(boxSpy);
-  const xCreate = { reqId: null, raw: null, conn: null };
-  X.__rec.control.onClientMessage = (j) => {
-    if (j && j.t === 'create') xCreate.reqId = j.reqId;
-    return undefined;
-  };
-  X.__rec.control.onServerMessage = (j, raw, conn) => {
-    if (j && j.t === 'joined' && j.reqId === xCreate.reqId && !xCreate.raw) {
-      xCreate.raw = raw;
-      xCreate.conn = conn;
-      return 'handled';
-    }
-    return undefined;
-  };
+  const xHeld = loseFirstJoined(X, 'create', { drop: false });
   await press(X, X.getByRole('button', { name: '새 판 열기' }));
   const xCode = await mustPoll(async () => (await srv.room(R6.roomId)).room?.rematch_code ?? null, 5000, '탭1 새 판 생성');
-  await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(xCode), 5000, '탭2 상자에 새 판 코드');
+  await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes('새 판을 확인하고 있어요'), 5000, '탭2 상자 확인 중');
+  await mustPoll(() => xHeld.lost, 5000, '탭1 joined 붙잡음');
   await sleep(300);
-  const x2Mid = (await X2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const askX = await askMarks(X2, R6.roomId);
-  X.__rec.control.onClientMessage = null;
-  X.__rec.control.onServerMessage = null;
-  xCreate.conn.ws.send(xCreate.raw);
+  const x2Mid = norm(await X2.locator('.rematch').innerText());
+  const x2MidEnter = await X2.locator('.rematch').getByRole('button', { name: '들어가기' }).count();
+  const recsX = await reqRecs(X2);
+  clearTap(X);
+  xHeld.deliver();
   await X.locator('.big-code').waitFor({ timeout: 8000 });
   await mustPoll(async () => (await X2.locator('.rematch').innerText()).includes(`새 판을 열었어요: 코드 ${xCode}`), 5000, '탭2 상자 이 기기가 연 새 판');
-  const x2Hist = await X2.evaluate(() => window.__boxHist);
-  const askAfter = await askMarks(X2, R6.roomId);
+  const x2Hist = await boxHist(X2);
+  const recsAfter = await reqRecs(X2);
   s.ok(
-    askX.length === 1 &&
-      isAskMark(askX[0], 'pending') &&
-      x2Mid.includes('누가 열었는지 확인하지 못했어요') &&
+    recsX.length === 1 &&
+      recsX[0].purpose === `rematch:${R6.roomId}` &&
+      recsX[0].keyOk &&
+      recsX[0].fields.every((f) => REQ_FIELDS.has(f)) &&
+      x2Mid.includes('새 판을 확인하고 있어요') &&
+      x2MidEnter === 0 &&
       !x2Hist.some((t) => t.includes('상대가 새 판을 열었어요')) &&
       x2Hist[x2Hist.length - 1].startsWith(`새 판을 열었어요: 코드 ${xCode}`) &&
-      askAfter.length === 0,
-    `CN5-R 같은 기기 탭1이 새 판(코드 ${xCode})을 여는 동안 탭2 상자는 누가 열었는지 모름(표시 pending), 탭1 응답 뒤 '새 판을 열었어요'로 바뀜(상자 ${x2Hist.length}단계, '상대가 열었어요' 0번), 성공 뒤 표시 지움`,
-    JSON.stringify({ x2Hist, askX, askAfter }),
+      recsAfter.length === 0,
+    `CN5-R 같은 기기 탭1이 새 판(코드 ${xCode})을 여는 동안 탭2 상자 '새 판을 확인하고 있어요'([들어가기] ${x2MidEnter}개), 보류 기록 1개(필드 ${recsX[0]?.fields.join('·')}, 원문 없음) → 탭1 응답 뒤 '새 판을 열었어요'(상자 ${x2Hist.length}단계, '상대가 열었어요' 0번), 기록 지움`,
+    JSON.stringify({ x2Hist, recsAfter: recsAfter.length }),
   );
-  const xHistOpen = await X.evaluate(() => window.__boxHist ?? null).catch(() => null);
+  const xHistOpen = await boxHist(X).catch(() => null);
   await press(X2, X2.locator('.rematch').getByRole('button', { name: '들어가기' }));
   await X2.locator('.big-code').waitFor({ timeout: 8000 });
   const newX = await srv.room(roomIdOf(X));
   s.ok(
-    roomIdOf(X2) === roomIdOf(X) && (await X2.locator('.big-code').innerText()).trim() === xCode && newX.seats === 1 && (xHistOpen === null || xHistOpen.every((t) => t.startsWith('새 판 열기'))),
+    roomIdOf(X2) === roomIdOf(X) && (await X2.locator('.big-code').innerText()).trim() === xCode && newX.seats === 1 && (xHistOpen === null || xHistOpen.length === 0 || xHistOpen.every((t) => t.startsWith('새 판 열기'))),
     `CN5-R 탭2 [들어가기] → 저장된 좌석으로 같은 새 로비(코드 ${xCode}), 새 판 좌석 ${newX.seats}개(빈 좌석 차지 없음). 누른 탭1 상자는 응답 전까지 [새 판 열기] 그대로`,
   );
 
-  // (10g) CN5-R2 — 같은 기기 두 탭이 거의 동시에 [새 판 열기]를 누르고, 이긴 탭1이 응답을 받기 전에 닫히면(cn5x ttc 재현):
-  //       표시는 요청마다 키가 따로라 동시에 적어도 둘 다 남고, 진 탭2의 거절(REMATCH_EXISTS)은 자기 표시만 지운다(탭1의 pending은 남음).
-  //       그래서 탭2와 새로 고친 화면은 이 기기가 만든(좌석 키를 잃은) 새 판을 '상대가 열었어요'로 단정하지 않고 '누가 열었는지 모름',
-  //       상태 줄도 '…로 들어가 주세요' 대신 상자와 같은 사실. 이 기기는 B 좌석을 차지하지 않아 실제 상대가 [들어가기]로 B 좌석에 들어간다
+  // (10g) CN5-R2(7단계 갱신) — 같은 기기 두 탭이 거의 동시에 [새 판 열기]를 누르고, 이긴 탭1이 응답을 받기 전에 닫힘(cn5x ttc 재현).
+  //       6단계: 탭2와 새로 고친 화면이 '누가 열었는지 모름'(좌석 키는 잃음). 7단계: 새 판 요청 키는 기기에서 공유(R7)하므로 탭2가 같은 키를 쓰면
+  //       서버가 같은 A 좌석을 돌려주고(recovered), 거의 동시에 적어 키가 둘이면 탭2는 REMATCH_EXISTS 뒤 남은 키를 recover로 확인해 같은 좌석으로 간다.
+  //       어느 쪽이든 탭2는 이 기기가 연 새 판의 A 좌석에 앉고, 실제 상대 W가 [들어가기]로 B 좌석에 들어간다
   const ctxZ = await s.context('desktop');
   const ctxW = await s.context('desktop');
   const Z1 = await s.page(ctxZ, 'Z1');
@@ -2836,80 +3013,51 @@ async function E14({ s, srv, H }) {
   await Z2.locator('.receipt-table').waitFor();
   await W.locator('.receipt-table').waitFor();
   await Z2.evaluate(boxSpy);
-  await Z2.evaluate(readSpyInit);
+  const c10g0 = await srv.counts();
   // 탭1: create는 서버로 보내되 그 뒤 서버가 보내는 것(joined 응답 등)은 화면에 주지 않는다(응답 전에 닫히는 탭).
-  // 탭2: create를 붙잡았다가 탭1이 닫힌 뒤 서버로 보낸다(서버는 탭1 요청을 먼저 처리하므로 탭2는 REMATCH_EXISTS)
+  // 탭2: create를 붙잡았다가 탭1이 닫힌 뒤 서버로 보낸다(서버는 탭1 요청을 먼저 처리)
   let z1Sent = false;
   Z1.__rec.control.onClientMessage = (j) => {
     if (j && j.t === 'create') z1Sent = true;
     return undefined;
   };
   Z1.__rec.control.onServerMessage = () => (z1Sent ? 'handled' : undefined);
-  const z2Held = { raw: null, srv: null };
-  Z2.__rec.control.onClientMessage = (j, raw, conn) => {
-    if (j && j.t === 'create' && !z2Held.raw) {
-      z2Held.raw = raw;
-      z2Held.srv = conn.srv;
-      return 'handled';
-    }
-    return undefined;
-  };
+  const z2Held = holdFirst(Z2, 'create');
+  const nZ1 = seatReqs(Z1, 'create').length;
   await Promise.all([Z1.evaluate(() => document.querySelector('.rematch-open').click()), Z2.evaluate(() => document.querySelector('.rematch-open').click())]);
   const zCode = await mustPoll(async () => (await srv.room(R7.roomId)).room?.rematch_code ?? null, 5000, '탭1 새 판 생성');
   await mustPoll(async () => z2Held.raw, 5000, '탭2 create 붙잡음');
-  const zMarks2 = await askMarks(Z2, R7.roomId);
+  const zRecs2 = await reqRecs(Z2);
+  const zKeys = [...seatReqs(Z1, 'create').slice(nZ1), JSON.parse(z2Held.raw)];
+  const zShared = sameKeys(zKeys);
   await Z1.close();
   await sleep(300);
   Z2.__rec.control.onClientMessage = null;
-  z2Held.srv.send(z2Held.raw);
-  await mustPoll(async () => (await Z2.locator('.page.ended .form-status').innerText()).includes(zCode), 5000, '탭2 거절 응답 뒤 상태 줄');
-  await sleep(300);
-  const z2Box = (await Z2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const z2St = await Z2.locator('.page.ended .form-status').innerText();
-  const z2Hist = await Z2.evaluate(() => window.__boxHist);
-  const z2Reads = await readLog(Z2);
-  const zMarks1 = await askMarks(Z2, R7.roomId);
-  const zRejected = Z2.__rec.recv.some((j) => j && j.t === 'error' && j.code === 'REMATCH_EXISTS');
-  const zUnknown = (t) => t.includes(`새 판이 열렸어요: 코드 ${zCode}`) && t.includes('누가 열었는지 확인하지 못했어요') && !t.includes('상대가 새 판을 열었어요');
-  await Z2.reload();
-  await Z2.locator('.receipt-table').waitFor();
-  await mustPoll(async () => (await Z2.locator('.rematch').innerText()).includes(zCode), 5000, '탭2 새로 고침 뒤 새 판 코드');
-  const z2BoxR = (await Z2.locator('.rematch').innerText()).replace(/\s+/g, ' ');
-  const zSeatHere = await Z2.evaluate((c) => Object.keys(localStorage).some((k) => k.startsWith('wm:seat:') && JSON.parse(localStorage.getItem(k) || '{}').code === c), zCode);
+  z2Held.release();
+  await Z2.locator('.big-code').waitFor({ timeout: 10_000 });
+  const zNewId = roomIdOf(Z2);
+  const z2Hist = await boxHist(Z2).catch(() => []);
+  const z2Exists = errorsOf(Z2, 'REMATCH_EXISTS').length;
+  s.note(`CN5-R2 두 탭의 새 판 요청 키: ${zShared ? '같은 키(기기 공유) → 서버 한 번 실행·한 번 복구' : `다른 키 → 탭2 REMATCH_EXISTS ${z2Exists}번 뒤 남은 키 recover`}(보류 기록 ${zRecs2.length}개)`);
   s.ok(
-    zRejected &&
-      zMarks2.length === 2 &&
-      zMarks2.every((m) => isAskMark(m, 'pending')) &&
-      zMarks1.length === 1 &&
-      isAskMark(zMarks1[0], 'pending') &&
-      zMarks2.some((m) => m.k === zMarks1[0].k) &&
-      zUnknown(z2Box) &&
+    (zShared ? joinedOf(Z2, JSON.parse(z2Held.raw).reqId)[0]?.result.recovered === true : z2Exists === 1 && seatReqs(Z2, 'recover').length >= 1) &&
+      (await seatIn(Z2, zNewId))?.seatId === 'A' &&
+      (await Z2.locator('.big-code').innerText()).trim() === zCode &&
+      sameJson((await srv.room(zNewId)).seatIds, ['A']) &&
       !z2Hist.some((t) => t.includes('상대가 새 판을 열었어요')) &&
-      z2St === `새 판이 열렸어요(코드 ${zCode}). 누가 열었는지는 확인하지 못했어요.` &&
-      !z2Reads.some((r) => r.text.includes('상대가 새 판을 열었어요') || r.text.includes('들어가 주세요')) &&
-      zUnknown(z2BoxR) &&
-      !zSeatHere,
-    `CN5-R2 같은 기기 두 탭 동시 [새 판 열기], 이긴 탭1이 응답 전에 닫힘: 두 요청 표시 ${zMarks2.length}개(동시에 적어도 잃지 않음) → 탭2 거절(REMATCH_EXISTS) 뒤 탭1 표시 ${zMarks1.length}개 남음, 탭2 상자 누가 열었는지 모름('상대가' 0번), 상태 줄 "${z2St}", 새로 고친 뒤에도 모름, 이 기기에 새 판(코드 ${zCode}) 좌석 없음`,
-    JSON.stringify({ zMarks2, zMarks1, z2Hist, z2St, z2Reads, z2BoxR }),
+      (await reqRecs(Z2)).length === 0,
+    `CN5-R2 같은 기기 두 탭 동시 [새 판 열기], 이긴 탭1이 응답 전에 닫혀도 탭2는 이 기기가 연 새 판(코드 ${zCode})의 A 좌석으로('상대가 열었어요' 0번), 새 판 좌석 A만, 보류 기록 0`,
+    JSON.stringify({ zShared, z2Exists, z2Hist }),
   );
-  // 화면 안내를 따르는 사용자: '상대가 새 판을 열었어요'면 [들어가기]를 누르고(수정 전 빌드: 상대 몫 B 좌석을 차지),
-  // '누가 열었는지 모름'이면 누르지 않는다(안내: 내가 연 판이었다면 상대에게 코드를 알려 주기). 그 뒤 실제 상대 W가 [들어가기]
-  const z2Theirs = z2BoxR.includes('상대가 새 판을 열었어요');
-  if (z2Theirs) {
-    await press(Z2, Z2.locator('.rematch').getByRole('button', { name: '들어가기' }));
-    await pollUntil(async () => (await Z2.locator('.big-code').count()) > 0, 8000);
-  }
-  const wBox = (await W.locator('.rematch').innerText()).replace(/\s+/g, ' ');
+  const wBox = norm(await W.locator('.rematch').innerText());
   await press(W, W.locator('.rematch').getByRole('button', { name: '들어가기' }));
   const wIn = await pollUntil(async () => (await W.locator('.big-code').count()) > 0, 8000);
-  const zNewId = wIn ? roomIdOf(W) : null;
-  const zNew = zNewId ? await srv.room(zNewId) : null;
-  const wSeat = zNewId ? await W.evaluate((id) => JSON.parse(localStorage.getItem(`wm:seat:${id}`) || 'null')?.seatId ?? null, zNewId) : null;
-  const wMain = wIn ? '' : (await W.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 80);
+  const zNew = wIn ? await srv.room(roomIdOf(W)) : null;
+  const c10g1 = await srv.counts();
   s.ok(
-    !z2Theirs && wBox.includes(`상대가 새 판을 열었어요: 코드 ${zCode}`) && wIn && (await W.locator('.big-code').innerText()).trim() === zCode && zNew?.seats === 2 && wSeat === 'B',
-    `CN5-R2 탭2 안내를 따르면 이 기기는 B 좌석을 차지하지 않아, 실제 상대 W가 [들어가기]로 새 판(코드 ${zCode})의 B 좌석에 들어감(새 판 좌석 ${zNew?.seats ?? '-'}개 = 닫힌 탭1의 A + W의 B)`,
-    JSON.stringify({ z2Theirs, wBox, wSeat, seats: zNew?.seats ?? null, wMain }),
+    wBox.startsWith(`상대가 새 판을 열었어요: 코드 ${zCode}`) && wIn && roomIdOf(W) === zNewId && (await seatIn(W, zNewId))?.seatId === 'B' && sameJson(zNew?.seatIds, ['A', 'B']) && c10g1.rooms - c10g0.rooms === 1 && errorsOf(W, 'ROOM_FULL').length === 0,
+    `CN5-R2 실제 상대 W가 [들어가기]로 새 판(코드 ${zCode})의 B 좌석에 들어감(새 판 좌석 ${(zNew?.seatIds ?? []).join('·')}, 새 판 방 +${c10g1.rooms - c10g0.rooms})`,
+    JSON.stringify({ wBox, seatIds: zNew?.seatIds ?? null }),
   );
 
   // (11) C13 — 시작하지 않은 방이 6시간 뒤 지워지면 그에 맞는 문구
@@ -2941,9 +3089,14 @@ async function E14({ s, srv, H }) {
   }, 4000);
   s.ok(!!rlt && (await homeCreateBtn(P).getAttribute('aria-disabled')) === null && P.url().endsWith('#/'), `RATE_LIMITED(방 만들기): "${rlt}", 버튼 다시 누를 수 있음`);
   P.__rec.control.onClientMessage = null;
+  const recsRl = await reqRecs(P);
   await homeCreateBtn(P).click();
   await P.locator('.big-code').waitFor();
-  s.ok(true, '다시 누르면 방이 만들어짐');
+  const rlCreates = seatReqs(P, 'create').slice(-2);
+  s.ok(
+    recsRl.length === 1 && rlCreates.length === 2 && rlCreates[0].reqId !== rlCreates[1].reqId && sameKeys(rlCreates) && (await reqRecs(P)).length === 0,
+    `다시 누르면 방이 만들어짐: 빈도 제한은 실행 전 거절이라 보류 기록을 남겼다가(${recsRl.length}개) 다시 누르면 같은 요청 키로 보냄(새 reqId), 성공 뒤 기록 0`,
+  );
   await consoleCheck(s);
 }
 
@@ -3329,6 +3482,844 @@ async function E16({ s, srv }) {
 }
 
 // ===========================================================================
+// E17 좌석 복구(7단계, 좌석 복구 계약 v2 R1~R9, ACCEPTANCE 8.2-1·2·22): 방 만들기·입장·새 판 응답 유실 · 응답 전 탭 닫기·새로 고침
+//     · 같은 브라우저 두 탭 동시 새 판 · 두 참가자 동시 새 판 · 의도한 떠남
+// ===========================================================================
+
+const CHAT_TEXT = '저녁 먹었어?';
+
+async function E17({ s, srv }) {
+  s.note('데스크톱·Pixel 7 Chromium. page.routeWebSocket으로 서버→화면 joined 버리기·붙잡기, 화면→서버 요청 붙잡기, 연결 끊기. 단계마다 서버 DB(하니스 counts: core_rooms·core_seats 수, core_requests 상태별 수)와 화면을 함께 본다. 요청 키 원문은 꺼내지 않고 같은지만 비교');
+
+  // (a) 방 만들기 joined 유실(서버 커밋 뒤 응답만 잃음) → 화면이 같은 요청으로 자동 재전송 → 같은 방·좌석 하나
+  const ctxA = await s.context('pixel7');
+  const ctxB = await s.context('desktop');
+  const A = await s.page(ctxA, 'A');
+  const B = await s.page(ctxB, 'B');
+  let code = null;
+  let roomId = null;
+  await part(s, '(a)', async () => {
+    await A.goto(`${srv.base}/#/`);
+    const c0 = await srv.counts();
+    const lost = loseFirstJoined(A, 'create', { refuseMs: 1200 });
+    await press(A, homeCreateBtn(A));
+    const resending = await pollUntil(async () => (await homeStatus(A).catch(() => '')).includes(RESENDING_PART), 5000);
+    await A.locator('.big-code').waitFor({ timeout: 10_000 });
+    clearTap(A);
+    code = (await A.locator('.big-code').innerText()).trim();
+    roomId = roomIdOf(A);
+    const creates = seatReqs(A, 'create');
+    const joined = lost.lost ? joinedOf(A, lost.lost.reqId) : [];
+    const c1 = await srv.counts();
+    const st = await srv.room(roomId);
+    s.ok(
+      !!lost.lost &&
+        resending &&
+        creates.length === 2 &&
+        creates[0].reqId === creates[1].reqId &&
+        sameKeys(creates) &&
+        joined.length === 2 &&
+        joined[0].result.recovered !== true &&
+        joined[1].result.recovered === true &&
+        roomId === lost.lost.roomId,
+      `(a) 방 만들기 joined 유실 → 상태 줄 "…${RESENDING_PART}…" → 다시 연결되면 같은 reqId·같은 요청 키로 create ${creates.length}번 → 두 번째 응답 recovered=true(같은 방, 다시 실행 안 함)`,
+      JSON.stringify({ lost: !!lost.lost, resending, creates: creates.length, recovered: joined.map((j) => j.result.recovered === true) }),
+    );
+    s.ok(
+      c1.rooms - c0.rooms === 1 &&
+        c1.seats - c0.seats === 1 &&
+        !!c1.requests &&
+        c1.requests.done - c0.requests.done === 1 &&
+        sameJson(st.seatIds, ['A']) &&
+        (await seatIn(A, roomId))?.seatId === 'A' &&
+        (await seatKeyIs(A, roomId, creates[0]?.requestKey)) &&
+        (await reqRecs(A)).length === 0,
+      `(a) 서버 DB 방 +${c1.rooms - c0.rooms}·좌석 +${c1.seats - c0.seats}·요청 기록 done +${c1.requests ? c1.requests.done - c0.requests.done : '-'}, 화면 로비 코드 ${code}(A 좌석), 저장된 좌석 키 = 보낸 요청 키(R1), 보류 기록 0`,
+      JSON.stringify({ c0, c1, seatIds: st.seatIds }),
+    );
+  });
+
+  // (b) 입장 joined 유실 → 같은 요청으로 자동 재전송 → 같은 B 좌석, 상대 화면 정상(좌석이 하나 더 생기거나 ROOM_FULL 없음)
+  await part(s, '(b)', async () => {
+    if (!code) throw new Error('(a)에서 방을 만들지 못함');
+    const c0 = await srv.counts();
+    const lost = loseFirstJoined(B, 'join', { refuseMs: 1200 });
+    await B.goto(`${srv.base}/#/join/${code}`);
+    const resending = await pollUntil(async () => (await B.locator('main [role="status"]').innerText().catch(() => '')).includes(RESENDING_PART), 5000);
+    await B.locator('.big-code').waitFor({ timeout: 10_000 });
+    clearTap(B);
+    await A.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor({ timeout: 5000 });
+    const joins = seatReqs(B, 'join');
+    const joined = lost.lost ? joinedOf(B, lost.lost.reqId) : [];
+    const c1 = await srv.counts();
+    const st = await srv.room(roomId);
+    s.ok(
+      !!lost.lost &&
+        resending &&
+        joins.length === 2 &&
+        joins[0].reqId === joins[1].reqId &&
+        sameKeys(joins) &&
+        joined.length === 2 &&
+        joined[1].result.recovered === true &&
+        joined[1].result.seatId === 'B' &&
+        (await seatIn(B, roomId))?.seatId === 'B' &&
+        (await seatKeyIs(B, roomId, joins[0]?.requestKey)) &&
+        sameJson(st.seatIds, ['A', 'B']) &&
+        c1.seats - c0.seats === 1 &&
+        c1.rooms === c0.rooms &&
+        errorsOf(B, 'ROOM_FULL').length === 0 &&
+        (await reqRecs(B)).length === 0,
+      `(b) 입장 joined 유실 → "…${RESENDING_PART}…" → 같은 reqId·같은 요청 키로 join ${joins.length}번 → recovered, B 좌석(로비 코드 ${code}), A 화면 '● 들어옴'. 서버 좌석 ${(st.seatIds ?? []).join('·')}(+${c1.seats - c0.seats}), 방 그대로, ROOM_FULL 0, 보류 기록 0`,
+      JSON.stringify({ resending, joins: joins.length, recovered: joined.map((j) => j.result.recovered === true), seatIds: st.seatIds, c0, c1 }),
+    );
+  });
+
+  // (c) 내가 연 새 판의 joined 유실 + 응답 전에 탭 닫기 → 같은 기기에서 옛 방 다시 열기
+  //     → '새 판을 확인하고 있어요'(코드 입장 없음) → recover → '새 판을 열었어요' → [들어가기] = 내 A 좌석. B 좌석은 비어 있어 실제 상대가 들어온다.
+  //     수정 전(9bd8207): '누가 열었는지 확인하지 못했어요' 상자의 [들어가기](코드 입장)가 내 판의 B 좌석을 차지하고 상대는 ROOM_FULL(8.2-1).
+  //     (a)·(b)와 따로 새 방에서 한다(수정 전 빌드에서 (a)가 막혀도 이 결함 경로를 돌려 보게)
+  await part(s, '(c)', async () => {
+    const ctxA3 = await s.context('pixel7');
+    const ctxB3 = await s.context('desktop');
+    const A = await s.page(ctxA3, 'A3');
+    const B = await s.page(ctxB3, 'B3');
+    const ctxA = ctxA3;
+    const { roomId } = await setupRoom(s, srv, A, B, { label: '(c) 방' });
+    await sendText(A, B, CHAT_TEXT);
+    await endNow(B);
+    await A.locator('.receipt-table').waitFor();
+    await B.locator('.receipt-table').waitFor();
+    const bEnd = B.__rec.recv.length;
+    const c0 = await srv.counts();
+    const held = loseFirstJoined(A, 'create', { drop: false });
+    await press(A, A.getByRole('button', { name: '새 판 열기' }));
+    await mustPoll(() => held.lost, 5000, '새 판 joined(서버 커밋)');
+    const createKey = seatReqs(A, 'create').find((f) => f.reqId === held.lost.reqId)?.requestKey;
+    // 응답 전에 탭을 닫는다(pagehide → 보류 기록에 '기다리지 않음' 표시)
+    await A.close();
+    const newRoomId = held.lost.roomId;
+    const newCode = (await srv.room(roomId)).room?.rematch_code;
+    const A2 = await s.page(ctxA, 'A2-reopen');
+    await A2.goto(`${srv.base}/#/room/${roomId}`);
+    await A2.locator('.receipt-table').waitFor();
+    await A2.evaluate(boxSpy);
+    // [들어가기]가 보일 때까지(수정 전 빌드는 '누가 열었는지 모름' 상자에 곧바로 [들어가기])
+    const box = await mustPoll(async () => {
+      const t = norm(await A2.locator('.rematch').innerText());
+      return t.includes(newCode) && (await A2.locator('.rematch').getByRole('button', { name: '들어가기' }).count()) === 1 ? t : null;
+    }, 15_000, '다시 연 탭의 새 판 상자 [들어가기]');
+    const hist = await boxHist(A2);
+    const btns = await boxBtns(A2);
+    const a2St = await endedStatus(A2);
+    const rec2 = seatReqs(A2, 'recover');
+    s.ok(
+      box.startsWith(`새 판을 열었어요: 코드 ${newCode}`) &&
+        !hist.some((t) => t.includes('상대가 새 판을 열었어요') || t.includes('누가 열었는지')) &&
+        hist.every((t, i) => !t.includes('확인하고 있어요') || btns[i] === '') &&
+        rec2.length >= 1 &&
+        rec2.every((f) => f.requestKey === createKey) &&
+        a2St.includes(`새 판을 열었어요(코드 ${newCode})`),
+      `(c) 새 판 응답을 잃고 탭을 닫은 뒤 옛 방을 다시 열면 상자 ${hist.length}단계 [${hist.map((t) => t.slice(0, 14)).join(' → ')}] → recover ${rec2.length}번(같은 요청 키) → "${box.slice(0, 40)}", 상태 줄 "${a2St}"`,
+      JSON.stringify({ hist, btns, a2St }),
+    );
+    await press(A2, A2.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await A2.locator('.big-code').waitFor({ timeout: 8000 });
+    const a2Room = roomIdOf(A2);
+    const a2Seat = await seatIn(A2, a2Room);
+    const stN = await srv.room(newRoomId);
+    s.ok(
+      a2Room === newRoomId && a2Seat?.seatId === 'A' && (await seatKeyIs(A2, newRoomId, createKey)) && sameJson(stN.seatIds, ['A']) && seatReqs(A2, 'join').length === 0,
+      `(c) [들어가기] → 내가 연 새 판(코드 ${newCode})의 A 좌석(좌석 키 = 새 판 요청 키), join 프레임 0, 서버 새 판 좌석 ${(stN.seatIds ?? []).join('·')}(B 비어 있음)`,
+      JSON.stringify({ a2Seat, seatIds: stN.seatIds }),
+    );
+    const bBox = norm(await B.locator('.rematch').innerText());
+    await press(B, B.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    const bIn = await pollUntil(async () => (await B.locator('.big-code').count()) > 0, 8000);
+    const stN2 = await srv.room(newRoomId);
+    const c1 = await srv.counts();
+    s.ok(
+      bBox.startsWith(`상대가 새 판을 열었어요: 코드 ${newCode}`) &&
+        !!bIn &&
+        roomIdOf(B) === newRoomId &&
+        (await seatIn(B, newRoomId))?.seatId === 'B' &&
+        sameJson(stN2.seatIds, ['A', 'B']) &&
+        errorsOf(B, 'ROOM_FULL').length === 0 &&
+        c1.rooms - c0.rooms === 1,
+      `(c) 실제 상대 B: "상대가 새 판을 열었어요" → [들어가기] → B 좌석(ROOM_FULL 0), 새 판 좌석 ${(stN2.seatIds ?? []).join('·')}, 새 판 방 +${c1.rooms - c0.rooms}`,
+      JSON.stringify({ bBox, seatIds: stN2.seatIds, roomFull: errorsOf(B, 'ROOM_FULL').length }),
+    );
+    // 삭제된 원문 재전송 없음: 종료 뒤 다시 연 탭과 B가 받은 모든 프레임(복구 응답 포함)에 대화 원문이 없다
+    const leaked = [...A2.__rec.recv, ...B.__rec.recv.slice(bEnd)].filter((j) => JSON.stringify(j).includes(CHAT_TEXT.slice(0, 5))).length;
+    s.ok(leaked === 0, `(c) 종료 뒤 복구 응답·뷰 ${A2.__rec.recv.length + B.__rec.recv.length - bEnd}개 프레임에 종료 전 원문("${CHAT_TEXT}") 0개`);
+  });
+
+  // (c2) 내가 연 새 판의 응답을 잃고 탭을 닫은 뒤, 같은 기기에서 그 코드로 일반 입장(상대가 보낸 초대 링크)
+  //      → 입장 전에 이 기기 보류 기록을 recover로 확인 → 내 A 좌석으로 복귀(join 없음). 수정 전: 일반 입장으로 B 좌석 차지
+  await part(s, '(c2)', async () => {
+    const ctxC = await s.context('pixel7');
+    const ctxD = await s.context('desktop');
+    const C = await s.page(ctxC, 'C');
+    const D = await s.page(ctxD, 'D');
+    const R = await setupRoom(s, srv, C, D, { label: '(c2) 방' });
+    await endNow(D);
+    await C.locator('.receipt-table').waitFor();
+    await D.locator('.receipt-table').waitFor();
+    const held = loseFirstJoined(C, 'create', { drop: false });
+    await press(C, C.getByRole('button', { name: '새 판 열기' }));
+    await mustPoll(() => held.lost, 5000, '새 판 joined(서버 커밋)');
+    await C.close();
+    const newRoomId = held.lost.roomId;
+    const newCode = (await srv.room(R.roomId)).room?.rematch_code;
+    const C2 = await s.page(ctxC, 'C2-link');
+    await C2.goto(`${srv.base}/#/join/${newCode}`);
+    await C2.locator('.big-code').waitFor({ timeout: 10_000 });
+    const c2Room = roomIdOf(C2);
+    const st = await srv.room(newRoomId);
+    s.ok(
+      c2Room === newRoomId && (await seatIn(C2, newRoomId))?.seatId === 'A' && sameJson(st.seatIds, ['A']) && seatReqs(C2, 'join').length === 0 && seatReqs(C2, 'recover').length >= 1,
+      `(c2) 새 판 응답을 잃고 탭을 닫은 기기에서 그 코드(${newCode})의 초대 링크를 열면 입장 전에 recover ${seatReqs(C2, 'recover').length}번 → 내 A 좌석으로 복귀(join 프레임 ${seatReqs(C2, 'join').length}), 새 판 좌석 ${(st.seatIds ?? []).join('·')}`,
+      JSON.stringify({ seat: await seatIn(C2, c2Room), seatIds: st.seatIds }),
+    );
+    await press(D, D.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    const dIn = await pollUntil(async () => (await D.locator('.big-code').count()) > 0, 8000);
+    const st2 = await srv.room(newRoomId);
+    s.ok(
+      !!dIn && (await seatIn(D, newRoomId))?.seatId === 'B' && sameJson(st2.seatIds, ['A', 'B']) && errorsOf(D, 'ROOM_FULL').length === 0,
+      `(c2) 실제 상대 D가 [들어가기]로 B 좌석(새 판 좌석 ${(st2.seatIds ?? []).join('·')}, ROOM_FULL ${errorsOf(D, 'ROOM_FULL').length})`,
+    );
+  });
+
+  // (d) 응답 전 새로 고침(서버는 커밋) → 홈이 recover로 확인해 '이 기기에서 들어갔던 방'에 더함(자동 이동 없음) → 돌아가기 = 같은 A 좌석
+  await part(s, '(d)', async () => {
+    const ctxE = await s.context('desktop');
+    const E = await s.page(ctxE, 'E-reload');
+    await E.goto(`${srv.base}/#/`);
+    const c0 = await srv.counts();
+    const held = loseFirstJoined(E, 'create', { drop: false });
+    await press(E, homeCreateBtn(E));
+    await mustPoll(() => held.lost, 5000, 'joined(서버 커밋)');
+    clearTap(E);
+    const key = seatReqs(E, 'create')[0]?.requestKey;
+    await E.reload();
+    await homeCreateBtn(E).waitFor();
+    const found = await pollUntil(async () => {
+      const t = await homeStatus(E);
+      return t.includes('이미 앉아 있던 방') ? t : null;
+    }, 8000);
+    const st = await srv.room(held.lost.roomId);
+    const list = norm(await E.locator('.resume-list').innerText().catch(() => ''));
+    const recs = seatReqs(E, 'recover');
+    const rj = recs.length ? joinedOf(E, recs[0].reqId) : [];
+    const c1 = await srv.counts();
+    s.ok(
+      !!found &&
+        list.includes(`코드 ${st.code}`) &&
+        E.url().endsWith('#/') &&
+        recs.length === 1 &&
+        recs[0].requestKey === key &&
+        recs[0].abandon === true &&
+        rj[0]?.result.recovered === true &&
+        seatReqs(E, 'create').length === 1 &&
+        c1.rooms - c0.rooms === 1 &&
+        sameJson(st.seatIds, ['A']) &&
+        (await reqRecs(E)).length === 0,
+      `(d) 방 만들기 응답 전에 새로 고침 → 홈이 recover(abandon) 1번으로 이미 만든 방을 찾아 상태 줄 "${found ?? '-'}" + 목록 "코드 ${st.code} · 돌아가기"(자동 이동 없음), create 다시 보내지 않음, 방 +${c1.rooms - c0.rooms}`,
+    );
+    await press(E, E.locator('.resume-list a').first());
+    await E.locator('.big-code').waitFor({ timeout: 8000 });
+    s.ok(roomIdOf(E) === held.lost.roomId && (await seatIn(E, held.lost.roomId))?.seatId === 'A', '(d) 목록 [돌아가기] → 같은 방 A 좌석 로비');
+  });
+
+  // (d2) 응답 전 새로 고침(서버 처리 전: 요청이 옛 연결에 붙잡혀 있음) → 홈 recover(abandon) → 서버에 없음 → 묘비, 기록 삭제
+  //      → 늦게 닿은 원래 create는 REQUEST_EXPIRED(포기한 방 만들기가 몰래 실행되지 않음)
+  await part(s, '(d2)', async () => {
+    const ctxF = await s.context('desktop');
+    const F = await s.page(ctxF, 'F-reload-early');
+    await F.goto(`${srv.base}/#/`);
+    const c0 = await srv.counts();
+    const held = holdFirst(F, 'create');
+    await press(F, homeCreateBtn(F));
+    await mustPoll(() => held.raw, 5000, 'create 붙잡음');
+    F.__rec.control.onClientMessage = null;
+    await F.reload();
+    await homeCreateBtn(F).waitFor();
+    await mustPoll(async () => (await reqRecs(F)).length === 0 && seatReqs(F, 'recover').length === 1, 8000, '보류 기록 확인·정리');
+    await sleep(200);
+    const c1 = await srv.counts();
+    // 새로 고침으로 그 페이지의 옛 연결은 사라졌다: 붙잡아 둔 원래 create 프레임을 그대로 새 연결(Node WebSocket)로 늦게 보낸다
+    const late = await wsClient(`ws://127.0.0.1:${srv.port}/ws`);
+    late.ws.send(held.raw);
+    const lateErr = await mustPoll(() => late.inbox.find((j) => j && j.reqId === held.reqId), 5000, '늦은 create 응답');
+    late.ws.close();
+    await sleep(300);
+    const c2 = await srv.counts();
+    const rec = seatReqs(F, 'recover')[0];
+    s.ok(
+      rec?.abandon === true &&
+        rec.requestKey === JSON.parse(held.raw).requestKey &&
+        errorsOf(F, 'REQUEST_NOT_FOUND').length === 1 &&
+        lateErr.t === 'error' &&
+        lateErr.code === 'REQUEST_EXPIRED' &&
+        !!c1.requests &&
+        c1.requests.abandoned - c0.requests.abandoned === 1 &&
+        c2.rooms === c0.rooms &&
+        c2.seats === c0.seats &&
+        (await seatsOf(F)).length === 0 &&
+        !(await homeStatus(F)).includes('이미 앉아 있던 방'),
+      `(d2) 서버 처리 전 새로 고침 → recover(abandon) → REQUEST_NOT_FOUND(묘비 +${c1.requests ? c1.requests.abandoned - c0.requests.abandoned : '-'}) → 늦게 닿은 원래 create(같은 프레임)는 ${lateErr.t === 'error' ? lateErr.code : lateErr.t}, 방 ${c2.rooms - c0.rooms}·좌석 ${c2.seats - c0.seats}(실행 안 됨)`,
+    );
+  });
+
+  // (e) 같은 브라우저 두 탭이 동시에 [새 판 열기] → 새 판 방 하나·좌석 하나, 두 탭 모두 같은 A 좌석. 상대는 B
+  await part(s, '(e)', async () => {
+    const ctxF = await s.context('desktop');
+    const ctxG = await s.context('desktop');
+    const F1 = await s.page(ctxF, 'F1');
+    const G = await s.page(ctxG, 'G');
+    const R = await setupRoom(s, srv, F1, G, { label: '(e) 방' });
+    const F2 = await s.page(ctxF, 'F2-tab');
+    await F2.goto(`${srv.base}/#/room/${R.roomId}`);
+    await F2.locator('.chat-layout').waitFor();
+    await endNow(G);
+    await F1.locator('.receipt-table').waitFor();
+    await F2.locator('.receipt-table').waitFor();
+    await G.locator('.receipt-table').waitFor();
+    const c0 = await srv.counts();
+    const nF1 = seatReqs(F1, 'create').length;
+    const nF2 = seatReqs(F2, 'create').length;
+    await Promise.all([F1.evaluate(() => document.querySelector('.rematch-open').click()), F2.evaluate(() => document.querySelector('.rematch-open').click())]);
+    await F1.locator('.big-code').waitFor({ timeout: 10_000 });
+    await F2.locator('.big-code').waitFor({ timeout: 10_000 });
+    const r1 = roomIdOf(F1);
+    const r2 = roomIdOf(F2);
+    const st = await srv.room(r1);
+    const c1 = await srv.counts();
+    const cr = [...seatReqs(F1, 'create').slice(nF1), ...seatReqs(F2, 'create').slice(nF2)];
+    const shared = sameKeys(cr);
+    const exists = errorsOf(F1, 'REMATCH_EXISTS').length + errorsOf(F2, 'REMATCH_EXISTS').length;
+    const recov = [...cr.flatMap((f) => [...joinedOf(F1, f.reqId), ...joinedOf(F2, f.reqId)])].filter((j) => j.result.recovered === true).length;
+    s.note(`(e) 두 탭의 새 판 요청 키: ${shared ? `같은 키(기기 공유) → 서버 실행 1·복구 ${recov}` : `다른 키 → 진 탭 REMATCH_EXISTS ${exists}번 뒤 남은 키 recover`}`);
+    s.ok(
+      !!r1 && r1 === r2 && (await seatIn(F1, r1))?.seatId === 'A' && sameJson(st.seatIds, ['A']) && c1.rooms - c0.rooms === 1 && c1.seats - c0.seats === 1 && cr.length === 2 && (shared ? recov === 1 : exists === 1) && (await reqRecs(F1)).length === 0,
+      `(e) 같은 브라우저 두 탭 동시 [새 판 열기] → 두 탭 모두 같은 새 판(코드 ${st.code})의 A 좌석, 서버 새 판 방 +${c1.rooms - c0.rooms}·좌석 +${c1.seats - c0.seats}, 보류 기록 0`,
+      JSON.stringify({ r1: !!r1, same: r1 === r2, shared, exists, recov, creates: cr.length, seatIds: st.seatIds, seatF1: await seatIn(F1, r1), dRooms: c1.rooms - c0.rooms, dSeats: c1.seats - c0.seats, recs: await reqRecs(F1) }),
+    );
+    await press(G, G.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await G.locator('.big-code').waitFor({ timeout: 8000 });
+    const st2 = await srv.room(r1);
+    s.ok(roomIdOf(G) === r1 && sameJson(st2.seatIds, ['A', 'B']) && (await seatIn(G, r1))?.seatId === 'B', `(e) 상대 G [들어가기] → B 좌석(새 판 좌석 ${(st2.seatIds ?? []).join('·')})`);
+  });
+
+  // (e2) 같은 브라우저 두 탭이 같은 초대 코드로 거의 동시에 들어감(R7 '같은 기기 두 탭의 같은 코드 입장 → 한 좌석', 7단계 2차 독립 검증 R7-JOIN-TWO-TABS).
+  //      탭 사이 저장소 전파는 비동기라(Chromium은 렌더러마다 사본) 두 탭이 서로의 기록을 못 보고 키가 둘이 될 수 있다 → 진 탭은 ROOM_FULL.
+  //      수정 전(e9bf976 작업 트리): 그 탭이 '들어가지 못했어요'(같은 순간 해시 이동·같은 링크 동시 열기 6/6). 이 기기가 그 B 좌석을 가졌는데도.
+  //      수정 뒤: 기기 공유 기록을 탭 사이 잠금(Web Locks) 안에서 열어 키가 둘이 되는 일을 줄이고, 그래도 ROOM_FULL이면 실패 화면 전에
+  //      이 기기의 다른 탭 좌석·기록을 확인(recover 읽기만)해 같은 B 좌석으로 간다.
+  //      ① 실제 경합 4회(같은 순간 해시 이동 ×2, 같은 링크 동시 열기 ×2) ② 전파 지연을 정해 놓고(한 탭에서 다른 탭이 쓴 'wm:req:*'·'wm:seat:*'를
+  //      잠시 못 보게 함 = 늦게 전파된 사본) 두 경로: 이긴 탭이 아직 응답을 기다림 → 남은 기록 recover / 이긴 탭이 응답을 받아 좌석 저장 → 그 좌석
+  //      ③ 정말 다 찬 방(다른 기기)은 확인 뒤 그대로 '들어가지 못했어요'(recover 없음)
+  await part(s, '(e2)', async () => {
+    const ctxX = await s.context('desktop');
+    const ctxY = await s.context('pixel7');
+    const X = await s.page(ctxX, 'X-host');
+    const settled = (P) =>
+      pollUntil(async () => {
+        if ((await P.locator('.big-code').count()) > 0) return 'lobby';
+        const h1 = await P.locator('h1').first().innerText().catch(() => '');
+        return /못했어요/.test(h1) ? `fail:${h1}` : null;
+      }, 12_000, 100);
+    const atSameMoment = async (pages, hash) => {
+      const at = Date.now() + 400;
+      await Promise.all(pages.map((P) => P.evaluate(([t, hsh]) => setTimeout(() => (location.hash = hsh), Math.max(0, t - Date.now())), [at, hash])));
+      await sleep(450);
+    };
+    const keyCount = (frames) => new Set(frames.map((f) => f.requestKey)).size;
+
+    // ① 실제 경합
+    const trials = [];
+    for (let t = 0; t < 4; t++) {
+      const { code, roomId } = await createRoom(srv, X);
+      const c0 = await srv.counts();
+      const Y1 = await s.page(ctxY, `Y1-race${t}`);
+      const Y2 = await s.page(ctxY, `Y2-race${t}`);
+      const hashMove = t % 2 === 0;
+      if (hashMove) {
+        await Y1.goto(`${srv.base}/#/`);
+        await Y2.goto(`${srv.base}/#/`);
+        await homeCreateBtn(Y1).waitFor();
+        await homeCreateBtn(Y2).waitFor();
+        await atSameMoment([Y1, Y2], `#/join/${code}`);
+      } else {
+        await Promise.all([Y1.goto(`${srv.base}/#/join/${code}`), Y2.goto(`${srv.base}/#/join/${code}`)]);
+      }
+      const o1 = await settled(Y1);
+      const o2 = await settled(Y2);
+      const joins = [...seatReqs(Y1, 'join'), ...seatReqs(Y2, 'join')];
+      const st = await srv.room(roomId);
+      const c1 = await srv.counts();
+      trials.push({
+        t,
+        how: hashMove ? '해시' : '링크',
+        o1,
+        o2,
+        same: roomIdOf(Y1) === roomId && roomIdOf(Y2) === roomId,
+        seatB: (await seatIn(Y1, roomId))?.seatId === 'B',
+        seats: st.seatIds,
+        dSeats: c1.seats - c0.seats,
+        keys: keyCount(joins),
+        roomFull: errorsOf(Y1, 'ROOM_FULL').length + errorsOf(Y2, 'ROOM_FULL').length,
+        recovers: seatReqs(Y1, 'recover').length + seatReqs(Y2, 'recover').length,
+        recs: (await reqRecs(Y1))?.length,
+      });
+      await Y1.close();
+      await Y2.close();
+    }
+    const bad = trials.filter((x) => !(x.o1 === 'lobby' && x.o2 === 'lobby' && x.same && x.seatB && sameJson(x.seats, ['A', 'B']) && x.dSeats === 1 && x.recs === 0));
+    s.note(`(e2)① 실제 경합 ${trials.length}회: ${trials.map((x) => `#${x.t}(${x.how}) 키 ${x.keys}개·ROOM_FULL ${x.roomFull}·recover ${x.recovers}`).join(' / ')}`);
+    s.ok(
+      bad.length === 0,
+      `(e2)① 같은 브라우저 두 탭이 같은 코드로 동시에(같은 순간 해시 이동 ×2·같은 링크 동시 열기 ×2) → 매번 두 탭 모두 같은 방 B 좌석 로비('들어가지 못했어요' 0), 서버 좌석 A·B(+1), 보류 기록 0. 키가 둘이 된 시도 ${trials.filter((x) => x.keys > 1).length}회`,
+      JSON.stringify(bad),
+    );
+
+    // ② 전파 지연을 정해 놓은 두 경로. 그 탭에서만 다른 탭이 쓴 기록·좌석을 못 보게 한다(자기가 쓴 것은 보임). 깃발을 켜면 보인다(늦게 전파됨)
+    const staleInit = () => {
+      const own = new Set();
+      const S = Storage.prototype;
+      const key0 = S.key;
+      const get0 = S.getItem;
+      const set0 = S.setItem;
+      const hidden = (k) => typeof k === 'string' && !own.has(k) && ((k.startsWith('wm:req:') && !window.__wmShowReq) || (k.startsWith('wm:seat:') && !window.__wmShowSeat));
+      S.setItem = function (k, v) {
+        own.add(String(k));
+        return set0.call(this, k, v);
+      };
+      S.getItem = function (k) {
+        return hidden(String(k)) ? null : get0.call(this, k);
+      };
+      S.key = function (i) {
+        const k = key0.call(this, i);
+        return k !== null && hidden(k) ? null : k;
+      };
+    };
+    /** 상태 문장(role=status)과 제목에 나온 글을 window.__statusTexts에 한 번씩 남긴다(해시 이동 사이에도 같은 문서, 50개까지) */
+    const statusSpyInit = () => {
+      window.__statusTexts = [];
+      const grab = () => {
+        for (const el of document.querySelectorAll('main [role="status"], main h1')) {
+          const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t && !window.__statusTexts.includes(t.slice(0, 120)) && window.__statusTexts.length < 50) window.__statusTexts.push(t.slice(0, 120));
+        }
+      };
+      const start = () => new MutationObserver(grab).observe(document.body, { childList: true, subtree: true, characterData: true });
+      if (document.body) start();
+      else document.addEventListener('DOMContentLoaded', start);
+    };
+    const sameDevicePart = '이 기기의 다른 탭이 먼저 들어갔는지 확인하는 중';
+    let fullCode = null;
+    let fullRoom = null;
+    for (const path of ['기록', '좌석']) {
+      const { code, roomId } = await createRoom(srv, X);
+      const c0 = await srv.counts();
+      const Y1 = await s.page(ctxY, `Y1-${path}`);
+      const Y2 = await s.page(ctxY, `Y2-${path}-늦은전파`);
+      await Y2.addInitScript(staleInit);
+      await Y2.addInitScript(statusSpyInit);
+      const held = loseFirstJoined(Y1, 'join', { drop: false });
+      await Y1.goto(`${srv.base}/#/join/${code}`);
+      await mustPoll(() => held.lost, 5000, `(e2)② ${path}: 탭1 join 서버 커밋(joined 붙잡음)`);
+      const k1 = seatReqs(Y1, 'join')[0]?.requestKey;
+      const y1Recs = await reqRecs(Y1);
+      await Y2.goto(`${srv.base}/#/join/${code}`);
+      // 확인 기다림(최대 1.5초) 안에 늦은 전파를 흉내 내야 하므로 ROOM_FULL을 보자마자 깃발을 켠다(문장 확인은 나중에 기록으로)
+      await mustPoll(() => errorsOf(Y2, 'ROOM_FULL').length > 0, 5000, `(e2)② ${path}: 탭2 ROOM_FULL`);
+      if (path === '기록') {
+        // 탭1 기록이 늦게 전파됨: 탭1은 아직 응답을 기다린다 → 탭2는 그 키를 recover(읽기만)로 확인
+        await Y2.evaluate(() => {
+          window.__wmShowReq = true;
+        });
+        await Y2.locator('.big-code').waitFor({ timeout: 5000 });
+        held.deliver();
+      } else {
+        // 탭1이 응답을 받아 좌석을 저장함(그 좌석 저장이 storage 사건으로 전파). 기록은 계속 못 봄 → 좌석으로
+        await Y2.evaluate(() => {
+          window.__wmShowSeat = true;
+        });
+        held.deliver();
+        await Y2.locator('.big-code').waitFor({ timeout: 5000 });
+      }
+      clearTap(Y1);
+      await Y1.locator('.big-code').waitFor({ timeout: 5000 });
+      const j2 = seatReqs(Y2, 'join');
+      const rv = seatReqs(Y2, 'recover');
+      const texts = await Y2.evaluate(() => window.__statusTexts ?? []);
+      const checking = texts.find((t) => t.includes(sameDevicePart)) ?? '';
+      const st = await srv.room(roomId);
+      const c1 = await srv.counts();
+      s.ok(
+        typeof k1 === 'string' &&
+          y1Recs?.length === 1 &&
+          j2.length === 1 &&
+          j2[0].requestKey !== k1 &&
+          errorsOf(Y2, 'ROOM_FULL').length === 1 &&
+          !!checking &&
+          !texts.some((t) => t.includes('못했어요')) &&
+          (path === '기록' ? rv.length === 1 && rv[0].requestKey === k1 && rv[0].abandon !== true && joinedOf(Y2, rv[0].reqId)[0]?.result.recovered === true : rv.length === 0) &&
+          roomIdOf(Y2) === roomId &&
+          roomIdOf(Y1) === roomId &&
+          (await seatIn(Y2, roomId))?.seatId === 'B' &&
+          (await seatKeyIs(Y2, roomId, k1)) &&
+          sameJson(st.seatIds, ['A', 'B']) &&
+          c1.seats - c0.seats === 1 &&
+          c1.rooms === c0.rooms &&
+          (await reqRecs(Y1))?.length === 0,
+        `(e2)② ${path === '기록' ? '탭1이 아직 응답을 기다림(기록이 늦게 보임)' : '탭1이 응답을 받아 좌석 저장(좌석이 늦게 보임)'}: 탭2는 다른 키로 join → ROOM_FULL → "${norm(checking).slice(0, 40)}…" → ${path === '기록' ? '탭1 키로 recover(abandon 없음, 실행 없음) → recovered' : 'recover 없이 저장된 좌석으로'} → 두 탭 모두 같은 B 좌석(같은 재접속 키). 서버 좌석 ${(st.seatIds ?? []).join('·')}(+${c1.seats - c0.seats}), 방 그대로, 보류 기록 0`,
+        JSON.stringify({ k1: typeof k1, y1Recs: y1Recs?.length, j2: j2.length, differ: j2[0]?.requestKey !== k1, recovers: rv.map((f) => ({ same: f.requestKey === k1, abandon: f.abandon === true })), seatIds: st.seatIds, dSeats: c1.seats - c0.seats }),
+      );
+      fullCode = code;
+      fullRoom = roomId;
+      await Y1.close();
+      await Y2.close();
+    }
+
+    // ③ 정말 다 찬 방: 다른 기기는 이 기기 기록·좌석이 없으므로 확인(최대 1.5초) 뒤 그대로 실패 화면
+    const ctxZ = await s.context('desktop');
+    const Z = await s.page(ctxZ, 'Z-third');
+    const c0 = await srv.counts();
+    const t0 = Date.now();
+    await Z.goto(`${srv.base}/#/join/${fullCode}`);
+    await Z.getByRole('heading', { name: '들어가지 못했어요' }).waitFor({ timeout: 6000 });
+    const ms = Date.now() - t0;
+    const body = norm(await Z.locator('main').innerText());
+    const c1 = await srv.counts();
+    s.ok(
+      errorsOf(Z, 'ROOM_FULL').length === 1 && seatReqs(Z, 'recover').length === 0 && body.includes('두 사람이 이미 들어온 방') && ms < 5000 && c1.seats === c0.seats && sameJson((await srv.room(fullRoom)).seatIds, ['A', 'B']) && (await seatsOf(Z))?.length === 0,
+      `(e2)③ 다른 기기가 다 찬 방 코드로 → ROOM_FULL → 이 기기에 그 코드 좌석·기록이 없어 ${(ms / 1000).toFixed(1)}초 만에 "들어가지 못했어요"(recover 0, 좌석 그대로)`,
+    );
+  });
+
+  // (f) 두 참가자 동시 [새 판 열기](두 create를 붙잡았다가 같은 순간 서버로) → 새 판 방 하나, 이긴 쪽 A·진 쪽 B. 진 쪽 상자는 깜박임 없이 '상대가 새 판을 열었어요'.
+  //     두 연결의 프레임 도착 순서는 정하지 않는다(이긴 쪽 = 새 판 로비가 된 쪽). 옛 방 뷰(새 판 코드가 담김)는 각자 create 응답을 받은 뒤 0.6초
+  //     늦게 준다: 진 쪽이 REMATCH_EXISTS를 코드 없는 뷰에서 받는 경우(서버 뷰 발행이 거절 응답보다 늦음)를 늘 만든다 — 그 사이 [새 판 열기]는 눌리지 않아야 한다
+  await part(s, '(f)', async () => {
+    const ctxH = await s.context('desktop');
+    const ctxI = await s.context('pixel7');
+    const Hh = await s.page(ctxH, 'H');
+    const I = await s.page(ctxI, 'I');
+    const R = await setupRoom(s, srv, Hh, I, { label: '(f) 방' });
+    await endNow(Hh);
+    await Hh.locator('.receipt-table').waitFor();
+    await I.locator('.receipt-table').waitFor();
+    await Hh.evaluate(boxSpy);
+    await I.evaluate(boxSpy);
+    const c0 = await srv.counts();
+    const hHeld = holdFirst(Hh, 'create');
+    const iHeld = holdFirst(I, 'create');
+    await Promise.all([press(Hh, Hh.getByRole('button', { name: '새 판 열기' })), press(I, I.getByRole('button', { name: '새 판 열기' }))]);
+    await mustPoll(() => hHeld.raw && iHeld.raw, 5000, '두 create 붙잡음');
+    Hh.__rec.control.onClientMessage = null;
+    I.__rec.control.onClientMessage = null;
+    const viewHold = (P, reqId) => {
+      const st = { replied: false, views: [] };
+      P.__rec.control.onServerMessage = (j, raw, conn) => {
+        if (j && j.t === 'view' && j.roomId === R.roomId && !st.replied) {
+          st.views.push(raw);
+          return 'handled';
+        }
+        if (j && (j.t === 'joined' || j.t === 'error') && j.reqId === reqId && !st.replied) {
+          st.replied = true;
+          setTimeout(() => {
+            for (const v of st.views) {
+              try {
+                conn.ws.send(v);
+              } catch {
+                // 닫힘
+              }
+            }
+            st.views = [];
+          }, 600);
+        }
+        return undefined;
+      };
+    };
+    viewHold(Hh, hHeld.reqId);
+    viewHold(I, iHeld.reqId);
+    hHeld.release();
+    iHeld.release();
+    // 진 쪽이 거절을 처리한 직후(뷰는 아직 안 옴): [새 판 열기]가 눌리지 않는 상태인가(클라이언트 existsUntil)
+    const early = await mustPoll(async () => {
+      for (const P of [Hh, I]) {
+        if (errorsOf(P, 'REMATCH_EXISTS').length === 0) continue;
+        await sleep(250);
+        return { name: P.__name, busy: await P.locator('.rematch-open').getAttribute('aria-disabled').catch(() => null), box: norm(await P.locator('.rematch').innerText()) };
+      }
+      return null;
+    }, 8000, '진 쪽 REMATCH_EXISTS');
+    const winner = await mustPoll(async () => ((await Hh.locator('.big-code').count()) > 0 ? Hh : (await I.locator('.big-code').count()) > 0 ? I : null), 8000, '이긴 쪽 새 판 로비');
+    const loser = winner === Hh ? I : Hh;
+    const newCode = (await winner.locator('.big-code').innerText()).trim();
+    const newId = roomIdOf(winner);
+    await mustPoll(async () => norm(await loser.locator('.rematch').innerText()).startsWith(`상대가 새 판을 열었어요: 코드 ${newCode}`), 6000, '진 쪽 상자');
+    await sleep(300);
+    const lHist = await boxHist(loser);
+    const lSt = await endedStatus(loser);
+    const c1 = await srv.counts();
+    s.ok(
+      early.name === loser.__name && early.busy === 'true' && early.box.startsWith('새 판 열기'),
+      `(f) 진 쪽(${early.name})이 REMATCH_EXISTS를 받았는데 새 판 코드가 담긴 뷰는 아직(0.6초 늦춤): [새 판 열기] aria-disabled=${early.busy}(다시 눌러도 같은 거절이 되는 단추를 막음), 상자 "${early.box.slice(0, 12)}…"`,
+    );
+    s.ok(
+      errorsOf(loser, 'REMATCH_EXISTS').length === 1 &&
+        errorsOf(winner, 'REMATCH_EXISTS').length === 0 &&
+        c1.rooms - c0.rooms === 1 &&
+        (await seatIn(winner, newId))?.seatId === 'A' &&
+        lHist.length === 2 &&
+        lHist[0].startsWith('새 판 열기') &&
+        lHist[1].startsWith(`상대가 새 판을 열었어요: 코드 ${newCode}`) &&
+        lSt.includes(newCode) &&
+        !lSt.includes('열리지 않았어요') &&
+        (await reqRecs(loser)).length === 0 &&
+        (await srv.room(R.roomId)).room?.rematch_code === newCode,
+      `(f) 두 참가자 동시 새 판 → 서버 새 판 방 +${c1.rooms - c0.rooms}(${winner.__name}가 A), 진 쪽(${loser.__name}) REMATCH_EXISTS → 상자 ${lHist.length}단계 [${lHist.map((t) => t.slice(0, 12)).join(' → ')}](확인 중·다시 열기 깜박임 없음), 상태 줄 "${lSt}", 보류 기록 0`,
+      JSON.stringify({ lHist, lSt }),
+    );
+    await press(loser, loser.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await loser.locator('.big-code').waitFor({ timeout: 8000 });
+    const st = await srv.room(newId);
+    s.ok(roomIdOf(loser) === newId && (await seatIn(loser, newId))?.seatId === 'B' && sameJson(st.seatIds, ['A', 'B']), `(f) 진 쪽(${loser.__name}) [들어가기] → 같은 새 판 B 좌석(좌석 ${(st.seatIds ?? []).join('·')})`);
+  });
+
+  // (g1) 의도한 떠남(응답 전에 다른 화면으로) — 요청이 아직 서버에 닿지 않음: 다음 홈 확인이 recover(abandon)로 묘비를 남겨
+  //      늦게 닿은 원래 create는 실행되지 않는다(REQUEST_EXPIRED). 응답 유실 복구(자동 재전송)와 달리 떠난 뒤에는 다시 보내지 않는다
+  await part(s, '(g1)', async () => {
+    const ctxJ = await s.context('desktop');
+    const J = await s.page(ctxJ, 'J-leave');
+    await J.goto(`${srv.base}/#/`);
+    const c0 = await srv.counts();
+    const held = holdFirst(J, 'create', true);
+    await press(J, homeCreateBtn(J));
+    await mustPoll(() => held.raw, 5000, 'create 붙잡음');
+    await J.getByRole('link', { name: '60초 혼자 연습' }).click();
+    await J.locator('#practice-input').waitFor();
+    await sleep(300);
+    const recsLeave = await reqRecs(J);
+    const nCreate = seatReqs(J, 'create').length;
+    await J.evaluate(() => {
+      location.hash = '#/';
+    });
+    await homeCreateBtn(J).waitFor();
+    await mustPoll(async () => (await reqRecs(J)).length === 0, 8000, '홈 확인으로 기록 정리');
+    const c1 = await srv.counts();
+    J.__rec.control.onClientMessage = null;
+    held.release();
+    await mustPoll(() => errorsOf(J, 'REQUEST_EXPIRED').length > 0, 5000, '늦은 create 응답');
+    await sleep(500);
+    const c2 = await srv.counts();
+    s.ok(
+      recsLeave?.length === 1 &&
+        recsLeave[0].released &&
+        nCreate === 1 &&
+        seatReqs(J, 'create').length === 1 &&
+        seatReqs(J, 'recover')[0]?.abandon === true &&
+        !!c1.requests &&
+        c1.requests.abandoned - c0.requests.abandoned === 1 &&
+        c2.rooms === c0.rooms &&
+        (await seatsOf(J)).length === 0 &&
+        J.url().endsWith('#/'),
+      `(g1) 응답 전 [60초 혼자 연습]으로 떠남 → 다시 보내지 않음(create ${seatReqs(J, 'create').length}번), 기록은 '기다리지 않음'으로 남김 → 홈 확인 recover(abandon) → 묘비 +${c1.requests ? c1.requests.abandoned - c0.requests.abandoned : '-'} → 늦게 닿은 원래 create REQUEST_EXPIRED, 방 ${c2.rooms - c0.rooms}(몰래 실행 없음), 좌석 저장 0`,
+    );
+  });
+
+  // (g2) 의도한 떠남 — 이미 실행됨(서버 커밋, 응답이 떠난 뒤 도착): 화면은 그 방으로 가지 않고 좌석만 저장 → 홈 '이 기기에서 들어갔던 방'에 보임
+  await part(s, '(g2)', async () => {
+    const ctxK = await s.context('pixel7');
+    const K = await s.page(ctxK, 'K-leave-late');
+    await K.goto(`${srv.base}/#/`);
+    const c0 = await srv.counts();
+    const held = loseFirstJoined(K, 'create', { drop: false });
+    await press(K, homeCreateBtn(K));
+    await mustPoll(() => held.lost, 5000, 'joined(서버 커밋) 붙잡음');
+    await press(K, K.getByRole('link', { name: '60초 혼자 연습' }));
+    await K.locator('#practice-input').waitFor();
+    clearTap(K);
+    held.deliver();
+    await mustPoll(async () => (await seatsOf(K)).length === 1, 5000, '늦은 joined로 좌석 저장');
+    await sleep(500);
+    const onPractice = K.url().endsWith('#/practice');
+    const st = await srv.room(held.lost.roomId);
+    await K.evaluate(() => {
+      location.hash = '#/';
+    });
+    await homeCreateBtn(K).waitFor();
+    const list = norm(await K.locator('.resume-list').innerText().catch(() => ''));
+    const c1 = await srv.counts();
+    s.ok(
+      onPractice && (await seatIn(K, held.lost.roomId))?.seatId === 'A' && (await reqRecs(K)).length === 0 && list.includes(`코드 ${st.code}`) && c1.rooms - c0.rooms === 1 && seatReqs(K, 'create').length === 1,
+      `(g2) 응답 전에 떠났는데 서버가 이미 만든 방: 늦은 응답으로 화면은 #/practice 그대로(자동 이동 없음), 좌석만 저장·기록 지움 → 홈 목록 "코드 ${st.code} · 돌아가기", 방 +${c1.rooms - c0.rooms}, 다시 보내지 않음`,
+    );
+  });
+
+  await keysNotInLog(s, [srv]);
+  await consoleCheck(s);
+}
+
+// ===========================================================================
+// E18 좌석 복구(7단계): 저장소를 못 쓰는 브라우저 · 서버 재시작 · 결과 미확인(15초) 뒤 확인
+// ===========================================================================
+
+async function E18({ s, srv, H }) {
+  s.note('데스크톱·Pixel 7 Chromium. (h) addInitScript로 window.localStorage 접근이 SecurityError를 던지게 함(사생활 보호 모드 흉내). (i) 하니스 파일 DB 서버를 같은 포트·같은 DB로 닫았다 다시 띄움. (j) context.clock으로 15초 진행');
+
+  // (h) 저장소를 못 쓰는 브라우저: 안내 문구, 같은 탭 재연결 복구는 된다. 새로 고치면 좌석 정보가 없다(안내대로)
+  await part(s, '(h)', async () => {
+    const ctxL = await s.context('pixel7');
+    await ctxL.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('저장소 막힘(e2e)', 'SecurityError');
+        },
+      });
+    });
+    const L = await s.page(ctxL, 'L-nostorage');
+    await L.goto(`${srv.base}/#/`);
+    const blocked = await L.evaluate(() => {
+      try {
+        window.localStorage.getItem('x');
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    const note = norm(await L.locator('.storage-note').innerText().catch(() => ''));
+    const c0 = await srv.counts();
+    const lost = loseFirstJoined(L, 'create', { refuseMs: 1200 });
+    await press(L, homeCreateBtn(L));
+    await L.locator('.big-code').waitFor({ timeout: 10_000 });
+    clearTap(L);
+    const roomL = roomIdOf(L);
+    const creates = seatReqs(L, 'create');
+    const joined = lost.lost ? joinedOf(L, lost.lost.reqId) : [];
+    const c1 = await srv.counts();
+    s.ok(
+      blocked && note.startsWith(NO_STORAGE_PART) && creates.length === 2 && sameKeys(creates) && joined[1]?.result.recovered === true && roomL === lost.lost?.roomId && c1.rooms - c0.rooms === 1 && c1.seats - c0.seats === 1,
+      `(h) localStorage 막힘 → 홈 안내 "${note.slice(0, 60)}…", 방 만들기 joined 유실 → 같은 탭에서 다시 연결되어 같은 요청 키로 다시 보냄 → recovered(같은 방), 서버 방 +${c1.rooms - c0.rooms}`,
+    );
+    await L.reload();
+    await L.getByRole('heading', { name: '이 기기에는 이 방의 좌석 정보가 없어요' }).waitFor({ timeout: 6000 });
+    s.ok(true, '(h) 새로 고치면 좌석 정보가 없다는 화면(미리 안내한 복구 범위와 같음)');
+  });
+
+  // (i) 서버 재시작(파일 DB): 방 만들기 joined 유실 → 서버가 닫혔다 같은 DB로 다시 뜸 → 같은 요청 키로 다시 보내 recovered.
+  //     입장 joined 유실 + 탭 닫기 → 서버 재시작 → 같은 기기 홈이 recover로 B 좌석을 찾음
+  const srvF = await H.newServer({ file: true });
+  await part(s, '(i)', async () => {
+    const ctxM = await s.context('desktop');
+    const ctxN = await s.context('pixel7');
+    const M = await s.page(ctxM, 'M-restart');
+    await M.goto(`${srvF.base}/#/`);
+    const c0 = await srvF.counts();
+    const lost = loseFirstJoined(M, 'create', { refuseMs: null });
+    await press(M, homeCreateBtn(M));
+    await mustPoll(() => lost.lost, 5000, 'joined(서버 커밋)');
+    await srvF.restart();
+    M.__rec.control.refuse = false;
+    await M.locator('.big-code').waitFor({ timeout: 12_000 });
+    clearTap(M);
+    const codeM = (await M.locator('.big-code').innerText()).trim();
+    const roomM = roomIdOf(M);
+    const creates = seatReqs(M, 'create');
+    const joined = joinedOf(M, lost.lost.reqId);
+    const c1 = await srvF.counts();
+    s.ok(
+      creates.length === 2 && sameKeys(creates) && joined.length === 2 && joined[1].result.recovered === true && roomM === lost.lost.roomId && c1.rooms - c0.rooms === 1 && c1.seats - c0.seats === 1 && c1.requests?.done === 1,
+      `(i) 방 만들기 응답 유실 뒤 서버 재시작(같은 파일 DB) → 같은 요청 키로 다시 보냄 → recovered(같은 방 ${codeM}), DB 방 ${c1.rooms}·좌석 ${c1.seats}·요청 기록 done ${c1.requests?.done ?? '-'}`,
+    );
+    const N = await s.page(ctxN, 'N-restart');
+    const heldN = loseFirstJoined(N, 'join', { drop: false });
+    await N.goto(`${srvF.base}/#/join/${codeM}`);
+    await mustPoll(() => heldN.lost, 5000, '입장 joined(서버 커밋)');
+    await N.close();
+    await srvF.restart();
+    const N2 = await s.page(ctxN, 'N2-reopen');
+    await N2.goto(`${srvF.base}/#/`);
+    const found = await pollUntil(async () => (await homeStatus(N2)).includes('이미 앉아 있던 방'), 10_000);
+    const list = norm(await N2.locator('.resume-list').innerText().catch(() => ''));
+    await press(N2, N2.locator('.resume-list a').first());
+    await N2.locator('.big-code').waitFor({ timeout: 8000 });
+    await M.locator('.seat-row').nth(1).getByText('● 들어옴').waitFor({ timeout: 10_000 });
+    const st = await srvF.room(roomM);
+    const c2 = await srvF.counts();
+    s.ok(
+      !!found && list.includes(`코드 ${codeM}`) && roomIdOf(N2) === roomM && (await seatIn(N2, roomM))?.seatId === 'B' && sameJson(st.seatIds, ['A', 'B']) && c2.rooms === c1.rooms && seatReqs(N2, 'join').length === 0,
+      `(i) 입장 응답 유실 + 탭 닫기 → 서버 재시작 → 같은 기기 홈이 recover로 B 좌석을 찾아 목록에 "코드 ${codeM}" → [돌아가기] = B 좌석(좌석 ${(st.seatIds ?? []).join('·')}, join 다시 보내지 않음), A 화면 '● 들어옴'`,
+    );
+  });
+  // (j) 결과 미확인: 새 판 응답을 잃고 15초 동안 다시 연결되지 않으면 '아직 확인하지 못했어요'(기록 남김) → 연결되면 recover로 확인 →
+  //     '새 판을 열었어요'(내 A 좌석), 상대는 B
+  await part(s, '(j)', async () => {
+    const ctxQ = await s.context('desktop');
+    const ctxR = await s.context('desktop');
+    await ctxQ.clock.install();
+    const Q = await s.page(ctxQ, 'Q-clock');
+    const R = await s.page(ctxR, 'R');
+    const RR = await setupRoom(s, srv, Q, R, { label: '(j) 방' });
+    await endNow(R);
+    await Q.locator('.receipt-table').waitFor();
+    await R.locator('.receipt-table').waitFor();
+    const c0 = await srv.counts();
+    const nQ = seatReqs(Q, 'create').length;
+    const lost = loseFirstJoined(Q, 'create', { refuseMs: null });
+    await press(Q, Q.getByRole('button', { name: '새 판 열기' }));
+    await mustPoll(() => lost.lost, 5000, '새 판 joined(서버 커밋)');
+    await mustPoll(async () => (await endedStatus(Q)).includes(RESENDING_PART), 5000, '다시 보낼 차례 안내');
+    await Q.clock.runFor(16_000);
+    const unconf = await mustPoll(async () => {
+      const t = await endedStatus(Q);
+      return t.includes('아직 확인하지 못했어요') ? t : null;
+    }, 5000, '결과 미확인 안내');
+    const recsU = await reqRecs(Q);
+    const nCreate = seatReqs(Q, 'create').length - nQ;
+    clearTap(Q);
+    await reconnectNow(Q);
+    const newCode = (await srv.room(RR.roomId)).room?.rematch_code;
+    const told = await mustPoll(async () => {
+      const t = await endedStatus(Q);
+      return t.includes(`새 판을 열었어요(코드 ${newCode})`) ? t : null;
+    }, 12_000, '확인 결과 안내');
+    const box = norm(await Q.locator('.rematch').innerText());
+    const rec = seatReqs(Q, 'recover');
+    s.ok(
+      recsU?.length === 1 &&
+        recsU[0].released &&
+        nCreate === 1 &&
+        seatReqs(Q, 'create').length - nQ === 1 &&
+        rec.length >= 1 &&
+        rec[0].abandon === true &&
+        rec[0].requestKey === seatReqs(Q, 'create')[nQ]?.requestKey &&
+        box.startsWith(`새 판을 열었어요: 코드 ${newCode}`) &&
+        (await reqRecs(Q)).length === 0,
+      `(j) 새 판 응답 유실 + 15초 동안 연결 안 됨 → "${unconf}"(보류 기록 남김, 다시 보내지 않음) → 다시 연결되면 recover(같은 요청 키) → 상태 줄 "${told}", 상자 '새 판을 열었어요'`,
+    );
+    await press(Q, Q.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await Q.locator('.big-code').waitFor({ timeout: 8000 });
+    const newId = roomIdOf(Q);
+    await press(R, R.locator('.rematch').getByRole('button', { name: '들어가기' }));
+    await R.locator('.big-code').waitFor({ timeout: 8000 });
+    const st = await srv.room(newId);
+    const c1 = await srv.counts();
+    s.ok(
+      newId === lost.lost.roomId && (await seatIn(Q, newId))?.seatId === 'A' && (await seatIn(R, newId))?.seatId === 'B' && sameJson(st.seatIds, ['A', 'B']) && c1.rooms - c0.rooms === 1,
+      `(j) [들어가기] → 내 A 좌석, 상대 R [들어가기] → B 좌석(새 판 좌석 ${(st.seatIds ?? []).join('·')}, 방 +${c1.rooms - c0.rooms})`,
+    );
+  });
+
+  await keysNotInLog(s, [srv, srvF]);
+  await srvF.close().catch(() => {});
+  await consoleCheck(s);
+}
+
+// ===========================================================================
 
 const SCENARIOS = [
   ['E1', '두 기기 한 판: 방 만들기·코드 입장·카드·시작·기준 대화 여섯 단계(대안 방 포함)', E1, 120_000],
@@ -3347,6 +4338,8 @@ const SCENARIOS = [
   ['E14', '연결·화면 전환 견고성(C1·C3·C4·C8·C9·C11·C13·C15·C16·N1~N5) · 제한 끊김(1008·1009·1013) 백오프 · 새 오류 코드(RATE_LIMITED 등) · 종료 뒤 늦은 send', E14, 220_000],
   ['E15', '접근성: 키보드만으로 한 판(C6) · 칩 이름(C7) · 알림 잇기(C8) · 긴 메시지 확인(C10) · aria-label(C17) · <dialog> 대체 경로(H1)', E15, 120_000],
   ['E16', '비보안 컨텍스트(LAN 접속과 같은 조건, H5): 만들기·입장·보내기·같은 commandId 재전송·링크 복사 대체 경로 · 보안 헤더(C18, N5 CSP connect-src 요청 Host)', E16, 90_000],
+  ['E17', '좌석 복구(7단계): 방 만들기·입장·새 판 응답 유실 → 같은 요청 키 재전송·recover · 응답 전 탭 닫기·새로 고침 · 두 탭·두 참가자 동시 새 판 · 의도한 떠남', E17, 150_000],
+  ['E18', '좌석 복구(7단계): 저장소를 못 쓰는 브라우저 · 서버 재시작(파일 DB) 뒤 같은 키·recover · 결과 미확인(15초) 뒤 확인', E18, 120_000],
 ];
 
 function withTimeout(p, ms, label) {

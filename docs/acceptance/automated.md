@@ -17,6 +17,7 @@ npm test                             # 전체(인수 테스트 포함, 약 20초
   - 회귀 테스트: 재수정 6개, 9.3 마무리 12개, V1 재수정 9개, V1 마무리 5개, 6단계 2차 2개(`security.test.ts` 36 → 41 → 43개).
   - 나머지 늘어난 수는 클라이언트 트랙 테스트다.
   - CPU 4개를 다른 작업과 나눠 쓰는 환경이라 시간은 ±30% 흔들린다.
+- 7단계 서버(좌석 복구, **7절**): 새 시험 39개(`roomCore.test.ts` +18, `apps/server/src/recovery.test.ts` 7, `tests/recovery.test.ts` 14). 서버 담당 파일만 덮어쓴 깨끗한 사본에서 19개 파일 545개 통과(7.6). 2차 재수정에서 `tests/recovery.test.ts`에 1개를 더했다(15개, 작업 트리 전체 22개 파일 579개 통과, 7.8). 최종 합계는 통합 검증 기록을 따른다.
 - 실패하는 테스트 없음. `it.skip`·`it.fails`·완화한 기대값 없음.
 - 4단계(ARCHITECTURE 9.1)로 기대가 바뀐 곳과 새 회귀 테스트는 **6절**에 모았다(서버 독립 검토 S1~S14·C18, 재검증 뒤 결정 9.3의 V1·V2·N5는 6.6절, V1의 남은 경로(프로토콜 프레임·쓰기 버퍼·HTTP 요청 홍수)는 6.7절, IP 1초 창 유지·HTTP 요청 본문·HTTP 시간 제한은 6.8절, 업그레이드 전 HTTP 연결 수는 6.9절).
 
@@ -649,3 +650,174 @@ ws의 자동 pong이 쓰기 버퍼를 보지 않아 응답을 읽지 않는 연�
 - HTTP 요청 창의 첫 몰림: 한 IP가 파이프라인으로 첫 1초의 요청 200개를 채우면 그 처리로 피해자가 최대 40~170ms 한 번 멈춘다. 그 뒤는 벌점이다(6.7의 V1-B3부터 같음).
 - 커널 단계 TCP 연결 홍수: 받자마자 끊는 비용은 남는다(`pre_body_5000`에서 4,968개를 받자마자 끊는 동안 피해자 최대 6.1ms).
 - IP 수 × 16MiB 쓰기 버퍼.
+
+## 7. 7단계: 생성·입장 멱등 처리와 좌석 복구(좌석 복구 계약 v2, ARCHITECTURE 10장)
+
+계약 원문은 `packages/room-core/src/contracts.ts` 머리의 좌석 복구 계약 v2(R1~R9)다(계약 커밋 `e9bf976`). 이 절은 서버 구현 담당의 기록이다.
+화면 쪽(보류 기록·재전송·recover 호출·저장소 없는 브라우저 안내)은 클라이언트 트랙 시험이 다룬다.
+
+### 7.1 고치기 전 재현(9bd8207)
+
+- 방법: `git archive 9bd8207`로 스크래치(`scratchpad/p7-server/base/`)에 풀고, 거기에만 시험 파일 `tests/p7/repro-before.test.ts`를 두어 돌렸다. 저장소는 건드리지 않았다.
+  - 명령: 사본에서 `npx vitest run tests/p7/repro-before.test.ts --reporter=verbose`(Node v22.23.5, Vitest 5.1.2, 가짜 분석기, `RELAXED_LIMITS`, 포트 8841, `:memory:`).
+  - '응답만 유실'은 보내고, 같은 reqId의 응답이 소켓에 도착하면 앱이 읽기 전에 `terminate()` 하는 것으로 흉내 냈다(서버 커밋 뒤).
+- 결과: 세 결함 모두 재현(결함을 단언하는 시험 3/3 통과).
+
+| # | 재현 | 관측(9bd8207) |
+|---|---|---|
+| R-1(8.2-1) | create 응답만 유실 | 방·좌석 1개씩 생김. 클라이언트에는 roomId·코드·재접속 키가 없어 resume 불가. 같은 요청을 다시 보내면 방이 하나 더 생김(`requestKey`는 무시, 서버가 키를 새로 만듦). `recover`는 `UNKNOWN_TYPE` |
+| R-2(8.2-1·22) | 끝난 방에서 A가 새 판 create, 서버 커밋 뒤 응답만 유실 | A가 끝난 방에 resume 하면 새 판 코드는 보이지만 누가 열었는지 없음. 그 코드로 일반 join 하면 **A가 B 좌석**을 차지하고 실제 상대 B는 `ROOM_FULL` |
+| R-3(8.2-2와 겹침) | join 응답만 유실 | B 좌석이 찬 채(미접속) 남고, 같은 사람이 다시 join 하면 `ROOM_FULL`. 시작 전 방이라 6시간 뒤에야 지워짐 |
+
+- 같은 시험 파일을 고친 코드(아래 7.2) 사본에서 돌리면 R-1이 실패한다(같은 키 재전송이 같은 방을 돌려주고 재접속 키가 그 키다). R-2·R-3은 그대로 통과한다.
+  이 둘은 **요청 키 없이** 보내는 예전 방식이라 서버가 코드로 들어오는 사람이 누구인지 알 수 없다. 고친 동작(요청 키 + 재전송·recover)은 7.3의 시험이 확인한다.
+
+### 7.2 고친 곳
+
+| 파일 | 내용 |
+|---|---|
+| `packages/room-core/src/store.ts` | `core_requests`(STRICT): `req_hash` PK, `game_id`, `state`('done'·'abandoned'·'purged'), `fp`, `room_id`, `seat_id`, `created_at`, `expires_at`. CHECK로 'done'만 fp·room_id·seat_id가 있고 expires_at이 없게 묶음. 색인: `room_id`(부분), `expires_at`(부분). `CREATE TABLE IF NOT EXISTS`라 기존 파일 DB에도 생긴다. 키 원문·초대 코드·IP·채팅 원문 없음 |
+| `packages/room-core/src/keys.ts` | `looksLikeRequestKey`(정확히 43자), `requestHash` = sha256(`'wm-request-v1\n'` + 키) hex, `canonicalJson`(중첩 객체 키 정렬, 깊이 32까지, 순환·bigint 거절), `requestFingerprint` = sha256(정렬 JSON `[gameId, kind, params]`) |
+| `packages/room-core/src/roomCore.ts` | `create(gameId, options, requester, requestKey?)`·`join(gameId, code, requestKey?)`: 키가 있으면 한 트랜잭션 안에서 기록 조회 → (a) done + 같은 지문: 재실행 없이 그 좌석(`recovered: true`, 현재 버전·현재 뷰, 닫힌 방이면 닫힌 방 뷰, 알림 없음) / 다른 지문·다른 게임: `REQUEST_KEY_REUSED` (b) 묘비: `REQUEST_EXPIRED` (c) 없음: 원래 처리 + 같은 트랜잭션에서 done 기록(거절·오류는 롤백, 기록 없음). 좌석 key_hash = `hashKey(키)`, `reconnectKey` = 키. join은 기록 조회가 코드 정규화 검사보다 먼저다. `recover(gameId, key, abandon)`: done → 그 좌석, 묘비 → `REQUEST_EXPIRED`, 없음 → `REQUEST_NOT_FOUND`(abandon이면 같은 트랜잭션에서 'abandoned' 묘비를 커밋한 뒤 던짐). 기록이 가리키는 방·좌석이 없거나 좌석 key_hash가 그 키의 것이 아니면 `REQUEST_EXPIRED`(되찾지 않음). 전송 계층용 `lookupRequest`(실행 없이 (a)·(b)만, 기록 없으면 null). tick: 방을 지우는 같은 트랜잭션에서 그 방의 done → purged(fp·room_id·seat_id 지움, `expires_at = now + REQUEST_TOMBSTONE_MS`), 기한이 지난 묘비 삭제(지웠으면 WAL 체크포인트) |
+| `apps/server/src/ws.ts` | create·join의 `requestKey`가 문자열이 아니면 `BAD_REQUEST`(S14). 새 메시지 `recover`(알려진 종류, 토큰 버킷·IP 버킷 사용, `gameId`·`requestKey` 문자열, `abandon`은 참·거짓). 성공하면 그 좌석에 묶음(resume과 같음). R8: 복구한 create는 방 생성 수에 세지 않음, 방 생성 창이 찼어도 같은 키의 이전 결과는 `lookupRequest`로 돌려줌(새 키는 `RATE_LIMITED`), REQUEST_* 오류는 join 실패로 세지 않음, join 실패 창이 찼어도 같은 키로 앉은 좌석은 코드 조회 없이 돌려줌, 새 abandon 묘비는 IP당 `abandonWindowMs`(10분)에 `maxAbandonsPerWindow`(20)개(넘으면 묘비 없이 확인만: done은 돌려주고 기록 없음은 `RATE_LIMITED`). 키·해시는 로그에 남기지 않음 |
+| `apps/server/src/security.test.ts` | 운영 기본값 시험에 `abandonWindowMs: 600_000`·`maxAbandonsPerWindow: 20`을 더함(시험 수 그대로) |
+
+새 오류 코드(RoomError·전송 계층 `error.code`): `REQUEST_KEY_REUSED`(같은 키 + 다른 내용), `REQUEST_EXPIRED`(포기했거나 지워진 요청, 다시 실행 안 함), `REQUEST_NOT_FOUND`(그 키로 앉은 좌석 없음). 형식이 틀린 키는 `BAD_REQUEST`.
+
+### 7.3 회귀 테스트
+
+| 파일 | 수 | 내용 |
+|---|---|---|
+| `packages/room-core/src/roomCore.test.ts` › 7단계 3묶음 | 18개(29 → 47) | 키 형식·해시 도메인, 지문(키 정렬·중첩·결정성·깊이·순환·bigint), create·join 멱등(10번 재전송, 행 수·initRoom·알림 없음), 다른 내용·다른 게임 → REUSED, 거절·오류는 기록 없음, 정규화한 코드 지문, 닫힌 방 복구, 새 판 요청자 확인은 실행 때만, 형식 오류 BAD_REQUEST·예전 호출 그대로, 정합성 틈 → EXPIRED, recover·abandon 묘비, 다른 게임 기록, `lookupRequest`, purge → purged 묘비 → 24시간 뒤 삭제, abandoned 만료, 묘비 삭제 뒤 체크포인트와 파일·WAL에 키·해시 없음, `core_requests` 없는 기존 파일 DB |
+| `apps/server/src/recovery.test.ts`(새 파일) | 7개 | 운영 기본값(`DEFAULT_LIMITS`, 시간 창만 가짜 제한 시계): recover 형식 검사 14가지·묶음·접속 알림·실패 시 묶음 유지·다른 좌석 연결에 키 없음, 예전 create·join 그대로, 복구는 방 생성 수에 안 셈·창이 차도 같은 키 복구, REQUEST_* 25번에도 연결·IP 창 그대로·창이 차도 같은 키 복구, abandon 상한 20(넘침·막지 않는 것·다른 IP·창 지남), 토큰 버킷 RATE_LIMITED 뒤 같은 키(몰아 보낸 25개 → 버킷 20개만 복구, 방 1), 로그에 키·해시 없음(INTERNAL 경로 포함) |
+| `tests/recovery.test.ts`(새 파일, 서버 수준 시나리오) | 14개(2차 +1 → 15, 7.8) | **실제 언어 엔진 + 운영 기본 제한값**, 시나리오마다 새 서버. 아래 표 |
+
+`tests/recovery.test.ts`(ARCHITECTURE 10.3의 목록). 모든 시나리오에서 방·좌석 행 수, 상대 좌석, 키 노출(요청한 연결의 `joined.result.reconnectKey` 밖 어디에도 키 원문 없음, 어떤 연결·로그에도 `requestHash`·`hashKey` 값 없음)을 함께 본다.
+
+| 상황 | 시험 이름(앞부분) | 확인 |
+|---|---|---|
+| 서버 처리 전 연결 끊김 | 서버 처리 전 연결 끊김 | 마스크한 프레임의 앞부분만 쓰고 소켓을 끊음 → 방·좌석·기록 0, recover `REQUEST_NOT_FOUND`, 같은 키 재전송이 처음 실행(create·join) |
+| 커밋 뒤 응답만 유실(create) | 커밋 뒤 응답만 유실 — create | 같은 키 재전송·recover → 같은 방 A(recovered), 카드 그대로, 행 수 그대로, 상대는 B |
+| 커밋 뒤 응답만 유실(새 판) | 커밋 뒤 응답만 유실 — 새 판 create(8.2-1) | 끝난 방에 resume 한 연결이 보낸 새 판의 응답을 잃음 → 끝난 방에 앉지 않은 새 연결의 같은 키 재전송 → 새 판 **A** 좌석. 실제 상대 B는 코드 입장으로 **B**(`ROOM_FULL` 없음). 종료 뒤 받은 모든 메시지에 원문 없음 |
+| 커밋 뒤 응답만 유실(join) | 커밋 뒤 응답만 유실 — join | 같은 키로 B를 되찾음, 제3자 `ROOM_FULL`, `wm_balances` 행 수 그대로(다시 지급 없음), 되찾은 좌석으로 준비 수락 |
+| 같은 요청 반복 | 같은 요청 반복 | 한 연결에서 같은 create 10개를 몰아 보냄 → 방 1, 실행 1·복구 9. 두 연결이 같은 join을 동시에 → 둘 다 B, 실행 1·복구 1 |
+| 응답 전 탭 닫기·새로 고침·재접속 | 응답 전 끊고 다른 연결로 recover / 응답 전 탭 닫기(시점 무작위) 9번 | 실행됐으면 recover(abandon이어도) → 같은 좌석. 실행 안 됐으면 recover{abandon} → 묘비 → 늦게 온 원래 create·join은 `REQUEST_EXPIRED`, 그 좌석은 실제 상대 몫으로 남음. 보내자마자 끊기 9번(시점 섞음): 어느 쪽이든 늦은 재전송이 방을 하나 더 만들지 않음 |
+| 같은 브라우저 두 탭 | 같은 기기 두 탭이 같은 새 판 키로 동시에 | 새 방 1, 두 탭 모두 A(실행 1·복구 1), 상대는 B |
+| 두 참가자 동시 새 판 | 두 참가자가 동시에 새 판 | 새 방 1, 진 쪽 `REMATCH_EXISTS`(메시지에 코드, 기록 없음 → recover `REQUEST_NOT_FOUND`), 진 쪽 코드 입장은 B, 이긴 쪽 같은 키는 A |
+| 새 판 결과 확인(8.2-22, 2차) | 새 판 결과 확인(8.2-22 서버 대체 수단) | 7.8 참고. 종료 화면 연결(옛 방 A에 묶임)의 recover{abandon}: 실행된 새 판 키 → 새 판 A(묘비 없음, B는 빈 채, 연결이 새 판으로 옮겨 묶임), 실행 안 된 키 → `REQUEST_NOT_FOUND` + 묘비, 늦은 원래 새 판 요청 `REQUEST_EXPIRED` |
+| 같은 식별자에 다른 내용 | 같은 키에 다른 요청 내용 | 다른 cardId, 사전 버전 빠짐(다른 사전으로 조용히 바꾸지 않음), create↔join, 다른 코드 → `REQUEST_KEY_REUSED`, 방·좌석·기록·잔액 행 그대로. 키 순서만 다른 옵션·소문자·하이픈 코드는 같은 요청(사전 `wm-dict-1` 고정 그대로) |
+| 다른 참가자의 복구 시도 | 다른 참가자의 복구 시도 | 초대 코드·roomId·reqId·commandId·그 조합, DB가 새어 알게 된 `requestHash`·`hashKey` 값을 키로 써도 `BAD_REQUEST`·`REQUEST_NOT_FOUND`·`REQUEST_EXPIRED`뿐. 새 키로 코드 입장하면 빈 B에만 앉음, 그다음은 `ROOM_FULL`, resume `BAD_KEY`, 새 판 `REMATCH_FORBIDDEN`. A 좌석은 키로만 돌아옴 |
+| 서버 재시작 | 서버 재시작(파일 DB) | create·join 응답을 잃은 뒤 서버를 닫았다 같은 파일로 다시 열어 같은 키 재전송·recover → 같은 방·좌석, 행 수 그대로, 파일·WAL에 키 원문 없음 |
+| 복구 기간 만료 | 복구 기간 만료 | 로비 6시간·끝난 방 24시간 삭제 → 같은 키 `REQUEST_EXPIRED`(방 되살리지 않음), 묘비 24시간 뒤 `REQUEST_NOT_FOUND`, abandon 묘비도 24시간에 지워짐 |
+| 종료된 방 | 종료된 방 | 진행 중 recover는 시작 시각·20분 마감·버전 그대로. 종료 뒤 같은 키 create·join·recover → 닫힌 방 뷰(`messages` 빈 배열, 원문 0), 새 방 없음. 24시간 뒤 purge → purged 묘비 2개(fp·room_id·seat_id 없음), DB 파일·WAL에 키·원문·roomId 없음. 묘비 만료 뒤 `requestHash`·`hashKey` 값도 파일에 없음 |
+
+기존 시험(사전 고정 M3, 원장 M1·M4, 타이머·삭제 M5, `security.test.ts` 43개, `server.test.ts` 4개)은 그대로 통과한다.
+새 시험은 다른 시험처럼 포트 0(OS가 고르는 포트)을 쓴다. 임시 파일은 `os.tmpdir()` 아래에 만들고 지운다(이번 실행은 `TMPDIR`을 스크래치로 둠).
+
+### 7.4 감도
+
+서버 담당 파일만 덮어쓴 깨끗한 사본(`e9bf976` + 위 파일)에서 핵심 분기를 하나씩 되돌리고 새 시험 3파일을 돌렸다(`scratchpad/p7-server/scripts/mutate.py`, 기록 `mutation.log`). 15가지 모두 새 시험이 하나 이상 실패했다.
+
+| 되돌린 것 | 실패한 새 시험 수 |
+|---|---|
+| M1 기록 조회 없음(매번 실행) | 28 |
+| M2 지문 비교 없음 | 6 |
+| M3 묘비를 기록 없음으로 봄 | 8 |
+| M4 purge 때 purged 전환 없음 | 4 |
+| M5 abandon 묘비 없음 | 7 |
+| M6 묘비 만료 삭제 없음 | 5 |
+| M7 create의 done 기록 없음 | 28 |
+| M8 요청 키를 좌석 키로 쓰지 않음 | 25 |
+| M9 복구 create도 방 생성 수에 셈 | 1 |
+| M10 창이 차면 복구도 RATE_LIMITED | 2 |
+| M11 REQUEST_*를 join 실패로 셈 | 1 |
+| M12 abandon 상한 없음 | 1 |
+| M13 recover가 좌석에 묶지 않음 | 1 |
+| M14 `recovered` 표시 없음 | 26 |
+| M15 기록 해시의 도메인 구분 없음 | 1 |
+
+### 7.5 측정
+
+`scratchpad/p7-server/scripts/measure.ts`(room-core + word-mass 어댑터 + 가짜 분석기, 파일 DB·WAL·secure_delete, 1,000번 평균, 3회).
+
+| 항목 | 값 |
+|---|---|
+| create(키 없음) | 0.24~0.27ms |
+| create(요청 키) | 0.32~0.40ms(해시 2번·지문·기록 한 행) |
+| 같은 키 재전송(복구) | 0.040~0.053ms |
+| recover / recover{abandon}(기록 없음) | 0.036~0.044ms / 0.052~0.061ms |
+| purge tick(방 2,000개, 그중 1,000개의 done → purged 전환 포함) | 74~79ms |
+| 묘비 2,000개 만료 tick | 7.1~7.9ms |
+| 할 일 없는 tick | 0.008~0.009ms |
+
+### 7.6 실행 결과
+
+- 이 장의 숫자는 `e9bf976` 위에 서버 담당 파일만 덮어쓴 깨끗한 사본에서 낸 것이다. 같은 시각 작업 트리에는 클라이언트 트랙이 고치는 중인 파일이 있어 `tsc`가 그쪽(`apps/client/src/storage.test.ts`·`ended.ts`)에서 오류를 냈다. 서버 담당 파일에서 난 오류는 없다.
+- `npx tsc -p tsconfig.json --noEmit` 0 오류. `npx vitest run` 19개 파일 **545개 전부 통과**(전: 17개 파일 506개, 새 39개 = room-core 18 + 전송 계층 7 + 시나리오 14), 약 20초.
+- 반복: 새 시험 3파일(68개)을 8번 연속 모두 통과. CPU 4개 중 3개를 바쁜 루프로 채운 부하 아래에서 전체(545개)를 3번 모두 통과.
+- 나중에 작업 트리 전체(클라이언트 트랙의 진행 중 파일 포함)에서도 `tsc` 0 오류, `npx vitest run` 22개 파일 578개 통과(그 시각 기준, 최종 합계는 통합 검증 기록).
+- 실패를 덮지 않음: 시나리오 시험을 처음 쓸 때 실패 4건이 있었고 모두 시험 쪽 잘못이었다(제품 코드는 그대로).
+  - 무작위 닫기 12번을 연결 하나로 확인해 운영 연결 버킷(20)을 넘음 → `RATE_LIMITED`. 9번(연결 하나에 18개)으로 줄임.
+  - 진행 중에 정상으로 오간 원문까지 '종료 뒤 재전송'으로 셈 → 종료 뒤 받은 메시지만 보게 고침.
+  - 로비에서 혼자 `ready`가 거절됨을 수락으로 단언 → commandId만 쓰게 고침. 키 노출 검사의 '키 주인 연결' 목록에서 recover 연결 하나를 빠뜨림 → 더함.
+  - 공격자 시나리오에서 abandon 뒤 같은 추측 키가 `REQUEST_EXPIRED`인 것을 빠뜨림, 앉은 연결로 새 판 거절 코드를 확인함 → 기대값·연결을 고침.
+
+### 7.7 남는 틈
+
+- **요청 키 없이 보내는 예전 방식**(시험·직접 프로토콜)은 예전 그대로다(7.1의 R-2·R-3). 서버는 코드로 들어오는 사람이 누구인지 모르므로, '내가 연 판에 코드로 들어가지 않기'는 화면이 항상 키를 보내고 확인을 먼저 하는 것(R6)에 기댄다.
+  - 2차 재현(7.8 C3b): 요청 키를 보내더라도 새 판을 연 사람이 그 기록을 확인하지 않고 **새 키로** 코드 입장하면 여전히 B에 앉는다. 서버가 받는 입력이 실제 상대의 입장과 같아서다. 서버 단독 차단은 계약 변경이 필요하다(7.8).
+- abandon 창(IP당 10분 20개)이 차면 기록 없는 요청에 묘비를 남기지 못한다(`RATE_LIMITED`). 그동안 늦게 도착한 원래 요청은 실행될 수 있다. 실행되면 그 키로 되찾을 수 있으므로 좌석을 잃지는 않는다.
+- 묘비가 지워진 뒤(삭제·포기 + 24시간) 같은 키는 '기록 없음'이라 다시 실행된다. 클라이언트가 보류 기록을 24시간 넘게 들고 있지 않는다는 R5 전제에 기댄다(지켜도 새 방이 하나 생길 뿐 남의 좌석은 얻지 못한다).
+- done 기록은 방과 함께 산다(따로 만료 없음). 방 수명(로비 6시간, 진행 20분, 끝난 뒤 24시간)이 상한이다.
+- 시작 전 좌석 반납(leave)은 범위 밖이다(R9). 되찾은 좌석에서 사용자가 떠나면 로비 6시간 뒤 삭제까지 남는다.
+- 단일 프로세스 + 한 SQLite 파일 전제(8.2-17)는 그대로다. 같은 키의 동시 요청이 한 번만 실행되는 것도 이 전제 위에서다.
+
+### 7.8 2차 재수정: 독립 검증의 열린 항목(8.2-1·8.2-22)
+
+독립 검증(서버)은 8.2-1과 8.2-22를 '부분'으로 남겼다(서버 쪽은 고쳐졌고 남은 부분은 화면 몫이라는 판단).
+서버 담당이 현재 작업 트리(`e9bf976` + 7단계 미커밋 변경)에서 다시 재현했다.
+
+- 방법: `scratchpad/p7-server2/repro-c3b.ts`(tsx, 실제 언어 엔진, 운영 기본 제한값, `:memory:`, 가짜 시계, 경우마다 새 서버). 결과 `scratchpad/p7-server2/repro-c3b-cur.json`.
+- '응답만 유실'은 끝난 방에 resume 한 연결이 새 판 create를 보내고, 같은 reqId의 응답이 오면 읽지 않고 `terminate()` 하는 것으로 흉내 냈다.
+
+| 경우 | 관측 | 판단 |
+|---|---|---|
+| C3 새 판 응답 유실 → 같은 키 재전송·recover(화면이 R6를 지킬 때) | recover·같은 키 create 모두 새 판 A(`recovered`), 실제 상대 B, 방 2개 그대로 | 고쳐짐 |
+| C3b1 새 판 응답 유실 → A가 묶이지 않은 새 연결에서 새 키로 코드 입장 | A가 **B**, 실제 상대 `ROOM_FULL` | 서버 단독으로는 구분할 수 없음 |
+| C3b2 같은 상황에서 옛 방 A에 resume으로 묶인 연결이 코드 입장 | A가 **B**, 실제 상대 `ROOM_FULL` | 실제 화면은 이 모양으로 보내지 않음(아래) |
+| R22 종료 화면 연결의 recover로 결과 확정 | 실행된 키 → 새 판 A(연결은 새 판으로 묶임), 실행 안 된 키 + abandon → `REQUEST_NOT_FOUND` + 묘비, 늦은 원래 요청 `REQUEST_EXPIRED`, 방 수 그대로 | 동작 |
+
+- C3b1이 실제 화면의 경로다. 종료 화면의 [들어가기]는 `#/join/<코드>`로 옮기고, `main.ts`의 route가 앞 화면을 먼저 정리하며, 방 화면 정리(`room.ts` `mountRoom`의 반환 함수)가 다음 주소가 방이 아니면 `conn.release()` 한다.
+  그래서 입장은 묶이지 않은 새 연결에서 간다. 서버가 받는 것은 실제 상대의 입장과 같은 모양이다:
+  `{t:'join', reqId, gameId, code, requestKey(새 무작위 키)}`, 연결 묶음 없음, 원격 IP(두 사람이 같은 와이파이면 같다).
+  새 판을 연 사람이라는 증명(옛 방 좌석 키나 새 판 요청 키)이 메시지에 없으므로 서버가 거절할 근거가 없다.
+- 그래서 이 경로는 계약대로 화면의 R6가 막는다. 미확인 새 판 기록이 있으면 종료 화면이 [들어가기]를 보이지 않고, 입장 화면도 들어가기 전에 이 기기 기록을 먼저 확인한다. 이 확인의 시험은 클라이언트 트랙 몫이다.
+  저장소를 못 쓰는 브라우저에서 새로 고치면 기록과 옛 방 좌석 키를 함께 잃는다. 그 사람이 상대에게서 새 판 코드를 받아 입장하면 B에 앉는다. 이것은 남는 틈이다.
+- 묶인 연결만 막는 서버 방어(연결이 새 판을 연 옛 방 좌석에 묶여 있으면 그 새 판 코드 입장을 거절)는 넣지 않았다. 실제 화면 경로(C3b1)에서는 한 번도 작동하지 않기 때문이다.
+- 서버 단독 차단에는 프로토콜 변경이 필요해 계약 변경 요청으로 남겼다(팀장 결정). 안: join에 옛 방 좌석 증명(선택 필드)을 싣고, 새 판 방의 남은 좌석은 옛 방에서 새 판을 열지 않은 좌석의 증명이 있을 때만 앉게 한다.
+  대가: 옛 방 좌석 키를 잃은 상대(저장소 없음 + 새로 고침)는 그 새 판에 들어가지 못하고 새 방을 만들어야 한다. 새 판 코드를 제3자에게 줘도 들어가지 못한다.
+- 8.2-22: 서버 쪽 결함은 없다. 대체 수단(보류 기록 + recover)이 결과를 확정하는 서버 흐름을 저장소 시험으로 고정했다(새 시험 1개).
+
+새 시험: `tests/recovery.test.ts` › '새 판 결과 확인(8.2-22 서버 대체 수단)…'
+
+1. 커밋 뒤 응답을 잃은 새 판. 새로 고친 종료 화면 연결(옛 방 A에 묶임)이 `recover{abandon}`을 보내면 새 판 A를 받는다(키 = 요청 키, `recovered`).
+   묘비는 남지 않고 새 판 B 좌석은 빈 채다. 연결이 새 판으로 옮겨 묶여 실제 상대(옛 방 B 연결)의 코드 입장 알림을 받는다. 옛 방 A는 옛 키로 그대로 resume 되고 새 판 코드가 보인다.
+2. 서버에 닿기 전에 끊긴 새 판. `recover{abandon}`은 `REQUEST_NOT_FOUND`와 abandoned 묘비를 남기고, 연결 묶음은 그대로다.
+   늦게 온 원래 새 판 요청(옛 방 A에 묶인 연결)은 `REQUEST_EXPIRED`이고 방 수와 `wm_rooms.rematch_code`도 그대로다. 그 뒤 상대가 연 새 판에 코드로 들어가면 B에 앉는다.
+
+감도: 스크래치 사본(`scratchpad/p7-server2/mut/`, `mutate2.py`, 기록 `mutate2.log`)에서 분기를 하나씩 되돌렸다. 네 가지 모두 새 시험이 실패했고, 되돌리지 않은 사본에서는 통과했다.
+
+| 되돌린 것 | 새 시험 |
+|---|---|
+| MA abandon 묘비 없음 | 실패 |
+| MB 새 판 create는 기록 조회를 건너뜀 | 실패 |
+| MC recover 성공이 연결을 묶지 않음 | 실패 |
+| MD recover가 done 기록에도 만료로 답함(실행된 새 판을 잃음) | 실패 |
+
+실행(작업 트리 전체, 2026-12-01 03:29Z, `e9bf976`-dirty, Node v22.23.5, CPU 4):
+
+- `npx tsc -p tsconfig.json --noEmit` 0 오류.
+- `npx vitest run` 22개 파일 579개 통과. 실행 기록은 `test-results/vitest/20261201T032955Z_e9bf976-dirty/`이고 사본은 `scratchpad/p7-server2/vitest-full-1-archive/`에 있다.
+- 문서를 고친 뒤 03:32Z에 tsc와 전체 Vitest를 다시 돌려 같은 결과를 얻었다(0 오류, 579개 통과, `test-results/vitest/20261201T033205Z_e9bf976-dirty/`).
+- `tests/recovery.test.ts` 단독 15/15.
+- 실패는 없었다.

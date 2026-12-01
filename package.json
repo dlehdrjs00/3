@@ -16,8 +16,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node e2e/run.mjs",
-    "smoke:client": "node apps/client/smoke.mjs"
+    "test:repeat": "node scripts/repeat-vitest.mjs",
+    "e2e": "node scripts/archive-run.mjs e2e",
+    "smoke:client": "node scripts/archive-run.mjs smoke"
   },
   "dependencies": {
     "ws": "8.23.1"

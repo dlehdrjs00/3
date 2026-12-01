@@ -454,7 +454,7 @@ describe('S3 연결별 마지막 발행 뷰 지문', () => {
 // ===========================================================================
 
 describe('S4·S5 전송 계층 제한', () => {
-  it('운영 기본값은 9.1 그대로(+ N1의 IP 공용 버킷, V1의 ping 버킷·프레임 창·벌점·maxPayload·쓰기 버퍼·HTTP 요청 창·HTTP 연결 수)', () => {
+  it('운영 기본값은 9.1 그대로(+ N1의 IP 공용 버킷, V1의 ping 버킷·프레임 창·벌점·maxPayload·쓰기 버퍼·HTTP 요청 창·HTTP 연결 수, 7단계 abandon 창)', () => {
     // 4단계 재검증 N1로 IP 공용 버킷(용량 60, 초당 20)을, 9.3 V1로 처리 비용 제한을 더했다. 9.1의 나머지 값은 그대로
     expect({ ...DEFAULT_LIMITS }).toEqual({
       maxConnectionsPerIp: 50,
@@ -479,6 +479,9 @@ describe('S4·S5 전송 계층 제한', () => {
       joinFailWindowMs: 60_000,
       maxJoinFailsPerWindow: 10,
       maxJoinFailsPerConnection: 20,
+      // 7단계(좌석 복구 계약 v2 R8): recover{abandon} 묘비 IP당 10분 20개
+      abandonWindowMs: 600_000,
+      maxAbandonsPerWindow: 20,
     } satisfies TransportLimits);
   });
 

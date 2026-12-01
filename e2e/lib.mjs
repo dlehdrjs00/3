@@ -100,8 +100,9 @@ export async function startHarness() {
     port,
     req,
     stderr: () => err,
-    async newServer() {
-      const { id, port: p } = await req('POST', '/servers');
+    /** o.file = true: 임시 파일 DB(restart 뒤에도 기록이 남는다). 기본은 ':memory:' */
+    async newServer(o = {}) {
+      const { id, port: p } = await req('POST', '/servers', o.file ? { file: true } : {});
       return {
         id,
         port: p,
@@ -110,6 +111,10 @@ export async function startHarness() {
         tick: () => req('POST', `/servers/${id}/tick`),
         now: () => req('GET', `/servers/${id}/now`),
         room: (roomId) => req('GET', `/servers/${id}/rooms/${encodeURIComponent(roomId)}`),
+        /** DB 전체 방·좌석 수, 요청 기록 상태별 수 { rooms, seats, requests: {done, abandoned, purged} | null } */
+        counts: () => req('GET', `/servers/${id}/counts`),
+        /** 같은 포트·같은 DB로 닫았다 다시 띄운다(연결은 모두 끊긴다) */
+        restart: () => req('POST', `/servers/${id}/restart`),
         log: () => req('GET', `/servers/${id}/log`),
         close: () => req('POST', `/servers/${id}/close`),
       };

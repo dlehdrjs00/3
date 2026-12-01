@@ -42,15 +42,26 @@
  *       (maxHttpConnectionsPerIp, app.ts가 openHttpConnection으로 묻는다). 넘는 연결은 요청을 읽기 전에 끊는다(벌점 없음).
  *       요청 없이 연결을 많이 열어 둔 뒤 한꺼번에 본문·요청을 쓰는 몰림의 비용을 '상한 × 연결당 비용'으로 묶는다.
  *   제한으로 거절하는 연결(벌점 중·IP당 연결 수 상한)도 알린 뒤 읽기를 멈추고 곧 끊는다(닫는 동안 보내는 프레임을 처리하지 않게).
+ *
+ * 좌석 복구 계약 v2(7단계, contracts.ts R1~R8)
+ * - create·join의 requestKey(문자열이 아니면 BAD_REQUEST, 형식은 room-core가 확인)와 recover 메시지를 room-core에 넘긴다.
+ *   recover가 성공하면 그 좌석에 연결을 묶는다(resume과 같다). 모든 메시지는 기존 토큰 버킷·IP 버킷을 쓴다.
+ * - R8 계수: 재실행 없이 복구한(recovered) create는 IP 방 생성 수에 세지 않는다. REQUEST_* 오류는 join 실패 수에 세지 않는다.
+ *   방 생성 수·join 실패 창이 찼어도 같은 요청 키의 이전 실행 결과는 돌려준다(새로 실행하지는 않는다, room-core lookupRequest).
+ *   recover{abandon}이 새 묘비를 남기는 것은 IP당 abandonWindowMs 창에 maxAbandonsPerWindow개까지다(넘으면 RATE_LIMITED, 저장 안 함).
+ * - 로그에는 요청 키·해시를 남기지 않는다(오류 코드와 메시지 종류만).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import type { WebSocket, WebSocketServer } from 'ws';
 import {
+  ABANDON_WINDOW_MS,
+  MAX_ABANDONS_PER_WINDOW,
   RoomError,
   type ClientMessage,
   type Clock,
+  type JoinResult,
   type Requester,
   type ServerMessage,
 } from '../../../packages/room-core/src/contracts.ts';
@@ -125,6 +136,13 @@ export interface TransportLimits {
   maxJoinFailsPerWindow: number;
   /** 연결당 join 실패(제한으로 거절된 join 포함)가 이 수에 닿으면 연결을 닫는다(1008) */
   maxJoinFailsPerConnection: number;
+  /** recover{abandon} 묘비 제한 창(ms, 좌석 복구 계약 v2 R8. 운영값 ABANDON_WINDOW_MS) */
+  abandonWindowMs: number;
+  /**
+   * 창 안에서 IP당 recover{abandon}으로 새 'abandoned' 묘비를 남길 수 있는 수(R8. 운영값 MAX_ABANDONS_PER_WINDOW).
+   * 넘으면 RATE_LIMITED(묘비를 남기지 않음). 'done' 복구·REQUEST_EXPIRED·abandon 없는 recover는 세지 않는다
+   */
+  maxAbandonsPerWindow: number;
   /** 제한 판정용 시계(ms). 기본 Date.now. 서버 시계(clock)와 따로 둔다(테스트의 가짜 서버 시계는 멈춰 있으므로) */
   now?: () => number;
 }
@@ -163,6 +181,9 @@ export const DEFAULT_LIMITS: Readonly<TransportLimits> = Object.freeze({
   joinFailWindowMs: 60 * 1000,
   maxJoinFailsPerWindow: 10,
   maxJoinFailsPerConnection: 20,
+  // 좌석 복구 계약 v2 R8: 계약 상수(10분 20개). 정상 사용자는 확인 못 한 요청 하나마다 많아야 한 번 쓴다
+  abandonWindowMs: ABANDON_WINDOW_MS,
+  maxAbandonsPerWindow: MAX_ABANDONS_PER_WINDOW,
 });
 
 /**
@@ -193,6 +214,8 @@ export const RELAXED_LIMITS: Readonly<TransportLimits> = Object.freeze({
   joinFailWindowMs: 60 * 1000,
   maxJoinFailsPerWindow: 1_000_000,
   maxJoinFailsPerConnection: 1_000_000,
+  abandonWindowMs: ABANDON_WINDOW_MS,
+  maxAbandonsPerWindow: 1_000_000,
 });
 
 /** join 실패로 세는 코드 */
@@ -203,6 +226,7 @@ const LIMIT_MSG = {
   rate: '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.',
   creates: '방을 너무 많이 만들었어요. 잠시 뒤 다시 만들어 주세요.',
   joins: '입장 시도가 너무 많아요. 1분쯤 뒤에 다시 시도해 주세요.',
+  abandons: '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.',
 } as const;
 
 /** 1초 고정 창 계량(V1): 창 시작 시각, 창 안의 프레임 수·바이트 */
@@ -313,6 +337,8 @@ interface IpState {
   creates: number[];
   /** join 실패 시각들(창 안) */
   joinFails: number[];
+  /** recover{abandon}으로 새 묘비를 남긴 시각들(창 안, 좌석 복구 계약 v2 R8) */
+  abandons: number[];
   /** IP 공용 토큰 버킷(N1) */
   bucket: Bucket;
   /** IP 전체 프레임·바이트 1초 창(V1) */
@@ -586,6 +612,7 @@ export function createTransport(opts: TransportOptions): Transport {
         members: new Set(),
         creates: [],
         joinFails: [],
+        abandons: [],
         bucket: { tokens: limits.ipBucketCapacity, at: t },
         spare: null,
         meter: { start: t, frames: 0, bytes: 0 },
@@ -613,6 +640,7 @@ export function createTransport(opts: TransportOptions): Transport {
     const t = limitNow();
     prune(st.creates, t - limits.createWindowMs);
     prune(st.joinFails, t - limits.joinFailWindowMs);
+    prune(st.abandons, t - limits.abandonWindowMs);
     if (st.spare && refilled(st.spare, t, limits.bucketCapacity, limits.refillPerSecond) >= limits.bucketCapacity) st.spare = null;
     const ipFull = refilled(st.bucket, t, limits.ipBucketCapacity, limits.ipRefillPerSecond) >= limits.ipBucketCapacity;
     const penalized = st.penaltyUntil > t;
@@ -622,6 +650,7 @@ export function createTransport(opts: TransportOptions): Transport {
       st.httpConns === 0 &&
       st.creates.length === 0 &&
       st.joinFails.length === 0 &&
+      st.abandons.length === 0 &&
       st.spare === null &&
       ipFull &&
       !penalized &&
@@ -765,8 +794,13 @@ export function createTransport(opts: TransportOptions): Transport {
     sendTo(conn, reqId === undefined ? { t: 'error', code, message } : { t: 'error', reqId, code, message });
   }
 
-  function handleJoinLike(conn: Conn, reqId: string, run: () => ReturnType<RoomCore['create']>): void {
+  /**
+   * 입장류(create·join·resume·recover) 결과를 연결에 묶고 joined로 답한다. run이 null을 돌려주면(lookupRequest의 기록 없음)
+   * 아무것도 하지 않고 null. 결과(recovered 포함)를 돌려준다(R8 계수용)
+   */
+  function handleJoinLike(conn: Conn, reqId: string, run: () => JoinResult | null): JoinResult | null {
     const result = run();
+    if (result === null) return null;
     const r: Requester = { gameId: result.gameId, roomId: result.roomId, seatId: result.seatId };
     const first = bind(conn, r);
     // 접속 상태를 반영한 뷰로 바꿔 보낸다
@@ -777,6 +811,7 @@ export function createTransport(opts: TransportOptions): Transport {
     }
     sendTo(conn, { t: 'joined', reqId, result });
     if (first) schedule(r.gameId, r.roomId);
+    return result;
   }
 
   function onMessage(conn: Conn, data: unknown, isBinary: boolean): void {
@@ -817,7 +852,7 @@ export function createTransport(opts: TransportOptions): Transport {
     }
     const m = obj;
     const t = m.t;
-    const known = t === 'create' || t === 'join' || t === 'resume' || t === 'cmd' || t === 'ping';
+    const known = t === 'create' || t === 'join' || t === 'resume' || t === 'recover' || t === 'cmd' || t === 'ping';
     if (!known) {
       errorReply(conn, reqId, 'UNKNOWN_TYPE', '알 수 없는 메시지 종류예요.');
       return;
@@ -834,33 +869,53 @@ export function createTransport(opts: TransportOptions): Transport {
           return;
         case 'create': {
           if (typeof cm.gameId !== 'string') throw new RoomError('BAD_REQUEST', '게임 ID가 필요해요.');
+          if (cm.requestKey !== undefined && typeof cm.requestKey !== 'string') {
+            throw new RoomError('BAD_REQUEST', '요청 키 형식이 올바르지 않아요.');
+          }
           const st = ipState(conn.ip);
           const t0 = limitNow();
           prune(st.creates, t0 - limits.createWindowMs);
-          if (st.creates.length >= limits.maxCreatesPerWindow) throw new RoomError('RATE_LIMITED', LIMIT_MSG.creates);
           const gameId = cm.gameId;
-          handleJoinLike(conn, reqId, () => core.create(gameId, cm.options, conn.binding));
-          // 만들어진 방만 센다(실패한 요청은 위 토큰 버킷이 막는다)
-          st.creates.push(t0);
+          const requestKey = cm.requestKey;
+          if (st.creates.length >= limits.maxCreatesPerWindow) {
+            // R8: 창이 찼어도 같은 요청 키로 이미 만든 방은 되찾는다(새로 만들지 않으므로 세지 않는다). 기록이 없으면 RATE_LIMITED
+            if (requestKey !== undefined && handleJoinLike(conn, reqId, () => core.lookupRequest(gameId, 'create', cm.options, requestKey))) {
+              return;
+            }
+            throw new RoomError('RATE_LIMITED', LIMIT_MSG.creates);
+          }
+          const result = handleJoinLike(conn, reqId, () => core.create(gameId, cm.options, conn.binding, requestKey));
+          // 만들어진 방만 센다(실패한 요청은 위 토큰 버킷이 막는다). R8: 재실행 없이 복구한 것은 세지 않는다
+          if (result && result.recovered !== true) st.creates.push(t0);
           return;
         }
         case 'join': {
           if (typeof cm.gameId !== 'string' || typeof cm.code !== 'string') {
             throw new RoomError('BAD_REQUEST', '게임 ID와 초대 코드가 필요해요.');
           }
+          if (cm.requestKey !== undefined && typeof cm.requestKey !== 'string') {
+            throw new RoomError('BAD_REQUEST', '요청 키 형식이 올바르지 않아요.');
+          }
+          const gameId = cm.gameId;
+          const code = cm.code;
+          const requestKey = cm.requestKey;
           const st = ipState(conn.ip);
           prune(st.joinFails, limitNow() - limits.joinFailWindowMs);
           if (st.joinFails.length >= limits.maxJoinFailsPerWindow) {
+            // R8: 같은 요청 키로 이미 앉은 좌석은 코드를 조회하지 않고 되찾는다(256비트 키라 대입과 무관, 세지 않음).
+            // REQUEST_KEY_REUSED·REQUEST_EXPIRED도 그대로 답한다(세지 않음)
+            if (requestKey !== undefined && handleJoinLike(conn, reqId, () => core.lookupRequest(gameId, 'join', code, requestKey))) {
+              return;
+            }
             // 창이 지날 때까지 코드를 조회하지 않는다(대입 차단). 이 거절도 연결의 실패로 센다
             const tooMany = countJoinFail(conn, false);
             errorReply(conn, reqId, 'RATE_LIMITED', LIMIT_MSG.joins);
             if (tooMany) closeForLimit(conn, 1008, 'too many failed joins');
             return;
           }
-          const gameId = cm.gameId;
-          const code = cm.code;
           try {
-            handleJoinLike(conn, reqId, () => core.join(gameId, code));
+            // REQUEST_* 오류는 JOIN_FAIL_CODES가 아니므로 join 실패로 세지 않는다(R8)
+            handleJoinLike(conn, reqId, () => core.join(gameId, code, requestKey));
           } catch (e) {
             if (e instanceof RoomError && JOIN_FAIL_CODES.has(e.code)) {
               const tooMany = countJoinFail(conn, true);
@@ -878,6 +933,33 @@ export function createTransport(opts: TransportOptions): Transport {
           }
           const { gameId, roomId, reconnectKey } = cm;
           handleJoinLike(conn, reqId, () => core.resume(gameId, roomId, reconnectKey));
+          return;
+        }
+        case 'recover': {
+          // 좌석 복구 계약 v2 R4: 실행하지 않고 결과만 되찾는다. 성공하면 그 좌석에 묶는다(resume과 같다)
+          if (typeof cm.gameId !== 'string' || typeof cm.requestKey !== 'string') {
+            throw new RoomError('BAD_REQUEST', '게임 ID와 요청 키가 필요해요.');
+          }
+          if (cm.abandon !== undefined && typeof cm.abandon !== 'boolean') {
+            throw new RoomError('BAD_REQUEST', 'abandon은 참·거짓이어야 해요.');
+          }
+          const { gameId, requestKey } = cm;
+          const abandon = cm.abandon === true;
+          const st = ipState(conn.ip);
+          const t0 = limitNow();
+          prune(st.abandons, t0 - limits.abandonWindowMs);
+          // R8: 묘비 창이 찼으면 묘비 없이 확인만 한다('done'은 되찾고, 묘비가 필요한 '기록 없음'만 RATE_LIMITED)
+          const full = abandon && st.abandons.length >= limits.maxAbandonsPerWindow;
+          try {
+            handleJoinLike(conn, reqId, () => core.recover(gameId, requestKey, abandon && !full));
+          } catch (e) {
+            if (e instanceof RoomError && e.code === 'REQUEST_NOT_FOUND' && abandon) {
+              if (full) throw new RoomError('RATE_LIMITED', LIMIT_MSG.abandons);
+              // 기록 없음 + abandon: room-core가 같은 트랜잭션에서 새 묘비를 남겼다
+              st.abandons.push(t0);
+            }
+            throw e;
+          }
           return;
         }
         case 'cmd': {

@@ -42,7 +42,8 @@ const GUIDE: Record<string, string> = {
   ROOM_NOT_FOUND: '시작하지 않은 방은 6시간 뒤, 끝난 방은 24시간 뒤 지워져요.',
   ROOM_FULL: '두 사람이 이미 들어온 방이에요. 내가 들어갔던 기기라면 그 기기에서 열어 주세요.',
   BAD_KEY: '이 기기에 남은 좌석 정보가 맞지 않아요. 초대 코드로 새로 들어가 주세요.',
-  REMATCH_EXISTS: '이미 열린 새 판에 들어가 주세요.',
+  // 서버 문장('이미 새 판이 열렸어요. 초대 코드 …로 들어가 주세요.')이 할 일을 이미 말한다(같은 뜻을 두 번 말하지 않게, 7단계)
+  REMATCH_EXISTS: '',
   REMATCH_FORBIDDEN: '끝난 방에 앉아 있던 기기에서만 새 판을 열 수 있어요.',
   REMATCH_NOT_ENDED: '대화가 끝난 뒤에 새 판을 열 수 있어요.',
   INVALID_OPTIONS: '화면을 새로 고친 뒤 다시 해 주세요.',
@@ -57,6 +58,10 @@ const GUIDE: Record<string, string> = {
   UNKNOWN_TYPE: '화면을 새로 고친 뒤 다시 해 주세요.',
   RELEASED: '',
   CANCELLED: '',
+  /** 좌석 복구 계약 v2: 새 키로 한 번 다시 보낸 뒤에도 만료(드묾) */
+  REQUEST_EXPIRED: '다시 눌러 주세요.',
+  REQUEST_KEY_REUSED: '화면을 새로 고친 뒤 다시 해 주세요.',
+  REQUEST_NOT_FOUND: '',
 };
 
 /** 화면이 직접 정하는 문구(서버 message 대신). 초안은 어느 경우에도 지우지 않는다 */
@@ -77,6 +82,14 @@ const OWN_TEXT: Record<string, { headline: string; guidance: string }> = {
   CONNECT_TIMEOUT: {
     headline: '서버에 연결하지 못했어요.',
     guidance: '연결을 확인한 뒤 다시 눌러 주세요.',
+  },
+  /**
+   * 전송 계층(net.ts): 요청 키를 실은 create/join을 보낸 뒤 끊겼고 15초 안에 다시 보내지 못했다(응답 유실, 결과 미확인).
+   * 보류 기록이 남아 있어 다시 누르면 같은 키로 보낸다(서버가 한 번만 실행하므로 방·좌석이 둘 생기지 않는다)
+   */
+  UNCONFIRMED: {
+    headline: '연결이 끊겨 결과를 아직 확인하지 못했어요.',
+    guidance: '연결이 돌아오면 다시 눌러 주세요. 같은 요청으로 확인해서 방이나 좌석이 둘 생기지 않아요.',
   },
   /** 전송 계층(net.ts): 프레임이 MAX_FRAME_BYTES를 넘었거나 서버가 1009(메시지 너무 큼)로 닫음. 같은 봉투를 다시 보내지 않는다 */
   TOO_LARGE: {

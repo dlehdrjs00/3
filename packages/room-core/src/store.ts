@@ -1,6 +1,12 @@
 /**
  * room-core SQLite 저장소: core_ 테이블과 준비된 문장.
  * 게임 테이블은 각 어댑터가 자기 접두사로 만든다.
+ *
+ * core_requests(좌석 복구 계약 v2 R3~R5): 요청 키로 실행한 create·join의 결과 기록.
+ * - req_hash = sha256('wm-request-v1\n' + requestKey). 키 원문·초대 코드·IP·채팅 원문은 넣지 않는다.
+ * - 'done': fp(요청 내용 지문)·room_id·seat_id가 있고 expires_at이 없다(방과 함께 산다).
+ * - 'purged'·'abandoned'(묘비): 해시·게임·상태·시각만 남고 expires_at(REQUEST_TOMBSTONE_MS 뒤) 지나면 tick이 지운다.
+ * CREATE TABLE IF NOT EXISTS라 기존 파일 DB에도 열 때 생긴다.
  */
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { CommandOutcome, CommandStatus, RoomMeta, SeatId } from './contracts.ts';
@@ -23,6 +29,23 @@ CREATE TABLE IF NOT EXISTS core_seats (
   PRIMARY KEY (room_id, seat_id)
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS core_requests (
+  req_hash   TEXT    NOT NULL PRIMARY KEY,
+  game_id    TEXT    NOT NULL,
+  state      TEXT    NOT NULL CHECK (state IN ('done', 'abandoned', 'purged')),
+  fp         TEXT,
+  room_id    TEXT,
+  seat_id    TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  CHECK (
+    (state = 'done' AND fp IS NOT NULL AND room_id IS NOT NULL AND seat_id IS NOT NULL AND expires_at IS NULL)
+    OR (state <> 'done' AND fp IS NULL AND room_id IS NULL AND seat_id IS NULL AND expires_at IS NOT NULL)
+  )
+) STRICT;
+CREATE INDEX IF NOT EXISTS core_requests_room ON core_requests (room_id) WHERE room_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS core_requests_expiry ON core_requests (expires_at) WHERE expires_at IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS core_commands (
   room_id      TEXT    NOT NULL,
   seat_id      TEXT    NOT NULL,
@@ -39,6 +62,14 @@ export interface SeatRow {
   keyHash: string;
   joinedAt: number;
 }
+
+/** core_requests 상태(R3) */
+export type RequestState = 'done' | 'abandoned' | 'purged';
+
+/** core_requests 행. 'done'만 fp·roomId·seatId가 있다 */
+export type RequestRow =
+  | { state: 'done'; gameId: string; fp: string; roomId: string; seatId: SeatId; createdAt: number }
+  | { state: 'abandoned' | 'purged'; gameId: string; createdAt: number; expiresAt: number };
 
 /** core_ 테이블 접근 계층 */
 export class CoreStore {
@@ -58,6 +89,11 @@ export class CoreStore {
     deleteCommands: StatementSync;
     deleteSeats: StatementSync;
     deleteRoom: StatementSync;
+    findRequest: StatementSync;
+    insertRequestDone: StatementSync;
+    insertRequestAbandoned: StatementSync;
+    retireRoomRequests: StatementSync;
+    deleteExpiredRequests: StatementSync;
   };
 
   constructor(readonly db: DatabaseSync) {
@@ -90,6 +126,21 @@ export class CoreStore {
       deleteCommands: db.prepare('DELETE FROM core_commands WHERE room_id = ?'),
       deleteSeats: db.prepare('DELETE FROM core_seats WHERE room_id = ?'),
       deleteRoom: db.prepare('DELETE FROM core_rooms WHERE room_id = ?'),
+      findRequest: db.prepare(
+        'SELECT game_id, state, fp, room_id, seat_id, created_at, expires_at FROM core_requests WHERE req_hash = ?',
+      ),
+      insertRequestDone: db.prepare(
+        "INSERT INTO core_requests (req_hash, game_id, state, fp, room_id, seat_id, created_at, expires_at) VALUES (?, ?, 'done', ?, ?, ?, ?, NULL)",
+      ),
+      insertRequestAbandoned: db.prepare(
+        "INSERT INTO core_requests (req_hash, game_id, state, fp, room_id, seat_id, created_at, expires_at) VALUES (?, ?, 'abandoned', NULL, NULL, NULL, ?, ?)",
+      ),
+      retireRoomRequests: db.prepare(
+        "UPDATE core_requests SET state = 'purged', fp = NULL, room_id = NULL, seat_id = NULL, expires_at = ? WHERE room_id = ? AND state = 'done'",
+      ),
+      deleteExpiredRequests: db.prepare(
+        "DELETE FROM core_requests WHERE expires_at IS NOT NULL AND expires_at <= ? AND state IN ('abandoned', 'purged')",
+      ),
     };
   }
 
@@ -161,6 +212,44 @@ export class CoreStore {
 
   insertCommand(roomId: string, seatId: SeatId, commandId: string, type: string, outcomeJson: string, at: number): void {
     this.s.insertCommand.run(roomId, seatId, commandId, type, outcomeJson, at);
+  }
+
+  /** 요청 기록(R3). 없으면 null */
+  findRequest(reqHash: string): RequestRow | null {
+    const r = this.s.findRequest.get(reqHash);
+    if (r === undefined) return null;
+    const state = String(r.state) as RequestState;
+    if (state === 'done') {
+      return {
+        state,
+        gameId: String(r.game_id),
+        fp: String(r.fp),
+        roomId: String(r.room_id),
+        seatId: String(r.seat_id),
+        createdAt: Number(r.created_at),
+      };
+    }
+    return { state, gameId: String(r.game_id), createdAt: Number(r.created_at), expiresAt: Number(r.expires_at) };
+  }
+
+  /** 실행에 성공한 요청의 'done' 기록(R3 (c), 같은 트랜잭션) */
+  insertRequestDone(reqHash: string, gameId: string, fp: string, roomId: string, seatId: SeatId, at: number): void {
+    this.s.insertRequestDone.run(reqHash, gameId, fp, roomId, seatId, at);
+  }
+
+  /** recover{abandon}의 'abandoned' 묘비(R4): 해시·게임·시각만 */
+  insertRequestAbandoned(reqHash: string, gameId: string, at: number, expiresAt: number): void {
+    this.s.insertRequestAbandoned.run(reqHash, gameId, at, expiresAt);
+  }
+
+  /** 방을 지울 때(같은 트랜잭션) 그 방의 'done' 기록을 'purged' 묘비로 바꾼다(R5). 바꾼 행 수 */
+  retireRoomRequests(roomId: string, expiresAt: number): number {
+    return Number(this.s.retireRoomRequests.run(expiresAt, roomId).changes);
+  }
+
+  /** 보관 기한(expires_at)이 지난 묘비를 지운다(R5). 지운 행 수 */
+  deleteExpiredRequests(now: number): number {
+    return Number(this.s.deleteExpiredRequests.run(now).changes);
   }
 
   /** 방의 core 행(명령 기록·좌석·방) 전부 삭제 */

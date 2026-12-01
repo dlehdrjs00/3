@@ -16,6 +16,9 @@
  *    + 운영 제한값(main.ts 기본 DEFAULT_LIMITS: 프레임 홍수 끊기·ping 버킷·maxPayload) 아래에서 정상 사용 몰림
  *      (화면 복귀·온라인 사건 연타, 숨긴 동안 받은 메시지 확인 몰림)에도 RATE_LIMITED·제한 끊김(1008·1009·1013)이 없는지,
  *      CSP connect-src가 요청 Host(127.0.0.1:포트)로 만든 'self' ws://… wss://… 인지.
+ *    + 좌석 복구(7단계, 좌석 복구 계약 v2): 운영 제한값 아래에서 방 만들기 응답 유실 → 같은 요청 키로 다시 보내 같은 방(recovered),
+ *      새 판 응답 유실 + 탭 닫기 → 같은 기기에서 옛 방을 다시 열면 recover → '새 판을 열었어요' → 내 A 좌석, 상대는 B 좌석.
+ *    + 같은 브라우저 두 탭이 같은 초대 코드로 동시에 입장(같은 순간 해시 이동·같은 링크 동시 열기) → 두 탭 모두 같은 B 좌석(R7), RATE_LIMITED·제한 끊김 없음.
  * 스크린샷: apps/client/.smoke-out/ (보고용, 커밋 대상 아님)
  */
 import { execSync, spawn } from 'node:child_process';
@@ -472,6 +475,187 @@ async function main() {
       await ctxC.close();
       await ctxD.close();
       await ctxE.close();
+    });
+
+    await step('좌석 복구(7단계, 운영 제한값): 방 만들기 응답 유실 → 같은 요청 키로 다시 보내 같은 방 · 새 판 응답 유실 + 탭 닫기 → 다시 열면 내 A 좌석', async () => {
+      const ctxS = await browser.newContext({ ...devices['Pixel 7'], locale: 'ko-KR' });
+      const ctxT = await browser.newContext({ viewport: { width: 1000, height: 800 }, locale: 'ko-KR' });
+      await ctxS.addInitScript(wsTap);
+      await ctxT.addInitScript(wsTap);
+      // S 기기의 모든 탭 WebSocket 가로채기: create·recover 프레임을 적고(요청 키는 같은지만 비교, 출력하지 않음),
+      // mode 'drop-first'면 첫 create 응답(joined)을 버리고 연결을 끊는다(서버는 이미 방을 만듦 = 응답만 유실),
+      // mode 'hold'면 새 판 create 응답을 화면에 주지 않는다(그 사이 탭을 닫는다)
+      const tap = { creates: [], joined: [], recovers: [], mode: 'drop-first', dropped: false, held: false };
+      await ctxS.routeWebSocket(/\/ws$/, (ws) => {
+        const srv = ws.connectToServer();
+        ws.onMessage((m) => {
+          try {
+            const j = JSON.parse(String(m));
+            if (j.t === 'create') tap.creates.push({ reqId: j.reqId, key: j.requestKey, rematch: !!j.options?.rematchOf });
+            if (j.t === 'recover') tap.recovers.push({ key: j.requestKey, abandon: j.abandon === true });
+          } catch {
+            // 무시
+          }
+          srv.send(m);
+        });
+        srv.onMessage((m) => {
+          let j = null;
+          try {
+            j = JSON.parse(String(m));
+          } catch {
+            // 무시
+          }
+          if (j && j.t === 'joined' && tap.creates.some((c) => c.reqId === j.reqId)) {
+            tap.joined.push({ reqId: j.reqId, roomId: j.result.roomId, recovered: j.result.recovered === true });
+            if (tap.mode === 'drop-first' && !tap.dropped) {
+              tap.dropped = true;
+              ws.close({ code: 4000, reason: 'smoke drop' });
+              srv.close();
+              return;
+            }
+            if (tap.mode === 'hold' && !tap.held) {
+              tap.held = true;
+              return;
+            }
+          }
+          ws.send(m);
+        });
+      });
+      const S = await ctxS.newPage();
+      const T = await ctxT.newPage();
+      watch(S, 'S');
+      watch(T, 'T');
+      await S.goto(`${BASE}/#/`);
+      await S.getByRole('button', { name: '방 만들기' }).click();
+      await S.locator('.big-code').waitFor({ timeout: 15000 });
+      const codeS = (await S.locator('.big-code').innerText()).trim();
+      const c1 = tap.creates;
+      ok(
+        tap.dropped && c1.length === 2 && c1[0].reqId === c1[1].reqId && /^[A-Za-z0-9_-]{43}$/.test(c1[0].key ?? '') && c1[0].key === c1[1].key,
+        `방 만들기 응답 유실 → 다시 연결되면 같은 reqId·같은 요청 키로 create 다시(${c1.length}번)`,
+      );
+      ok(tap.joined.length === 2 && tap.joined[1].recovered && tap.joined[0].roomId === tap.joined[1].roomId && S.url().endsWith(`#/room/${tap.joined[0].roomId}`), `두 번째 응답 recovered(같은 방, 로비 코드 ${codeS})`);
+      const oldRoom = tap.joined[0].roomId;
+      await T.goto(`${BASE}/#/join/${codeS}`);
+      await T.locator('.big-code').waitFor();
+      await S.locator('.start-btn:not([disabled])').click();
+      await T.locator('.seat-row').first().getByText('✓ 준비').waitFor();
+      await T.locator('.start-btn').click();
+      await S.locator('.chat-layout').waitFor();
+      await T.locator('.chat-layout').waitFor();
+      await T.getByRole('button', { name: '지금 끝내기' }).first().click();
+      await T.locator('dialog[open]').getByRole('button', { name: '지금 끝내기' }).click();
+      await S.locator('.receipt-table').waitFor();
+      await T.locator('.receipt-table').waitFor();
+      // 새 판: 서버는 만들고(커밋), 응답은 화면에 주지 않은 채 탭을 닫는다
+      tap.mode = 'hold';
+      await S.getByRole('button', { name: '새 판 열기' }).click();
+      const until = Date.now() + 8000;
+      while (!tap.held && Date.now() < until) await sleep(50);
+      ok(tap.held, '새 판 create 커밋, 응답을 받기 전에 탭 닫기');
+      const rematchKey = tap.creates.find((c) => c.rematch)?.key;
+      await S.close();
+      await T.getByText('상대가 새 판을 열었어요: 코드').waitFor({ timeout: 8000 });
+      const newCode = /코드 ([A-Z0-9]{6})/.exec(await T.locator('.rematch').innerText())?.[1] ?? '';
+      const S2 = await ctxS.newPage();
+      watch(S2, 'S2');
+      await S2.goto(`${BASE}/#/room/${oldRoom}`);
+      await S2.locator('.receipt-table').waitFor();
+      await S2.getByText(`새 판을 열었어요: 코드 ${newCode}`).waitFor({ timeout: 12000 });
+      ok(
+        tap.recovers.length >= 1 && tap.recovers.every((r) => r.key === rematchKey),
+        `같은 기기에서 옛 방을 다시 열면 recover(같은 요청 키, ${tap.recovers.length}번) → "새 판을 열었어요: 코드 ${newCode}"`,
+      );
+      await S2.locator('.rematch').getByRole('button', { name: '들어가기' }).click();
+      await S2.locator('.big-code').waitFor({ timeout: 8000 });
+      const s2Seat = await S2.evaluate(() => {
+        const id = /#\/room\/(.+)$/.exec(location.hash)?.[1] ?? '';
+        return JSON.parse(localStorage.getItem(`wm:seat:${id}`) || '{}').seatId ?? null;
+      });
+      ok((await S2.locator('.big-code').innerText()).trim() === newCode && s2Seat === 'A', `[들어가기] → 내가 연 새 판의 A 좌석(코드 ${newCode})`);
+      await T.locator('.rematch').getByRole('button', { name: '들어가기' }).click();
+      await T.locator('.big-code').waitFor({ timeout: 8000 });
+      const tSeat = await T.evaluate(() => {
+        const id = /#\/room\/(.+)$/.exec(location.hash)?.[1] ?? '';
+        return JSON.parse(localStorage.getItem(`wm:seat:${id}`) || '{}').seatId ?? null;
+      });
+      const stT = await wsStat(T);
+      const stS2 = await wsStat(S2);
+      ok(
+        tSeat === 'B' && !stT.errors.includes('ROOM_FULL') && ![...stT.errors, ...stS2.errors].includes('RATE_LIMITED'),
+        `실제 상대 T는 같은 새 판의 B 좌석(ROOM_FULL 없음), 운영 제한값에서 RATE_LIMITED ${[...stT.errors, ...stS2.errors].filter((c) => c === 'RATE_LIMITED').length}번`,
+      );
+      const limitCloses2 = [...stT.closes, ...stS2.closes].filter((c) => c === 1008 || c === 1009 || c === 1013);
+      ok(limitCloses2.length === 0, `좌석 복구 흐름 동안 제한 끊김(1008·1009·1013) ${limitCloses2.length}번`);
+      await ctxS.close();
+      await ctxT.close();
+    });
+
+    await step('같은 브라우저 두 탭이 같은 초대 코드로 동시에 입장(R7, 운영 제한값): 두 탭 모두 같은 B 좌석', async () => {
+      // 탭 사이 저장소 전파가 늦어 두 탭의 입장 키가 둘이 되면 진 탭은 ROOM_FULL을 받는다. 그 탭은 실패 화면 전에 이 기기의
+      // 다른 탭 좌석·기록을 확인해 같은 B 좌석으로 가야 한다(7단계 2차 R7-JOIN-TWO-TABS). 같은 순간 해시 이동 1번, 같은 링크 동시 열기 1번
+      const ctxH = await browser.newContext({ viewport: { width: 1000, height: 800 }, locale: 'ko-KR' });
+      const ctxU = await browser.newContext({ ...devices['Pixel 7'], locale: 'ko-KR' });
+      await ctxH.addInitScript(wsTap);
+      await ctxU.addInitScript(wsTap);
+      const Hh = await ctxH.newPage();
+      watch(Hh, 'H');
+      const settle = async (P) => {
+        const until = Date.now() + 12_000;
+        while (Date.now() < until) {
+          if ((await P.locator('.big-code').count()) > 0) return 'lobby';
+          const h1 = await P.locator('h1').first().innerText().catch(() => '');
+          if (/못했어요/.test(h1)) return `fail:${h1}`;
+          await sleep(100);
+        }
+        return 'timeout';
+      };
+      const seatOf = (P, id) => P.evaluate((rid) => JSON.parse(localStorage.getItem(`wm:seat:${rid}`) || '{}').seatId ?? null, id);
+      const rows = [];
+      for (let t = 0; t < 2; t++) {
+        await Hh.goto(`${BASE}/#/`);
+        await Hh.getByRole('button', { name: '방 만들기' }).click();
+        await Hh.locator('.big-code').waitFor({ timeout: 15000 });
+        const code = (await Hh.locator('.big-code').innerText()).trim();
+        const roomId = /#\/room\/(.+)$/.exec(Hh.url())?.[1] ?? '';
+        const U1 = await ctxU.newPage();
+        const U2 = await ctxU.newPage();
+        watch(U1, `U1-${t}`);
+        watch(U2, `U2-${t}`);
+        if (t === 0) {
+          await U1.goto(`${BASE}/#/`);
+          await U2.goto(`${BASE}/#/`);
+          await U1.getByRole('button', { name: '방 만들기' }).waitFor();
+          await U2.getByRole('button', { name: '방 만들기' }).waitFor();
+          const at = Date.now() + 400;
+          await Promise.all([U1, U2].map((P) => P.evaluate(([w, c]) => setTimeout(() => (location.hash = `#/join/${c}`), Math.max(0, w - Date.now())), [at, code])));
+        } else {
+          await Promise.all([U1.goto(`${BASE}/#/join/${code}`), U2.goto(`${BASE}/#/join/${code}`)]);
+        }
+        const o = [await settle(U1), await settle(U2)];
+        const seats = [await seatOf(U1, roomId), await seatOf(U2, roomId)];
+        const st = [await wsStat(U1), await wsStat(U2)];
+        const errs = st.flatMap((x) => x.errors);
+        rows.push({
+          ok: o.every((x) => x === 'lobby') && [U1, U2].every((P) => P.url().endsWith(`#/room/${roomId}`)) && seats.every((x) => x === 'B'),
+          o,
+          roomFull: errs.filter((c) => c === 'ROOM_FULL').length,
+          limited: errs.filter((c) => c === 'RATE_LIMITED').length,
+          limitCloses: st.flatMap((x) => x.closes).filter((c) => c === 1008 || c === 1009 || c === 1013).length,
+        });
+        await U1.close();
+        await U2.close();
+      }
+      ok(
+        rows.every((r) => r.ok),
+        `같은 순간 해시 이동·같은 링크 동시 열기 → 두 번 모두 두 탭이 같은 방 B 좌석 로비(ROOM_FULL을 받은 탭 ${rows.reduce((a, r) => a + r.roomFull, 0)}번, 결과 ${rows.map((r) => r.o.join('·')).join(' / ')})`,
+      );
+      ok(
+        rows.every((r) => r.limited === 0 && r.limitCloses === 0),
+        `두 탭 동시 입장 동안 운영 제한값에서 RATE_LIMITED ${rows.reduce((a, r) => a + r.limited, 0)}번·제한 끊김(1008·1009·1013) ${rows.reduce((a, r) => a + r.limitCloses, 0)}번`,
+      );
+      await ctxH.close();
+      await ctxU.close();
     });
 
     // 한 판 내내(A·B 첫 탭) 서버가 제한으로 끊은 연결이 없어야 한다(1008 홍수·1009 크기·1013 연결 수)

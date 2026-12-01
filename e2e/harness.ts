@@ -4,24 +4,30 @@
  *   node_modules/.bin/tsx e2e/harness.ts
  *
  * - 실제 서버(apps/server/src/main.ts의 startServer)를 127.0.0.1, ':memory:' DB, tickMs 200, allowDictOverride true로 띄운다.
+ *   WM_E2E_STATIC_DIR(절대 경로)를 주면 그 디렉터리의 화면을 내보낸다(고치기 전 클라이언트 빌드로 새 시나리오의 감도를 볼 때).
  * - 시계는 "실제 시각 + 앞당긴 양"이다(조작 가능한 시계). 서버마다 따로 갖는다(시간 시나리오가 다른 방을 만료시키지 않게).
  * - 제어 통로: 127.0.0.1의 별도 HTTP 포트(JSON). 준비되면 표준출력에 한 줄 JSON {"ready":true,"control":포트}를 쓴다.
  * - 표준입력이 닫히면(부모 프로세스가 끝나면) 모든 서버를 닫고 끝난다.
  *
  * 제어 API (모두 JSON 응답)
  *   GET  /healthz
- *   POST /servers                      → { id, port }            새 서버
+ *   POST /servers {file?}              → { id, port }            새 서버(file: true면 ':memory:' 대신 임시 파일 DB — 서버 재시작 시험용)
  *   POST /servers/:id/advance {ms}     → { now, offset }          시계 앞당기기
  *   POST /servers/:id/tick             → { changed, purged }      tickNow 한 번
  *   GET  /servers/:id/now              → { now, offset }
- *   GET  /servers/:id/rooms/:roomId    → 방 상태 요약(원문 없음: 개수·원장 행·잔액·명령 결과 코드)
+ *   GET  /servers/:id/rooms/:roomId    → 방 상태 요약(원문 없음: 개수·좌석 ID·원장 행·잔액·명령 결과 코드)
+ *   GET  /servers/:id/counts           → { rooms, seats, requests }  DB 전체 방·좌석 수, 요청 기록 상태별 수(좌석 복구 계약 v2. 키·해시는 꺼내지 않음)
+ *   POST /servers/:id/restart          → { id, port }            같은 포트·같은 DB·같은 시계로 서버를 닫았다 다시 띄운다(파일 DB면 기록이 남는다)
  *   GET  /servers/:id/log              → { lines }                서버 로그(본문이 새지 않는지 확인용)
  *   POST /servers/:id/close
  *   GET  /dict/:version                → { version, cards, practice, moving:[{id, headword, senseLabel}] }
  *   POST /shutdown
  */
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { RunningServer } from '../apps/server/src/app.ts';
 import { startServer } from '../apps/server/src/main.ts';
 import { RELAXED_LIMITS } from '../apps/server/src/ws.ts';
@@ -39,21 +45,24 @@ interface Entry {
   server: RunningServer;
   clock: ShiftClock;
   log: string[];
+  dbPath: string;
+  /** 파일 DB면 그 임시 디렉터리(닫을 때 지운다) */
+  tmpDir: string | null;
 }
 
 const servers = new Map<string, Entry>();
 let nextId = 1;
 
-async function newServer(): Promise<Entry> {
-  const clock = new ShiftClock();
-  const log: string[] = [];
-  const server = await startServer({
-    port: 0,
+function boot(port: number, dbPath: string, clock: ShiftClock, log: string[]): Promise<RunningServer> {
+  return startServer({
+    port,
     host: '127.0.0.1',
-    dbPath: ':memory:',
+    dbPath,
     clock,
     tickMs: 200,
     allowDictOverride: true,
+    // 감도 확인용: 다른 빌드의 화면(예: 고치기 전 클라이언트)을 같은 서버로 내보낸다. 기본은 apps/client/dist
+    staticDir: process.env.WM_E2E_STATIC_DIR || undefined,
     // E2E는 한 IP(127.0.0.1)에서 방·연결을 많이 만든다 → 넉넉한 시험용 제한(ARCHITECTURE 9.1 S4·S5, 운영 기본값은 그대로)
     limits: RELAXED_LIMITS,
     log: (line: string) => {
@@ -61,10 +70,62 @@ async function newServer(): Promise<Entry> {
       if (log.length > 2000) log.shift();
     },
   });
+}
+
+/**
+ * file=true면 임시 파일 DB(서버 재시작 뒤 복구 시험, 좌석 복구 계약 v2 R5). 위치는 os.tmpdir()(TMPDIR) 아래 wm-e2e-*,
+ * 서버를 닫거나 하니스가 끝날 때 지운다.
+ */
+async function newServer(file = false): Promise<Entry> {
+  const clock = new ShiftClock();
+  const log: string[] = [];
+  const tmpDir = file ? mkdtempSync(join(tmpdir(), 'wm-e2e-')) : null;
+  const dbPath = tmpDir ? join(tmpDir, 'e2e.sqlite') : ':memory:';
+  const server = await boot(0, dbPath, clock, log);
   const id = String(nextId++);
-  const e: Entry = { id, server, clock, log };
+  const e: Entry = { id, server, clock, log, dbPath, tmpDir };
   servers.set(id, e);
   return e;
+}
+
+/** 같은 포트·같은 DB 파일·같은 시계로 닫았다 다시 띄운다(실행 중인 연결은 모두 끊긴다) */
+async function restartServer(e: Entry): Promise<void> {
+  const port = e.server.port;
+  await e.server.close();
+  e.log.push('[e2e] 하니스: 서버 재시작');
+  // 닫은 직후 같은 포트를 다시 잡는다(Node는 SO_REUSEADDR). 드물게 아직 풀리지 않았으면 잠깐 뒤 다시
+  for (let i = 0; ; i++) {
+    try {
+      e.server = await boot(port, e.dbPath, e.clock, e.log);
+      return;
+    } catch (err) {
+      if (i >= 20) throw err;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
+function dropTmp(e: Entry): void {
+  if (!e.tmpDir) return;
+  try {
+    rmSync(e.tmpDir, { recursive: true, force: true });
+  } catch {
+    // 무시
+  }
+}
+
+/** DB 전체 방·좌석 수와 요청 기록 상태별 수(키·해시는 꺼내지 않는다). core_requests가 없는 옛 서버면 requests = null */
+function dbCounts(e: Entry): Row {
+  const db = e.server.db;
+  const n = (sql: string): number => Number((db.prepare(sql).get() as Row | undefined)?.n ?? 0);
+  let requests: Row | null = null;
+  const hasReq = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'core_requests'").get() as Row | undefined;
+  if (Number(hasReq?.n ?? 0) > 0) {
+    const rows = db.prepare('SELECT state, COUNT(*) AS n FROM core_requests GROUP BY state').all() as Row[];
+    requests = { done: 0, abandoned: 0, purged: 0 };
+    for (const r of rows) requests[String(r.state)] = Number(r.n);
+  }
+  return { rooms: n('SELECT COUNT(*) AS n FROM core_rooms'), seats: n('SELECT COUNT(*) AS n FROM core_seats'), requests };
 }
 
 type Row = Record<string, unknown>;
@@ -94,6 +155,7 @@ function roomStats(e: Entry, roomId: string): Row {
     code: core?.code ?? null,
     room: wm ?? null,
     seats: n('SELECT COUNT(*) AS n FROM core_seats WHERE room_id = ?'),
+    seatIds: (db.prepare('SELECT seat_id FROM core_seats WHERE room_id = ? ORDER BY seat_id').all(roomId) as Row[]).map((r) => String(r.seat_id)),
     messageCount: messages.length,
     messages,
     ledger,
@@ -126,6 +188,7 @@ async function closeAll(): Promise<void> {
   const all = [...servers.values()];
   servers.clear();
   await Promise.allSettled(all.map((e) => e.server.close()));
+  for (const e of all) dropTmp(e);
 }
 
 let shuttingDown = false;
@@ -166,8 +229,9 @@ const control = createServer((req, res) => {
       }
       if (parts[0] === 'servers') {
         if (parts.length === 1 && method === 'POST') {
-          const e = await newServer();
-          return send(res, 200, { id: e.id, port: e.server.port });
+          const body = await readJson(req);
+          const e = await newServer(body.file === true);
+          return send(res, 200, { id: e.id, port: e.server.port, file: e.tmpDir !== null });
         }
         const e = servers.get(parts[1] ?? '');
         if (!e) return send(res, 404, { error: 'NO_SERVER' });
@@ -186,9 +250,15 @@ const control = createServer((req, res) => {
         if (op === 'now') return send(res, 200, { now: e.clock.now(), offset: e.clock.offset });
         if (op === 'log') return send(res, 200, { lines: e.log });
         if (op === 'rooms' && parts[3]) return send(res, 200, roomStats(e, parts[3]));
+        if (op === 'counts') return send(res, 200, dbCounts(e));
+        if (op === 'restart' && method === 'POST') {
+          await restartServer(e);
+          return send(res, 200, { id: e.id, port: e.server.port });
+        }
         if (op === 'close' && method === 'POST') {
           servers.delete(e.id);
           await e.server.close();
+          dropTmp(e);
           return send(res, 200, { ok: true });
         }
       }

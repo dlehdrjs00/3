@@ -14,11 +14,13 @@ import { ChatScreen } from './chat.ts';
 import { announce, h, replaceChildren, setLiveText } from './dom.ts';
 import { EndedScreen } from './ended.ts';
 import { newCommandId } from './ids.ts';
-import { pendingConnText } from './home.ts';
+import { noStorageNote, seatRequestConnText } from './home.ts';
 import { clearOrderCache, dictDefFor, dictFor } from './lex.ts';
 import { LobbyScreen } from './lobby.ts';
 import { CONNECT_TIMEOUT_MS, connection, TransportError, type ConnEvent, type ConnStatus, type Connection } from './net.ts';
+import { joinPurpose, listRecords } from './pending.ts';
 import { reasonFromError, reasonText } from './reasons.ts';
+import { findSameDeviceJoinSeat, sendSeatRequest, sweepRecords } from './seatreq.ts';
 import { findSeatByCode, forgetSeat, loadSeat, saveSeat, type StoredSeat } from './storage.ts';
 import { appBar } from './ui.ts';
 
@@ -95,10 +97,34 @@ function messageScreen(root: HTMLElement, title: string, body: string, actions: 
   );
 }
 
+/** 코드 입장 전 확인을 끝내지 못했을 때(새 판 보류 기록이 남음) 쓰는 내부 오류 코드 */
+const CHECK_FAILED = 'CHECK_FAILED';
+
+/** 코드 입장 전 확인 문장 */
+export function joinCheckingText(code: string): string {
+  return `코드 ${code}로 들어가기 전에 이 기기에서 보낸 요청의 결과를 확인하는 중이에요.`;
+}
+
+/** 코드 입장이 ROOM_FULL로 끝난 뒤 같은 기기 다른 탭의 좌석을 확인하는 동안의 문장(R7 보완) */
+export function joinSameDeviceText(code: string): string {
+  return `코드 ${code}의 방이 다 찼다고 해요. 이 기기의 다른 탭이 먼저 들어갔는지 확인하는 중이에요.`;
+}
+
+export const JOIN_CHECK_FAILED_TEXT =
+  '이 기기에서 보낸 새 판 요청의 결과를 아직 확인하지 못했어요. 그 요청으로 이 코드의 방에 이미 내 좌석이 생겼을 수 있어서, 확인하기 전에는 이 코드로 들어가지 않아요(상대 몫 좌석을 차지하지 않게). 연결을 확인한 뒤 다시 시도해 주세요.';
+
 /**
  * #/join/CODE — 이 기기에 그 코드의 좌석이 있으면 복귀, 없으면 빈 좌석에 앉는다.
- * - 화면을 떠나면 아직 보내지 못한 입장 요청을 취소한다(연결이 늦게 돌아와도 몰래 좌석을 차지하지 않게, C1).
- * - 좌석은 화면이 살아 있을 때만 저장한다. 연결을 기다리는 동안 연결 상태를 보인다.
+ * - 좌석 복구 계약 v2 R6: 들어가기 전에 이 기기의 미확인 보류 기록(새 판·다른 입장·방 만들기)을 recover로 먼저 확인한다.
+ *   내가 연 새 판의 응답을 잃은 뒤 이 화면으로 와도, 확인 결과 이 코드의 좌석이 내 것이면 그 좌석으로 돌아간다
+ *   (일반 입장으로 상대 몫 좌석을 차지하지 않는다). 확인하지 못한 새 판 기록이 남으면 들어가지 않고 [다시 시도]를 보인다.
+ * - 입장은 기기 공유 키('join:<코드>', R7)로 보낸다: 같은 기기 두 탭이 같은 코드로 들어가도 한 좌석이다.
+ *   거의 동시에 열어 키가 둘이 되면(탭 사이 저장소 전파가 늦음) 진 탭은 ROOM_FULL을 받는다. 그 탭은 실패 화면 전에
+ *   이 기기의 다른 탭 좌석·기록을 확인해(findSameDeviceJoinSeat, 최대 1.5초) 같은 B 좌석으로 간다. 찾지 못하면 실패 화면.
+ *   응답을 잃으면(보낸 뒤 끊김) 이 화면이 있는 동안 같은 키로 다시 보낸다. 15초 안에 못 보내면 실패 화면 [다시 시도](같은 키).
+ * - 화면을 떠나면(의도한 떠남, [그만두고 처음 화면으로]) 자동 재전송을 멈춘다. 아직 보내지 않았으면 서버는 모르고(C1),
+ *   이미 보냈으면 기록이 남아 이미 앉은 좌석을 나중에 되찾을 수 있다(홈 목록, 자동 이동 없음). 좌석 반납은 범위 밖(R9).
+ * - 연결을 기다리는 동안 연결 상태를 보인다.
  * - 좌석 복귀 경로도 새 입장처럼 15초 안에 복귀하지 못하면 연결을 놓고 실패 화면([다시 시도])으로 바꾼다(N3).
  *   복귀 중에는 연결 상태가 오락가락해도(열리자마자 닫힘 등) 상태 문장을 바꾸지 않는다(N1).
  * - [다시 시도]는 새로 그린 화면의 정리 함수를 이어받는다(바깥에서 돌려준 정리 함수가 언제나 마지막 시도를 정리).
@@ -115,7 +141,15 @@ function mountJoinOnce(root: HTMLElement, rawCode: string, replaceCleanup: (next
   let alive = true;
   const abort = new AbortController();
   const statusEl = h('p', { class: 'boot', role: 'status' }, `코드 ${code}로 들어가는 중…`);
-  replaceChildren(root, h('div', { class: 'page' }, appBar(), h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, statusEl, h('p', null, h('a', { class: 'btn small ghost', href: '#/' }, '그만두고 처음 화면으로')))));
+  replaceChildren(
+    root,
+    h(
+      'div',
+      { class: 'page' },
+      appBar(),
+      h('main', { id: 'main', tabindex: '-1', class: 'page-main' }, statusEl, h('p', null, h('a', { class: 'btn small ghost', href: '#/' }, '그만두고 처음 화면으로')), noStorageNote()),
+    ),
+  );
   const conn = connection();
   let offStatus: () => void = () => undefined;
   const setStatus = (t: string): void => {
@@ -123,38 +157,83 @@ function mountJoinOnce(root: HTMLElement, rawCode: string, replaceCleanup: (next
   };
   let resumingRoom: string | null = null;
   let resumeTimer = 0;
+  /** 이 기기의 그 코드 좌석으로 복귀. 복귀했으면(또는 화면이 사라졌으면) true, 좌석 정보가 틀려 지웠으면 false */
+  const resumeKnown = async (known: StoredSeat): Promise<boolean> => {
+    resumingRoom = known.roomId;
+    setStatus(`코드 ${code} 좌석으로 돌아가는 중이에요(${Math.round(CONNECT_TIMEOUT_MS / 1000)}초 안에 안 되면 알려 드려요).`);
+    const timeout = new Promise<never>((_, reject) => {
+      resumeTimer = window.setTimeout(() => reject(new TransportError('CONNECT_TIMEOUT', '서버에 연결하지 못했어요.')), CONNECT_TIMEOUT_MS);
+    });
+    try {
+      const r = await Promise.race([conn.resume(known.roomId, known.reconnectKey), timeout]);
+      window.clearTimeout(resumeTimer);
+      if (!alive) return true;
+      location.replace(`#/room/${r.roomId}`);
+      return true;
+    } catch (e) {
+      window.clearTimeout(resumeTimer);
+      if (!alive) return true;
+      resumingRoom = null;
+      const c = (e as { code?: string }).code;
+      if (c === 'CONNECT_TIMEOUT') {
+        // 15초 안에 복귀하지 못했다: 재연결을 멈추고(연결을 놓는다) 실패 화면으로
+        if (conn.boundRoom() === known.roomId) conn.release();
+        throw e;
+      }
+      if (c === 'BAD_KEY' || c === 'ROOM_NOT_FOUND') {
+        forgetSeat(known.roomId);
+        return false;
+      }
+      throw e;
+    }
+  };
   const doJoin = async (): Promise<void> => {
     const known = findSeatByCode(code);
-    if (known) {
-      resumingRoom = known.roomId;
-      setStatus(`코드 ${code} 좌석으로 돌아가는 중이에요(${Math.round(CONNECT_TIMEOUT_MS / 1000)}초 안에 안 되면 알려 드려요).`);
-      const timeout = new Promise<never>((_, reject) => {
-        resumeTimer = window.setTimeout(() => reject(new TransportError('CONNECT_TIMEOUT', '서버에 연결하지 못했어요.')), CONNECT_TIMEOUT_MS);
-      });
-      try {
-        const r = await Promise.race([conn.resume(known.roomId, known.reconnectKey), timeout]);
-        window.clearTimeout(resumeTimer);
-        if (!alive) return;
-        location.replace(`#/room/${r.roomId}`);
-        return;
-      } catch (e) {
-        window.clearTimeout(resumeTimer);
-        if (!alive) return;
-        resumingRoom = null;
-        const c = (e as { code?: string }).code;
-        if (c === 'CONNECT_TIMEOUT') {
-          // 15초 안에 복귀하지 못했다: 재연결을 멈추고(연결을 놓는다) 실패 화면으로
-          if (conn.boundRoom() === known.roomId) conn.release();
-          throw e;
-        }
-        if (c === 'BAD_KEY' || c === 'ROOM_NOT_FOUND') forgetSeat(known.roomId);
-        else throw e;
+    if (known && (await resumeKnown(known))) return;
+    // 들어가기 전에 이 기기의 미확인 보류 기록(이 코드 입장 기록 말고)을 확인한다(R6). 다른 탭이 아직 기다리는 기록은 읽기만 한다
+    const mineJoin = joinPurpose(code);
+    const notThisJoin = (r: { purpose: string }): boolean => r.purpose !== mineJoin;
+    if (listRecords().some(notThisJoin)) {
+      setStatus(joinCheckingText(code));
+      const res = await sweepRecords({ filter: notThisJoin, peekLive: true });
+      if (!alive) return;
+      const found = findSeatByCode(code);
+      if (found && (await resumeKnown(found))) return;
+      if (!alive) return;
+      // 확인하지 못한 새 판 기록이 남았다: 그 새 판이 이 코드일 수 있으므로 일반 입장하지 않는다
+      if (res.unchecked > 0 && listRecords().some((r) => r.purpose.startsWith('rematch:'))) {
+        throw new TransportError(CHECK_FAILED, JOIN_CHECK_FAILED_TEXT);
       }
     }
-    offStatus = conn.onStatus((st) => setStatus(pendingConnText(st, `코드 ${code}로 들어가는 중…`)));
-    const r: JoinResult = await conn.join(code, { signal: abort.signal });
+    let sawOpen = false;
+    offStatus = conn.onStatus((st) => {
+      if (st.state === 'open') sawOpen = true;
+      setStatus(seatRequestConnText(st, `코드 ${code}로 들어가는 중…`, sawOpen));
+    });
+    // 기기 공유 키로 보낸다. joined면 seatreq가 좌석을 저장하고 기록을 지운다
+    let myKey: string | null = null;
+    let r: JoinResult;
+    try {
+      r = await sendSeatRequest({
+        spec: { kind: 'join', gameId: GAME_ID, params: code, purpose: mineJoin },
+        shared: true,
+        signal: abort.signal,
+        onRecord: (rec) => {
+          myKey = rec.key;
+        },
+      });
+    } catch (e) {
+      // R7 보완: 같은 기기의 다른 탭이 거의 동시에 다른 키로 같은 코드에 먼저 앉았을 수 있다(탭 사이 저장소 전파가 늦어 키가 둘).
+      // 실패 화면 전에 이 기기의 그 탭 좌석·기록을 확인해 같은 B 좌석으로 간다(실행 없이 확인만, 이 기기 저장소의 키만)
+      if (!alive || !(e instanceof TransportError) || e.code !== 'ROOM_FULL' || !e.info.reply) throw e;
+      offStatus();
+      setStatus(joinSameDeviceText(code));
+      const seat = await findSameDeviceJoinSeat(code, { exceptKey: myKey, signal: abort.signal });
+      if (!alive) return;
+      if (seat && (await resumeKnown(seat))) return;
+      throw e;
+    }
     if (!alive) return;
-    saveSeat({ roomId: r.roomId, seatId: r.seatId, reconnectKey: r.reconnectKey, code: (r.view as WMView).code ?? code });
     location.replace(`#/room/${r.roomId}`);
   };
   doJoin().catch((e: unknown) => {
@@ -173,14 +252,16 @@ function mountJoinOnce(root: HTMLElement, rawCode: string, replaceCleanup: (next
       },
       '다시 시도',
     );
-    const retryable = ['DISCONNECTED', 'INTERNAL', 'CLOSED', 'CONNECT_TIMEOUT', 'RATE_LIMITED'].includes(reason.code);
-    messageScreen(root, '들어가지 못했어요', reasonText(reason), retryable ? [retry] : []);
+    const retryable = ['DISCONNECTED', 'INTERNAL', 'CLOSED', 'CONNECT_TIMEOUT', 'RATE_LIMITED', 'UNCONFIRMED', CHECK_FAILED].includes(reason.code);
+    if (reason.code === CHECK_FAILED) messageScreen(root, '들어가기 전에 확인하지 못했어요', JOIN_CHECK_FAILED_TEXT, [retry]);
+    else messageScreen(root, '들어가지 못했어요', reasonText(reason), retryable ? [retry] : []);
     root.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
   });
   return () => {
     alive = false;
     offStatus();
     window.clearTimeout(resumeTimer);
+    // 의도한 떠남: 입장 자동 재전송을 멈춘다(보낸 적이 있으면 보류 기록은 남아 다음 확인에서 정리)
     abort.abort();
     // 이 화면이 시작한 좌석 복귀가 끝나기 전에 떠나면(그 방 화면으로 가는 것이 아니면) 연결을 놓는다
     if (resumingRoom && !location.hash.startsWith(`#/room/${resumingRoom}`) && conn.boundRoom() === resumingRoom) conn.release();

@@ -4,9 +4,24 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MAX_COMMANDS_PER_SEAT, RoomError, type CommandOutcome, type GameAdapter, type Requester } from './contracts.ts';
+import {
+  MAX_COMMANDS_PER_SEAT,
+  REQUEST_TOMBSTONE_MS,
+  RoomError,
+  type CommandOutcome,
+  type GameAdapter,
+  type Requester,
+} from './contracts.ts';
 import { DEFAULT_CODE_ALPHABET, generateCode, normalizeCode } from './codes.ts';
-import { keyMatches } from './keys.ts';
+import {
+  MAX_FINGERPRINT_DEPTH,
+  canonicalJson,
+  hashKey,
+  keyMatches,
+  looksLikeRequestKey,
+  requestFingerprint,
+  requestHash,
+} from './keys.ts';
 import { createRoomCore, type RoomCore } from './roomCore.ts';
 
 class Clock {
@@ -748,6 +763,431 @@ describe('4단계: 명령 처리 순서·닫힌 방·명령 상한(9.1)', () => 
       expect(notified).toBe(2);
       c.close();
       c2.close();
+      fdb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ===========================================================================
+// 7단계: 좌석 복구 계약 v2(contracts.ts R1~R5) — 생성·입장 멱등 처리와 recover
+// ===========================================================================
+
+/** 요청 키(32바이트 base64url 43자). n으로 서로 다른 키를 만든다 */
+const K = (n: number): string => Buffer.alloc(32, n).toString('base64url');
+
+interface ReqRow {
+  req_hash: string;
+  game_id: string;
+  state: string;
+  fp: string | null;
+  room_id: string | null;
+  seat_id: string | null;
+  created_at: number;
+  expires_at: number | null;
+}
+
+function reqRow(key: string): ReqRow | undefined {
+  return db.prepare('SELECT * FROM core_requests WHERE req_hash = ?').get(requestHash(key)) as ReqRow | undefined;
+}
+
+function codeOf(roomId: string): string {
+  return String(db.prepare('SELECT code FROM core_rooms WHERE room_id = ?').get(roomId)?.code);
+}
+
+/** core 표 전체 덤프(원문 키·코드가 남지 않았는지 검사) */
+function coreDump(): string {
+  return ['core_rooms', 'core_seats', 'core_commands', 'core_requests', 'cnt_counter']
+    .map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t}`).all()))
+    .join('\n');
+}
+
+function rowCounts(): { rooms: number; seats: number; reqs: number } {
+  return { rooms: count('core_rooms'), seats: count('core_seats'), reqs: count('core_requests') };
+}
+
+describe('7단계: 좌석 복구 계약 v2 — 키·지문(R1·R2)', () => {
+  it('R1: 요청 키 형식은 정확히 43자 base64url, 기록 해시는 도메인을 나눈 sha256(좌석 key_hash와 다름)', () => {
+    const k = K(7);
+    expect(k).toHaveLength(43);
+    expect(looksLikeRequestKey(k)).toBe(true);
+    for (const bad of [k.slice(1), `${k}A`, `${k.slice(1)}+`, `${k.slice(1)}=`, null, 123, undefined, { k }]) {
+      expect(looksLikeRequestKey(bad)).toBe(false);
+    }
+    expect(requestHash(k)).toBe(createHash('sha256').update(`wm-request-v1\n${k}`).digest('hex'));
+    expect(requestHash(k)).not.toBe(hashKey(k));
+    expect(requestHash(k)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('R2: 지문은 키 정렬 JSON(중첩 포함, 결정적)의 sha256 — 키 순서와 무관하고 종류·내용·게임이 다르면 다르다', () => {
+    expect(canonicalJson({ b: 1, a: { d: [3, { z: 1, y: 2 }], c: 'x' }, u: undefined })).toBe(
+      '{"a":{"c":"x","d":[3,{"y":2,"z":1}]},"b":1}',
+    );
+    const f1 = requestFingerprint('g', 'create', { rematchOf: 'r', cardId: 'c' });
+    expect(requestFingerprint('g', 'create', { cardId: 'c', rematchOf: 'r' })).toBe(f1);
+    expect(requestFingerprint('g', 'create', { cardId: 'c', rematchOf: 'r', x: undefined })).toBe(f1);
+    expect(requestFingerprint('g', 'create', { cardId: 'd', rematchOf: 'r' })).not.toBe(f1);
+    expect(requestFingerprint('g', 'join', { cardId: 'c', rematchOf: 'r' })).not.toBe(f1);
+    expect(requestFingerprint('h', 'create', { cardId: 'c', rematchOf: 'r' })).not.toBe(f1);
+    expect(requestFingerprint('g', 'create', [1, 2])).not.toBe(requestFingerprint('g', 'create', [2, 1]));
+    expect(f1).toMatch(/^[0-9a-f]{64}$/);
+    // 너무 깊은 중첩·순환·bigint는 예외(room-core가 BAD_REQUEST로 바꾼다)
+    let deep: unknown = 1;
+    for (let i = 0; i < MAX_FINGERPRINT_DEPTH + 2; i++) deep = { d: deep };
+    expect(() => requestFingerprint('g', 'create', deep)).toThrow();
+    const cyc: Record<string, unknown> = {};
+    cyc.self = cyc;
+    expect(() => requestFingerprint('g', 'create', cyc)).toThrow();
+    expect(() => requestFingerprint('g', 'create', { n: 1n })).toThrow();
+  });
+});
+
+describe('7단계: 좌석 복구 계약 v2 — create·join 멱등(R3)', () => {
+  it('R1·R3(c): create에 요청 키 → 재접속 키 = 요청 키, 좌석 key_hash = hashKey(키), done 기록(원문 키·코드 없음)', () => {
+    const k = K(1);
+    const r = core.create('counter', { touch: 'nowhere' }, null, k);
+    expect(r.reconnectKey).toBe(k);
+    expect(r.recovered).toBeUndefined();
+    expect(String(db.prepare('SELECT key_hash FROM core_seats WHERE room_id = ?').get(r.roomId)?.key_hash)).toBe(hashKey(k));
+    expect(reqRow(k)).toEqual({
+      req_hash: requestHash(k),
+      game_id: 'counter',
+      state: 'done',
+      fp: requestFingerprint('counter', 'create', { touch: 'nowhere' }),
+      room_id: r.roomId,
+      seat_id: 'X',
+      created_at: clock.t,
+      expires_at: null,
+    });
+    const dump = coreDump();
+    expect(dump).not.toContain(k);
+    // 기록에는 초대 코드도 없다(해시·지문·방 ID·좌석·시각만)
+    expect(JSON.stringify(db.prepare('SELECT * FROM core_requests').all())).not.toContain(codeOf(r.roomId));
+    // 키는 resume에도 그대로 쓰인다(복귀 수단이 하나)
+    expect(core.resume('counter', r.roomId, k).seatId).toBe('X');
+  });
+
+  it('R3(a): 같은 키·같은 내용 10번 → 같은 방·좌석, recovered: true, 행 수 그대로, initRoom·알림 없음', () => {
+    const k = K(2);
+    const first = core.create('counter', { touch: 'other-room' }, null, k);
+    expect(events).toEqual([['counter', 'other-room']]);
+    const before = rowCounts();
+    events.length = 0;
+    ctl.lastRequester = undefined;
+    core.command({ gameId: 'counter', roomId: first.roomId, seatId: 'X' }, env(first.roomId, 'i1', 1, 'inc'));
+    events.length = 0;
+    for (let i = 0; i < 10; i++) {
+      const again = core.create('counter', { touch: 'other-room' }, null, k);
+      expect(again).toMatchObject({ gameId: 'counter', roomId: first.roomId, seatId: 'X', reconnectKey: k, recovered: true });
+      // 현재 버전·현재 좌석 뷰
+      expect(again.version).toBe(2);
+      expect(again.view).toEqual({ seat: 'X', value: 1, version: 2 });
+    }
+    expect(rowCounts()).toEqual(before);
+    expect(ctl.lastRequester).toBeUndefined(); // initRoom을 다시 부르지 않았다
+    expect(events).toEqual([]);
+  });
+
+  it('R2: 같은 키 + 다른 내용(다른 옵션·join·다른 게임) → REQUEST_KEY_REUSED, 아무것도 만들지 않고 기록도 그대로', () => {
+    core.register(counterAdapter('other'));
+    const k = K(3);
+    const r = core.create('counter', { touch: 'a' }, null, k);
+    const rec0 = reqRow(k);
+    const before = rowCounts();
+    expectRoomError(() => core.create('counter', { touch: 'b' }, null, k), 'REQUEST_KEY_REUSED');
+    expectRoomError(() => core.create('counter', {}, null, k), 'REQUEST_KEY_REUSED');
+    expectRoomError(() => core.join('counter', codeOf(r.roomId), k), 'REQUEST_KEY_REUSED');
+    expectRoomError(() => core.create('other', { touch: 'a' }, null, k), 'REQUEST_KEY_REUSED');
+    expect(rowCounts()).toEqual(before);
+    expect(reqRow(k)).toEqual(rec0);
+    // 없는 옵션과 null·{}은 같은 내용이다(어댑터도 같게 본다)
+    const k2 = K(4);
+    const r2 = core.create('counter', undefined, null, k2);
+    expect(core.create('counter', null, null, k2)).toMatchObject({ roomId: r2.roomId, recovered: true });
+    expect(core.create('counter', {}, null, k2)).toMatchObject({ roomId: r2.roomId, recovered: true });
+  });
+
+  it('R3(c): 거절·오류는 기록하지 않는다 → 같은 키로 다시 보내면 다시 실행(한 번만 성공)', () => {
+    const k = K(5);
+    expectRoomError(() => core.create('counter', { fail: true }, null, k), 'NOPE');
+    expectRoomError(() => core.create('counter', { boom: true }, null, k), 'INTERNAL');
+    expect(rowCounts()).toEqual({ rooms: 0, seats: 0, reqs: 0 });
+    const ok = core.create('counter', {}, null, k);
+    expect(ok.recovered).toBeUndefined();
+    expect(rowCounts()).toEqual({ rooms: 1, seats: 1, reqs: 1 });
+    // join: 없는 코드·꽉 찬 방 거절은 기록하지 않는다
+    const kj = K(6);
+    expectRoomError(() => core.join('counter', 'ZZZZZZ', kj), 'ROOM_NOT_FOUND');
+    expectRoomError(() => core.join('counter', 'zz', kj), 'ROOM_NOT_FOUND');
+    expect(reqRow(kj)).toBeUndefined();
+    const y = core.join('counter', codeOf(ok.roomId), kj);
+    expect(y.seatId).toBe('Y');
+    expectRoomError(() => core.join('counter', codeOf(ok.roomId), K(8)), 'ROOM_FULL');
+    expect(reqRow(K(8))).toBeUndefined();
+  });
+
+  it('join 요청 키: 재전송 → 같은 좌석(버전 그대로·알림 없음), 정규화한 코드가 지문, 다른 코드는 REQUEST_KEY_REUSED', () => {
+    const a = core.create('counter', {}, null);
+    const code = codeOf(a.roomId);
+    const k = K(9);
+    const y = core.join('counter', code.toLowerCase(), k);
+    expect(y).toMatchObject({ seatId: 'Y', version: 2, reconnectKey: k });
+    expect(reqRow(k)?.fp).toBe(requestFingerprint('counter', 'join', code));
+    events.length = 0;
+    const before = rowCounts();
+    for (const form of [code, ` ${code.slice(0, 3)}-${code.slice(3)} `, code.toLowerCase()]) {
+      expect(core.join('counter', form, k)).toMatchObject({ roomId: a.roomId, seatId: 'Y', version: 2, recovered: true });
+    }
+    expect(events).toEqual([]);
+    expect(rowCounts()).toEqual(before);
+    const other = core.create('counter', {}, null);
+    expectRoomError(() => core.join('counter', codeOf(other.roomId), k), 'REQUEST_KEY_REUSED');
+    // 기록 조회가 코드 검사보다 먼저다(같은 키 + 정규화할 수 없는 코드도 다른 내용)
+    expectRoomError(() => core.join('counter', 'zz', k), 'REQUEST_KEY_REUSED');
+    expectRoomError(() => core.create('counter', {}, null, k), 'REQUEST_KEY_REUSED');
+    // 상대 몫 좌석은 그대로(같은 키를 다시 써도 X를 얻지 않는다)
+    expect(core.seatsOf('counter', a.roomId)).toEqual(['X', 'Y']);
+  });
+
+  it('R3(a): 닫힌 방(종료)도 기록이 있는 동안은 복구하고 닫힌 방의 현재 뷰를 준다(다시 열지 않음·새 방 없음)', () => {
+    const kx = K(10);
+    const ky = K(11);
+    const a = core.create('counter', {}, null, kx);
+    core.join('counter', codeOf(a.roomId), ky);
+    const X = { gameId: 'counter', roomId: a.roomId, seatId: 'X' };
+    core.command(X, env(a.roomId, 'i1', 2, 'inc'));
+    core.command(X, env(a.roomId, 'cl', 0, 'close'));
+    const before = rowCounts();
+    expect(core.create('counter', {}, null, kx)).toMatchObject({ roomId: a.roomId, seatId: 'X', recovered: true, view: { value: 1 } });
+    expect(core.join('counter', codeOf(a.roomId), ky)).toMatchObject({ roomId: a.roomId, seatId: 'Y', recovered: true });
+    expect(core.recover('counter', ky, false)).toMatchObject({ roomId: a.roomId, seatId: 'Y', recovered: true });
+    expect(rowCounts()).toEqual(before);
+    // 닫힌 방은 새 입장(canJoin)을 받지 않는다 → 새 키로는 들어가지 못함
+    expectRoomError(() => core.join('counter', codeOf(a.roomId), K(12)), 'ROOM_FULL');
+  });
+
+  it('R3: 새 판(요청자) 확인은 실행할 때만 — 복구는 키 소유만으로(요청자 없이도 같은 좌석)', () => {
+    const owner = core.create('counter', {}, null);
+    const R: Requester = { gameId: 'counter', roomId: owner.roomId, seatId: 'X' };
+    const k = K(13);
+    const n = core.create('counter', {}, R, k);
+    expect(ctl.lastRequester).toEqual(R);
+    ctl.lastRequester = undefined;
+    expect(core.create('counter', {}, null, k)).toMatchObject({ roomId: n.roomId, seatId: 'X', recovered: true });
+    expect(ctl.lastRequester).toBeUndefined();
+  });
+
+  it('R1: 형식이 틀린 요청 키는 BAD_REQUEST(아무것도 만들지 않음), requestKey 없는 예전 create·join은 기록 없이 그대로', () => {
+    const k = K(14);
+    const bads: unknown[] = [k.slice(1), `${k}A`, `${k.slice(1)}+`, null, 123, {}, ''];
+    for (const bad of bads) {
+      expectRoomError(() => core.create('counter', {}, null, bad as string), 'BAD_REQUEST');
+      expectRoomError(() => core.join('counter', 'ABCDEF', bad as string), 'BAD_REQUEST');
+      expectRoomError(() => core.recover('counter', bad as string, true), 'BAD_REQUEST');
+      expectRoomError(() => core.lookupRequest('counter', 'create', {}, bad as string), 'BAD_REQUEST');
+    }
+    let deep: unknown = 1;
+    for (let i = 0; i < 40; i++) deep = { d: deep };
+    expectRoomError(() => core.create('counter', { deep }, null, k), 'BAD_REQUEST');
+    expect(rowCounts()).toEqual({ rooms: 0, seats: 0, reqs: 0 });
+    const a = core.create('counter', {}, null);
+    expect(a.reconnectKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const b = core.join('counter', codeOf(a.roomId));
+    expect(b.seatId).toBe('Y');
+    expect(a.recovered).toBeUndefined();
+    expect(b.recovered).toBeUndefined();
+    expect(count('core_requests')).toBe(0);
+    expectRoomError(() => core.recover('nope', k, false), 'UNKNOWN_GAME');
+  });
+
+  it('R3: 기록이 가리키는 좌석이 없거나 그 키의 좌석이 아니면(정합성 틈) 되찾지 않는다 → REQUEST_EXPIRED', () => {
+    const k = K(15);
+    const a = core.create('counter', {}, null, k);
+    db.prepare('UPDATE core_seats SET key_hash = ? WHERE room_id = ?').run(hashKey(K(16)), a.roomId);
+    expectRoomError(() => core.create('counter', {}, null, k), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.recover('counter', k, false), 'REQUEST_EXPIRED');
+    db.prepare('DELETE FROM core_seats WHERE room_id = ?').run(a.roomId);
+    expectRoomError(() => core.recover('counter', k, false), 'REQUEST_EXPIRED');
+    expect(count('core_rooms')).toBe(1);
+  });
+});
+
+describe('7단계: 좌석 복구 계약 v2 — recover·묘비·보관(R4·R5)', () => {
+  it('R4: done → 그 좌석(recovered), 기록 없음 → REQUEST_NOT_FOUND(기록 안 남김), abandon → abandoned 묘비 → 늦게 온 원래 요청은 REQUEST_EXPIRED', () => {
+    const k = K(20);
+    const a = core.create('counter', {}, null, k);
+    expect(core.recover('counter', k, false)).toMatchObject({ roomId: a.roomId, seatId: 'X', reconnectKey: k, version: 1, recovered: true });
+    expect(core.recover('counter', k, true)).toMatchObject({ roomId: a.roomId, seatId: 'X', recovered: true });
+    expect(reqRow(k)?.state).toBe('done');
+
+    const lost = K(21);
+    expectRoomError(() => core.recover('counter', lost, false), 'REQUEST_NOT_FOUND');
+    expect(reqRow(lost)).toBeUndefined();
+    expectRoomError(() => core.recover('counter', lost, true), 'REQUEST_NOT_FOUND');
+    expect(reqRow(lost)).toEqual({
+      req_hash: requestHash(lost),
+      game_id: 'counter',
+      state: 'abandoned',
+      fp: null,
+      room_id: null,
+      seat_id: null,
+      created_at: clock.t,
+      expires_at: clock.t + REQUEST_TOMBSTONE_MS,
+    });
+    const before = rowCounts();
+    expectRoomError(() => core.create('counter', {}, null, lost), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.join('counter', codeOf(a.roomId), lost), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.recover('counter', lost, true), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.lookupRequest('counter', 'create', {}, lost), 'REQUEST_EXPIRED');
+    expect(rowCounts()).toEqual(before);
+    // 묘비를 다시 abandon해도 기한이 늘지 않는다
+    clock.t += 1000;
+    expectRoomError(() => core.recover('counter', lost, true), 'REQUEST_EXPIRED');
+    expect(reqRow(lost)?.expires_at).toBe(clock.t - 1000 + REQUEST_TOMBSTONE_MS);
+  });
+
+  it('R4: 다른 게임의 기록은 이 게임에서 되찾지 못하고(REQUEST_NOT_FOUND) 묘비도 남기지 않는다', () => {
+    core.register(counterAdapter('other'));
+    const k = K(22);
+    core.create('other', {}, null, k);
+    expectRoomError(() => core.recover('counter', k, true), 'REQUEST_NOT_FOUND');
+    expect(reqRow(k)).toMatchObject({ state: 'done', game_id: 'other' });
+    expect(core.recover('other', k, false)).toMatchObject({ gameId: 'other', recovered: true });
+  });
+
+  it('lookupRequest: 기록 없음 → null(쓰지 않음), done·같은 내용 → 같은 좌석, 다른 내용 → REQUEST_KEY_REUSED', () => {
+    const k = K(23);
+    expect(core.lookupRequest('counter', 'create', {}, k)).toBeNull();
+    expect(count('core_requests')).toBe(0);
+    const a = core.create('counter', { touch: 'q' }, null, k);
+    expect(core.lookupRequest('counter', 'create', { touch: 'q' }, k)).toMatchObject({ roomId: a.roomId, seatId: 'X', recovered: true });
+    expectRoomError(() => core.lookupRequest('counter', 'create', {}, k), 'REQUEST_KEY_REUSED');
+    expectRoomError(() => core.lookupRequest('counter', 'join', codeOf(a.roomId), k), 'REQUEST_KEY_REUSED');
+    const kj = K(24);
+    core.join('counter', codeOf(a.roomId), kj);
+    expect(core.lookupRequest('counter', 'join', codeOf(a.roomId).toLowerCase(), kj)).toMatchObject({ seatId: 'Y', recovered: true });
+  });
+
+  it('R5: purge → 같은 트랜잭션에서 purged 묘비(room_id·seat_id·fp 지움) → 같은 키 REQUEST_EXPIRED(되살리지 않음) → 24시간 뒤 tick이 지움 → REQUEST_NOT_FOUND', () => {
+    const kx = K(30);
+    const ky = K(31);
+    const keep = K(32);
+    const a = core.create('counter', {}, null, kx);
+    core.join('counter', codeOf(a.roomId), ky);
+    const other = core.create('counter', {}, null, keep);
+    const X = { gameId: 'counter', roomId: a.roomId, seatId: 'X' };
+    core.command(X, env(a.roomId, 'mp', 0, 'markPurge'));
+    clock.t += 5000;
+    const purgeAt = clock.t;
+    expect(core.tick().purged).toEqual([{ gameId: 'counter', roomId: a.roomId }]);
+    for (const k of [kx, ky]) {
+      expect(reqRow(k)).toEqual({
+        req_hash: requestHash(k),
+        game_id: 'counter',
+        state: 'purged',
+        fp: null,
+        room_id: null,
+        seat_id: null,
+        created_at: purgeAt - 5000,
+        expires_at: purgeAt + REQUEST_TOMBSTONE_MS,
+      });
+    }
+    // 다른 방의 기록은 그대로
+    expect(reqRow(keep)).toMatchObject({ state: 'done', room_id: other.roomId });
+    const before = rowCounts();
+    expectRoomError(() => core.create('counter', {}, null, kx), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.join('counter', codeOf(other.roomId), ky), 'REQUEST_EXPIRED');
+    expectRoomError(() => core.recover('counter', kx, true), 'REQUEST_EXPIRED');
+    expect(rowCounts()).toEqual(before);
+    expect(count('core_rooms', 'WHERE room_id = ?', a.roomId)).toBe(0);
+    // 24시간 직전까지는 남고, 지나면 tick이 지운다
+    clock.t = purgeAt + REQUEST_TOMBSTONE_MS - 1;
+    core.tick();
+    expect(reqRow(kx)?.state).toBe('purged');
+    clock.t = purgeAt + REQUEST_TOMBSTONE_MS;
+    core.tick();
+    expect(reqRow(kx)).toBeUndefined();
+    expect(reqRow(ky)).toBeUndefined();
+    expect(reqRow(keep)?.state).toBe('done');
+    expectRoomError(() => core.recover('counter', kx, false), 'REQUEST_NOT_FOUND');
+  });
+
+  it('R5: abandoned 묘비도 24시간 뒤 tick이 지운다(그 뒤 그 키는 기록 없음)', () => {
+    const k = K(33);
+    expectRoomError(() => core.recover('counter', k, true), 'REQUEST_NOT_FOUND');
+    const t0 = clock.t;
+    clock.t = t0 + REQUEST_TOMBSTONE_MS - 1;
+    core.tick();
+    expectRoomError(() => core.create('counter', {}, null, k), 'REQUEST_EXPIRED');
+    clock.t = t0 + REQUEST_TOMBSTONE_MS;
+    core.tick();
+    expect(count('core_requests')).toBe(0);
+    expectRoomError(() => core.recover('counter', k, false), 'REQUEST_NOT_FOUND');
+  });
+
+  it('R5: 묘비를 지운 tick은 WAL 체크포인트(TRUNCATE) — 파일·WAL에 요청 키 원문도 해시도 남지 않는다(secure_delete)', async () => {
+    const { mkdtempSync, readFileSync, rmSync, statSync, existsSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wm-core-req-'));
+    try {
+      const file = join(dir, 'core.sqlite');
+      const fdb = new DatabaseSync(file);
+      fdb.exec('PRAGMA journal_mode = WAL');
+      fdb.exec('PRAGMA secure_delete = ON');
+      const c = createRoomCore({ db: fdb, clock });
+      c.register(counterAdapter());
+      const kDone = K(40);
+      const kLost = K(41);
+      const a = c.create('counter', {}, null, kDone);
+      expect(() => c.recover('counter', kLost, true)).toThrow(RoomError);
+      c.command({ gameId: 'counter', roomId: a.roomId, seatId: 'X' }, env(a.roomId, 'mp', 0, 'markPurge'));
+      const bytes = () => Buffer.concat([readFileSync(file), existsSync(`${file}-wal`) ? readFileSync(`${file}-wal`) : Buffer.alloc(0)]);
+      // 원문 키는 처음부터 어디에도 없다
+      expect(bytes().includes(Buffer.from(kDone))).toBe(false);
+      expect(bytes().includes(Buffer.from(kLost))).toBe(false);
+      expect(bytes().includes(Buffer.from(requestHash(kLost)))).toBe(true);
+      c.tick(); // purge → purged 묘비
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      clock.t += REQUEST_TOMBSTONE_MS;
+      c.tick(); // 묘비 삭제 → 체크포인트
+      expect(Number(fdb.prepare('SELECT COUNT(*) AS n FROM core_requests').get()?.n)).toBe(0);
+      expect(statSync(`${file}-wal`).size).toBe(0);
+      const all = bytes();
+      for (const k of [kDone, kLost]) {
+        expect(all.includes(Buffer.from(k))).toBe(false);
+        expect(all.includes(Buffer.from(requestHash(k)))).toBe(false);
+        expect(all.includes(Buffer.from(hashKey(k)))).toBe(false);
+      }
+      c.close();
+      fdb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('기존 파일 DB(core_requests 없음)를 열면 표가 생기고 예전 방은 그대로 쓴다', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wm-core-old-'));
+    try {
+      const file = join(dir, 'core.sqlite');
+      const old = new DatabaseSync(file);
+      const c0 = createRoomCore({ db: old, clock });
+      c0.register(counterAdapter());
+      const a = c0.create('counter', {}, null);
+      old.exec('DROP TABLE core_requests'); // 6단계 이전 파일 흉내
+      c0.close();
+      old.close();
+      const fdb = new DatabaseSync(file);
+      const c = createRoomCore({ db: fdb, clock });
+      c.register(counterAdapter());
+      expect(Number(fdb.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'core_requests'").get()?.n)).toBe(1);
+      expect(c.resume('counter', a.roomId, a.reconnectKey).seatId).toBe('X');
+      expect(c.join('counter', String(fdb.prepare('SELECT code FROM core_rooms').get()?.code), K(42)).seatId).toBe('Y');
+      c.close();
       fdb.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
