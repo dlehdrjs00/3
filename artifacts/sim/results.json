@@ -6,9 +6,9 @@
     "seedPrefix": "e6",
     "command": "npm run sim (= tsx sim/run.ts)",
     "node": "v22.23.5",
-    "os": "Linux 6.18.44-fc-v880 (linux/x64)",
-    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz × 4",
-    "durationMs": 3174.733033
+    "os": "Linux 6.18.44-fc-v1045 (linux/x64)",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz × 4",
+    "durationMs": 4870.91443
   },
   "passed": true,
   "checks": {

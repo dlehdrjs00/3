@@ -17,9 +17,9 @@
 | 판 수 | 1,000판 (판 = 3~8명 방 하나의 측정 라운드 1개) |
 | 시드 | `e6-0000` ~ `e6-0999` (접두 `e6`, 고정 목록) |
 | Node | v22.23.5 |
-| OS | Linux 6.18.44-fc-v880 (linux/x64) |
-| CPU | Intel(R) Xeon(R) Processor @ 2.30GHz × 4 |
-| 소요 시간(실제) | 3.17초 (판당 평균 3.17ms) |
+| OS | Linux 6.18.44-fc-v1045 (linux/x64) |
+| CPU | Intel(R) Xeon(R) Processor @ 2.10GHz × 4 |
+| 소요 시간(실제) | 4.87초 (판당 평균 4.87ms) |
 | 시계 | 가짜 시계(엔진 `tick(now)`·`applyCommand(…, now)` 직접 구동). 실제 대기 없음 |
 | 소규모 회귀 | `npx vitest run sim` — 같은 구동기·검사로 90판(접두 `e6-test`) + 배심원 모형 기준 장면(E1) + 검사기 자체 점검 |
 
