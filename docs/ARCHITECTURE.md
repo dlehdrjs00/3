@@ -6,7 +6,8 @@
 
 ## 기술 기본값
 
-TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(localStorage) · Vitest · tsx(스크립트).
+TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(localStorage) · Vitest · tsx(스크립트) · 실패 진단 모듈 Web Worker(11단계 — `vite.config.ts` `worker: { format: 'es' }`).
+빌드(11단계 검수): 주 JS 369.60kB(gzip 132.08) · 진단 Worker 청크 `diagWorker-*.js` 191.85kB · CSS 36.50kB. 진단 코드는 동기 폴백·`__game.diagnose()` 때문에 주 JS 에도 남는다.
 런타임 외부 의존성 없음. Playwright 는 컨테이너에 전역 설치돼 있다(`require('playwright')`, `chromium.launch()`).
 
 ## 모듈과 소유권
@@ -24,15 +25,16 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `src/core/plan.ts` | 계획 편집 유틸 | 엔진 |
 | `src/core/clock.ts` | 시각 문자열 | 엔진 |
 | `src/core/levelCheck.ts` | 레벨 데이터 정합성 검사 | 엔진 |
-| `src/core/blame.ts` | 반사실 지목(안내 전용, 판정과 무관): 큐 실패 원인 행동 찾기 `blameRoleCue`(교대 장치 + 침입 장치, 사전 설치 H=0, residual, 값 바꾸기 `culpritChange`), 의심 한도 원인 `blameSuspicion`(교대 보존·값 바꾸기·넣기 가정), 교대 실패 지목 `blameHandover`(고쳐짐 (i) 그 교대 성공 (ii) 원래 성공하던 교대 유지 (iii) 편집 박..교대 박 판정 실패 없음 (iv) 패널 실패 박까지 의심을 원래보다 늘려 의심 한도 실패를 만들지 않음), 다시 걸기·위상 편집 확인 `probeRelink`(`phaseFixAt`), 멈춘 바퀴 가동 박 시험 `probeWheelStart`, 위상 무관 교대 장치 `phaseFreeHandoverDevices`, 패널 공유 예산 `createBlameBudget`·`BLAME_PANEL_BUDGET`·`BLAME_BUDGET_WEIGHTS`. 10단계: 위 모든 편집 처방이 같은 고쳐짐 (i)~(iv)를 확인(`makeVerifier` — 걸린 시험은 `rejected`·`failure`·`raised` 로 남김), 같은 박 동반 실패 `CoFailure`, 값 순서 `requiredMinPeriod`·`tunePeriodOrder`, 교대 후보 장치 `handoverCandidateDevices`·`deviceWindowCells`, 합법 연결 대상 `attachTargets`, 작동기 신호 연결 `signalLinkOf` | 엔진 |
+| `src/core/blame.ts` | 반사실 지목(안내 전용, 판정과 무관): 큐 실패 원인 행동 찾기 `blameRoleCue`(교대 장치 + 침입 장치, 사전 설치 H=0, residual, 값 바꾸기 `culpritChange`), 의심 한도 원인 `blameSuspicion`(교대 보존·값 바꾸기·넣기 가정), 교대 실패 지목 `blameHandover`(고쳐짐 (i) 그 교대 성공 (ii) 원래 성공하던 교대 유지 (iii) 편집 박..교대 박 판정 실패 없음 (iv) 패널 실패 박까지 의심을 원래보다 늘려 의심 한도 실패를 만들지 않음), 다시 걸기·위상 편집 확인 `probeRelink`(`phaseFixAt`), 멈춘 바퀴 가동 박 시험 `probeWheelStart`, 위상 무관 교대 장치 `phaseFreeHandoverDevices`, 패널 공유 예산 `createBlameBudget`·`BLAME_PANEL_BUDGET`·`BLAME_BUDGET_WEIGHTS`. 10단계: 위 모든 편집 처방이 같은 고쳐짐 (i)~(iv)를 확인(`makeVerifier` — 걸린 시험은 `rejected`·`failure`·`raised` 로 남김), 같은 박 동반 실패 `CoFailure`, 값 순서 `requiredMinPeriod`·`tunePeriodOrder`, 교대 후보 장치 `handoverCandidateDevices`·`deviceWindowCells`, 합법 연결 대상 `attachTargets`, 작동기 신호 연결 `signalLinkOf`. 11단계: 모든 편집 처방에 대기 교대의 길 보호(`handoverGuard` (b) — G·O·W, K3·K4), 동반 꼬리 유효성 `CoFix`·`coFixHolds`·`*CoFix`·`CoFailure.stillFixable`, 퇴장 이동 `probeExitMove`·`ExitMoveFix`·`ExitMoveProbe`(K6), 계획 편집 `PlanEditSpec`·`applyPlanEdit`·`handoverCandidateEdit`, 부작용 `newlyRejected`(K7)·`newlyAccepted`·`newlyAcceptedBy`(K7′), `WheelStartProbe.edit`·`foreignRoles`·`linkFirst`, `RelinkProbe.phaseFixEdit` | 엔진 |
 | `src/core/index.ts` | 공개 API 재수출 | 엔진 |
 | `src/levels/*` | 리허설 2 + 종합 무대 + 해법·대조군 | 콘텐츠 |
 | `scripts/verify.ts`, `scripts/render-level.ts` | 헤드리스 검증기, PNG 미리보기 | 콘텐츠 |
+| `src/ui/diagWorker.ts` | (11단계 K1) 실패 진단 Web Worker — `computeDiag`·`warmUp`·`nextPending`, `diagnoseFailure` 를 그대로 import 해 같은 줄을 계산, 요청 id·취소, 실패하면 주 스레드 동기 폴백(`play.ts` `DiagWorkerClient`). `diagnose.ts` 는 Worker 에서도 import 되므로 DOM·window 를 쓰는 import 를 넣지 않는다. 진단 입력이 늘면 `play.ts` `postDiag` 와 `DiagRequest` 를 함께 고친다 | UI |
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
-| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4~10단계 규칙 고정 `core.rules4`~`core.rules10` 포함 — rules9 94개·rules10 89개) | 엔진 |
-| `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`, 지목 재현 계획·F·기대 지목 `o12Plans.ts`·`blamePlans.ts`(7단계 `BLAME_CASES`, 8단계 `BLAME8_CASES`·`RELINK_PHASE_CASES`, 보완 `B1_*`·`B2_*`·`IC`·손 셈 근거 `SUPP8_WHY`, 9단계 `R144_ITEMS`·`R155_ITEMS`·`R31_ITEMS`·`B1_PHASE_CASES`·`HANDOVER9_CASES`·`PHASEFIXAT_CASES`·`HOLD_MOVED_CASES`·`LATENCY9_CASES`, 9단계 보완 `R211_ITEMS`·`R211_CASE`, 10단계 `WHEELSRC10_CASES`·`PHASEFIX10_CASES`·`VALUE10_CASES`·`R80_ITEMS`·`R80_CASE`·`WHEELSRC10_J2`·`WHY_WHEELSRC10_J2`·`J2_CASES`), 교대 처방 T1·경계 계획 `o9Plans.ts`). UI 테스트도 import 하므로 고치면 UI 테스트도 함께 돌린다(e2e 는 같은 항목을 스크립트 안에 다시 적음) | 엔진 |
-| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트(진단 테스트는 엔진 고정물 `tests/fixtures/*Plans.ts` 를 읽음) | UI |
-| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트·검수 기록·스크린샷 | 검수 |
+| `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4~11단계 규칙 고정 `core.rules4`~`core.rules11` 포함 — rules9 94개·rules10 89개·rules11 106개) | 엔진 |
+| `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`, 지목 재현 계획·F·기대 지목 `o12Plans.ts`·`blamePlans.ts`(7단계 `BLAME_CASES`, 8단계 `BLAME8_CASES`·`RELINK_PHASE_CASES`, 보완 `B1_*`·`B2_*`·`IC`·손 셈 근거 `SUPP8_WHY`, 9단계 `R144_ITEMS`·`R155_ITEMS`·`R31_ITEMS`·`B1_PHASE_CASES`·`HANDOVER9_CASES`·`PHASEFIXAT_CASES`·`HOLD_MOVED_CASES`·`LATENCY9_CASES`, 9단계 보완 `R211_ITEMS`·`R211_CASE`, 10단계 `WHEELSRC10_CASES`·`PHASEFIX10_CASES`·`VALUE10_CASES`·`R80_ITEMS`·`R80_CASE`·`WHEELSRC10_J2`·`WHY_WHEELSRC10_J2`·`J2_CASES`, 11단계 `K3_CASES`·`K4_CASES`·`K6_CASES`·`K7_O47_ITEMS`·`K7_X46_ITEMS`·`WHY_K7`·도우미 `solItems`, 11단계 보완 `K7P_CASES`·`K7P_MEANS_ITEMS`), 교대 처방 T1·경계 계획 `o9Plans.ts`). UI 테스트도 import 하므로 고치면 UI 테스트도 함께 돌린다(e2e 는 같은 항목을 스크립트 안에 다시 적음) | 엔진 |
+| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트(진단 테스트는 엔진 고정물 `tests/fixtures/*Plans.ts` 를 읽음 — `diagnose.test` 192개) | UI |
+| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트(`acceptance.D6` 100개)·검수 기록·스크린샷 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
 
 ## 공개 API (`src/core/index.ts` 에서 재수출)
@@ -122,7 +124,7 @@ export function checkLevel(level: LevelData): string[];           // 문제 목�
 type BlameSim = Pick<SimResult, 'states' | 'reports'>;   // 같은 계획의 시뮬레이션 결과
 export function blameRoleCue(level: LevelData, plan: Plan, sim: BlameSim, roleId: RoleId, opts?: BlameOptions): BlameResult | null;
 //   opts: maxSims(기본 8)·untilBeat(F 를 이 박 이하에서 찾음, residual 도 여기까지)·maxSimBeats·residual(기본 true)·trackSuspicion(기본 false)
-//         ·budget(패널 공유 예산 BlameBudget)·changes(기본 true — false 면 값 바꾸기 시험 안 함)
+//         ·budget(패널 공유 예산 BlameBudget)·changes(기본 true — false 면 값 바꾸기 시험 안 함)·coFixes(11단계 K3 — 동반 실패의 원래 처방, 주면 coFailures[].stillFixable)
 //   H = 그 역할의 성공한 교대 박(처음부터 장치가 맡은 역할은 0), F = H 뒤 그 역할 부위 큐(required·hold)가 처음 실패한 박.
 //   D(devices) = H 박 교대 장치(연결 작동기 중 지정 서브포즈 장면에서 부위 창에 닿는 것·그 신호·바퀴),
 //   X(intruders) = F 박 판정 장면(필수 = 지정 서브포즈, 걸쇠 유지 = q0~q3)에서 부위 창에 닿는 D 밖 비고정 작동기·그 신호·바퀴(연결·설치 배우 무관, 큰 우산 포함).
@@ -140,8 +142,9 @@ export function blameRoleCue(level: LevelData, plan: Plan, sim: BlameSim, roleId
 //   (iv) 패널 실패 박까지 의심 앞당김 없음(후보 raised). residual:false(원인 줄)면 (i)(ii) 만 확인(raisedUnchecked·failureUnchecked).
 //   [J3] 조정 주기는 tunePeriodOrder(역할 필수 박 최소 주기 requiredMinPeriod 의 배수 먼저, 지금 주기 먼저·위상 오름차순), 같은 항목의 고쳐진 값은
 //   잔여 없음 > 잔여가 가장 늦음 > 먼저 시험 순. [J4] 결과 coFailures(trackSuspicion 이면 SUSPICION 제외).
+//   11단계: 결과 edit(PlanEditSpec — 지목 편집 전체)·newlyRejected(K7)·newlyAccepted(K7′), 후보 BlameCandidate.newlyRejected. 교대 보존 검사는 아래 '11단계 교대 길'.
 export function probeRelink(level: LevelData, plan: Plan, sim: BlameSim, entryIndex: number, newActuator: ToolId,
-  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget }): RelinkProbe | null;
+  opts?: { roleId?: RoleId; handoverBeat?: number; budget?: BlameBudget; untilBeat?: number; coFixes?: readonly CoFix[] }): RelinkProbe | null;
 //   그 attach 의 작동기만 바꾼 계획으로 교대 시도 박까지 다시 진행 — 처방의 '맞는 자리' 판단용.
 //   RelinkProbe = { roleId, handoverBeat, attachOk, handoverOk, deviceIoU[], roleIoU[], phaseFix: {wheel, period, phase} | null,
 //                   phaseFixAt: { beat, actor, kind: 'change'|'insert', period, phase, entryIndex } | null, anySubposeOk, exhausted }
@@ -149,23 +152,29 @@ export function probeRelink(level: LevelData, plan: Plan, sim: BlameSim, entryIn
 //   phaseFixAt(9단계) = 옮겨 걸기와 함께 교대 전 그 바퀴의 마지막 조정 값을 바꾸거나(위상 오름차순) 가장 늦은 합법 빈 칸에 조정을 넣은 실제 계획을
 //   다시 계산해 교대가 성공한 편집 — 처방은 이것만 쓴다. anySubposeOk = 장치 IoU ≥ 0.80 인 지정 서브포즈가 있었나. exhausted = 예산으로 다 못 함.
 //   10단계: opts.untilBeat(기본 패널 박). phaseFixAt 은 고쳐짐 (i)~(iv)를 모두 통과한 편집만 — phaseFixCheck(EditCheck),
-//   (i)만 되고 걸린 편집은 phaseFixRejected(PhaseFixAt & EditReject, 앞 4개).
+//   (i)만 되고 걸린 편집은 phaseFixRejected(PhaseFixAt & EditReject, 앞 4개). 11단계: phaseFixEdit(PlanEditSpec | null), phaseFixCheck 에 newlyRejected·newlyAccepted.
 export function blameSuspicion(level: LevelData, plan: Plan, sim: BlameSim, failBeat: number, opts?: SuspicionOptions): SuspicionBlame | null;
-//   opts: maxSims(기본 8)·maxSimBeats(판정 진행 박)·maxProbeBeats(교대 보존 검사의 판정 없는 진행 박)·prefer(먼저 시험할 (박, 배우))·budget
+//   opts: maxSims(기본 8)·maxSimBeats(판정 진행 박)·maxProbeBeats(교대 보존 검사의 판정 없는 진행 박)·prefer(먼저 시험할 (박, 배우))·budget·coFixes(11단계)
 //   runs = 의심이 오른 박의 연속 구간, peak = 합이 가장 큰 구간(S = peak.from), focusDevices = 의심 박 실패 부위 창에 닿는 장치 Z.
 //   후보 = 박 < failBeat 의 받아들여진 6종 전부 — Z 에 닿는 것 먼저, 각 무리 안에서 박 < S 내림차순 → 박 ≥ S 오름차순.
 //   교대를 앞둔 장치의 조정·설치는 빼기 바로 뒤에 값만 바꾼 가정(change), 그 바퀴에 조정이 없으면 빈 칸에 넣는 가정(inserted).
 //   '고쳐짐' = failBeat 까지 실패 없음 · failBeat 의심 < 한도 · 교대 보존(원래 성공하던 교대 유지, 편집이 닿은 대기 역할의 위상 무관 교대 장치
 //   (`phaseFreeHandoverDevices`)에 닿으면 그 교대는 성공 — 걸리면 breaks).
 //   결과: culprit·after·secured(새로 성공한 교대)·candidates·runs·peak·sims·exhausted·simBeats·probeBeats·coFailures(10단계 J4).
+//   11단계: 결과 edit·newlyRejected·newlyAccepted, 후보 SuspicionCandidate.newlyRejected. 교대 보존은 아래 '11단계 교대 길'(위상 무관 장치에 더해 그 역할 자신의 장치 O·바퀴 W).
 export function probeWheelStart(level: LevelData, plan: Plan, sim: BlameSim, roleId: RoleId, handoverBeat: number, wheel: SourceId,
-  opts?: { actors?: ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: ToolId[] }; budget?: BlameBudget; untilBeat?: number }): WheelStartProbe | null;
+  opts?: { actors?: ActorId[]; maxSimBeats?: number; relink?: { entryIndex: number; actuators: ToolId[] }; budget?: BlameBudget; untilBeat?: number;
+           coFixes?: readonly CoFix[] }): WheelStartProbe | null;
 //   멈춘 바퀴 교대 처방 확인: 교대 전 빈 칸(바퀴가 멈춰 있고 손이 닿고 그 배우가 빈 박)에 '가동'을 넣어 교대가 성공하는 가장 늦은 박(start),
 //   없으면 마지막 조정 위상 바꾸기 + 가동(retune), 그래도 없으면 다른 작동기로 옮겨 걸기 + 가동(relinked). 토글 장치는 가동 박 홀짝이 결과를 바꾼다.
 //   10단계 [J1]: start·retune·relinked 는 고쳐짐 (i)~(iv)를 모두 통과한 것만(결과 check: EditCheck). (i)만 되고 걸린 시험은
 //   rejected: WheelStartReject[](kind start|retune|relink, why breaks|failure|raised, 앞 4개). 같은 앞 편집을 공유하는 시험은 앞 진행을 한 번만 한다.
+//   11단계: 결과 edit(고른 편집 전체 — start = 가동 put, retune = 조정 put + 가동 put, relinked = 연결 put + 가동 put)·
+//   foreignRoles(K4 — 이 바퀴를 자기 바퀴로 쓰는 다른 역할: 그 역할 배우가 처음 맞춘 바퀴 ∪ 그 역할 장치에 신호를 건 바퀴)·
+//   linkFirst(K4 — 이 역할 자신의 받아들여진 연결이 foreignRoles 의 바퀴에 걸림: UI 는 멈춘 바퀴 갈래보다 blameHandover(opts.wheelStart)를 먼저).
+//   부작용 있는 고쳐짐(check.newlyRejected ≠ ∅)은 부작용 없는 것이 없을 때만 고른다(K7).
 export function blameHandover(level: LevelData, plan: Plan, sim: BlameSim, roleId: RoleId, handoverBeat: number,
-  opts?: { budget?: BlameBudget; maxSims?: number /* 24 */; untilBeat?: number; wheelStart?: WheelStartProbe | null }): HandoverBlame | null;
+  opts?: { budget?: BlameBudget; maxSims?: number /* 24 */; untilBeat?: number; wheelStart?: WheelStartProbe | null; coFixes?: readonly CoFix[] }): HandoverBlame | null;
 //   (9단계) 원래 계획에서 실패한 교대(그 박에 그 역할 교대 판정이 실패)를 고치는 편집 하나. null = 교대 판정 없음·성공·박 범위 밖.
 //   대상 G = 그 교대의 위상 무관 교대 장치 + 신호·바퀴. 후보 = ① 교대 박 전에 받아들여진 6종 중 G 에 닿는 행동(박 내림차순, 항목마다 빼기 → 값 바꾸기)
 //   ② 조정이 없는 G 바퀴는 가장 늦은 합법 빈 칸 2곳에 조정 넣기 ③ 멈춘 바퀴는 opts.wheelStart(probeWheelStart retune) 재사용(alsoStart).
@@ -182,7 +191,10 @@ export function blameHandover(level: LevelData, plan: Plan, sim: BlameSim, roleI
 //   HandoverChange = {kind:'tune', period, phase} | {kind:'install'|'shift', cell} | {kind:'start'}
 //                  | {kind:'attach', tool, source, actuator, changed: ('tool'|'source'|'actuator')[]} | {kind:'move', toBeat}
 //   HandoverBlame = { roleId, handoverBeat, actorId, devices, candidateDevices, candidates, culprit, handoverOk,
-//                     residual{beat, reason, roleId?, actorId?, coFailure?} | null, residualExhausted, coFailures, sims, judgedSims, simBeats, judgedBeats, exhausted }
+//                     residual{beat, reason, roleId?, actorId?, coFailure?} | null, residualExhausted, coFailures, sims, judgedSims, simBeats, judgedBeats, exhausted,
+//                     edit(11단계 — PlanEditSpec | null, handoverCandidateEdit(culprit) 와 같음), newlyRejected(K7), newlyAccepted(K7′) }
+//   HandoverCandidate 에도 newlyRejected. 11단계: 모든 무리를 다 본 뒤 부작용 없는 고쳐짐이 없을 때만 부작용 있는 고쳐짐을 culprit 로(K7).
+//   (3b) outside 무리에 '창에 닿던 장치를 창 밖 칸으로 옮긴 옮기기 빼기'를 더함(O-47 — 리허설 1 '6박 빨래집게 옮기기를 빼기').
 export function phaseFreeHandoverDevices(level: LevelData, plan: Plan, states: readonly SimState[], roleId: RoleId, beat: number): BlameDevices;
 //   (9단계 H1) 교대 박 T 시작 상태 states[T−1] 에서 신호가 걸린 비고정 작동기 가운데, 실제 T 박 q0~q3 장면에서, 또는 그 작동기의 동력 바퀴 하나만
 //   '가동 중·위상 p'(p = 0..주기−1)로 둔 가정 장면에서 부위 창에 그림자가 닿는 것 + 그 못·캠·바퀴. 멈춘 바퀴도 가동 가정, 래치만 걸린 작동기는 실제 장면만.
@@ -198,11 +210,45 @@ export function deviceWindowCells(level, toolId, partId): CellRef[];           /
 export function handoverCandidateDevices(level, plan, states, roleId, beat): BlameDevices;  // 교대 후보 장치 C
 export function attachTargets(level, state, actorId, beat, tool, opts?: { source?; actuator? }): { source; actuator }[]; // 그 배우가 그 박에 걸 수 있는 연결
 export function signalLinkOf(level, plan, sim, actuatorId, beat): SignalLink | null; // 그 작동기에 신호를 건 연결(계획 항목 또는 사전 연결)
-//   형: CoFailure{beat, reason, roleId?, actorId?} · EditCheck{breaks, failure, raised, residual, coFailures, cut} · EditReject{why, breaks, failure, raised}
+//   형: CoFailure{beat, reason, roleId?, actorId?, stillFixable?(11단계)} · EditCheck{breaks, failure, raised, residual, coFailures, cut, newlyRejected(11단계), newlyAccepted?(11단계 보완)}
+//       · EditReject{why, breaks, failure, raised}
 //       · WheelStartReject · SignalLink{kind 'plan'|'preinstalled', tool, type, source, actuator, entryIndex, beat, actor} · HandoverGroup
 //   (9단계 H2) 실패 패널 하나(그 박의 실패 전부)의 모든 반사실·가정 시험이 같은 객체를 나눠 쓴다. 시험마다 최대 비용을 미리 보고 넘으면 하지 않고
 //   exhausted(뒤 후보가 짧을 수 있어 계속 봄). F 뒤 이어 가기는 박마다 보고 멈추면 '모름'. 꼭 필요한 작은 계산은 남은 예산과 무관하게 세어 한도를 약 2 넘을 수 있다.
 //   가중치는 Node 실측 회귀(ms ≈ 1.39·판정 박 + 0.046·판정 없는 박 + 0.14·장면)로 정했고 2의 거듭제곱 분수라 합이 정확하다(결정성).
+// 11단계 도우미·형(K3·K4·K6·K7, 보완 K7′)
+export interface PlanEditSpec { drop: { beat; actor }[]; put: { beat; actor; action }[] }  // 처방 하나의 계획 편집(박 옮기기 = drop + put, 같은 키면 put 이 이김)
+export function applyPlanEdit(plan: Plan, e: PlanEditSpec): Plan;                 // 순수 — 모든 처방 결과의 edit 를 처음부터 다시 계산할 때
+export function handoverCandidateEdit(c: HandoverCandidate): PlanEditSpec;        // blameHandover 후보의 편집(결과 edit 와 같음)
+export type EditGoal = { kind: 'handover'; roleId; beat } | { kind: 'board'; actorId; beat } | { kind: 'roleCue'; roleId; beat } | { kind: 'suspicion'; beat };
+export interface CoFix { failure: { reason; roleId?; actorId? }; edit: PlanEditSpec; goal: EditGoal }   // 동반 실패 하나의 원래 처방
+export function coFixHolds(level, plan, sim, edit: PlanEditSpec, coFix: { edit; goal }, opts?: { budget? }): boolean | null;
+//   (K3) 두 편집을 함께 적용해도 둘째 처방의 목표가 이뤄지나. 같은 (박, 배우)를 서로 다르게 고치면 false, 예산이 모자라면 null.
+//   handover·board 는 판정 없는 진행, roleCue·suspicion 은 판정 진행으로 확인. 결과 CoFailure.stillFixable 과 같은 값.
+export function handoverCoFix(hb: HandoverBlame | null): CoFix | null;           // 엔진 결과 → CoFix(지목이 없으면 null)
+export function wheelStartCoFix(p: WheelStartProbe | null, actorId: ActorId): CoFix | null;
+export function exitMoveCoFix(p: ExitMoveProbe | null): CoFix | null;
+export function roleCueCoFix(br: BlameResult | null): CoFix | null;
+export function suspicionCoFix(sb: SuspicionBlame | null): CoFix | null;
+export interface NewReject { beat; actor; action; reason }        // (K7) 편집 밖 항목 중 원래 받아들여지다 편집 첫 박..목표 박에서 새로 거부된 행동
+export interface NewAccept { beat; actor; action; origReason }    // (K7′) 편집 밖 장치 행동 중 목표 박 뒤에 원래 거부되다 받아들여지는 행동
+export function newlyAcceptedBy(level, plan, sim, edit: PlanEditSpec, goalBeat: number, opts?: { budget? }): NewAccept[];  // EditCheck.newlyAccepted 와 같은 잣대
+export interface ExitMoveFix { kind: 'move'|'path'|'insert'; entryIndex; beat; actor; toBeat; action; before; rejectedReason; boardBeat }
+export interface ExitMoveProbe { actorId; deadline; handoverBeat; fix: ExitMoveFix | null; check: EditCheck | null; edit: PlanEditSpec | null;
+                                 rejected: (ExitMoveFix & EditReject)[]; tries; simBeats; exhausted }
+export function probeExitMove(level, plan, sim, actorId, failBeat, opts?: { budget?; untilBeat?; maxTries?; coFixes? }): ExitMoveProbe | null;
+//   (K6) 교대를 마쳤거나 역할이 없는 배우의 막차 놓침: 그 배우 이동 항목 하나를 (a) 앞 빈 박으로 당기기 → 뒤 빈 박으로 미루기(항목마다 최대 3박)
+//   (b) 거부된 이동을 그 박에 할 수 있는 출구에 가까운 이동으로(최대 3) (c) 빠진 이동 넣기(최대 2곳). 고쳐짐 = 마감 이하 탑승(판정 없는 진행)·(ii) 교대 보존·
+//   (iii)·(iv) 마감 박까지 판정 진행, K7. null = failBeat ≠ 마감 박·그 박에 그 배우 MISSED_BUS 없음·마감 박 시작에 아직 역할을 쥠(교대 처방의 몫).
+//   coFixes?: readonly CoFix[] 는 BlameOptions·SuspicionOptions·HandoverBlameOptions·probeWheelStart·probeRelink·probeExitMove 옵션 공통 — 주면 coFailures 마다 stillFixable.
+//   11단계 교대 길(K3·K4 — handoverGuard (b), 모든 편집 처방 blameRoleCue·blameSuspicion·blameHandover·probeWheelStart·phaseFixAt·probeExitMove 공통):
+//   편집 첫 박 뒤 판정된 대기 교대(원래 실패 포함) R′(T′)의 길 = G(위상 무관 교대 장치 중 다른 역할 작업대 장치를 뺀 것과 그 동력 바퀴)
+//   ∪ O(R′ 배우가 T′ 전 못·캠으로 신호를 걸려 한 후보 장치 — 거부된 연결 포함, 없으면 그 배우가 설치·옮긴 후보 장치)
+//   ∪ W(R′ 배우가 처음 맞춘 바퀴(firstPreparer) ∪ T′ 박 시작에 O 장치에 신호를 건 동력 바퀴). 건드림 = 그 장치 설치·옮기기(넣든 빼든),
+//   R′ 배우의 그 장치 연결 넣기·빼기·바꾸기, 다른 배우가 그 장치에 연결을 새로 넣기, 그 바퀴 조정·가동·정지. 건드리면 R′ 교대도 T′ 이하에서 성립해야 고쳐짐(breaks).
+//   다른 배우가 그 장치에 건 연결을 떼거나 침입 장치를 옮기는 것은 요구하지 않고 지켜보기만 한다(성립하면 secured). O·W 는 계획·레벨만으로 정한다(예산 없음).
+//   K7: 모든 처방 함수는 부작용 있는 고쳐짐(newlyRejected ≠ ∅ — 퇴장·잠금·효과 없는 가동·정지의 거부 제외)을 fallback 으로 두고, 부작용 없는 것이 없을 때만 고른다.
+//   K7′: 고른 편집의 newlyAccepted(목표 박 뒤·편집 첫 박 이후의 편집 밖 장치 행동, 판정 없는 진행, 효과 없는 조정·가동·정지 제외, 최대 4개)는 고르는 순서와 무관하게 채운다.
 
 // 메시지
 export function describeAction(level: LevelData, a: Action): string; // 한국어 한 줄 (engine.ts 또는 별도 파일)
@@ -233,9 +279,12 @@ UI 전용 설정(소리 켜기)은 SaveData 가 아닌 별도 키 `dragon-last-b
 - 종합 무대 110박 전체 판정 시뮬레이션: Node 에서 1.5초 이하, 판정 끈 구조 시뮬레이션 50ms 이하.
 - UI 는 계획을 고칠 때마다 구조 시뮬레이션(`planIssues`)을 돌리고, 판정 시뮬레이션은 진행·재생 시 한 박씩 계산해 캐시한다.
 - 실패 패널 반사실 지목: 패널 공유 예산 48(가중 진행 박 — 판정 1박 1, 판정 없는 1박 1/32, 가정 장면 1/8, 그 박의 실패 전부가 함께 씀 — `diagnose.ts` `DIAG_PANEL_BUDGET`).
+  11단계 K2(팀장 결정 O-52): 48 유지. 64 로 올릴지는 다음 단계에서 '미리 진단'(계획이 바뀔 때 Worker 가 다음 실패를 미리 진단)과 함께 다시 정한다.
   `DIAG_BLAME_LIMITS`(8회·160박)·`DIAG_SUSPICION_LIMITS`(8회·판정 100박·판정 없는 900박)·`DIAG_RESTART_LIMITS`(800박)는 예산 없이 부를 때의 상한이고, `DIAG_HANDOVER_LIMITS`(48회 — 엔진 기본값 24)는 교대 실패 지목 시험 수 상한이다. 같은 계획·실패는 캐시.
-  실측(9단계 보완 뒤): Node `diagnoseFailure` 고유 398 패널 3회 최솟값 최대 74.4ms(p50 29.8·p90 62.5), 검토관 새 적대 480 첫 실패 최대 108.7ms.
-  헤드리스 Chromium 첫 열기(클릭 → 패널 DOM) e2e P-9 최대 194.5ms(48 표본 중 하나, 나머지 ≤ 152.6ms), 검토관 최악 15계획 최대 190.3ms, 다시 열기 ≤ 7.1ms. 그리기까지(rAF 2번)는 최대 약 250ms.
+- 실패 패널(11단계 K1, 팀장 결정 O-46): 원인·고칠 것 진단은 Web Worker(`src/ui/diagWorker.ts` — `diagnoseFailure` 그대로)에서 하고, Worker 경로에서 주 스레드 진단은 0이다.
+  Worker 가 없거나 오류·5초 무응답이면 주 스레드 동기 계산으로 물러선다. 버튼 줄은 패널 아래 끝에 고정이라 채우기 전후 위치 차가 0px 이다(e2e P-11).
+  목표: 패널 보임 < 100ms, 줄 채움 < 300ms(300~500ms WARN). 검수 단독 두 전체 실행(QA.md §0): P-9 사례별 3회 최솟값의 최댓값 25.8·22.1ms, P-10 267.5·259.6ms PASS
+  (300ms 이상 표본 1·1/78). 1회차는 다른 담당 작업과 겹친 두 실행이 446.2·352.5ms WARN 이었다. Node `diagnoseFailure` 고유 1196 패널 3회 최솟값 최대 154.4ms(p50 42.5·p99 114.0).
 
 ## 레벨 (`src/levels/index.ts`)
 
@@ -280,10 +329,15 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   - 박 진행 알림: 하나뿐인 polite 영역 `#sr-live`(role=status, aria-atomic, `.play` 밖).
   - 모달이 열리면 `.play` 의 자식 중 겹침 창 호스트를 뺀 나머지에 inert 를 걸고, 닫으면 푼다.
   - 실패 패널은 비모달(`role=alertdialog`, aria-modal 없음)이라 inert·Tab 가두기가 없다(터치로 뒤 화면을 볼 수 있음).
-    (10단계 J7) 패널은 머리·실패 사실·버튼 줄을 먼저 그리고, 원인·고칠 것 목록 자리에 '원인 계산 중…'(`diag-pending`, 목록 `aria-busy="true"`)을 둔 뒤 다음 작업에서 채운다(`startDiagFill`·`fillDiag`).
+    (10단계 J7) 패널은 머리·실패 사실·버튼 줄을 먼저 그리고, 원인·고칠 것 목록 자리에 '원인 계산 중…'(`diag-pending`, 목록 `aria-busy="true"`)을 둔 뒤 다음 작업에서 채운다(`startDiagFill`·`fillDiag` — 11단계에는 이것이 Worker 를 못 쓸 때의 동기 경로다).
+    (11단계 K1) 대기 항목은 껍데기를 그리기 전에 진단 Worker 로 보낸다(`postDiag` — 레벨 id·계획·판정 보고서 1..실패 박·대기 항목·구조 시뮬레이션·계획 점검·예산 덮어쓰기).
+    Worker 는 무대에 들어올 때 만들어 레벨마다 예열하고(`warm`), 받은 요청 가운데 가장 새 것만 계산한다(`nextPending`). 응답 id 가 기다리는 요청과 같을 때만 채우고(`diagResponseAction` 'apply'),
+    다른 id(취소·낡은 패널·새 패널)는 버리며 캐시에도 넣지 않는다('drop'). Worker 를 만들 수 없거나 오류(`error`·`messageerror`)면 이 페이지는 동기 경로(`diagRoute`),
+    계산 실패(`ok:false`)·모양이 다른 응답(`diagResponseValid`)이면 그 패널만, 기한(`DIAG_WORKER_TIMEOUT_MS` 5000)을 넘기면 그 Worker 를 버리고(다음 요청 때 새로 만듦) 그 패널을 10단계 J7 동기 경로로 채운다.
+    버튼 줄(`.fail-card > .row:last-child`)은 `position: sticky; bottom: 0` 이고 패널은 아래 끝이 고정된 자리라, 줄을 채우면 위로 자라고 버튼은 움직이지 않는다.
     채우기 전에 닫거나 낡거나 새 패널로 바뀌면 남은 채우기를 버린다(`cancelDiagFill`). 채운 뒤 DOM 은 한 번에 그리던 때와 같다.
     열릴 때 줄이 캐시에 있으면 초점은 패널 안 첫 버튼(첫 고칠 것의 [N박 보기]), 아니면 패널 자체(alertdialog, tabindex −1 — 채우는 동안 Space 무시)이고, 채운 뒤에도 초점이 패널 자체면 첫 버튼으로 옮긴다(`diagSettled`·`fillFocusMove`).
-    그 사이 사용자가 패널 안 버튼으로 옮긴 초점은 그대로 두고 보이게만 한다(`fillKeepFocusVisible`). 채운 뒤 `#sr-live` 에 ' · 고칠 것: …'을 한 번 덧붙인다(`diagReadyText`). Esc 로 닫을 때 초점이 패널 안이면 연 요소로 돌려주고, Tab 으로 뒤 화면에 나가 있으면 그 자리에 둔다.
+    그 사이 사용자가 패널 안 버튼으로 옮긴 초점은 그대로 두고 보이게만 한다(`fillKeepFocusVisible`). 채운 뒤 `#sr-live` 에 ' · 고칠 것: …'을 한 번 덧붙인다(`diagReadyText`). 11단계 K1: 같은 조작의 박 진행 알림을 최대 600ms(`DIAG_ANNOUNCE_HOLD_MS`) 붙잡았다가 '박 알림 · 고칠 것: …'으로 한 번에 쓴다(`dom.ts` `holdAnnounce`·`releaseAnnounce` — 취소되거나 알릴 줄이 없으면 바로 놓음). Esc 로 닫을 때 초점이 패널 안이면 연 요소로 돌려주고, Tab 으로 뒤 화면에 나가 있으면 그 자리에 둔다.
     패널 마지막 버튼 다음 Tab 은 '⏮ 되감기'다. 패널이 떠 있는 동안 단축키는 Esc 와 Backspace 만 받는다(`overlayKeyAllowed`, 뒤 화면에 초점이 있어도).
     계획이 바뀌거나 커서가 실패 박 아래로 가면(`failPanelStaleReason` → 'plan'|'rewind', 같은 조작에서 여러 번 오면 `mergeStaleReason` 으로 'plan' 우선) 그 조작 알림 뒤에 패널을 닫고
     `#sr-live` 로 `stalePanelText` — '계획이 바뀌어 실패 원인 창을 닫음 — 다시 진행해 확인'(`STALE_PANEL_PLAN_TEXT`) 또는 '되감아 실패 원인 창을 닫음 — 다시 진행해 확인'(`STALE_PANEL_REWIND_TEXT`)을 낸다(1.2초 지킴).
@@ -308,14 +362,25 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
     확인되지 않았고 `anySubposeOk` 면 '…는 자리는 맞지만 박자가 맞지 않음 — 옮겨 걸고 바퀴 주기·위상 확인'. 예산으로 확인을 다 못 했고 자세 하나도 맞지 않으면 중립 문구. 둘 다 아니면 위 T2 문구.
   - 멈춘 바퀴 교대 실패는 `probeWheelStart`(800박) 결과로 다섯 문구(`restartFixText`): 가동만 / 위상 바꾸기 + 가동 / 옮겨 걸기 + 가동 /
     '…어느 빈 박에 가동해도(다음 박부터 효력) N박 교대가 성립하지 않음(계산해 봄)' / 계산 못 함(예전 문구 + 단서). 교대 예약이 없으면 그 박에 교대를 넣어 한 박 계산한다(`noHandoverText`).
-  - MISSED_BUS 교대 실패 처방 순서: 교대 예약 없음 → 멈춘 바퀴(start·retune·relink) → 옮겨 걸기 성공·`phaseFixAt` → `handoverBlameFor`(`blameHandover` culprit —
+  - MISSED_BUS 교대 실패 처방 순서(11단계 바뀐 점은 아래 '11단계' 항 — K4 linkFirst·K6 퇴장 이동): 교대 예약 없음 → 멈춘 바퀴(start·retune·relink) → 옮겨 걸기 성공·`phaseFixAt` → `handoverBlameFor`(`blameHandover` culprit —
     `handoverEditFixText`: '{b}박 조정을 주기 P·위상 p로 바꾸기(지금 …) — 그러면 {H}박 {부위} 교대 성공(다시 계산해 확인)'·'{b}박 {행동}을 빼기 — …'·
     '{b}박 {도구} 설치 칸을 {칸}으로 바꾸기(지금 …) — …'·'{b}박에 {배우}가 {바퀴}를 … 조정(그 박 빈 칸에 넣기) — …', residual 이면 G3 꼬리 `handoverResidualText`)
     → 일반 문구 + `handoverCaveat` 단서. 창 안 장치에 신호가 없으면 `unlinkedSignalText`(작업대의 아직 안 쓴 못·캠, 거부된 연결의 바퀴, 연결 예약 박).
     - 10단계: 멈춘 바퀴·위상 편집은 J1 을 통과한 것만 처방하고, 걸린 시험은 '…하면 N박 교대는 되지만 {이유}(계산해 봄)' 단서(`restartFixText` 단서 갈래·`phaseEditClause`·`editRejectText`)로만 쓴 뒤 `blameHandover` 로 넘긴다.
       `handoverEditFixText` 에 연결 값('{b}박 {도구} 연결 바퀴를 {바퀴}로 바꾸기(지금 …)')·넣기('{b}박에 {배우}가 {행동}(그 박 빈 칸에 넣기)')·박 옮기기('{b}박 {행동}을 {b2}박으로 옮기기')·거부됨('(지금 … — 거부됨: …)') 문구.
-      버튼은 `handoverEditGo`(넣기 = 넣을 박, 박 옮기기 = 새 박). 잔여·동반 꼬리 `editTailText`·`coFailureText`('(같은 박({F}박) … 실패는 이 패널의 다른 항목 — 따로 고침)').
+      버튼은 `handoverEditGo`(넣기 = 넣을 박, 박 옮기기 = 새 박). 잔여·동반 꼬리 `editTailText`·`coFailureText`('(같은 박({F}박) … 실패는 이 패널의 다른 항목 — 따로 고침)' — 11단계부터는 아래 [K3] 확인을 통과할 때만).
       I-g 는 `unlinkedSignalFix`(attachTargets 로 그 배우가 그 박에 걸 수 있는 바퀴만, [거부된 예약 박]). 인사 래치 '이미 신호' 거부는 `latchBlockerFix`(signalLinkOf 로 앞선 연결을 짚고, 그 연결을 뺀 구조 진행으로 래치 연결이 받아들여질 때만 '다시 계산해 확인').
+    - 11단계: 막차 놓침 항목 계산은 `missedBusDecision`, 의심 항목은 `suspicionDecision`(패널 메모 — 같은 패널 다른 항목이 동반 처방으로 먼저 불러도 같은 값, 예산은 한 번).
+      [K4] 멈춘 바퀴 처방이 있어도 `restart.probe.linkFirst`(그 역할 연결이 다른 역할 바퀴에 걸림)면 `handoverBlameFor(…, { wheelStart })` 를 먼저 쓰고, culprit 이 있으면 그것, 없으면 멈춘 바퀴 처방.
+      [K6] 교대를 마쳤거나 역할이 없는 배우(마감 박 실패)는 '더 일찍 교대하고'를 빼고 `probeExitMove` 처방 — `exitMoveFixText`(옮기기 '{b}박 {배우} 퇴장 이동을 {b2}박으로 당기기|미루기'·
+      경로 '{b}박 {배우} 퇴장 이동을 ‘{이동}’으로 바꾸기(지금 ‘…’ — 거부됨: …)'·넣기 '{b}박에 {배우}가 ‘{이동}’(그 박 빈 칸에 넣기)' + ' — 그러면 {N}박 탑승(다시 계산해 확인)'), 버튼 [편집 뒤 이동 박·그 배우].
+      [K3] 동반 꼬리는 자리표로 두었다가 그 항목의 다른 계산(다른 부위 줄 포함) 뒤에 채운다(`makeTails`·`diagnoseLines` 가 `diagnoseLinesRaw` 를 감쌈). 동반 실패 항목의 원래 처방(`coFixOf`)을 이 편집과 함께
+      `coFixHolds` 로 확인했을 때만(`coFixHoldsFor` — 이 편집이 그 처방 편집에 그대로 들어 있으면 다시 계산하지 않음) `coFailureText` '…따로 고침', 아니면(무너짐·확인 못 함·계산된 처방 없음)
+      `coChangeText` '(같은 박({F}박) {부위·배우 실패}의 처방이 바뀔 수 있음 — 고친 뒤 다시 진행해 확인)'. 의심 원인 줄에도 같은 꼬리.
+      [K5] 래치 예약이 없고 커튼콜 박 시작에 머리 경첩에 계획 연결 신호가 있으면 `latchStealFix` '{b}박 {배우}의 {도구} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기'[b·그 배우] —
+      그 항목을 래치로 바꾼 계획의 구조 진행으로 래치 연결이 받아들여지고 원래 성공하던 교대를 지키면 '(래치로 바꾸면 {b}박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'(인사 성공은 단정하지 않음).
+      [K7·K7′] 부작용 꼬리 `newlyRejectedText` ' (그러면 {b}박 {배우} {행동}이 거부됨)'·`newlyAcceptedText` ' (그러면 {b}박 {배우} {행동}이 새로 받아들여짐)'(`sideEffectText` — K7 꼬리 바로 뒤에 K7′, 잔여 예고 앞).
+      알려진 한계(다음 단계): `editRejectText` 는 breaks 를 늘 '{H}박 {부위} 교대를 잃음'으로 쓰는데, 11단계 breaks 에는 원래 실패하던 교대(길을 건드림)도 들어 있어 그때도 '잃음'이라고 쓴다.
   - 교대 뒤 장치가 박자를 놓친 실패에는 `blameRoleCue` 의 culprit 을 첫 지목으로 쓴다(R-12.14). 대상은 잠금 뒤 걸쇠 유지 moved=false·moved=true(9단계 H5), 잠금 뒤 필수 박 큐 실패, 교대 뒤 큐 실패로 오른 의심이다.
     지목은 culprit → 묶음 → 값 바꾸기 `culpritChange`('{b}박 조정을 주기 P·위상 p로 바꾸기(지금 …)') 순이다.
     - 원인 줄: '{b}박 {배우}: {행동} — 이 행동을 빼면 {F}박(●) {부위} 큐가 통과함(다시 계산해 확인)'. F 가 걸쇠 유지면 '{F}박(○) {부위} 제자리가 통과함'. culprit 이 정지면 짝 재가동 줄을 둘째로 둔다.
@@ -346,7 +411,9 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   교대 전 퇴장 시도는 '🔒 … 먼저 N박(●)에 교대'(testid `still-bound`, `still-bound-go-N`)로 알린다.
 - 검수 훅 `window.__game`(debug.ts): `panelsVisible()`(세 패널 화면 가시 비율), `ui()`, `point()`, `load()`, `goto()`, `setPlan()`, `select()`, `planBeat()`, `diagnose()`(실패 패널 줄),
   `backstage()`, `solutions()`, `step()`·`play()`·`pause()`·`rewind()`, `state()`·`report()`·`outcome()`, `inertCount()`(모달 배경 inert 수 — 닫히면 0),
-  `diagStats(reset?)`(진단 계측 {calls, hits, ms, lastMs, openMs(10단계부터 껍데기만), shellMs(클릭 → 패널 DOM), fillMs(클릭 → 줄 채움 끝, 대기 중 null), deferred, canceled, lastKey} — 시간은 표시용, 진단 입력에 쓰지 않음) 등.
+  `diagStats(reset?)`(진단 계측 {calls, hits, ms, lastMs, openMs(10단계부터 껍데기만), shellMs(클릭 → 패널 DOM), fillMs(클릭 → 줄 채움 끝, 대기 중 null), deferred, canceled, lastKey, 11단계 K1 worker(Worker 로 채웠나)·workerMs·workerStructMs·postMs·applyMs·syncCalls(주 스레드 `diagnoseFailure` 수 — Worker 경로는 0)·workerCalls·fallbacks·dropped} — 시간은 표시용, 진단 입력에 쓰지 않음),
+  11단계 K1·K2 `diagWorker(on?)`(경로 route·broken·disabled·created·errors·timeouts·budget — on 으로 Worker 경로 켜기·끄기), `diagHold(ms?)`(줄 넣기를 늦춰 채우는 중 조작 점검 — e2e 용),
+  `diagBudget(n?)`(패널 예산 덮어쓰기 — 예산 측정용), `longTasks(reset?)`(PerformanceObserver longtask 기록) 등.
   e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다. 주요 testid: `title-heading`·`play-heading`·`sr-live`·`skip-action`·`judge-preview`·`menu-keys`·`inspect-q-0~3`·`fail-panel`·`diag-go-N`·`btn-fail-rewind`·`btn-fail-restore`·`btn-fail-continue`·`diag-list`·`diag-pending`(채우기 전 대기 줄 — 목록 `aria-busy`)·`tutorial`·`btn-tut-next`·`btn-tut-skip`·`tut-hold`(보류 중), 클래스 `.diag.fix.lead`·`.held`.
 - 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
 
@@ -354,8 +421,8 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
 
 - `npm test` — 엔진·UI 단위 + 인수(D1–D6) + 해법 회귀
 - `npm run verify` — 저장된 해법을 헤드리스 재생해 기대(통과/실패)와 비교, 박별 요약
-- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다(85항목, 스크린샷 62장). FAIL 이 있으면 종료 1.
-  - 대상: 터치 첫 플레이(D6), D1~D5 화면판, 세 패널 동시 표시(P-*, 세 패널 모두 ≥ 60% 아니면 FAIL), 새 규칙 화면판(N-*), 반사실·침입·잔여·의심·다른 부위·위상·사전 설치·가동 박 처방(N-8d·N-8e·N-9c·N-10·N-11~N-14), 교대 실패 편집·위상 편집 두 줄(N-15), 교대 보존·걸쇠 유지 지목·다른 부위 줄 모순 0(N-16), 교대 처방이 의심을 늘리지 않음(N-17), 모든 편집 처방의 교대 보존·연결 바퀴(N-18), 신호 거부·래치·줄 정리·버튼 배우(N-19), 값 순서·동반 실패(N-20) — 처방대로 고친 계획을 브라우저 엔진으로 다시 계산해 대조, 실패 패널 화면 맞춤(O-16), 실패 패널 보임(P-9)·원인 줄 채움(P-10)·패널 먼저 표시(I-3j)
+- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다(89항목, 스크린샷 71장). FAIL 이 있으면 종료 1.
+  - 대상: 터치 첫 플레이(D6), D1~D5 화면판, 세 패널 동시 표시(P-*, 세 패널 모두 ≥ 60% 아니면 FAIL), 새 규칙 화면판(N-*), 반사실·침입·잔여·의심·다른 부위·위상·사전 설치·가동 박 처방(N-8d·N-8e·N-9c·N-10·N-11~N-14), 교대 실패 편집·위상 편집 두 줄(N-15), 교대 보존·걸쇠 유지 지목·다른 부위 줄 모순 0(N-16), 교대 처방이 의심을 늘리지 않음(N-17), 모든 편집 처방의 교대 보존·연결 바퀴(N-18), 신호 거부·래치·줄 정리·버튼 배우(N-19), 값 순서·동반 실패(N-20), 대기 역할 장치 보호·공유 바퀴 retune 금지(N-21), 래치 자리 뺏김·퇴장 이동·부작용 꼬리(N-22), 새로 받아들여짐 꼬리(N-23) — 처방대로 고친 계획을 브라우저 엔진으로 다시 계산해 대조, 실패 패널 화면 맞춤(O-16), 실패 패널 보임(P-9)·원인 줄 채움(P-10 — < 300ms PASS·300~500 WARN)·패널 먼저 표시(I-3j)·진단 Worker·버튼 자리 고정·채우는 중 탭·폴백(P-11)
   - 대상: 입력(I-*). 키보드·접근성 I-3~I-3j 는 1280×800·iPad Pro 11 가로에서 본다(I-3i 는 Pixel 7 터치도).
   - 대상: 세로/가로 레이아웃(L-*), 콘솔 오류(E-1)
   - 옵션: `--no-shots`, `--no-build`, `--only=d6,drag,d2,main,fail,judge,bound,hold,reh2,d5,layout,keys,a11y,blame,lat,webkit`
