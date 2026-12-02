@@ -103,7 +103,8 @@ npm run playtest:report -- [--db data/devils-edit.sqlite] [--room <코드>] [--o
 ```
 
 - `--db` 기본은 `DB_PATH` 환경 변수, 없으면 `data/devils-edit.sqlite`(서버 기본값). `--room`을 생략하면 가장 최근 방, `--out`을 생략하면 표준 출력, `--list`는 방 목록만 보여 줍니다.
-- 보고서에는 사실표·답변 연결·개별 배심표가 들어 있습니다. 플레이 중에는 참가자에게 보여 주지 말고, 실수로 커밋되지 않게 저장소 밖에 저장하세요. 절차는 `docs/human-playtest.md`, 모양은 `docs/playtest-report-sample.md`(가짜 진행 샘플).
+- **서버가 원문 공개를 확정한 판만** 상세(사실표·원문·답변 연결·봉인·배심표)를 담습니다. 아직 공개 전인 판은 사건 제목·현재 단계만 ‘공개 전 판 — 상세 제외’로 나오며, 다음 판이 진행 중이어도 이미 공개된 판은 그대로 나옵니다(보관이 없는 예전 DB도 같은 제한).
+- 공개된 판의 상세에는 개별 사과표(게임 화면에서는 집계만)도 들어 있습니다. 다음 판이 남아 있을 때는 참가자에게 보여 주지 말고, 실수로 커밋되지 않게 저장소 밖에 저장하세요. 절차는 `docs/human-playtest.md`, 모양은 `docs/playtest-report-sample.md`(가짜 진행 샘플).
 
 ### 브라우저 검증
 
@@ -115,6 +116,7 @@ npm run test:e2e         # 실서버 3인 2판 완주 → artifacts/e2e/
 npm run test:layouts     # 회전·새로고침·좌석 넘겨받기
 npm run test:device      # 기기 점검 에뮬레이션 D1~D6: 한글 조합·15자·화면 키보드·회전·잠금 복귀·마감 비재시작 → artifacts/e2e-device/ (약 8분)
 npm run test:lan         # 루프백이 아닌 주소(이 컴퓨터의 LAN IPv4)로 3인 1판 완주 — 실기기와 같은 서버 경로 → artifacts/e2e-lan/ (약 4~5분)
+npm run test:sleep       # 서버 일시 정지(절전 흉내)·재시작 뒤 같은 주소·DB 복귀, 마감 비재시작 → artifacts/e2e-sleep/ (약 4분)
 ```
 
 이 스크립트들의 모바일 결과는 모두 **Chromium 기기 에뮬레이션**(Pixel 7, iPad gen 7 — iPad도 엔진은 Chromium)이며 실기기 결과가 아닙니다. 결과 요약과 실기기 점검표는 `docs/device-matrix.md`에 있습니다.

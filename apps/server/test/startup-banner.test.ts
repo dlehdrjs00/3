@@ -188,3 +188,25 @@ describe('인터페이스 분류', () => {
     expect(classifyAddresses({ en5: [v4('100.80.1.2')] })[0]?.kind).toBe('virtual');
   });
 });
+
+describe('시작 안내: 절전과 주소 변경을 구분해 안내 (문서 정정)', () => {
+  it('절전은 연결 중단·마감 경과·같은 주소면 복귀 가능, 주소 변경은 이어서 하기 불가로 따로 말한다', async () => {
+    const { startupBanner } = await import('../src/banner');
+    const text = startupBanner({
+      port: 8787,
+      host: '0.0.0.0',
+      dbPath: '/tmp/x.sqlite',
+      restoredRooms: 0,
+      clientBuilt: true,
+      clientDist: '/tmp/dist',
+      interfaces: { 'Wi-Fi': [{ address: '192.168.0.10', family: 'IPv4', internal: false } as never] },
+    } as never);
+    const sleep = text.split('\n').filter((l) => l.includes('절전'));
+    expect(sleep.join(' ')).toContain('자동 처리');
+    expect(text).toContain('같은 주소로 깨어나고 이 창·DB가 그대로면 기기는 같은 자리로 돌아와요');
+    const addr = text.split('\n').find((l) => l.includes('주소 변경'))!;
+    expect(addr).toContain("'이어서 하기' 정보가 새 주소로 따라오지 않아");
+    // 절전 줄이 '다시 앉을 수 없다'고 말하지 않는다
+    for (const l of sleep) expect(l).not.toContain('다시 앉을 수 없');
+  });
+});

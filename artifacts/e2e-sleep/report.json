@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T08:25:34.291Z",
+  "generatedAt": "2026-12-02T08:31:07.550Z",
   "command": "cd /home/user/3 && node tests/e2e/server-sleep.mjs",
   "purpose": "문서의 '절전' 설명을 사실에 맞게 고치기 위한 근거: 서버 프로세스가 멈췄다 깨어날 때·재시작될 때 같은 좌석 복귀·마감 처리·장기 이탈 표시가 어떻게 되는지",
   "method": "서버 프로세스 일시 정지(SIGSTOP/SIGCONT)로 흉내 — 실제 OS 절전 아님",
@@ -18,7 +18,7 @@
     "git": {
       "head": "9c3d856",
       "branch": "ccr-9706bb52-fwwnw2",
-      "dirtyFiles": 1
+      "dirtyFiles": 3
     },
     "wsPackage": "8.23.1",
     "server": {
@@ -48,32 +48,32 @@
     },
     "serverPresenceGraceMs": 2000,
     "serverStart1": {
-      "spawnAt": 1796199934334,
-      "readyAt": 1796199934856,
-      "startupMs": 522,
-      "pgid": 4141,
+      "spawnAt": 1796200267588,
+      "readyAt": 1796200268107,
+      "startupMs": 519,
+      "pgid": 5270,
       "tree": [
         {
-          "pid": 4141,
-          "ppid": 4118,
+          "pid": 5270,
+          "ppid": 5251,
           "stat": "Ssl",
           "args": "npm exec tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4170,
-          "ppid": 4141,
+          "pid": 5281,
+          "ppid": 5270,
           "stat": "S",
           "args": "sh -c tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4171,
-          "ppid": 4170,
+          "pid": 5282,
+          "ppid": 5281,
           "stat": "Sl",
           "args": "node /home/user/3/node_modules/.bin/tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4182,
-          "ppid": 4171,
+          "pid": 5293,
+          "ppid": 5282,
           "stat": "Sl",
           "args": "/opt/node22/bin/node --require /home/user/3/node_modules/tsx/dist/preflight.cjs --import file:///home/user/3/node_modules/tsx/dist/loader.mjs apps/server/src/ma"
         }
@@ -82,31 +82,31 @@
   },
   "scenarios": {
     "S1": {
-      "stopAt": 1796199964147,
-      "stopAtIso": "2026-12-02T08:26:04.147Z",
-      "stopAtFromDebateStartS": 26.01,
-      "contAt": 1796199984148,
-      "contAtIso": "2026-12-02T08:26:24.148Z",
+      "stopAt": 1796200297398,
+      "stopAtIso": "2026-12-02T08:31:37.398Z",
+      "stopAtFromDebateStartS": 26,
+      "contAt": 1796200317399,
+      "contAtIso": "2026-12-02T08:31:57.399Z",
       "contAtFromDebateStartS": 46.01,
       "stoppedMs": 20001,
       "processStatesWhileStopped": [
         {
-          "pid": 4141,
+          "pid": 5270,
           "stat": "Tsl",
           "args": "npm exec tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4170,
+          "pid": 5281,
           "stat": "T",
           "args": "sh -c tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4171,
+          "pid": 5282,
           "stat": "Tl",
           "args": "node /home/user/3/node_modules/.bin/tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4182,
+          "pid": 5293,
           "stat": "Tl",
           "args": "/opt/node22/bin/node --require /home/user/3/node_modules/tsx/dist/preflight.cjs --import file:///home/user/3/node_modules/tsx/dist/loader.mjs apps/server/src/ma"
         }
@@ -114,7 +114,7 @@
       "healthzDuringStop": {
         "ok": false,
         "error": "TimeoutError",
-        "ms": 2001
+        "ms": 2002
       },
       "healthzAfterCont": {
         "ok": true,
@@ -124,19 +124,19 @@
       },
       "clientsDuringStop": {
         "하린": {
-          "detectedDisconnectAfterMs": 5740,
+          "detectedDisconnectAfterMs": 5736,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "태오": {
-          "detectedDisconnectAfterMs": 5742,
+          "detectedDisconnectAfterMs": 5737,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "나래": {
-          "detectedDisconnectAfterMs": 5742,
+          "detectedDisconnectAfterMs": 5738,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
@@ -144,109 +144,109 @@
       },
       "connSamples": [
         {
-          "tFromStopMs": 213,
+          "tFromStopMs": 210,
           "하린": "online",
           "태오": "online",
           "나래": "online"
         },
         {
-          "tFromStopMs": 1214,
+          "tFromStopMs": 1211,
           "하린": "online",
           "태오": "online",
           "나래": "online"
         },
         {
-          "tFromStopMs": 2215,
+          "tFromStopMs": 2212,
           "하린": "online",
           "태오": "online",
           "나래": "online"
         },
         {
-          "tFromStopMs": 3217,
+          "tFromStopMs": 3213,
           "하린": "online",
           "태오": "online",
           "나래": "online"
         },
         {
-          "tFromStopMs": 6220,
+          "tFromStopMs": 6216,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 7221,
+          "tFromStopMs": 7218,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 8221,
+          "tFromStopMs": 8218,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 9222,
+          "tFromStopMs": 9219,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 10224,
+          "tFromStopMs": 10221,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 11225,
+          "tFromStopMs": 11222,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 12226,
+          "tFromStopMs": 12224,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 13228,
+          "tFromStopMs": 13226,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 14230,
+          "tFromStopMs": 14227,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 15232,
+          "tFromStopMs": 15229,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 16233,
+          "tFromStopMs": 16230,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 17234,
+          "tFromStopMs": 17231,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 18236,
+          "tFromStopMs": 18233,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 19237,
+          "tFromStopMs": 19234,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
@@ -254,8 +254,8 @@
       ],
       "serverStateBeforeStop": {
         "version": 8,
-        "updatedAt": 1796199953143,
-        "updatedAtIso": "2026-12-02T08:25:53.143Z",
+        "updatedAt": 1796200286398,
+        "updatedAtIso": "2026-12-02T08:31:26.398Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -264,26 +264,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 1,
           "submitted": false,
@@ -297,7 +297,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -308,8 +308,8 @@
       },
       "serverStateDuringStop": {
         "version": 8,
-        "updatedAt": 1796199953143,
-        "updatedAtIso": "2026-12-02T08:25:53.143Z",
+        "updatedAt": 1796200286398,
+        "updatedAtIso": "2026-12-02T08:31:26.398Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -318,26 +318,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 1,
           "submitted": false,
@@ -351,7 +351,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -362,8 +362,8 @@
       },
       "serverStateAfterCont": {
         "version": 9,
-        "updatedAt": 1796199984152,
-        "updatedAtIso": "2026-12-02T08:26:24.152Z",
+        "updatedAt": 1796200317401,
+        "updatedAtIso": "2026-12-02T08:31:57.401Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -372,26 +372,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 3,
           "submitted": false,
@@ -405,7 +405,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -414,7 +414,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -423,7 +423,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -435,13 +435,13 @@
       "deadlinesPassedDuringStop": [
         {
           "turn": 1,
-          "deadline": 1796199968139,
-          "deadlineIso": "2026-12-02T08:26:08.139Z"
+          "deadline": 1796200301393,
+          "deadlineIso": "2026-12-02T08:31:41.393Z"
         },
         {
           "turn": 2,
-          "deadline": 1796199983139,
-          "deadlineIso": "2026-12-02T08:26:23.139Z"
+          "deadline": 1796200316393,
+          "deadlineIso": "2026-12-02T08:31:56.393Z"
         }
       ],
       "autoCommittedTurns": [
@@ -449,30 +449,30 @@
           "turn": 1,
           "speaker": "B",
           "auto": true,
-          "at": 1796199968139,
+          "at": 1796200301393,
           "seqs": [
             2
           ],
-          "atIso": "2026-12-02T08:26:08.139Z",
+          "atIso": "2026-12-02T08:31:41.393Z",
           "atEqualsDeadline": true
         },
         {
           "turn": 2,
           "speaker": "A",
           "auto": true,
-          "at": 1796199983139,
+          "at": 1796200316393,
           "seqs": [
             3
           ],
-          "atIso": "2026-12-02T08:26:23.139Z",
+          "atIso": "2026-12-02T08:31:56.393Z",
           "atEqualsDeadline": true
         }
       ],
-      "serverProcessedAtIso": "2026-12-02T08:26:24.152Z",
+      "serverProcessedAtIso": "2026-12-02T08:31:57.401Z",
       "resumes": {
         "하린": {
-          "msAfterCont": 10,
-          "seatId": "s_xy4wpu2cn5",
+          "msAfterCont": 12,
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
@@ -481,8 +481,8 @@
           "version": 9
         },
         "태오": {
-          "msAfterCont": 11,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterCont": 12,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
@@ -491,8 +491,8 @@
           "version": 9
         },
         "나래": {
-          "msAfterCont": 11,
-          "seatId": "s_xh33ae2in7",
+          "msAfterCont": 13,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
@@ -502,24 +502,24 @@
         }
       },
       "roleViewAfter": {
-        "startedAt": 1796199938139,
+        "startedAt": 1796200271393,
         "turnIndex": 3,
-        "turnDeadline": 1796199998139
+        "turnDeadline": 1796200331393
       },
       "roleViewBefore": {
-        "startedAt": 1796199938139,
+        "startedAt": 1796200271393,
         "turnIndex": 1,
-        "turnDeadline": 1796199968139
+        "turnDeadline": 1796200301393
       },
       "otherDevicesShownOffline": [],
       "serverLogAfterCont": []
     },
     "S2": {
-      "stopAt": 1796199990141,
-      "stopAtIso": "2026-12-02T08:26:30.141Z",
+      "stopAt": 1796200323395,
+      "stopAtIso": "2026-12-02T08:32:03.395Z",
       "stopAtFromDebateStartS": 52,
-      "contAt": 1796200062142,
-      "contAtIso": "2026-12-02T08:27:42.142Z",
+      "contAt": 1796200395396,
+      "contAtIso": "2026-12-02T08:33:15.396Z",
       "contAtFromDebateStartS": 124,
       "stoppedMs": 72001,
       "exceedsLongAbsenceMs": true,
@@ -530,19 +530,19 @@
       },
       "clientsDuringStop": {
         "하린": {
-          "detectedDisconnectAfterMs": 9018,
+          "detectedDisconnectAfterMs": 9017,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "태오": {
-          "detectedDisconnectAfterMs": 9020,
+          "detectedDisconnectAfterMs": 9017,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "나래": {
-          "detectedDisconnectAfterMs": 9020,
+          "detectedDisconnectAfterMs": 9018,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
@@ -556,49 +556,49 @@
           "나래": "online"
         },
         {
-          "tFromStopMs": 7008,
+          "tFromStopMs": 7009,
           "하린": "online",
           "태오": "online",
           "나래": "online"
         },
         {
-          "tFromStopMs": 12013,
+          "tFromStopMs": 12012,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 17020,
+          "tFromStopMs": 17019,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 22026,
+          "tFromStopMs": 22025,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 27032,
+          "tFromStopMs": 27030,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 32039,
+          "tFromStopMs": 32037,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 37046,
+          "tFromStopMs": 37043,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 42051,
+          "tFromStopMs": 42049,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
@@ -610,7 +610,7 @@
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 52063,
+          "tFromStopMs": 52062,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
@@ -622,13 +622,13 @@
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 62075,
+          "tFromStopMs": 62074,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
         },
         {
-          "tFromStopMs": 67082,
+          "tFromStopMs": 67081,
           "하린": "reconnecting",
           "태오": "reconnecting",
           "나래": "reconnecting"
@@ -636,8 +636,8 @@
       ],
       "serverStateBeforeStop": {
         "version": 10,
-        "updatedAt": 1796199985058,
-        "updatedAtIso": "2026-12-02T08:26:25.058Z",
+        "updatedAt": 1796200318307,
+        "updatedAtIso": "2026-12-02T08:31:58.307Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -646,26 +646,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 3,
           "submitted": true,
@@ -679,7 +679,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -688,7 +688,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -697,7 +697,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -706,7 +706,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -717,8 +717,8 @@
       },
       "serverStateDuringStop": {
         "version": 10,
-        "updatedAt": 1796199985058,
-        "updatedAtIso": "2026-12-02T08:26:25.058Z",
+        "updatedAt": 1796200318307,
+        "updatedAtIso": "2026-12-02T08:31:58.307Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -727,26 +727,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 3,
           "submitted": true,
@@ -760,7 +760,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -769,7 +769,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -778,7 +778,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -787,7 +787,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -798,8 +798,8 @@
       },
       "serverStateAfterCont": {
         "version": 11,
-        "updatedAt": 1796200062143,
-        "updatedAtIso": "2026-12-02T08:27:42.143Z",
+        "updatedAt": 1796200395397,
+        "updatedAtIso": "2026-12-02T08:33:15.397Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -808,26 +808,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 8,
           "submitted": false,
@@ -841,7 +841,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -850,7 +850,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -859,7 +859,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -868,7 +868,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -877,7 +877,7 @@
               "turn": 4,
               "speaker": "A",
               "auto": true,
-              "at": 1796200013139,
+              "at": 1796200346393,
               "seqs": [
                 5
               ]
@@ -886,7 +886,7 @@
               "turn": 5,
               "speaker": "B",
               "auto": true,
-              "at": 1796200028139,
+              "at": 1796200361393,
               "seqs": [
                 6
               ]
@@ -895,7 +895,7 @@
               "turn": 6,
               "speaker": "A",
               "auto": true,
-              "at": 1796200043139,
+              "at": 1796200376393,
               "seqs": [
                 7
               ]
@@ -904,7 +904,7 @@
               "turn": 7,
               "speaker": "B",
               "auto": true,
-              "at": 1796200058139,
+              "at": 1796200391393,
               "seqs": [
                 8
               ]
@@ -916,28 +916,28 @@
       "deadlinesPassedDuringStop": [
         {
           "turn": 3,
-          "deadline": 1796199998139,
-          "deadlineIso": "2026-12-02T08:26:38.139Z"
+          "deadline": 1796200331393,
+          "deadlineIso": "2026-12-02T08:32:11.393Z"
         },
         {
           "turn": 4,
-          "deadline": 1796200013139,
-          "deadlineIso": "2026-12-02T08:26:53.139Z"
+          "deadline": 1796200346393,
+          "deadlineIso": "2026-12-02T08:32:26.393Z"
         },
         {
           "turn": 5,
-          "deadline": 1796200028139,
-          "deadlineIso": "2026-12-02T08:27:08.139Z"
+          "deadline": 1796200361393,
+          "deadlineIso": "2026-12-02T08:32:41.393Z"
         },
         {
           "turn": 6,
-          "deadline": 1796200043139,
-          "deadlineIso": "2026-12-02T08:27:23.139Z"
+          "deadline": 1796200376393,
+          "deadlineIso": "2026-12-02T08:32:56.393Z"
         },
         {
           "turn": 7,
-          "deadline": 1796200058139,
-          "deadlineIso": "2026-12-02T08:27:38.139Z"
+          "deadline": 1796200391393,
+          "deadlineIso": "2026-12-02T08:33:11.393Z"
         }
       ],
       "turnsPassedDuringStop": 5,
@@ -946,44 +946,44 @@
           "turn": 4,
           "speaker": "A",
           "auto": true,
-          "at": 1796200013139,
+          "at": 1796200346393,
           "seqs": [
             5
           ],
-          "atIso": "2026-12-02T08:26:53.139Z",
+          "atIso": "2026-12-02T08:32:26.393Z",
           "atEqualsDeadline": true
         },
         {
           "turn": 5,
           "speaker": "B",
           "auto": true,
-          "at": 1796200028139,
+          "at": 1796200361393,
           "seqs": [
             6
           ],
-          "atIso": "2026-12-02T08:27:08.139Z",
+          "atIso": "2026-12-02T08:32:41.393Z",
           "atEqualsDeadline": true
         },
         {
           "turn": 6,
           "speaker": "A",
           "auto": true,
-          "at": 1796200043139,
+          "at": 1796200376393,
           "seqs": [
             7
           ],
-          "atIso": "2026-12-02T08:27:23.139Z",
+          "atIso": "2026-12-02T08:32:56.393Z",
           "atEqualsDeadline": true
         },
         {
           "turn": 7,
           "speaker": "B",
           "auto": true,
-          "at": 1796200058139,
+          "at": 1796200391393,
           "seqs": [
             8
           ],
-          "atIso": "2026-12-02T08:27:38.139Z",
+          "atIso": "2026-12-02T08:33:11.393Z",
           "atEqualsDeadline": true
         }
       ],
@@ -993,19 +993,19 @@
         "note": "정지 중에는 서버가 끊김을 알 수 없다(DB의 players.connected는 정지 직전 값 그대로). 깨어난 뒤 옛 소켓의 닫힘과 새 소켓의 resume이 함께 처리된다.",
         "duringStop": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
@@ -1013,19 +1013,19 @@
         ],
         "afterCont": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
@@ -1034,8 +1034,8 @@
       },
       "resumes": {
         "하린": {
-          "msAfterCont": 6,
-          "seatId": "s_xy4wpu2cn5",
+          "msAfterCont": 8,
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
@@ -1044,8 +1044,8 @@
           "unrankedReason": null
         },
         "태오": {
-          "msAfterCont": 6,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterCont": 9,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
@@ -1054,8 +1054,8 @@
           "unrankedReason": null
         },
         "나래": {
-          "msAfterCont": 7,
-          "seatId": "s_xh33ae2in7",
+          "msAfterCont": 8,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
@@ -1072,66 +1072,66 @@
         "ranked": true
       }
     },
-    "S3": {
-      "termAt": 1796200071940,
-      "termAtIso": "2026-12-02T08:27:51.940Z",
-      "termAtFromDebateStartS": 133.8,
+    "S3a": {
+      "downMsRequested": 0,
+      "termAt": 1796200405198,
+      "termAtIso": "2026-12-02T08:33:25.198Z",
+      "termAtFromDebateStartS": 133.81,
       "processTreeBeforeTerm": [
         {
-          "pid": 4141,
-          "ppid": 4118,
+          "pid": 5270,
+          "ppid": 5251,
           "stat": "Ssl",
           "args": "npm exec tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4170,
-          "ppid": 4141,
+          "pid": 5281,
+          "ppid": 5270,
           "stat": "S",
           "args": "sh -c tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4171,
-          "ppid": 4170,
+          "pid": 5282,
+          "ppid": 5281,
           "stat": "Sl",
           "args": "node /home/user/3/node_modules/.bin/tsx apps/server/src/main.ts"
         },
         {
-          "pid": 4182,
-          "ppid": 4171,
+          "pid": 5293,
+          "ppid": 5282,
           "stat": "Sl",
           "args": "/opt/node22/bin/node --require /home/user/3/node_modules/tsx/dist/preflight.cjs --import file:///home/user/3/node_modules/tsx/dist/loader.mjs apps/server/src/ma"
         }
       ],
       "exit": {
-        "at": 1796200071957,
+        "at": 1796200405211,
         "code": null,
         "signal": "SIGTERM",
-        "sentAt": 1796200071950,
-        "exitMs": 7
+        "sentAt": 1796200405206,
+        "exitMs": 5
       },
       "shutdownLog": [
-        "2026-12-02T08:27:51.950Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
-        "2026-12-02T08:27:51.956Z DB를 닫고 종료했어요."
+        "2026-12-02T08:33:25.207Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+        "2026-12-02T08:33:25.215Z DB를 닫고 종료했어요."
       ],
       "gracefulShutdownLogged": true,
       "restart": {
-        "spawnAt": 1796200072000,
-        "readyAt": 1796200072512,
-        "startupMs": 512,
-        "pgid": 4642,
-        "readyAtIso": "2026-12-02T08:27:52.512Z",
+        "spawnAt": 1796200405257,
+        "readyAt": 1796200405770,
+        "startupMs": 513,
+        "pgid": 6253,
+        "readyAtIso": "2026-12-02T08:33:25.770Z",
+        "readyAtFromDebateStartS": 134.38,
         "downMs": 572,
         "startupLog": [
-          "2026-12-02T08:27:52.411Z [room-core] 방 1개를 복원했습니다.",
-          "2026-12-02T08:27:52.413Z ERR (node:4666) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
-          "2026-12-02T08:27:52.413Z ERR (Use `node --trace-warnings ...` to show where the warning was created)",
-          "2026-12-02T08:27:52.417Z   데이터:          /tmp/de-sleep-19160-jbbGBH/sleep.sqlite (복원한 방 1개)"
+          "2026-12-02T08:33:25.668Z [room-core] 방 1개를 복원했습니다.",
+          "2026-12-02T08:33:25.676Z   데이터:          /tmp/de-sleep-19160-znQ5y3/sleep.sqlite (복원한 방 1개)"
         ]
       },
       "serverStateBeforeTerm": {
         "version": 11,
-        "updatedAt": 1796200062143,
-        "updatedAtIso": "2026-12-02T08:27:42.143Z",
+        "updatedAt": 1796200395397,
+        "updatedAtIso": "2026-12-02T08:33:15.397Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -1140,26 +1140,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 8,
           "submitted": false,
@@ -1173,7 +1173,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -1182,7 +1182,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -1191,7 +1191,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -1200,7 +1200,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -1209,7 +1209,7 @@
               "turn": 4,
               "speaker": "A",
               "auto": true,
-              "at": 1796200013139,
+              "at": 1796200346393,
               "seqs": [
                 5
               ]
@@ -1218,7 +1218,7 @@
               "turn": 5,
               "speaker": "B",
               "auto": true,
-              "at": 1796200028139,
+              "at": 1796200361393,
               "seqs": [
                 6
               ]
@@ -1227,7 +1227,7 @@
               "turn": 6,
               "speaker": "A",
               "auto": true,
-              "at": 1796200043139,
+              "at": 1796200376393,
               "seqs": [
                 7
               ]
@@ -1236,7 +1236,7 @@
               "turn": 7,
               "speaker": "B",
               "auto": true,
-              "at": 1796200058139,
+              "at": 1796200391393,
               "seqs": [
                 8
               ]
@@ -1247,8 +1247,8 @@
       },
       "serverStateRightAfterRestart": {
         "version": 15,
-        "updatedAt": 1796200072463,
-        "updatedAtIso": "2026-12-02T08:27:52.463Z",
+        "updatedAt": 1796200405725,
+        "updatedAtIso": "2026-12-02T08:33:25.725Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -1257,26 +1257,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 8,
           "submitted": false,
@@ -1290,7 +1290,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -1299,7 +1299,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -1308,7 +1308,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -1317,7 +1317,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -1326,7 +1326,7 @@
               "turn": 4,
               "speaker": "A",
               "auto": true,
-              "at": 1796200013139,
+              "at": 1796200346393,
               "seqs": [
                 5
               ]
@@ -1335,7 +1335,7 @@
               "turn": 5,
               "speaker": "B",
               "auto": true,
-              "at": 1796200028139,
+              "at": 1796200361393,
               "seqs": [
                 6
               ]
@@ -1344,7 +1344,7 @@
               "turn": 6,
               "speaker": "A",
               "auto": true,
-              "at": 1796200043139,
+              "at": 1796200376393,
               "seqs": [
                 7
               ]
@@ -1353,7 +1353,7 @@
               "turn": 7,
               "speaker": "B",
               "auto": true,
-              "at": 1796200058139,
+              "at": 1796200391393,
               "seqs": [
                 8
               ]
@@ -1364,8 +1364,8 @@
       },
       "serverStateAfterResume": {
         "version": 16,
-        "updatedAt": 1796200073143,
-        "updatedAtIso": "2026-12-02T08:27:53.143Z",
+        "updatedAt": 1796200406399,
+        "updatedAtIso": "2026-12-02T08:33:26.399Z",
         "phase": "round",
         "roundIndex": 0,
         "stage": "debate",
@@ -1374,26 +1374,26 @@
         "incompleteReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
           }
         ],
         "debate": {
-          "startedAt": 1796199938139,
+          "startedAt": 1796200271393,
           "turnMs": 15000,
           "turnIndex": 9,
           "submitted": false,
@@ -1407,7 +1407,7 @@
               "turn": 0,
               "speaker": "A",
               "auto": false,
-              "at": 1796199938153,
+              "at": 1796200271404,
               "seqs": [
                 1
               ]
@@ -1416,7 +1416,7 @@
               "turn": 1,
               "speaker": "B",
               "auto": true,
-              "at": 1796199968139,
+              "at": 1796200301393,
               "seqs": [
                 2
               ]
@@ -1425,7 +1425,7 @@
               "turn": 2,
               "speaker": "A",
               "auto": true,
-              "at": 1796199983139,
+              "at": 1796200316393,
               "seqs": [
                 3
               ]
@@ -1434,7 +1434,7 @@
               "turn": 3,
               "speaker": "B",
               "auto": false,
-              "at": 1796199985058,
+              "at": 1796200318307,
               "seqs": [
                 4
               ]
@@ -1443,7 +1443,7 @@
               "turn": 4,
               "speaker": "A",
               "auto": true,
-              "at": 1796200013139,
+              "at": 1796200346393,
               "seqs": [
                 5
               ]
@@ -1452,7 +1452,7 @@
               "turn": 5,
               "speaker": "B",
               "auto": true,
-              "at": 1796200028139,
+              "at": 1796200361393,
               "seqs": [
                 6
               ]
@@ -1461,7 +1461,7 @@
               "turn": 6,
               "speaker": "A",
               "auto": true,
-              "at": 1796200043139,
+              "at": 1796200376393,
               "seqs": [
                 7
               ]
@@ -1470,7 +1470,7 @@
               "turn": 7,
               "speaker": "B",
               "auto": true,
-              "at": 1796200058139,
+              "at": 1796200391393,
               "seqs": [
                 8
               ]
@@ -1479,7 +1479,7 @@
               "turn": 8,
               "speaker": "A",
               "auto": true,
-              "at": 1796200073139,
+              "at": 1796200406393,
               "seqs": [
                 9
               ]
@@ -1488,17 +1488,19 @@
         },
         "cut": null
       },
-      "deadlinesPassedWhileDown": [],
+      "postReadAtFromDebateStartS": 135.18,
+      "deadlinesWhileDown": [],
+      "expectedTurnIndexAtPostRead": 9,
       "autoCommittedTurns": [
         {
           "turn": 8,
           "speaker": "A",
           "auto": true,
-          "at": 1796200073139,
+          "at": 1796200406393,
           "seqs": [
             9
           ],
-          "atIso": "2026-12-02T08:27:53.139Z",
+          "atIso": "2026-12-02T08:33:26.393Z",
           "atEqualsDeadline": true
         }
       ],
@@ -1506,121 +1508,736 @@
         "하린": {
           "msAfterServerReady": -51,
           "msAfterTerm": 521,
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 13,
           "stage": "debate",
           "turnIndex": 8,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         },
         "태오": {
-          "msAfterServerReady": -49,
-          "msAfterTerm": 523,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterServerReady": -44,
+          "msAfterTerm": 528,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 15,
           "stage": "debate",
           "turnIndex": 8,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         },
         "나래": {
-          "msAfterServerReady": -49,
-          "msAfterTerm": 523,
-          "seatId": "s_xh33ae2in7",
+          "msAfterServerReady": -46,
+          "msAfterTerm": 526,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 14,
           "stage": "debate",
           "turnIndex": null,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         }
       },
+      "readyAtNote": "readyAt은 이 스크립트의 /healthz 폴링이 처음 성공한 시각이다. 서버는 그보다 조금 먼저 듣기 시작하므로 msAfterServerReady가 음수일 수 있다.",
       "roomPreserved": {
         "before": {
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 11
         },
-        "roomCodeAfter": "BS2E"
+        "roomCodeAfter": "PCYQ"
       },
       "linesPrefixIdentical": true,
       "otherDevicesShownOffline": [
         {
           "device": "하린",
-          "at": 1796200072461,
-          "seatId": "s_jy4ajiwmoy",
+          "at": 1796200405719,
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "shown": "offline",
-          "atIso": "2026-12-02T08:27:52.461Z"
+          "atIso": "2026-12-02T08:33:25.719Z"
         },
         {
           "device": "하린",
-          "at": 1796200072461,
-          "seatId": "s_xh33ae2in7",
+          "at": 1796200405719,
+          "seatId": "s_ftgi3p7rhl",
           "nickname": "나래",
           "shown": "offline",
-          "atIso": "2026-12-02T08:27:52.461Z"
+          "atIso": "2026-12-02T08:33:25.719Z"
         },
         {
           "device": "하린",
-          "at": 1796200072462,
-          "seatId": "s_xh33ae2in7",
+          "at": 1796200405725,
+          "seatId": "s_ftgi3p7rhl",
           "nickname": "나래",
           "shown": "online",
-          "atIso": "2026-12-02T08:27:52.462Z"
+          "atIso": "2026-12-02T08:33:25.725Z"
         },
         {
           "device": "하린",
-          "at": 1796200072463,
-          "seatId": "s_jy4ajiwmoy",
+          "at": 1796200405726,
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "shown": "online",
-          "atIso": "2026-12-02T08:27:52.463Z"
+          "atIso": "2026-12-02T08:33:25.726Z"
         },
         {
           "device": "나래",
-          "at": 1796200072463,
-          "seatId": "s_jy4ajiwmoy",
+          "at": 1796200405724,
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "shown": "offline",
-          "atIso": "2026-12-02T08:27:52.463Z"
+          "atIso": "2026-12-02T08:33:25.724Z"
         },
         {
           "device": "나래",
-          "at": 1796200072463,
-          "seatId": "s_jy4ajiwmoy",
+          "at": 1796200405726,
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "shown": "online",
-          "atIso": "2026-12-02T08:27:52.463Z"
+          "atIso": "2026-12-02T08:33:25.726Z"
         }
       ],
-      "otherDevicesNote": "재시작 직후 서버가 모든 좌석을 끊김으로 커밋하지만 그때는 아무 기기도 접속해 있지 않다. 먼저 복귀한 기기는 아직 복귀하지 않은 좌석을 끊김으로 볼 수 있다."
+      "otherDevicesNote": "재시작 직후 서버(restore)가 모든 좌석을 끊김으로 커밋한다(끊긴 시각 = 다시 켜진 시각). 먼저 복귀한 기기는 아직 복귀하지 않은 좌석을 잠깐 끊김으로 볼 수 있다."
+    },
+    "S3b": {
+      "downMsRequested": 20000,
+      "termAt": 1796200420197,
+      "termAtIso": "2026-12-02T08:33:40.197Z",
+      "termAtFromDebateStartS": 148.8,
+      "processTreeBeforeTerm": [
+        {
+          "pid": 6253,
+          "ppid": 5251,
+          "stat": "Ssl",
+          "args": "npm exec tsx apps/server/src/main.ts"
+        },
+        {
+          "pid": 6264,
+          "ppid": 6253,
+          "stat": "S",
+          "args": "sh -c tsx apps/server/src/main.ts"
+        },
+        {
+          "pid": 6265,
+          "ppid": 6264,
+          "stat": "Sl",
+          "args": "node /home/user/3/node_modules/.bin/tsx apps/server/src/main.ts"
+        },
+        {
+          "pid": 6276,
+          "ppid": 6265,
+          "stat": "Sl",
+          "args": "/opt/node22/bin/node --require /home/user/3/node_modules/tsx/dist/preflight.cjs --import file:///home/user/3/node_modules/tsx/dist/loader.mjs apps/server/src/ma"
+        }
+      ],
+      "exit": {
+        "at": 1796200420211,
+        "code": null,
+        "signal": "SIGTERM",
+        "sentAt": 1796200420206,
+        "exitMs": 5
+      },
+      "shutdownLog": [
+        "2026-12-02T08:33:40.206Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+        "2026-12-02T08:33:40.212Z DB를 닫고 종료했어요."
+      ],
+      "gracefulShutdownLogged": true,
+      "restart": {
+        "spawnAt": 1796200440261,
+        "readyAt": 1796200440781,
+        "startupMs": 520,
+        "pgid": 6742,
+        "readyAtIso": "2026-12-02T08:34:00.781Z",
+        "readyAtFromDebateStartS": 169.39,
+        "downMs": 20584,
+        "startupLog": [
+          "2026-12-02T08:34:00.724Z [room-core] 방 1개를 복원했습니다.",
+          "2026-12-02T08:34:00.730Z   데이터:          /tmp/de-sleep-19160-znQ5y3/sleep.sqlite (복원한 방 1개)"
+        ]
+      },
+      "serverStateBeforeTerm": {
+        "version": 16,
+        "updatedAt": 1796200406399,
+        "updatedAtIso": "2026-12-02T08:33:26.399Z",
+        "phase": "round",
+        "roundIndex": 0,
+        "stage": "debate",
+        "status": "live",
+        "unrankedReason": null,
+        "incompleteReason": null,
+        "players": [
+          {
+            "seatId": "s_47obiqeyzq",
+            "nickname": "하린",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_qejbfot2ca",
+            "nickname": "태오",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_ftgi3p7rhl",
+            "nickname": "나래",
+            "connected": true,
+            "disconnectedAt": null
+          }
+        ],
+        "debate": {
+          "startedAt": 1796200271393,
+          "turnMs": 15000,
+          "turnIndex": 9,
+          "submitted": false,
+          "manualLines": {
+            "A": 1,
+            "B": 1
+          },
+          "lineCount": 9,
+          "turns": [
+            {
+              "turn": 0,
+              "speaker": "A",
+              "auto": false,
+              "at": 1796200271404,
+              "seqs": [
+                1
+              ]
+            },
+            {
+              "turn": 1,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200301393,
+              "seqs": [
+                2
+              ]
+            },
+            {
+              "turn": 2,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200316393,
+              "seqs": [
+                3
+              ]
+            },
+            {
+              "turn": 3,
+              "speaker": "B",
+              "auto": false,
+              "at": 1796200318307,
+              "seqs": [
+                4
+              ]
+            },
+            {
+              "turn": 4,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200346393,
+              "seqs": [
+                5
+              ]
+            },
+            {
+              "turn": 5,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200361393,
+              "seqs": [
+                6
+              ]
+            },
+            {
+              "turn": 6,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200376393,
+              "seqs": [
+                7
+              ]
+            },
+            {
+              "turn": 7,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200391393,
+              "seqs": [
+                8
+              ]
+            },
+            {
+              "turn": 8,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200406393,
+              "seqs": [
+                9
+              ]
+            }
+          ]
+        },
+        "cut": null
+      },
+      "serverStateRightAfterRestart": {
+        "version": 18,
+        "updatedAt": 1796200440730,
+        "updatedAtIso": "2026-12-02T08:34:00.730Z",
+        "phase": "round",
+        "roundIndex": 0,
+        "stage": "debate",
+        "status": "live",
+        "unrankedReason": null,
+        "incompleteReason": null,
+        "players": [
+          {
+            "seatId": "s_47obiqeyzq",
+            "nickname": "하린",
+            "connected": false,
+            "disconnectedAt": 1796200440721
+          },
+          {
+            "seatId": "s_qejbfot2ca",
+            "nickname": "태오",
+            "connected": false,
+            "disconnectedAt": 1796200440721
+          },
+          {
+            "seatId": "s_ftgi3p7rhl",
+            "nickname": "나래",
+            "connected": false,
+            "disconnectedAt": 1796200440721
+          }
+        ],
+        "debate": {
+          "startedAt": 1796200271393,
+          "turnMs": 15000,
+          "turnIndex": 11,
+          "submitted": false,
+          "manualLines": {
+            "A": 1,
+            "B": 1
+          },
+          "lineCount": 11,
+          "turns": [
+            {
+              "turn": 0,
+              "speaker": "A",
+              "auto": false,
+              "at": 1796200271404,
+              "seqs": [
+                1
+              ]
+            },
+            {
+              "turn": 1,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200301393,
+              "seqs": [
+                2
+              ]
+            },
+            {
+              "turn": 2,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200316393,
+              "seqs": [
+                3
+              ]
+            },
+            {
+              "turn": 3,
+              "speaker": "B",
+              "auto": false,
+              "at": 1796200318307,
+              "seqs": [
+                4
+              ]
+            },
+            {
+              "turn": 4,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200346393,
+              "seqs": [
+                5
+              ]
+            },
+            {
+              "turn": 5,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200361393,
+              "seqs": [
+                6
+              ]
+            },
+            {
+              "turn": 6,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200376393,
+              "seqs": [
+                7
+              ]
+            },
+            {
+              "turn": 7,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200391393,
+              "seqs": [
+                8
+              ]
+            },
+            {
+              "turn": 8,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200406393,
+              "seqs": [
+                9
+              ]
+            },
+            {
+              "turn": 9,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200421393,
+              "seqs": [
+                10
+              ]
+            },
+            {
+              "turn": 10,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200436393,
+              "seqs": [
+                11
+              ]
+            }
+          ]
+        },
+        "cut": null
+      },
+      "serverStateAfterResume": {
+        "version": 21,
+        "updatedAt": 1796200443738,
+        "updatedAtIso": "2026-12-02T08:34:03.738Z",
+        "phase": "round",
+        "roundIndex": 0,
+        "stage": "debate",
+        "status": "live",
+        "unrankedReason": null,
+        "incompleteReason": null,
+        "players": [
+          {
+            "seatId": "s_47obiqeyzq",
+            "nickname": "하린",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_qejbfot2ca",
+            "nickname": "태오",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_ftgi3p7rhl",
+            "nickname": "나래",
+            "connected": true,
+            "disconnectedAt": null
+          }
+        ],
+        "debate": {
+          "startedAt": 1796200271393,
+          "turnMs": 15000,
+          "turnIndex": 11,
+          "submitted": false,
+          "manualLines": {
+            "A": 1,
+            "B": 1
+          },
+          "lineCount": 11,
+          "turns": [
+            {
+              "turn": 0,
+              "speaker": "A",
+              "auto": false,
+              "at": 1796200271404,
+              "seqs": [
+                1
+              ]
+            },
+            {
+              "turn": 1,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200301393,
+              "seqs": [
+                2
+              ]
+            },
+            {
+              "turn": 2,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200316393,
+              "seqs": [
+                3
+              ]
+            },
+            {
+              "turn": 3,
+              "speaker": "B",
+              "auto": false,
+              "at": 1796200318307,
+              "seqs": [
+                4
+              ]
+            },
+            {
+              "turn": 4,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200346393,
+              "seqs": [
+                5
+              ]
+            },
+            {
+              "turn": 5,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200361393,
+              "seqs": [
+                6
+              ]
+            },
+            {
+              "turn": 6,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200376393,
+              "seqs": [
+                7
+              ]
+            },
+            {
+              "turn": 7,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200391393,
+              "seqs": [
+                8
+              ]
+            },
+            {
+              "turn": 8,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200406393,
+              "seqs": [
+                9
+              ]
+            },
+            {
+              "turn": 9,
+              "speaker": "B",
+              "auto": true,
+              "at": 1796200421393,
+              "seqs": [
+                10
+              ]
+            },
+            {
+              "turn": 10,
+              "speaker": "A",
+              "auto": true,
+              "at": 1796200436393,
+              "seqs": [
+                11
+              ]
+            }
+          ]
+        },
+        "cut": null
+      },
+      "postReadAtFromDebateStartS": 173.2,
+      "deadlinesWhileDown": [
+        {
+          "turn": 9,
+          "deadline": 1796200421393,
+          "deadlineIso": "2026-12-02T08:33:41.393Z"
+        },
+        {
+          "turn": 10,
+          "deadline": 1796200436393,
+          "deadlineIso": "2026-12-02T08:33:56.393Z"
+        }
+      ],
+      "expectedTurnIndexAtPostRead": 11,
+      "autoCommittedTurns": [
+        {
+          "turn": 9,
+          "speaker": "B",
+          "auto": true,
+          "at": 1796200421393,
+          "seqs": [
+            10
+          ],
+          "atIso": "2026-12-02T08:33:41.393Z",
+          "atEqualsDeadline": true
+        },
+        {
+          "turn": 10,
+          "speaker": "A",
+          "auto": true,
+          "at": 1796200436393,
+          "seqs": [
+            11
+          ],
+          "atIso": "2026-12-02T08:33:56.393Z",
+          "atEqualsDeadline": true
+        }
+      ],
+      "resumes": {
+        "하린": {
+          "msAfterServerReady": 2955,
+          "msAfterTerm": 23539,
+          "seatId": "s_47obiqeyzq",
+          "sameSeat": true,
+          "role": "A",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 19,
+          "stage": "debate",
+          "turnIndex": 11,
+          "socketAttemptsWhileDown": 5
+        },
+        "태오": {
+          "msAfterServerReady": 2957,
+          "msAfterTerm": 23541,
+          "seatId": "s_qejbfot2ca",
+          "sameSeat": true,
+          "role": "B",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 20,
+          "stage": "debate",
+          "turnIndex": 11,
+          "socketAttemptsWhileDown": 5
+        },
+        "나래": {
+          "msAfterServerReady": 2958,
+          "msAfterTerm": 23542,
+          "seatId": "s_ftgi3p7rhl",
+          "sameSeat": true,
+          "role": "juror",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 21,
+          "stage": "debate",
+          "turnIndex": null,
+          "socketAttemptsWhileDown": 5
+        }
+      },
+      "readyAtNote": "readyAt은 이 스크립트의 /healthz 폴링이 처음 성공한 시각이다. 서버는 그보다 조금 먼저 듣기 시작하므로 msAfterServerReady가 음수일 수 있다.",
+      "roomPreserved": {
+        "before": {
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 16
+        },
+        "roomCodeAfter": "PCYQ"
+      },
+      "linesPrefixIdentical": true,
+      "otherDevicesShownOffline": [
+        {
+          "device": "하린",
+          "at": 1796200443736,
+          "seatId": "s_qejbfot2ca",
+          "nickname": "태오",
+          "shown": "offline",
+          "atIso": "2026-12-02T08:34:03.736Z"
+        },
+        {
+          "device": "하린",
+          "at": 1796200443736,
+          "seatId": "s_ftgi3p7rhl",
+          "nickname": "나래",
+          "shown": "offline",
+          "atIso": "2026-12-02T08:34:03.736Z"
+        },
+        {
+          "device": "하린",
+          "at": 1796200443738,
+          "seatId": "s_qejbfot2ca",
+          "nickname": "태오",
+          "shown": "online",
+          "atIso": "2026-12-02T08:34:03.738Z"
+        },
+        {
+          "device": "하린",
+          "at": 1796200443739,
+          "seatId": "s_ftgi3p7rhl",
+          "nickname": "나래",
+          "shown": "online",
+          "atIso": "2026-12-02T08:34:03.739Z"
+        },
+        {
+          "device": "태오",
+          "at": 1796200443738,
+          "seatId": "s_ftgi3p7rhl",
+          "nickname": "나래",
+          "shown": "offline",
+          "atIso": "2026-12-02T08:34:03.738Z"
+        },
+        {
+          "device": "태오",
+          "at": 1796200443739,
+          "seatId": "s_ftgi3p7rhl",
+          "nickname": "나래",
+          "shown": "online",
+          "atIso": "2026-12-02T08:34:03.739Z"
+        }
+      ],
+      "otherDevicesNote": "재시작 직후 서버(restore)가 모든 좌석을 끊김으로 커밋한다(끊긴 시각 = 다시 켜진 시각). 먼저 복귀한 기기는 아직 복귀하지 않은 좌석을 잠깐 끊김으로 볼 수 있다."
     },
     "C2_control": {
       "device": "하린",
       "role": "A",
-      "offAt": 1796200118652,
-      "offAtIso": "2026-12-02T08:28:38.652Z",
-      "offMs": 62504,
+      "offAt": 1796200451888,
+      "offAtIso": "2026-12-02T08:34:11.888Z",
+      "offMs": 62502,
       "serverStateAt62s": {
         "unrankedReason": "absence",
         "stage": "briefing",
         "player": {
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "nickname": "하린",
           "connected": false,
-          "disconnectedAt": 1796200118654
+          "disconnectedAt": 1796200451890
         },
         "disconnectedAtMinusOffAtMs": 2
       },
@@ -1638,14 +2255,14 @@
       ],
       "resumed": true,
       "resume": {
-        "at": 1796200181159,
+        "at": 1796200514393,
         "kind": "resume",
-        "requestedAt": 1796200181156,
-        "roomId": "r_aviqywrjrga3lobd",
-        "roomCode": "BS2E",
-        "seatId": "s_xy4wpu2cn5",
+        "requestedAt": 1796200514390,
+        "roomId": "r_sydb73wuyogyef7e",
+        "roomCode": "PCYQ",
+        "seatId": "s_47obiqeyzq",
         "sameSeatAsBefore": true,
-        "version": 26,
+        "version": 29,
         "phase": "round",
         "roundIndex": 1,
         "myRole": "A",
@@ -1658,7 +2275,7 @@
         "unrankedReason": "absence",
         "stage": "briefing",
         "player": {
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "nickname": "하린",
           "connected": true,
           "disconnectedAt": null
@@ -1694,7 +2311,7 @@
       "device": null,
       "ok": true,
       "detail": {
-        "commandId": "cmx5v2bvm1jzzdonc",
+        "commandId": "cmx5v9h0ob7ldsukp",
         "status": "accepted",
         "version": 4
       }
@@ -1707,7 +2324,7 @@
       "detail": {
         "ok": false,
         "error": "TimeoutError",
-        "ms": 2001
+        "ms": 2002
       }
     },
     {
@@ -1717,19 +2334,19 @@
       "ok": true,
       "detail": {
         "하린": {
-          "detectedDisconnectAfterMs": 5740,
+          "detectedDisconnectAfterMs": 5736,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "태오": {
-          "detectedDisconnectAfterMs": 5742,
+          "detectedDisconnectAfterMs": 5737,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
         },
         "나래": {
-          "detectedDisconnectAfterMs": 5742,
+          "detectedDisconnectAfterMs": 5738,
           "detectedNote": "소켓 닫힘 abandoned(4000)",
           "socketAttemptsDuringStop": 1,
           "attemptsOpenedBeforeCont": 0
@@ -1743,8 +2360,8 @@
       "ok": true,
       "detail": {
         "하린": {
-          "msAfterCont": 10,
-          "seatId": "s_xy4wpu2cn5",
+          "msAfterCont": 12,
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
@@ -1753,8 +2370,8 @@
           "version": 9
         },
         "태오": {
-          "msAfterCont": 11,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterCont": 12,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
@@ -1763,8 +2380,8 @@
           "version": 9
         },
         "나래": {
-          "msAfterCont": 11,
-          "seatId": "s_xh33ae2in7",
+          "msAfterCont": 13,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
@@ -1785,13 +2402,13 @@
         "deadlinesPassed": [
           {
             "turn": 1,
-            "deadline": 1796199968139,
-            "deadlineIso": "2026-12-02T08:26:08.139Z"
+            "deadline": 1796200301393,
+            "deadlineIso": "2026-12-02T08:31:41.393Z"
           },
           {
             "turn": 2,
-            "deadline": 1796199983139,
-            "deadlineIso": "2026-12-02T08:26:23.139Z"
+            "deadline": 1796200316393,
+            "deadlineIso": "2026-12-02T08:31:56.393Z"
           }
         ],
         "auto": [
@@ -1799,22 +2416,22 @@
             "turn": 1,
             "speaker": "B",
             "auto": true,
-            "at": 1796199968139,
+            "at": 1796200301393,
             "seqs": [
               2
             ],
-            "atIso": "2026-12-02T08:26:08.139Z",
+            "atIso": "2026-12-02T08:31:41.393Z",
             "atEqualsDeadline": true
           },
           {
             "turn": 2,
             "speaker": "A",
             "auto": true,
-            "at": 1796199983139,
+            "at": 1796200316393,
             "seqs": [
               3
             ],
-            "atIso": "2026-12-02T08:26:23.139Z",
+            "atIso": "2026-12-02T08:31:56.393Z",
             "atEqualsDeadline": true
           }
         ]
@@ -1826,9 +2443,9 @@
       "device": null,
       "ok": true,
       "detail": {
-        "startedAt": 1796199938139,
+        "startedAt": 1796200271393,
         "turnIndex": 3,
-        "turnDeadline": 1796199998139
+        "turnDeadline": 1796200331393
       }
     },
     {
@@ -1841,19 +2458,19 @@
         "unrankedReason": null,
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
@@ -1868,8 +2485,8 @@
       "ok": true,
       "detail": {
         "하린": {
-          "msAfterCont": 6,
-          "seatId": "s_xy4wpu2cn5",
+          "msAfterCont": 8,
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
@@ -1878,8 +2495,8 @@
           "unrankedReason": null
         },
         "태오": {
-          "msAfterCont": 6,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterCont": 9,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
@@ -1888,8 +2505,8 @@
           "unrankedReason": null
         },
         "나래": {
-          "msAfterCont": 7,
-          "seatId": "s_xh33ae2in7",
+          "msAfterCont": 8,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
@@ -1912,17 +2529,17 @@
       }
     },
     {
-      "id": "S3-1",
+      "id": "S3a-1",
       "step": "SIGTERM 정상 종료 로그(\"DB를 닫고 종료했어요\")",
       "device": null,
       "ok": true,
       "detail": [
-        "2026-12-02T08:27:51.950Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
-        "2026-12-02T08:27:51.956Z DB를 닫고 종료했어요."
+        "2026-12-02T08:33:25.207Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+        "2026-12-02T08:33:25.215Z DB를 닫고 종료했어요."
       ]
     },
     {
-      "id": "S3-2",
+      "id": "S3a-2",
       "step": "재시작 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
       "device": null,
       "ok": true,
@@ -1930,49 +2547,49 @@
         "하린": {
           "msAfterServerReady": -51,
           "msAfterTerm": 521,
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "sameSeat": true,
           "role": "A",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 13,
           "stage": "debate",
           "turnIndex": 8,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         },
         "태오": {
-          "msAfterServerReady": -49,
-          "msAfterTerm": 523,
-          "seatId": "s_jy4ajiwmoy",
+          "msAfterServerReady": -44,
+          "msAfterTerm": 528,
+          "seatId": "s_qejbfot2ca",
           "sameSeat": true,
           "role": "B",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 15,
           "stage": "debate",
           "turnIndex": 8,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         },
         "나래": {
-          "msAfterServerReady": -49,
-          "msAfterTerm": 523,
-          "seatId": "s_xh33ae2in7",
+          "msAfterServerReady": -46,
+          "msAfterTerm": 526,
+          "seatId": "s_ftgi3p7rhl",
           "sameSeat": true,
           "role": "juror",
           "sameRole": true,
-          "roomId": "r_aviqywrjrga3lobd",
-          "roomCode": "BS2E",
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
           "version": 14,
           "stage": "debate",
           "turnIndex": null,
-          "socketAttemptsWhileDown": 1
+          "socketAttemptsWhileDown": 0
         }
       }
     },
     {
-      "id": "S3-3",
+      "id": "S3a-3",
       "step": "방·원문 복원: 방 코드 같음, 종료 전 원문 줄이 그대로, 버전 ≥ 종료 전",
       "device": null,
       "ok": true,
@@ -1983,25 +2600,202 @@
       }
     },
     {
-      "id": "S3-4",
-      "step": "내려가 있는 동안 지난 마감 처리(turnIndex 전진, 자동 확정 at = 마감 시각)",
+      "id": "S3a-4",
+      "step": "밀린 마감 처리: turnIndex = 그 시각까지 지난 마감 수, 내려가 있는 동안 지난 턴은 모두 확정(자동 확정 at = 마감 시각)",
       "device": null,
-      "ok": false,
+      "ok": true,
       "detail": {
         "before": 8,
         "after": 9,
-        "passed": [],
+        "expectedTurnIndex": 9,
+        "deadlinesWhileDown": [],
         "auto": [
           {
             "turn": 8,
             "speaker": "A",
             "auto": true,
-            "at": 1796200073139,
+            "at": 1796200406393,
             "seqs": [
               9
             ],
-            "atIso": "2026-12-02T08:27:53.139Z",
+            "atIso": "2026-12-02T08:33:26.393Z",
             "atEqualsDeadline": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "S3a-5",
+      "step": "판 상태: unrankedReason 없음, 복귀 뒤 모두 접속 중",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "unrankedReason": null,
+        "players": [
+          {
+            "seatId": "s_47obiqeyzq",
+            "nickname": "하린",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_qejbfot2ca",
+            "nickname": "태오",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_ftgi3p7rhl",
+            "nickname": "나래",
+            "connected": true,
+            "disconnectedAt": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "S3b-1",
+      "step": "SIGTERM 정상 종료 로그(\"DB를 닫고 종료했어요\")",
+      "device": null,
+      "ok": true,
+      "detail": [
+        "2026-12-02T08:33:40.206Z SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+        "2026-12-02T08:33:40.212Z DB를 닫고 종료했어요."
+      ]
+    },
+    {
+      "id": "S3b-2",
+      "step": "재시작 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "하린": {
+          "msAfterServerReady": 2955,
+          "msAfterTerm": 23539,
+          "seatId": "s_47obiqeyzq",
+          "sameSeat": true,
+          "role": "A",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 19,
+          "stage": "debate",
+          "turnIndex": 11,
+          "socketAttemptsWhileDown": 5
+        },
+        "태오": {
+          "msAfterServerReady": 2957,
+          "msAfterTerm": 23541,
+          "seatId": "s_qejbfot2ca",
+          "sameSeat": true,
+          "role": "B",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 20,
+          "stage": "debate",
+          "turnIndex": 11,
+          "socketAttemptsWhileDown": 5
+        },
+        "나래": {
+          "msAfterServerReady": 2958,
+          "msAfterTerm": 23542,
+          "seatId": "s_ftgi3p7rhl",
+          "sameSeat": true,
+          "role": "juror",
+          "sameRole": true,
+          "roomId": "r_sydb73wuyogyef7e",
+          "roomCode": "PCYQ",
+          "version": 21,
+          "stage": "debate",
+          "turnIndex": null,
+          "socketAttemptsWhileDown": 5
+        }
+      }
+    },
+    {
+      "id": "S3b-3",
+      "step": "방·원문 복원: 방 코드 같음, 종료 전 원문 줄이 그대로, 버전 ≥ 종료 전",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "linesPrefixIdentical": true,
+        "versionBefore": 16,
+        "versionAfter": 21
+      }
+    },
+    {
+      "id": "S3b-4",
+      "step": "밀린 마감 처리: turnIndex = 그 시각까지 지난 마감 수, 내려가 있는 동안 지난 턴은 모두 확정(자동 확정 at = 마감 시각)",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "before": 9,
+        "after": 11,
+        "expectedTurnIndex": 11,
+        "deadlinesWhileDown": [
+          {
+            "turn": 9,
+            "deadline": 1796200421393,
+            "deadlineIso": "2026-12-02T08:33:41.393Z"
+          },
+          {
+            "turn": 10,
+            "deadline": 1796200436393,
+            "deadlineIso": "2026-12-02T08:33:56.393Z"
+          }
+        ],
+        "auto": [
+          {
+            "turn": 9,
+            "speaker": "B",
+            "auto": true,
+            "at": 1796200421393,
+            "seqs": [
+              10
+            ],
+            "atIso": "2026-12-02T08:33:41.393Z",
+            "atEqualsDeadline": true
+          },
+          {
+            "turn": 10,
+            "speaker": "A",
+            "auto": true,
+            "at": 1796200436393,
+            "seqs": [
+              11
+            ],
+            "atIso": "2026-12-02T08:33:56.393Z",
+            "atEqualsDeadline": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "S3b-5",
+      "step": "판 상태: unrankedReason 없음, 복귀 뒤 모두 접속 중",
+      "device": null,
+      "ok": true,
+      "detail": {
+        "unrankedReason": null,
+        "players": [
+          {
+            "seatId": "s_47obiqeyzq",
+            "nickname": "하린",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_qejbfot2ca",
+            "nickname": "태오",
+            "connected": true,
+            "disconnectedAt": null
+          },
+          {
+            "seatId": "s_ftgi3p7rhl",
+            "nickname": "나래",
+            "connected": true,
+            "disconnectedAt": null
           }
         ]
       }
@@ -2021,7 +2815,7 @@
             "B": 2
           },
           "jurors": {
-            "s_xh33ae2in7": 0
+            "s_ftgi3p7rhl": 1
           },
           "validBallots": 1
         },
@@ -2047,19 +2841,19 @@
         ],
         "players": [
           {
-            "seatId": "s_xy4wpu2cn5",
+            "seatId": "s_47obiqeyzq",
             "nickname": "하린",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_jy4ajiwmoy",
+            "seatId": "s_qejbfot2ca",
             "nickname": "태오",
             "connected": true,
             "disconnectedAt": null
           },
           {
-            "seatId": "s_xh33ae2in7",
+            "seatId": "s_ftgi3p7rhl",
             "nickname": "나래",
             "connected": true,
             "disconnectedAt": null
@@ -2073,9 +2867,9 @@
       "device": null,
       "ok": true,
       "detail": {
-        "commandId": "cmx5v69lhbctuvufz",
+        "commandId": "cmx5vdeq1jg6p7slq",
         "status": "accepted",
-        "version": 23
+        "version": 26
       }
     },
     {
@@ -2087,10 +2881,10 @@
         "unrankedReason": "absence",
         "stage": "briefing",
         "player": {
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "nickname": "하린",
           "connected": false,
-          "disconnectedAt": 1796200118654
+          "disconnectedAt": 1796200451890
         },
         "disconnectedAtMinusOffAtMs": 2
       }
@@ -2101,14 +2895,14 @@
       "device": null,
       "ok": true,
       "detail": {
-        "at": 1796200181159,
+        "at": 1796200514393,
         "kind": "resume",
-        "requestedAt": 1796200181156,
-        "roomId": "r_aviqywrjrga3lobd",
-        "roomCode": "BS2E",
-        "seatId": "s_xy4wpu2cn5",
+        "requestedAt": 1796200514390,
+        "roomId": "r_sydb73wuyogyef7e",
+        "roomCode": "PCYQ",
+        "seatId": "s_47obiqeyzq",
         "sameSeatAsBefore": true,
-        "version": 26,
+        "version": 29,
         "phase": "round",
         "roundIndex": 1,
         "myRole": "A",
@@ -2119,66 +2913,85 @@
     }
   ],
   "serverLog": [
-    "2026-12-02T08:25:34.768Z [서버#1] ERR (node:4182) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
-    "2026-12-02T08:25:34.768Z [서버#1] ERR (Use `node --trace-warnings ...` to show where the warning was created)",
-    "2026-12-02T08:25:34.772Z [서버#1] 《악마의 편집》 방 서버가 시작되었어요.",
-    "2026-12-02T08:25:34.772Z [서버#1] ================================================================",
-    "2026-12-02T08:25:34.772Z [서버#1]   휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
-    "2026-12-02T08:25:34.772Z [서버#1] ================================================================",
-    "2026-12-02T08:25:34.772Z [서버#1]   다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
-    "2026-12-02T08:25:34.772Z [서버#1]   이 컴퓨터에서만: http://localhost:19160  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
-    "2026-12-02T08:25:34.772Z [서버#1]   상태 확인:       http://localhost:19160/healthz",
-    "2026-12-02T08:25:34.772Z [서버#1]   데이터:          /tmp/de-sleep-19160-jbbGBH/sleep.sqlite (복원한 방 0개)",
-    "2026-12-02T08:25:34.772Z [서버#1]   접속이 안 될 때",
-    "2026-12-02T08:25:34.772Z [서버#1]    · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
-    "2026-12-02T08:25:34.772Z [서버#1]    · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
-    "2026-12-02T08:25:34.772Z [서버#1]    · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
-    "2026-12-02T08:25:34.772Z [서버#1]   보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
-    "2026-12-02T08:25:34.772Z [서버#1]   종료: Ctrl+C",
-    "2026-12-02T08:27:51.950Z [서버#1] SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
-    "2026-12-02T08:27:51.956Z [서버#1] DB를 닫고 종료했어요.",
-    "2026-12-02T08:27:52.411Z [서버#2(재시작)] [room-core] 방 1개를 복원했습니다.",
-    "2026-12-02T08:27:52.413Z [서버#2(재시작)] ERR (node:4666) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
-    "2026-12-02T08:27:52.413Z [서버#2(재시작)] ERR (Use `node --trace-warnings ...` to show where the warning was created)",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)] 《악마의 편집》 방 서버가 시작되었어요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)] ================================================================",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)] ================================================================",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   이 컴퓨터에서만: http://localhost:19160  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   상태 확인:       http://localhost:19160/healthz",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   데이터:          /tmp/de-sleep-19160-jbbGBH/sleep.sqlite (복원한 방 1개)",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   접속이 안 될 때",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]    · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]    · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]    · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
-    "2026-12-02T08:27:52.417Z [서버#2(재시작)]   종료: Ctrl+C",
-    "2026-12-02T08:29:41.663Z [서버#2(재시작)] SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
-    "2026-12-02T08:29:41.668Z [서버#2(재시작)] DB를 닫고 종료했어요."
+    "2026-12-02T08:31:08.033Z [서버#1] ERR (node:5293) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "2026-12-02T08:31:08.033Z [서버#1] ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "2026-12-02T08:31:08.038Z [서버#1] 《악마의 편집》 방 서버가 시작되었어요.",
+    "2026-12-02T08:31:08.038Z [서버#1] ================================================================",
+    "2026-12-02T08:31:08.038Z [서버#1]   휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
+    "2026-12-02T08:31:08.038Z [서버#1] ================================================================",
+    "2026-12-02T08:31:08.038Z [서버#1]   다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
+    "2026-12-02T08:31:08.038Z [서버#1]   이 컴퓨터에서만: http://localhost:19160  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+    "2026-12-02T08:31:08.038Z [서버#1]   상태 확인:       http://localhost:19160/healthz",
+    "2026-12-02T08:31:08.038Z [서버#1]   데이터:          /tmp/de-sleep-19160-znQ5y3/sleep.sqlite (복원한 방 0개)",
+    "2026-12-02T08:31:08.038Z [서버#1]   접속이 안 될 때",
+    "2026-12-02T08:31:08.038Z [서버#1]    · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+    "2026-12-02T08:31:08.038Z [서버#1]    · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+    "2026-12-02T08:31:08.038Z [서버#1]    · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+    "2026-12-02T08:31:08.038Z [서버#1]   보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+    "2026-12-02T08:31:08.038Z [서버#1]   종료: Ctrl+C",
+    "2026-12-02T08:33:25.207Z [서버#1] SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+    "2026-12-02T08:33:25.215Z [서버#1] DB를 닫고 종료했어요.",
+    "2026-12-02T08:33:25.668Z [서버#2(S3a 재시작)] [room-core] 방 1개를 복원했습니다.",
+    "2026-12-02T08:33:25.671Z [서버#2(S3a 재시작)] ERR (node:6276) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "2026-12-02T08:33:25.671Z [서버#2(S3a 재시작)] ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)] 《악마의 편집》 방 서버가 시작되었어요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)] ================================================================",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)] ================================================================",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   이 컴퓨터에서만: http://localhost:19160  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   상태 확인:       http://localhost:19160/healthz",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   데이터:          /tmp/de-sleep-19160-znQ5y3/sleep.sqlite (복원한 방 1개)",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   접속이 안 될 때",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]    · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]    · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]    · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+    "2026-12-02T08:33:25.676Z [서버#2(S3a 재시작)]   종료: Ctrl+C",
+    "2026-12-02T08:33:40.206Z [서버#2(S3a 재시작)] SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+    "2026-12-02T08:33:40.212Z [서버#2(S3a 재시작)] DB를 닫고 종료했어요.",
+    "2026-12-02T08:34:00.724Z [서버#3(S3b 재시작)] [room-core] 방 1개를 복원했습니다.",
+    "2026-12-02T08:34:00.726Z [서버#3(S3b 재시작)] ERR (node:6765) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "2026-12-02T08:34:00.726Z [서버#3(S3b 재시작)] ERR (Use `node --trace-warnings ...` to show where the warning was created)",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)] 《악마의 편집》 방 서버가 시작되었어요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)] ================================================================",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   휴대폰·태블릿에서 열 주소:  없음 — HOST=127.0.0.1 이라 이 컴퓨터 전용이에요",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)] ================================================================",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   다른 기기에서 접속하려면 HOST 없이(기본 0.0.0.0) 서버를 다시 실행하세요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   이 컴퓨터에서만: http://localhost:19160  ← 휴대폰에 입력하면 휴대폰 자신을 가리켜 열리지 않아요",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   상태 확인:       http://localhost:19160/healthz",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   데이터:          /tmp/de-sleep-19160-znQ5y3/sleep.sqlite (복원한 방 1개)",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   접속이 안 될 때",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]    · 같은 Wi-Fi인지 확인하세요. 게스트 Wi-Fi나 '단말 간 격리(AP 격리)'가 켜진 망에서는 기기끼리 접속할 수 없어요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]    · 방화벽: Windows는 'Windows Defender 방화벽' 창에서 '개인 네트워크' 허용, macOS는 '들어오는 연결 허용'을 눌러 주세요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]    · 게임 중에는 이 컴퓨터를 절전·재시작하지 마세요. 주소가 바뀌면 휴대폰의 '이어서 하기' 정보가 새 주소로 따라오지 않아요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   보안: 평문(http·ws) 통신이에요. 공용 Wi-Fi에서는 같은 망의 누군가가 사실표·재접속 키를 엿볼 수 있으니 믿을 수 있는 망에서만 하세요.",
+    "2026-12-02T08:34:00.730Z [서버#3(S3b 재시작)]   종료: Ctrl+C",
+    "2026-12-02T08:35:14.898Z [서버#3(S3b 재시작)] SIGTERM 신호를 받아 서버를 정리하고 종료합니다…",
+    "2026-12-02T08:35:14.904Z [서버#3(S3b 재시작)] DB를 닫고 종료했어요."
   ],
   "timeline": [
-    "[   0.6s] 서버#1 시작: http://127.0.0.1:19160 (pid/pgid 4141, 준비까지 522ms)",
+    "[   0.6s] 서버#1 시작: http://127.0.0.1:19160 (pid/pgid 5270, 준비까지 519ms)",
     "[   0.6s]   하린: 연결 connecting",
     "[   0.6s]   하린: 연결 online (create)",
     "[   0.6s]   태오: 연결 connecting",
     "[   0.6s]   태오: 연결 online (join)",
     "[   0.6s]   나래: 연결 connecting",
     "[   0.6s]   나래: 연결 online (join)",
-    "[   0.6s] 방 BS2E (r_aviqywrjrga3lobd) — 3명 입장",
+    "[   0.6s] 방 PCYQ (r_sydb73wuyogyef7e) — 3명 입장",
     "[   0.6s] ✔ [P0] 방장 게임 시작",
     "[   0.7s] 배정: A=하린 B=태오 배심원=나래",
-    "[   0.9s] 공방 시작 S=2026-12-02T08:25:38.139Z 턴 15000ms, 선발언 하린(A), 후발언 태오(B)",
+    "[   0.9s] 공방 시작 S=2026-12-02T08:31:11.393Z 턴 15000ms, 선발언 하린(A), 후발언 태오(B)",
     "[   3.9s]   하린 수동 제출 턴 0: [{\"kind\":\"question\",\"questionId\":\"wd-q3\"}] → accepted",
     "[   3.9s] ── S1: 턴 1 진행 중 서버 프로세스 20초 일시 정지(SIGSTOP/SIGCONT) ──",
-    "[  30.1s] SIGSTOP (S+26.01초) — 프로세스 상태 Tsl,T,Tl,Tl",
-    "[  35.6s]   하린: ping 응답 없음 4999ms → 소켓 버리고 재연결",
+    "[  30.1s] SIGSTOP (S+26초) — 프로세스 상태 Tsl,T,Tl,Tl",
+    "[  35.6s]   하린: ping 응답 없음 5000ms → 소켓 버리고 재연결",
     "[  35.6s]   하린: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
     "[  35.6s]   태오: ping 응답 없음 5002ms → 소켓 버리고 재연결",
     "[  35.6s]   태오: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
-    "[  35.6s]   나래: ping 응답 없음 5002ms → 소켓 버리고 재연결",
+    "[  35.6s]   나래: ping 응답 없음 5001ms → 소켓 버리고 재연결",
     "[  35.6s]   나래: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
-    "[  49.9s] SIGCONT (S+46.01초, 정지 20001ms)",
+    "[  49.8s] SIGCONT (S+46.01초, 정지 20001ms)",
     "[  49.9s]   하린: 연결 online (resume)",
     "[  49.9s]   태오: 연결 online (resume)",
     "[  49.9s]   나래: 연결 online (resume)",
@@ -2190,51 +3003,66 @@
     "[  50.8s] ✔ [S1-6] 판 상태: live, unrankedReason 없음, 모두 접속 중으로 기록",
     "[  50.8s]   태오 수동 제출 턴 3: [{\"kind\":\"question\",\"questionId\":\"wd-q6\"}] → accepted",
     "[  50.8s] ── S2: 공방 중 서버 프로세스 72초 일시 정지 (장기 이탈 기준 60초 초과) ──",
-    "[  55.9s] SIGSTOP (S+52초, turnIndex 3)",
-    "[  64.9s]   하린: ping 응답 없음 5000ms → 소켓 버리고 재연결",
+    "[  55.8s] SIGSTOP (S+52초, turnIndex 3)",
+    "[  64.9s]   하린: ping 응답 없음 5001ms → 소켓 버리고 재연결",
     "[  64.9s]   하린: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
     "[  64.9s]   태오: ping 응답 없음 5001ms → 소켓 버리고 재연결",
     "[  64.9s]   태오: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
-    "[  64.9s]   나래: ping 응답 없음 5002ms → 소켓 버리고 재연결",
+    "[  64.9s]   나래: ping 응답 없음 5001ms → 소켓 버리고 재연결",
     "[  64.9s]   나래: 연결 reconnecting (소켓 닫힘 abandoned(4000))",
-    "[ 127.9s] SIGCONT (S+124초, 정지 72001ms)",
+    "[ 127.8s] SIGCONT (S+124초, 정지 72001ms)",
     "[ 127.9s]   하린: 연결 online (resume)",
-    "[ 127.9s]   태오: 연결 online (resume)",
     "[ 127.9s]   나래: 연결 online (resume)",
+    "[ 127.9s]   태오: 연결 online (resume)",
     "[ 128.8s] ✔ [S2-1] 72초 정지 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
     "[ 128.8s] ✔ [S2-2] 정지 동안 지난 턴 마감이 깨어난 뒤 모두 처리됨(미제출 턴 자동 확정 at = 마감 시각)",
     "[ 128.8s] S2 관측: absence 표시 = false, unrankedReason = null, 지난 턴 5개, 공방 끝남 = false",
-    "[ 128.8s] ── S3: 서버 정상 종료(SIGTERM) → 같은 PORT·DB_PATH로 재시작 ──",
+    "[ 128.8s] ── S3a: 서버 정상 종료(SIGTERM) → 곧바로 같은 PORT·DB_PATH로 재시작 ──",
     "[ 137.7s]   하린: 연결 reconnecting (소켓 닫힘 1001)",
     "[ 137.7s]   나래: 연결 reconnecting (소켓 닫힘 1001)",
     "[ 137.7s]   태오: 연결 reconnecting (소켓 닫힘 1001)",
-    "[ 137.7s] SIGTERM (S+133.8초) → 종료 7ms, code=null signal=SIGTERM",
+    "[ 137.7s] SIGTERM (S+133.81초) → 종료 5ms, code=null signal=SIGTERM",
     "[ 138.2s]   하린: 연결 online (resume)",
     "[ 138.2s]   나래: 연결 online (resume)",
     "[ 138.2s]   태오: 연결 online (resume)",
-    "[ 138.2s] 서버#2(재시작) 시작: http://127.0.0.1:19160 (pid/pgid 4642, 준비까지 512ms)",
-    "[ 139.0s] ✔ [S3-1] SIGTERM 정상 종료 로그(\"DB를 닫고 종료했어요\")",
-    "[ 139.0s] ✔ [S3-2] 재시작 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
-    "[ 139.0s] ✔ [S3-3] 방·원문 복원: 방 코드 같음, 종료 전 원문 줄이 그대로, 버전 ≥ 종료 전",
-    "[ 139.0s] ✘ [S3-4] 내려가 있는 동안 지난 마감 처리(turnIndex 전진, 자동 확정 at = 마감 시각) — {\"before\":8,\"after\":9,\"passed\":[],\"auto\":[{\"turn\":8,\"speaker\":\"A\",\"auto\":true,\"at\":1796200073139,\"seqs\":[9],\"atIso\":\"2026-12-02T08:27:53.139Z\",\"atEqualsDeadline\":true}]}",
-    "[ 139.0s] ── 1판 마무리: 공방 끝 → 발췌 봉인 → 배심 투표 → 공개 ──",
+    "[ 138.2s] 서버#2(S3a 재시작) 시작: http://127.0.0.1:19160 (pid/pgid 6253, 준비까지 513ms)",
+    "[ 139.0s] ✔ [S3a-1] SIGTERM 정상 종료 로그(\"DB를 닫고 종료했어요\")",
+    "[ 139.0s] ✔ [S3a-2] 재시작 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
+    "[ 139.0s] ✔ [S3a-3] 방·원문 복원: 방 코드 같음, 종료 전 원문 줄이 그대로, 버전 ≥ 종료 전",
+    "[ 139.0s] ✔ [S3a-4] 밀린 마감 처리: turnIndex = 그 시각까지 지난 마감 수, 내려가 있는 동안 지난 턴은 모두 확정(자동 확정 at = 마감 시각)",
+    "[ 139.0s] ✔ [S3a-5] 판 상태: unrankedReason 없음, 복귀 뒤 모두 접속 중",
+    "[ 139.0s] ── S3b: 서버 정상 종료(SIGTERM) → 20초 뒤 같은 PORT·DB_PATH로 재시작 ──",
+    "[ 152.7s]   하린: 연결 reconnecting (소켓 닫힘 1001)",
+    "[ 152.7s]   태오: 연결 reconnecting (소켓 닫힘 1001)",
+    "[ 152.7s]   나래: 연결 reconnecting (소켓 닫힘 1001)",
+    "[ 152.7s] SIGTERM (S+148.8초) → 종료 5ms, code=null signal=SIGTERM",
+    "[ 173.2s] 서버#3(S3b 재시작) 시작: http://127.0.0.1:19160 (pid/pgid 6742, 준비까지 520ms)",
+    "[ 176.2s]   하린: 연결 online (resume)",
+    "[ 176.2s]   태오: 연결 online (resume)",
+    "[ 176.2s]   나래: 연결 online (resume)",
+    "[ 177.0s] ✔ [S3b-1] SIGTERM 정상 종료 로그(\"DB를 닫고 종료했어요\")",
+    "[ 177.0s] ✔ [S3b-2] 재시작 뒤 세 기기 모두 같은 좌석·같은 역할로 resume",
+    "[ 177.0s] ✔ [S3b-3] 방·원문 복원: 방 코드 같음, 종료 전 원문 줄이 그대로, 버전 ≥ 종료 전",
+    "[ 177.0s] ✔ [S3b-4] 밀린 마감 처리: turnIndex = 그 시각까지 지난 마감 수, 내려가 있는 동안 지난 턴은 모두 확정(자동 확정 at = 마감 시각)",
+    "[ 177.0s] ✔ [S3b-5] 판 상태: unrankedReason 없음, 복귀 뒤 모두 접속 중",
+    "[ 177.0s] ── 1판 마무리: 공방 끝 → 발췌 봉인 → 배심 투표 → 공개 ──",
     "[ 183.9s]   하린 봉인 start=1 → accepted",
-    "[ 184.1s]   태오 봉인 start=1 → accepted",
-    "[ 184.2s]   나래 투표 → accepted",
-    "[ 184.3s] 1판 공개: status=ranked reason=null ranked=true",
-    "[ 184.3s] ✔ [F-1] 1판 공개까지 진행(세 번의 서버 정지·재시작 뒤에도 완주)",
-    "[ 184.3s] ── C2 대조: 서버 실행 중, 2판 브리핑에서 배역 기기 62초 꺼짐 ──",
-    "[ 184.3s] ✔ [C2-0] 다음 사건(2판) 시작",
-    "[ 184.4s]   하린: 연결 off (기기 꺼짐 흉내)",
-    "[ 246.9s]   하린: 연결 reconnecting",
-    "[ 246.9s]   하린: 연결 online (resume)",
-    "[ 247.4s] C2 관측: 62초 뒤 unrankedReason=absence, 끊긴 시각 기록 = 끊은 시각 + 2ms, 복귀 true",
-    "[ 247.4s] ✔ [C2-1] 대조: 서버가 실행 중이면 배역 62초 끊김에 absence가 붙는다(규칙대로)",
-    "[ 247.4s] ✔ [C2-2] 대조: 끊긴 기기를 다시 켜면 같은 좌석으로 resume",
-    "[ 247.4s] 서버#2(재시작) 종료: code=null signal=SIGTERM"
+    "[ 184.0s]   태오 봉인 start=1 → accepted",
+    "[ 184.1s]   나래 투표 → accepted",
+    "[ 184.2s] 1판 공개: status=ranked reason=null ranked=true",
+    "[ 184.2s] ✔ [F-1] 1판 공개까지 진행(세 번의 서버 정지·재시작 뒤에도 완주)",
+    "[ 184.2s] ── C2 대조: 서버 실행 중, 2판 브리핑에서 배역 기기 62초 꺼짐 ──",
+    "[ 184.2s] ✔ [C2-0] 다음 사건(2판) 시작",
+    "[ 184.3s]   하린: 연결 off (기기 꺼짐 흉내)",
+    "[ 246.8s]   하린: 연결 reconnecting",
+    "[ 246.8s]   하린: 연결 online (resume)",
+    "[ 247.3s] C2 관측: 62초 뒤 unrankedReason=absence, 끊긴 시각 기록 = 끊은 시각 + 2ms, 복귀 true",
+    "[ 247.3s] ✔ [C2-1] 대조: 서버가 실행 중이면 배역 62초 끊김에 absence가 붙는다(규칙대로)",
+    "[ 247.3s] ✔ [C2-2] 대조: 끊긴 기기를 다시 켜면 같은 좌석으로 resume",
+    "[ 247.4s] 서버#3(S3b 재시작) 종료: code=null signal=SIGTERM"
   ],
   "round1": {
-    "roomCode": "BS2E",
+    "roomCode": "PCYQ",
     "roles": {
       "A": "하린",
       "B": "태오",
@@ -2242,20 +3070,20 @@
     },
     "seats": {
       "하린": {
-        "seatId": "s_xy4wpu2cn5",
+        "seatId": "s_47obiqeyzq",
         "role": "A"
       },
       "태오": {
-        "seatId": "s_jy4ajiwmoy",
+        "seatId": "s_qejbfot2ca",
         "role": "B"
       },
       "나래": {
-        "seatId": "s_xh33ae2in7",
+        "seatId": "s_ftgi3p7rhl",
         "role": "juror"
       }
     },
-    "debateStartedAt": 1796199938139,
-    "debateStartedAtIso": "2026-12-02T08:25:38.139Z",
+    "debateStartedAt": 1796200271393,
+    "debateStartedAtIso": "2026-12-02T08:31:11.393Z",
     "turnMs": 15000,
     "schedule": [
       "A",
@@ -2281,7 +3109,7 @@
       ],
       "status": "accepted",
       "code": null,
-      "at": 1796199938155
+      "at": 1796200271406
     },
     "manualTurnSecond": {
       "turnIndex": 3,
@@ -2293,7 +3121,7 @@
       ],
       "status": "accepted",
       "code": null,
-      "at": 1796199985059
+      "at": 1796200318309
     },
     "final": {
       "status": "ranked",
@@ -2305,7 +3133,7 @@
           "B": 2
         },
         "jurors": {
-          "s_xh33ae2in7": 0
+          "s_ftgi3p7rhl": 1
         },
         "validBallots": 1
       },
@@ -2331,19 +3159,19 @@
       ],
       "players": [
         {
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "nickname": "하린",
           "connected": true,
           "disconnectedAt": null
         },
         {
-          "seatId": "s_jy4ajiwmoy",
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "connected": true,
           "disconnectedAt": null
         },
         {
-          "seatId": "s_xh33ae2in7",
+          "seatId": "s_ftgi3p7rhl",
           "nickname": "나래",
           "connected": true,
           "disconnectedAt": null
@@ -2355,14 +3183,14 @@
     "S1_shortStop20s": {
       "healthzDuringStop": "응답 없음(TimeoutError)",
       "clientsDetectedDisconnectAfterMs": {
-        "하린": 5740,
-        "태오": 5742,
-        "나래": 5742
+        "하린": 5736,
+        "태오": 5737,
+        "나래": 5738
       },
       "resumeMsAfterCont": {
-        "하린": 10,
-        "태오": 11,
-        "나래": 11
+        "하린": 12,
+        "태오": 12,
+        "나래": 13
       },
       "allSameSeatAndRole": true,
       "turnIndexBeforeAfter": [
@@ -2379,9 +3207,9 @@
     },
     "S2_longStop72s": {
       "resumeMsAfterCont": {
-        "하린": 6,
-        "태오": 6,
-        "나래": 7
+        "하린": 8,
+        "태오": 9,
+        "나래": 8
       },
       "allSameSeatAndRole": true,
       "turnsPassedDuringStop": 5,
@@ -2408,14 +3236,20 @@
         "ranked": true
       }
     },
-    "S3_restart": {
+    "S3a_restart": {
+      "downMsRequested": 0,
       "graceful": true,
       "downMs": 572,
-      "startupMs": 512,
+      "startupMs": 513,
       "resumeMsAfterServerReady": {
         "하린": -51,
-        "태오": -49,
-        "나래": -49
+        "태오": -44,
+        "나래": -46
+      },
+      "socketAttemptsWhileDown": {
+        "하린": 0,
+        "태오": 0,
+        "나래": 0
       },
       "allSameSeatAndRole": true,
       "linesPrefixIdentical": true,
@@ -2423,21 +3257,67 @@
         8,
         9
       ],
+      "deadlinesWhileDown": [],
       "autoCommittedTurns": [
         8
       ],
       "playersRightAfterRestart": [
         {
           "connected": true,
-          "disconnectedAt": null
+          "disconnectedAtMinusReadyMs": null
         },
         {
           "connected": true,
-          "disconnectedAt": null
+          "disconnectedAtMinusReadyMs": null
         },
         {
           "connected": true,
-          "disconnectedAt": null
+          "disconnectedAtMinusReadyMs": null
+        }
+      ],
+      "unrankedReasonAfter": null
+    },
+    "S3b_restart": {
+      "downMsRequested": 20000,
+      "graceful": true,
+      "downMs": 20584,
+      "startupMs": 520,
+      "resumeMsAfterServerReady": {
+        "하린": 2955,
+        "태오": 2957,
+        "나래": 2958
+      },
+      "socketAttemptsWhileDown": {
+        "하린": 5,
+        "태오": 5,
+        "나래": 5
+      },
+      "allSameSeatAndRole": true,
+      "linesPrefixIdentical": true,
+      "turnIndexBeforeAfter": [
+        9,
+        11
+      ],
+      "deadlinesWhileDown": [
+        9,
+        10
+      ],
+      "autoCommittedTurns": [
+        9,
+        10
+      ],
+      "playersRightAfterRestart": [
+        {
+          "connected": false,
+          "disconnectedAtMinusReadyMs": -60
+        },
+        {
+          "connected": false,
+          "disconnectedAtMinusReadyMs": -60
+        },
+        {
+          "connected": false,
+          "disconnectedAtMinusReadyMs": -60
         }
       ],
       "unrankedReasonAfter": null
@@ -2456,7 +3336,7 @@
           "B": 2
         },
         "jurors": {
-          "s_xh33ae2in7": 0
+          "s_ftgi3p7rhl": 1
         },
         "validBallots": 1
       },
@@ -2482,19 +3362,19 @@
       ],
       "players": [
         {
-          "seatId": "s_xy4wpu2cn5",
+          "seatId": "s_47obiqeyzq",
           "nickname": "하린",
           "connected": true,
           "disconnectedAt": null
         },
         {
-          "seatId": "s_jy4ajiwmoy",
+          "seatId": "s_qejbfot2ca",
           "nickname": "태오",
           "connected": true,
           "disconnectedAt": null
         },
         {
-          "seatId": "s_xh33ae2in7",
+          "seatId": "s_ftgi3p7rhl",
           "nickname": "나래",
           "connected": true,
           "disconnectedAt": null
@@ -2507,27 +3387,34 @@
       "label": "서버#1",
       "exited": true,
       "exit": {
-        "at": 1796200071957,
+        "at": 1796200405211,
         "code": null,
         "signal": "SIGTERM"
       }
     },
     {
-      "label": "서버#2(재시작)",
+      "label": "서버#2(S3a 재시작)",
       "exited": true,
       "exit": {
-        "at": 1796200181669,
+        "at": 1796200420211,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "label": "서버#3(S3b 재시작)",
+      "exited": true,
+      "exit": {
+        "at": 1796200514903,
         "code": null,
         "signal": "SIGTERM"
       }
     }
   ],
-  "durationMs": 247407,
+  "durationMs": 247384,
   "result": {
-    "checks": 17,
-    "failed": 1,
-    "failedIds": [
-      "S3-4"
-    ]
+    "checks": 23,
+    "failed": 0,
+    "failedIds": []
   }
 }

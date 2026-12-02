@@ -25,7 +25,8 @@
     "test:layouts": "node tests/e2e/layouts.mjs",
     "shots": "node apps/client/scripts/shots.mjs",
     "test:lan": "node tests/e2e/lan-path.mjs",
-    "test:device": "node tests/e2e/device-checks.mjs"
+    "test:device": "node tests/e2e/device-checks.mjs",
+    "test:sleep": "node tests/e2e/server-sleep.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
