@@ -115,8 +115,12 @@ import {
   newlyAcceptedText,
   sideEffectTailText,
   TAIL_SHOW,
+  DIAG_PROMO_BUDGET,
+  promoCheckCount,
+  remainTailText,
   type DiagLine,
 } from './diagnose';
+import { diagReadyText } from './a11y';
 import { computeDiag } from './diagWorker';
 import { setAction, tailFacts, type Action, type PlanEditSpec } from '../core';
 
@@ -1906,7 +1910,8 @@ describe('10단계 J1·J2: 엉뚱한 바퀴에 건 연결(검토관 wheelsrc A·
       } else {
         // 12단계 L4: 이 항목 자신의 처방은 단서뿐이라 다른 부위 줄(꼬리 15박)의 확인된 교대 편집이 첫 고칠 것으로 올라옴 — 단서 줄은 그다음 고칠 것
         expect([fx.text, fx.beat, fx.actorId], seenOf(lines)).toEqual([
-          '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)',
+          // 13단계 M2: 따라도 패널 박(20) 막내 막차 놓침은 남음(엔진 확인 진행의 동반 실패 — 계산한 사실)
+          '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐) (이것만 고치면 20박 막내 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)',
           6,
           'dul',
         ]);
@@ -2203,7 +2208,13 @@ describe('11단계 K3: 의심 처방은 대기 교대의 후보 장치를 지우
   const WANT: Record<'48' | '96', Record<string, [string, number, string | null]>> = {
     '48': {
       Q8: [`${SUSP_HEAD11}1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립${CAV(35, '둘째 막차 놓침')}`, 1, 'mat'],
-      R153: [ERR, 5, null],
+      // 13단계 M1: 의심 지목은 여전히 예산 밖(일반 문구 — 그다음 고칠 것)이지만, 의심 항목의 다른 부위 줄(꼬리 19박)의 교대 편집이 승격 확인 몫으로
+      //  확인돼(6박..35박 판정 진행 — 35박 앞 실패 없음·35박 실패는 원래 것뿐) 첫 고칠 것으로 올라옴
+      R153: [
+        '꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 19박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)',
+        6,
+        'dul',
+      ],
       // 12단계 L1 (a): 4박 연결을 빼면 머리 경첩이 비어 9박 맏이 인사 래치 연결(목표 35 이하·의심 목표 길 밖 — 인사의 제 계획)이 새로 받아들여짐을 밝힘
       Q44: [`${SUSP_HEAD11}4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기 (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)${CAV(35, '둘째 막차 놓침')}`, 4, 'mat'],
       'T47@2': [`${SUSP_HEAD11}1박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)${J4(7, '턱 퇴장 뒤 부위 큐 실패는')}`, 1, 'maknae'],
@@ -2231,6 +2242,17 @@ describe('11단계 K3: 의심 처방은 대기 교대의 후보 장치를 지우
         // 10단계 지목(동반 실패 역할의 장치를 지우는 빼기 — '4박 꼬리 회전팔 설치를 빼거나')이 아님
         if (c.forbiddenDrop) expect(fx.beat === c.forbiddenDrop[0] && fx.actorId === c.forbiddenDrop[1] && /설치를 빼/.test(fx.text)).toBe(false);
         if (fx.text === ERR) return; // 의심 지목이 예산 밖 — 단정하는 줄 없음
+        if (/^\S+ \d+박\(●\) 교대 실패 — /.test(fx.text)) {
+          // 13단계 M1 승격 줄(의심 지목은 예산 밖): 처음부터 따르면 패널 박 앞 실패 없음·패널 박 실패는 원래 것뿐·교대 잃음 0(L4-promo-safe)
+          expect(si.lines.filter((l) => l.kind === 'fix')[1]!.text).toBe(ERR);
+          const fixed = applyFix10(level, plan, fx)!;
+          const r = simulate(level, fixed);
+          const orig = simulate(level, plan).reports[c.panel.beat - 1]!.failures;
+          expect(r.outcome.failures.filter((g) => g.beat < c.panel.beat)).toEqual([]);
+          for (const g of r.reports[c.panel.beat - 1]!.failures) expect(orig.some((o) => o.reason === g.reason && o.actorId === g.actorId && o.roleId === g.roleId)).toBe(true);
+          expect(lostHandovers(level, plan, fixed)).toEqual([]);
+          return;
+        }
         const coName = `${c.co.roleId ? level.roles.find((r) => r.id === c.co.roleId)!.name : level.actors.find((a) => a.id === c.co.actorId)!.name} ${c.co.reason === 'MISSED_BUS' ? '막차 놓침' : '퇴장 뒤 부위 큐 실패'}`;
         const isJ4 = fx.text.endsWith(J4(c.panel.beat, `${coName}${c.co.reason === 'MISSED_BUS' ? '은' : '는'}`));
         expect(isJ4 || fx.text.endsWith(CAV(c.panel.beat, coName))).toBe(true);
@@ -2831,7 +2853,8 @@ describe('12단계 L8 (a)·(b): YY53 D1 지목 단서 · K5 "빼기" 없음', ()
 
 describe('12단계 L4: 계산 처방 승격 — 첫 항목이 일반 문구뿐이면 확인된 계산 처방(뒤 항목·다른 부위 줄의 교대 편집)이 첫 고칠 것 · 버튼·낭독은 그 처방 · 원인 줄 순서 그대로', () => {
   const Y210 = () => blamePlan(WHEELSRC10_CASES.find((c) => c.id === 'Y210')!.items);
-  const PROMO = '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)';
+  // 13단계 M2: 끝에 '제자리' 꼬리(따라도 20박 막내 막차 놓침은 남음 — 엔진 확인 진행의 동반 실패)
+  const PROMO = '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐) (이것만 고치면 20박 막내 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)';
   it('Y210(막차 놓침 막내 — 자기 처방은 단서뿐): 첫 고칠 것 = 다른 부위 줄(꼬리 15박)의 확인된 교대 편집 [6박·둘째], 그다음 원래 단서 줄 · 따르면 15박 꼬리 교대·20박 앞 새 실패 없음·밝힌 부작용이 실제와 같음(48·64)', () => {
     for (const B of [48, 64]) {
       const plan = Y210();
@@ -2952,5 +2975,201 @@ describe('12단계 L6: 예산 순서 — 패널 모든 항목의 원인 줄·첫
       expect(strip(fa.text)).toBe(strip(fb.text));
       expect(follow12(MAIN, plan, fb).fake).toEqual([]);
     }
+  });
+});
+
+// ───────────── 13단계 UI 진단 1차: M1 승격 확인 몫 · M2 승격 줄 '제자리' 꼬리 · M5 래치 차단 지목 표지 ─────────────
+
+/** 13단계 M1 고정물(검토관 12단계 새 적대 (m) — phase12/critic/corpus12c.json MM*, 10단계 검토관 말뭉치 corpus10c.json Q107·R134·S61): [박, 배우, 행동] 전체 계획 */
+const M1_PLANS: Record<string, Array<[number, string, Action]>> = {
+  MM251: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingFan","cell":{"r":2,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":2,"phase":0}],[6,"dul",{"type":"attach","tool":"tailCam","source":"jawWheel","actuator":"wingFan"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[9,"mat",{"type":"start","wheel":"wingWheel"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[12,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[24,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[25,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[33,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM334: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingCam","source":"wingWheel","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailCam","source":"jawWheel","actuator":"wingArm"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[12,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[13,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[19,"dul",{"type":"handover"}],[26,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[27,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM756: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingCam","source":"jawWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailNail","source":"jawWheel","actuator":"tailArm"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[19,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[20,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[34,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[35,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[44,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[45,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM805: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingCam","source":"jawWheel","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailNail","source":"jawWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[19,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[20,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[34,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[35,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[44,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[45,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM1384: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":2,"phase":0}],[6,"dul",{"type":"attach","tool":"tailCam","source":"jawWheel","actuator":"wingArm"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[9,"mat",{"type":"start","wheel":"wingWheel"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[12,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[24,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[25,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[33,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM2316: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"jawWheel","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailCam","source":"jawWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"maknae",{"type":"move","path":[{"r":1,"c":2},{"exit":"trap"}],"gait":"run"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[26,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[27,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM3657: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailNail","source":"jawWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[19,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[20,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[34,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[35,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[44,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[45,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  MM3749: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"bowLatch","source":"wingWheel","actuator":"headHinge"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":2,"phase":0}],[6,"dul",{"type":"attach","tool":"tailNail","source":"tailWheel","actuator":"wingArm"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[9,"mat",{"type":"start","wheel":"wingWheel"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[12,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[24,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[25,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[33,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  Q107: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[6,"dul",{"type":"attach","tool":"tailNail","source":"tailWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"maknae",{"type":"move","path":[{"r":1,"c":2},{"exit":"trap"}],"gait":"run"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[26,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[27,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  R134: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":2,"phase":0}],[6,"dul",{"type":"attach","tool":"tailNail","source":"jawWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[9,"mat",{"type":"start","wheel":"wingWheel"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[12,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[24,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[25,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[33,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  S61: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":1,"c":0}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawNail","source":"jawWheel","actuator":"clamp"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":2,"phase":0}],[6,"dul",{"type":"attach","tool":"tailNail","source":"jawWheel","actuator":"headHinge"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[9,"mat",{"type":"start","wheel":"wingWheel"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[12,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[19,"dul",{"type":"handover"}],[22,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[24,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[33,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+  Y33: [[1,"maknae",{"type":"install","tool":"clamp","cell":{"r":2,"c":2}}],[1,"mat",{"type":"install","tool":"wingArm","cell":{"r":0,"c":1}}],[2,"dul",{"type":"tune","wheel":"tailWheel","period":2,"phase":0}],[2,"maknae",{"type":"attach","tool":"jawCam","source":"jawWheel","actuator":"wingArm"}],[3,"maknae",{"type":"tune","wheel":"jawWheel","period":4,"phase":0}],[4,"dul",{"type":"install","tool":"tailArm","cell":{"r":0,"c":4}}],[4,"mat",{"type":"attach","tool":"wingNail","source":"wingWheel","actuator":"wingArm"}],[5,"maknae",{"type":"start","wheel":"jawWheel"}],[5,"mat",{"type":"tune","wheel":"wingWheel","period":4,"phase":2}],[6,"dul",{"type":"attach","tool":"tailNail","source":"tailWheel","actuator":"clamp"}],[8,"dul",{"type":"start","wheel":"tailWheel"}],[8,"maknae",{"type":"handover"}],[8,"mat",{"type":"start","wheel":"wingWheel"}],[9,"mat",{"type":"attach","tool":"bowLatch","source":"curtainCue","actuator":"headHinge"}],[10,"maknae",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[11,"maknae",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[19,"dul",{"type":"handover"}],[26,"dul",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[27,"dul",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}],[39,"mat",{"type":"handover"}],[42,"mat",{"type":"move","path":[{"r":1,"c":2}],"gait":"walk"}],[43,"mat",{"type":"move","path":[{"exit":"trap"}],"gait":"walk"}]],
+};
+const m1Plan = (id: string): Plan => ({ levelId: 'main', entries: M1_PLANS[id]!.map(([beat, actor, action]) => ({ beat, actor, action })) });
+const M2_SUSP29 = ' (이것만 고치면 29박 의심 한도 도달은 그대로 남음 — 그다음 고칠 것 참고)';
+const M2_MAKNAE20 = ' (이것만 고치면 20박 막내 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)';
+/** 12단계(53ecb75) 첫 고칠 것 — 일반 문구(승격 확인이 본 예산에 끊김) */
+const ERR13 = '오차 박을 탭해 누락(파랑 빗금)·돌출(주황 점)을 보고 장치 위치·위상을 고치기';
+const EXPO13 = '드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기';
+const HO19 = ' — 그러면 19박 꼬리 교대 성공(다시 계산해 확인)';
+/** 13단계 첫 고칠 것(승격) 전문·[박·배우] · 12단계 첫 고칠 것 · 승격 확인 몫이 쓰는 판정 진행 박 수(편집 첫 박..패널 박) */
+const M1_WANT: Record<string, { text: string; beat: number; actor: string; was: string; need: number }> = {
+  MM251: { text: `꼬리 19박(●) 교대 실패 — 17박에 맏이가 쌍못을 날개 바퀴에 고정하고 꼬리 회전팔에 연결(그 박 빈 칸에 넣기)${HO19}${CUT(27)}`, beat: 17, actor: 'mat', was: ERR13, need: 19 },
+  MM334: { text: `꼬리 19박(●) 교대 실패 — 17박에 맏이가 쌍못을 날개 바퀴에 고정하고 꼬리 회전팔에 연결(그 박 빈 칸에 넣기)${HO19}`, beat: 17, actor: 'mat', was: ERR13, need: 19 },
+  MM756: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 바퀴를 꼬리 바퀴로 바꾸기(지금 턱 바퀴)${HO19}`, beat: 6, actor: 'dul', was: EXPO13, need: 30 },
+  MM805: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)${HO19}`, beat: 6, actor: 'dul', was: ERR13, need: 30 },
+  MM1384: { text: `꼬리 19박(●) 교대 실패 — 17박에 맏이가 쌍못을 날개 바퀴에 고정하고 꼬리 회전팔에 연결(그 박 빈 칸에 넣기)${HO19}${CUT(22)}`, beat: 17, actor: 'mat', was: ERR13, need: 19 },
+  MM2316: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 회전팔로 바꾸기(지금 머리 경첩 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)${HO19}`, beat: 6, actor: 'dul', was: ERR13, need: 30 },
+  MM3657: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)${HO19}`, beat: 6, actor: 'dul', was: ERR13, need: 30 },
+  MM3749: { text: `꼬리 19박(●) 교대 실패 — 18박에 둘째가 꼬리 캠을 턱 바퀴에 고정하고 꼬리 회전팔에 연결(그 박 빈 칸에 넣기)${HO19}`, beat: 18, actor: 'dul', was: ERR13, need: 18 },
+  Q107: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로 바꾸기(지금 머리 경첩)${HO19} (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)${M2_SUSP29}`, beat: 6, actor: 'dul', was: ERR13, need: 24 },
+  R134: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴)${HO19} (그러면 12박 맏이 인사 래치 연결이 새로 받아들여짐)${CUT(20)}`, beat: 6, actor: 'dul', was: ERR13, need: 26 },
+  S61: { text: `꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴)${HO19} (그러면 12박 맏이 인사 래치 연결이 새로 받아들여짐)${CUT(20)}`, beat: 6, actor: 'dul', was: ERR13, need: 26 },
+};
+
+describe('13단계 M1: 승격 확인 몫 — 본 예산에 끊긴 승격 확인을 따로 세는 고정 몫 P 로 다시 해, 확인된 것만 올림 · 본 계산은 그대로', () => {
+  it('값: DIAG_PROMO_BUDGET = 32(가중 판정 진행 박 — 패널 예산 64 와 따로 셈)', () => {
+    expect(DIAG_PROMO_BUDGET).toBe(32);
+    expect(DIAG_PANEL_BUDGET).toBe(64);
+  });
+
+  for (const id of Object.keys(M1_WANT)) {
+    const w = M1_WANT[id]!;
+    it(`${id}: 첫 고칠 것 = 다른 부위 줄(꼬리 19박)의 교대 편집 [${w.beat}박·${w.actor}] · 낭독 '고칠 것: …' · 12단계 첫 고칠 것은 그다음 · 원인 줄·다른 항목 그대로 · 따르면 패널 박 앞 실패 없음·패널 박 실패는 원래 것뿐·밝힌 꼬리가 사실`, () => {
+      const plan = m1Plan(id);
+      clearBlameCache();
+      const now = panel10('main', plan);
+      clearBlameCache();
+      const old = panel10('main', plan, { promoCheck: 0 });
+      const lines = now.items[0]!.lines;
+      const fixes = lines.filter((l) => l.kind === 'fix');
+      expect([fixes[0]!.text, fixes[0]!.beat, fixes[0]!.actorId], panelSeen(now.items)).toEqual([w.text, w.beat, w.actor]);
+      expect(diagReadyText(lines)).toBe(`고칠 것: ${w.text}`);
+      // 확인 몫이 없으면(P = 0) 12단계와 같은 일반 문구 — 승격 줄을 빼면 줄 전부가 같음(본 계산·꼬리 불변), 뒤 항목도 같음
+      expect(lead(old.items[0]!.lines).text).toBe(w.was);
+      expect(fixes[1]!.text).toBe(w.was);
+      expect(lines.filter((l) => l !== fixes[0])).toEqual(old.items[0]!.lines);
+      expect(now.items.slice(1).map((x) => x.lines)).toEqual(old.items.slice(1).map((x) => x.lines));
+      // 따르면(처음부터): 패널 박 앞 실패 없음 · 패널 박 실패는 원래 것뿐 · 교대 잃음 0 · 밝힌 부작용 꼬리가 실제와 같음
+      const Fp = now.fr.beat;
+      const fo = follow12(now.level, plan, fixes[0]!);
+      expect(fo.fixed, w.text).not.toBeNull();
+      expect(fo.sim!.outcome.failures.filter((g) => g.beat < Fp)).toEqual([]);
+      const at = fo.sim!.reports[Fp - 1]!.failures;
+      for (const g of at) expect(now.full.reports[Fp - 1]!.failures.some((o) => o.reason === g.reason && o.actorId === g.actorId && o.roleId === g.roleId)).toBe(true);
+      expect([fo.lostHo, fo.fake]).toEqual([[], []]);
+      // [M2] 패널 박에 남는 실패가 있으면 그 사실을 줄 끝에(Q107: 29박 의심), 없으면 꼬리 없음(MM*: 35박 의심·둘째 막차 놓침 둘 다 사라짐)
+      if (id.startsWith('MM')) expect(at).toEqual([]);
+      expect(w.text.includes('그대로 남음')).toBe(at.length > 0);
+    });
+  }
+
+  it('확인 몫의 경계(결정적 — 박 수로 셈): 편집 첫 박..패널 박 판정 진행 박 수가 P 를 넘으면 올리지 않음(MM251 19박 · MM756 30박 · Q107 24박)', () => {
+    for (const id of ['MM251', 'MM756', 'Q107']) {
+      const w = M1_WANT[id]!;
+      for (const [P, up] of [
+        [w.need - 1, false],
+        [w.need, true],
+      ] as const) {
+        clearBlameCache();
+        const n0 = { ...promoCheckCount };
+        const fx = lead(panel10('main', m1Plan(id), { promoCheck: P }).items[0]!.lines);
+        expect(fx.text, `${id} P${P}`).toBe(up ? w.text : w.was);
+        // 몫이 모자란 후보는 계산하지 않음 · 확인한 박 수 = need
+        expect(promoCheckCount.beats - n0.beats).toBe(up ? w.need : 0);
+      }
+    }
+  });
+
+  it('결정성·경로: 거꾸로 불러도·캐시로·Worker 계산(computeDiag — 뒤 항목만 보내도)으로도 같은 줄 · 패널 캐시에 맞으면 확인 몫을 다시 쓰지 않음', () => {
+    for (const id of ['MM251', 'MM756', 'MM3749', 'Q107']) {
+      const plan = m1Plan(id);
+      const level = MAIN;
+      const full = simulate(level, plan);
+      const fr = full.outcome.failures[0]!;
+      const fs = full.reports[fr.beat - 1]!.failures;
+      const ctx = { reports: full.reports.slice(0, fr.beat), struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+      clearBlameCache();
+      const a = fs.map((f) => diagnoseFailure(level, f, ctx));
+      const n0 = { ...promoCheckCount };
+      const c2 = fs.map((f) => diagnoseFailure(level, f, ctx)); // 캐시
+      expect(promoCheckCount).toEqual(n0);
+      clearBlameCache();
+      const b = [...fs].reverse().map((f) => diagnoseFailure(level, f, ctx)).reverse();
+      clearBlameCache();
+      const wk = computeDiag({ type: 'diag', id: 1, levelId: level.id, plan, reports: ctx.reports, failures: fs });
+      clearBlameCache();
+      const wTail = computeDiag({ type: 'diag', id: 2, levelId: level.id, plan, reports: ctx.reports, failures: fs.slice(1) });
+      expect(lead(a[0]!).text).toBe(M1_WANT[id]!.text);
+      expect(c2).toEqual(a);
+      expect(b).toEqual(a);
+      expect(wk.ok && wk.lines).toEqual(a);
+      expect(wTail.ok && wTail.lines).toEqual(a.slice(1));
+    }
+  });
+});
+
+describe("13단계 M2: 승격 줄 끝 '제자리' 꼬리 — 확인한 진행이 패널 박에 남긴 실패(그 줄의 다른 꼬리가 말하지 않은 것)만, 계산하지 않았으면 없음", () => {
+  it('문구(remainTailText): 잔여 예고 문체 · 여럿은 · 로 · 없으면 빈 글', () => {
+    expect(remainTailText(MAIN, 20, [{ beat: 20, reason: 'MISSED_BUS', actorId: 'maknae' }])).toBe(M2_MAKNAE20);
+    expect(
+      remainTailText(MAIN, 35, [
+        { beat: 35, reason: 'SUSPICION' },
+        { beat: 35, reason: 'MISSED_BUS', actorId: 'dul' },
+      ]),
+    ).toBe(' (이것만 고치면 35박 의심 한도 도달·둘째 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)');
+    expect(remainTailText(MAIN, 20, [])).toBe('');
+  });
+
+  it('Y33(다른 부위 줄 승격 — 엔진 확인이 끝까지 감): "…— 그러면 19박 꼬리 교대 성공(다시 계산해 확인) (이것만 고치면 20박 막내 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)" [6·둘째] · 따르면 20박 막내 막차 놓침으로 다시 멈춤', () => {
+    const plan = m1Plan('Y33'); // 처방 따라하기 850 Y33(인수 D6 L4 와 같은 계획)
+    clearBlameCache();
+    const { items, level } = panel10('main', plan);
+    const fx = lead(items[0]!.lines);
+    expect([fx.text, fx.beat, fx.actorId], seenOf(items[0]!.lines)).toEqual([`꼬리 19박(●) 교대 실패 — 6박 꼬리 못 연결 작동기를 꼬리 회전팔로 바꾸기(지금 빨래집게)${HO19}${M2_MAKNAE20}`, 6, 'dul']);
+    const r = simulate(level, applyFix10(level, plan, fx)!);
+    const f1 = r.outcome.failures[0]!;
+    expect([f1.beat, f1.reason, f1.actorId]).toEqual([20, 'MISSED_BUS', 'maknae']);
+  });
+
+  it('패널 박 실패가 다 사라지는 승격(MM*·R134)에는 붙지 않음 · 승격 줄 말고는 어느 줄에도 없음(Q107: 승격 줄 하나)', () => {
+    for (const id of ['MM251', 'MM756', 'R134']) {
+      clearBlameCache();
+      const { items } = panel10('main', m1Plan(id));
+      expect(items.flatMap((x) => x.lines).filter((l) => l.text.includes('그대로 남음 — 그다음 고칠 것 참고'))).toEqual([]);
+    }
+    clearBlameCache();
+    const q = panel10('main', m1Plan('Q107'));
+    expect(q.items.flatMap((x) => x.lines).filter((l) => l.text.includes('그대로 남음')).length).toBe(1);
+  });
+});
+
+describe('13단계 M5: 인사 래치 "이미 신호" 지목(latchBlockerFix)은 표지 없는 "…빼거나 다른 작동기로"를 내지 않음 — 계산한 사실대로', () => {
+  const HEAD6 = '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — ';
+  /** R177 + 8박 둘째 '꼬리 못을 턱 바퀴에 고정하고 머리 경첩에 연결'(원래 6박 연결 때문에 거부 — 6박을 빼면 이것이 받아들여져 9박 래치를 다시 막음) */
+  const M5_PLAN = () => setAction(R177_PLAN(), 8, 'dul', { type: 'attach', tool: 'tailNail', source: 'jawWheel', actuator: 'headHinge' });
+  it('빼도 래치가 거부됨(계산이 반증한 처방): "그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄)" [6·막내] — 처방 아님(빼기·다른 작동기로 없음) · 실제로 빼면 8박 둘째 연결이 받아들여지고 9박 래치는 거부', () => {
+    const plan = M5_PLAN();
+    clearBlameCache();
+    const { items, fr } = panel10('main', plan);
+    expect([fr.beat, fr.reason]).toEqual([110, 'BOW']);
+    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([
+      [
+        ['cause', '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 9, 'mat'],
+        ['fix', `${HEAD6}그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄)`, 6, 'maknae'],
+      ],
+    ]);
+    const r = simulate(MAIN, setAction(plan, 6, 'maknae', null));
+    expect(r.reports[7]!.actions.find((a) => a.actorId === 'dul')!.ok).toBe(true);
+    expect(r.reports[8]!.actions.find((a) => a.actorId === 'mat')!.ok).toBe(false); // '계산해 봄'의 내용
+    expect(simulate(MAIN, plan).reports[7]!.actions.find((a) => a.actorId === 'dul')!.ok).toBe(false);
+  });
+
+  it('예산 부족(패널 예산 0): "…빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)" — 단정 없음 · 넉넉하면 12단계 그대로(받아들여짐 — 다시 계산해 확인)', () => {
+    clearBlameCache();
+    const a = panel10('main', R177_PLAN(), { budget: 0 });
+    expect(rows(a.items[0]!.lines)[1]).toEqual(['fix', `${HEAD6}그 연결을 빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)`, 6, 'maknae']);
+    clearBlameCache();
+    const b = panel10('main', R177_PLAN());
+    expect(rows(b.items[0]!.lines)[1]).toEqual(['fix', `${HEAD6}그 연결을 빼거나 다른 작동기로(빼면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`, 6, 'maknae']);
+  });
+
+  it('어느 갈래든 줄 끝이 표지 없는 "다른 작동기로"가 아님(예산 0·4·기본, R177·R109·M5 계획)', () => {
+    for (const plan of [R177_PLAN(), R109_PLAN(), M5_PLAN()])
+      for (const budget of [0, 4, undefined]) {
+        clearBlameCache();
+        const { items } = panel10('main', plan, budget === undefined ? undefined : { budget });
+        for (const l of items.flatMap((x) => x.lines)) expect(l.text, `${budget} ${l.text}`).not.toMatch(/다른 작동기로$/);
+      }
   });
 });
