@@ -106,31 +106,32 @@ npm run e2e:webkit                # 같은 S1~S7 을 Playwright WebKit 으로(= 
 
 **검수 상태 — 8차 코드 커밋 `{{CODE8}}`** (정본: [`docs/QA.md`](docs/QA.md) '검수 상태 한눈 표'. 건너뛰거나 실행하지 못한 것은 통과로 세지 않는다):
 
-| 구분 | 상태 | 결과 · 실행 출처(2026-12-02 UTC, 8차 최종 재검증 verify8b) |
+| 구분 | 상태 | 결과 · 실행 출처(2026-12-02 UTC, 8차 최종 재검증 verify8c) |
 |---|---|---|
-| C1~C5 자동 인수 검증 | ✓ 통과 | `npx vitest run test/acceptance` 5파일 29개 — 단독 1회(12:00:56), 전체 실행(12:00:19) 안에서도 통과 |
-| 전체 자동 테스트 · 타입 검사 · 빌드 · 8경로 리플레이 | ✓ 통과 | vitest 56파일 2054개, tsc 오류 0, 빌드 87모듈, 리플레이 8/8 · 해시가 `docs/REPLAY.md` 와 같음(12:00~12:01) |
-| 브라우저 E2E — Chromium 에뮬레이션 | ◐ 실패 0 · 시나리오 '통과' 0/7(모두 `pass-skip` — 에뮬레이션) | 단계 151/151, error 점검 284/284, 건너뜀 10(모두 비핵심 `[FAV-1]` 404 — 기본 헤드리스 셸로는 판정할 수 없어 통과로 세지 않음, 핵심 흐름 0), 종료 코드 0(12:01~12:03) — `e2e/runs/20261202T1201Z-chromium-final8b/`. `[FAV-1]` 404 는 전체 Chrome 실행 파일로 따로 판정한다(S3 ✓ — [`docs/QA.md`](docs/QA.md) 상태 표) |
-| 브라우저 E2E — Playwright WebKit | ◐ **실행함(실기기 아님)** — 실패 0, 시나리오 '통과' 0/7(같은 `[FAV-1]` 건너뜀 때문에 모두 `pass-skip`) | 리눅스 헤드리스 WebKit 26.6. 2회(12:03~12:06 · 12:07~12:10) 모두 단계 151/151 · error 284/284 · 건너뜀 10 · 종료 코드 0 — `e2e/runs/20261202T1203Z-webkit-final8b/` · `e2e/runs/20261202T1207Z-webkit-final8b-2/`. 8차에 찾은 제품 결함 3종(WebKit 2 · Chromium 회전 앵커링 1)은 고쳤고, 앞선 실행의 간헐 실패는 하네스 측정 시점으로 분류해 고쳤다 — [`docs/QA.md`](docs/QA.md) §12.10 |
+| C1~C5 자동 인수 검증 | ✓ 통과 | `npx vitest run test/acceptance` 5파일 29개 — 단독 1회(14:28:12), 전체 실행(14:27:34) 안에서도 통과 |
+| 전체 자동 테스트 · 타입 검사 · 빌드 · 8경로 리플레이 | ✓ 통과 | vitest 57파일 2107개, tsc 오류 0, 빌드 87모듈, 리플레이 8/8 · 시드·명령 수·해시가 `docs/REPLAY.md` 와 같음(14:27~14:28) |
+| 브라우저 E2E — Chromium 에뮬레이션 | ◐ 실패 0 · 기본 실행 시나리오 '통과' 0/7(모두 `pass-skip` — 에뮬레이션) | 기본 헤드리스 셸: 단계 151/151, error 점검 284/284, 건너뜀 10(모두 비핵심 `[FAV-1]` 404 — 실행 시작 탐침이 판정 불가로 봄, 통과로 세지 않음, 핵심 흐름 0), 종료 코드 0(14:29~14:31) — `e2e/runs/20261202T1429Z-chromium-final8c/`. 전체 Chrome 실행 파일로 돌린 1회는 탐침이 판정 가능으로 보아 **7/7** · 294/294 · 건너뜀 0(14:39~14:41) — `e2e/runs/20261202T1439Z-chromium-final8c-fullchrome/` |
+| 브라우저 E2E — Playwright WebKit | ◐ **실행함(실기기 아님)** — 실패 0, 시나리오 '통과' 0/7(같은 `[FAV-1]` 건너뜀 때문에 모두 `pass-skip`) | 리눅스 헤드리스 WebKit 26.6. 2회(14:32~14:35 · 14:35~14:39) 모두 단계 151/151 · error 284/284 · 건너뜀 10 · 종료 코드 0 — `e2e/runs/20261202T1432Z-webkit-final8c/` · `e2e/runs/20261202T1435Z-webkit-final8c-2/`. 8차에 찾은 제품 결함 3종(WebKit 2 · Chromium 회전 앵커링 1)은 고쳤고, 앞선 실행의 간헐 실패는 하네스 측정 시점으로 분류해 고쳤다 — [`docs/QA.md`](docs/QA.md) §12.10 |
 | 실기기 — Android Chrome · iPad Safari | ○ 미검증 | 기기 없음 — 사전 점검 [`docs/PLAYTEST.md`](docs/PLAYTEST.md#14-참가자-받기-전-기기-사전-점검) §1.4, 점검표 §8(빈 칸). Playwright WebKit 결과로 iPad Safari 를 대신하지 않는다 |
 | C6 사람 대상 재미·균형 | — 미실시 | 참가자 없음 — 결과를 만들지 않았다. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 절차·기록지(빈 칸) |
 
-남은 미검증 항목(실기기·실제 인쇄 미리보기·기기의 실제 파일 생성·실기기 한글 입력기·C6·두 엔진 기본 실행에서 건너뛴 `[FAV-1]`·회전 앵커링과 iPad 면 탭의 실기기 체감)과 팀장 처리 대기인 하네스 빈틈 2건(review8b — `[D7-NO-DRAG]` 무효 대조, `[FAV-1]` 판정 가능 여부를 경로 이름으로 정함)은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목'과 §12.10.5 에 모았다.
+남은 미검증 항목(실기기·실제 인쇄 미리보기·기기의 실제 파일 생성·실기기 한글 입력기·C6·두 엔진 기본 실행에서 건너뛴 `[FAV-1]`·회전 앵커링과 iPad 면 탭의 실기기 체감·S5 '다시 심사 받기' 버튼이 화면 밖에 남는 미분류 관찰)은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목'에 모았다. 마지막 적대 검토(review8b·review8c)가 찾은 하네스 빈틈 — `[D7-NO-DRAG]` 무효 대조의 엄격 통과, 같은 페이지 대조가 blur 뒤에도 남는 끌림을 같이 겪는 헛통과, `[FAV-1]` 판정 가능 여부를 실행 파일 이름으로 정함 — 은 모두 고쳤다(d7ctl·patch8c·favcap — [`docs/QA.md`](docs/QA.md) §12.10.5).
 
-8차 최종 재검증(verify8b, 2026-12-02 11:59:35~12:11:39 UTC, Linux x64 · Node v22.23.5 — `{{CODE8}}` 로 커밋할 작업 트리: 코드 `7077621` + 미커밋 9파일, 바뀐 17파일의 sha256 이 시작·중간·끝에 같음). 8차는 도록 저장 안내 문구, WebKit 에서 찾은 클라이언트 결함 2건, Chromium 회전 앵커링 결함 1건(`apps/client/src/screens/past/useMedia.ts` `MediaHub`), E2E 하네스 판정 3곳(`[D7-NO-DRAG]` 대칭 판정·`[FAV-1]` 판정 범위·렌더링 프레임 뒤 측정), 테스트 5파일, 실행 보고서 폴더 `e2e/runs/` 만 바꿨다 — 규칙·파서·사전·방 서버·리플레이 소스와 `package.json`·`package-lock.json` 은 그대로다:
+8차 최종 재검증(verify8c, 2026-12-02 14:27:12~14:43:35 UTC, Linux x64 · Node v22.23.5 — `{{CODE8}}` 로 커밋할 작업 트리: HEAD `2a19d30` + 미커밋 하네스·테스트 6파일, 코드·하네스·테스트·문서 23파일의 sha256 이 시작·실행 뒤·끝에 같음). 8차는 도록 저장 안내 문구, WebKit 에서 찾은 클라이언트 결함 2건, Chromium 회전 앵커링 결함 1건(`apps/client/src/screens/past/useMedia.ts` `MediaHub`), E2E 하네스 판정(`[D7-NO-DRAG]` 대칭 판정·무효 대조 재시도와 판정 불가·새 컨텍스트 대조, `[FAV-1]` 판정 가능 여부를 실행 시작 탐침으로·0건 증거 범위, 렌더링 프레임 뒤 측정), 테스트 6파일, 실행 보고서 폴더 `e2e/runs/` 만 바꿨다 — 규칙·파서·사전·방 서버·리플레이 소스와 `package.json`·`package-lock.json` 은 그대로다:
 
 | 명령 | 결과 |
 |---|---|
-| `npm run typecheck`(`npx tsc --noEmit -p tsconfig.json`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`, 418파일 중 node_modules 밖 173개(12:00:06) |
-| `npm test` | 56파일 2054개 통과, 실패 0 (27.29초, 12:00:19 — 7차 51파일 2004개에 `apps/client/test/catalog-download.test.ts` 9 · `apps/client/test/webkit-defects.test.ts` 7 · `apps/client/test/media-hub.test.ts` 7 · `test/regression/wave8.e2e-harness.test.ts` 19 · `test/regression/wave8.e2e-frames.test.ts` 8 이 늘어남) |
+| `npm run typecheck`(`npx tsc --noEmit -p tsconfig.json`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`, node_modules 밖 174파일(14:27:20) |
+| `npm test` | 57파일 2107개 통과, 실패 0 (30.01초, 14:27:34 — 7차 51파일 2004개에 `apps/client/test/catalog-download.test.ts` 9 · `apps/client/test/webkit-defects.test.ts` 7 · `apps/client/test/media-hub.test.ts` 7 · `test/regression/wave8.e2e-harness.test.ts` 43 · `test/regression/wave8.e2e-frames.test.ts` 8 · `test/regression/wave8.e2e-fav.test.ts` 29 가 늘어남) |
 | `npx vitest run test/acceptance` | 5파일 29개 — C1 3 · C2 3 · C3 4 · C4 7 · C5 12 |
-| `npx vitest run test/regression` | 10파일 532개(7차 8파일 505개 + `wave8.e2e-harness` 19 · `wave8.e2e-frames` 8) — 위 `npm test` 전체 실행에서 모두 통과(이 명령만 따로 돌리지는 않았다) |
-| `npm run replay` | 8/8 경로 통과, 단언 2202개, 도록 해시 2회 8/8 일치(`docs/REPLAY.md` 와 같음 — `--json` 해시 32개 대조), 정보 분리 위반 0(12:01:10~12:01:24) |
-| `npm run build` | 성공 (87모듈, JS 211.42 kB / gzip 81.54 kB, CSS 60.14 kB, 12:01:03) |
-| `npm run e2e -- --ports 9131-9139` | 실패 0, 단계 151/151, error 점검 284/284, 건너뜀 10(`[FAV-1]`), 종료 코드 0 — 시나리오 '통과' 0/7(`pass-skip`, 아래) |
-| `npm run e2e -- --ports 9131-9139 --engine webkit` | 2회 모두 실패 0, 151/151, 284/284, 건너뜀 10, 종료 코드 0 — 시나리오 '통과' 0/7(`pass-skip`) |
+| `npx vitest run test/regression` | 11파일 585개(7차 8파일 505개 + `wave8.e2e-harness` 43 · `wave8.e2e-frames` 8 · `wave8.e2e-fav` 29) — 위 `npm test` 전체 실행에서 모두 통과(이 명령만 따로 돌리지는 않았다) |
+| `npm run replay` | 8/8 경로 통과, 단언 2202개, 도록 해시 2회 8/8 일치 · 경로별 모두 다름(`--json` 의 시드·명령 수·해시가 `docs/REPLAY.md` 와 같음 — 불일치 0), 정보 분리 위반 0(14:28:27~14:28:36) |
+| `npm run build` | 성공 (87모듈, JS 211.42 kB / gzip 81.54 kB, CSS 60.14 kB, 14:28:21) |
+| `npm run e2e -- --ports 9241-9249` | 실패 0, 단계 151/151, error 점검 284/284, 건너뜀 10(`[FAV-1]`), 종료 코드 0 — 시나리오 '통과' 0/7(`pass-skip`, 아래) |
+| 같은 명령 + `E2E_CHROMIUM_PATH=<전체 Chrome 실행 파일>` | 7/7 통과, 151/151, 294/294, 건너뜀 0, 종료 코드 0 — `[FAV-1]` 404 까지 판정 |
+| `npm run e2e -- --ports 9241-9249 --engine webkit` | 2회 모두 실패 0, 151/151, 284/284, 건너뜀 10, 종료 코드 0 — 시나리오 '통과' 0/7(`pass-skip`) |
 
-8차 중간 재검증(verify8, 09:12~09:32 UTC — 위 수정 일부가 들어가기 전 트리)의 숫자는 vitest 53파일 2020개, Chromium 7/7 · 294/294(헤드리스 셸이 판정할 수 없는 `[FAV-1]` 10건을 통과로 셈), WebKit 282/284 → 재실행 284/284 였다([`docs/QA.md`](docs/QA.md) §3). 시드 9~400 스윕은 8차에도 돌리지 않았다(`packages` 변경 0 — 6차 하네스·팀장 스윕에서 시드 1~400 전부 통과). `npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차~8차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. 7차 코드 커밋 `83972a1`(이전 기준)의 숫자는 vitest 51파일 2004개, Chromium E2E 151/151 · 292/292, WebKit 환경 준비 실패(종료 코드 3)였다. 7차까지의 숫자와 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
+8차 보강 중간 재검증(verify8b, 11:59~12:11 UTC — 하네스 판정 보강 전 트리)도 vitest 56파일 2054개, 기본 E2E 세 실행 151/151 · 284/284 · 건너뜀 10 으로 숫자가 같았다(그때 하네스는 `[FAV-1]` 판정 가능 여부를 실행 파일 경로 이름으로 정하고 `[D7-NO-DRAG]` 무효 대조를 엄격 조건으로 닫았다). 8차 중간 재검증(verify8, 09:12~09:32 UTC — 위 수정 일부가 들어가기 전 트리)의 숫자는 vitest 53파일 2020개, Chromium 7/7 · 294/294(헤드리스 셸이 판정할 수 없는 `[FAV-1]` 10건을 통과로 셈), WebKit 282/284 → 재실행 284/284 였다([`docs/QA.md`](docs/QA.md) §3). 시드 9~400 스윕은 8차에도 돌리지 않았다(`packages` 변경 0 — 6차 하네스·팀장 스윕에서 시드 1~400 전부 통과). `npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차~8차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. 7차 코드 커밋 `83972a1`(이전 기준)의 숫자는 vitest 51파일 2004개, Chromium E2E 151/151 · 292/292, WebKit 환경 준비 실패(종료 코드 3)였다. 7차까지의 숫자와 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
 
 ### 브라우저 E2E (`npm run e2e`)
 
@@ -151,13 +152,13 @@ NODE_PATH="$(npm root -g)" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -
 
 WebKit 은 브라우저만 받아서는 안 된다 — 하네스가 불러올 **Playwright 패키지**(위 전역 설치 등)와 그 패키지의 `cli.js` 로 받은 **WebKit 브라우저**가 둘 다 있어야 하고, 실행할 때 `NODE_PATH`·`PLAYWRIGHT_BROWSERS_PATH` 를 설치 때와 같게 준다. 리눅스는 `node "$(npm root -g)/playwright/cli.js" install-deps webkit`(root)도 필요하다. 8차에 실제로 성공한 순서는 [`docs/E2E.md`](docs/E2E.md#webkit-이-있는-기계에서-돌리기-사람에게-넘기는-절차) §1.
 
-마지막 결과(8차 최종 재검증 verify8b, 2026-12-02 UTC, Playwright 1.63.0, `--ports 9131-9139`, 세 실행을 차례로): **Chromium**(158.0.8127.36 헤드리스 셸, 12:01:52~12:03:28) 실패 0, 단계 151/151, error 점검 284/284, warn 0건(관찰 5), 건너뜀 10, 셀렉터 대체 0번, 종료 코드 0. **Playwright WebKit**(26.6, 리눅스 헤드리스, 12:03:44~12:06:53 · 12:07:01~12:10:08) 두 번 모두 같은 숫자 · 종료 코드 0. 건너뜀 10건은 모두 비핵심 `[FAV-1] /favicon.ico 404 없음`(시나리오마다 1, S4 는 프로필마다)이다 — 헤드리스 셸 Chromium·WebKit 은 아이콘 링크가 없어도 `/favicon.ico` 를 요청하지 않아 판정할 수 없으므로, 세 실행 모두 시나리오 '통과'를 0/7(`pass-skip`)로 센다(8차 중간까지 Chromium 은 이 10건을 통과로 세어 7/7 · 294/294 였다). 8차에는 회전 때 초점이 있으면 Chromium 이 읽던 자리를 그 조작 쪽으로 옮기던 결함을 고쳤고(`[D7-NO-DRAG]` 은 이제 초점 없는 대조 회전과 모든 단계를 비교 — 두 엔진 차 0), WebKit 의 간헐 실패 2종은 하네스가 렌더링 갱신 전에 잰 것으로 확인해 측정을 프레임 뒤로 옮겼다(조건은 그대로). 실행별 보고서는 `e2e/runs/`(규칙 `e2e/runs/README.md`), 실패 분류는 [`docs/QA.md`](docs/QA.md) §12.10. Chromium 결과는 **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이고 Playwright WebKit 결과도 iPad Safari 실기기 결과가 아니다 — 실기기는 미검증이다. 7차까지의 결과는 [`docs/E2E.md`](docs/E2E.md)·[`docs/QA.md`](docs/QA.md) §11.
+마지막 결과(8차 최종 재검증 verify8c, 2026-12-02 UTC, Playwright 1.63.0, `--ports 9241-9249`, 네 실행을 차례로): **Chromium**(158.0.8127.36 헤드리스 셸, 14:29:14~14:31:07) 실패 0, 단계 151/151, error 점검 284/284, warn 0건(관찰 5), 건너뜀 10, 셀렉터 대체 0번, 종료 코드 0. **Playwright WebKit**(26.6, 리눅스 헤드리스, 14:32:06~14:35:31 · 14:35:40~14:39:07) 두 번 모두 같은 숫자 · 종료 코드 0. 건너뜀 10건은 모두 비핵심 `[FAV-1] /favicon.ico 404 없음`(시나리오마다 1, S4 는 프로필마다)이다 — 하네스가 실행을 시작할 때 아이콘 링크 없는 작은 페이지를 열어 `/favicon.ico` 요청과 404 감지를 실제로 세는데(실행 시작 탐침), 헤드리스 셸 Chromium·WebKit 은 0건이라 판정할 수 없으므로 세 실행 모두 시나리오 '통과'를 0/7(`pass-skip`)로 센다. 같은 트리를 **전체 Chrome 실행 파일**(`E2E_CHROMIUM_PATH`, 14:39:12~14:41:05)로 돌리면 탐침이 1건 · 1건이라 `[FAV-1]` 까지 점검해 7/7 · 294/294 · 건너뜀 0 · 종료 코드 0 이다(10건 가운데 0건이 증거인 것은 방 서버 주소를 처음 연 S1 past 1건 — 나머지는 브라우저의 파비콘 실패 캐시라 점검 이름에 '이 시나리오만의 증거 아님'이 붙는다). 8차 중간까지 기본 Chromium 은 판정할 수 없는 그 10건을 통과로 세어 7/7 · 294/294 였다. 8차에는 회전 때 초점이 있으면 Chromium 이 읽던 자리를 그 조작 쪽으로 옮기던 결함을 고쳤고, `[D7-NO-DRAG]` 은 이제 초점 없는 대조 회전 두 가지(같은 페이지, 새 브라우저 컨텍스트)와 모든 단계를 비교한다 — 대조를 끝내 맞추지 못하면 통과가 아니라 판정 불가(핵심 흐름 건너뜀, 종료 코드 4)다. 최종 실행은 두 엔진 모두 두 대조와 차 0. WebKit 의 간헐 실패 2종은 하네스가 렌더링 갱신 전에 잰 것으로 확인해 측정을 프레임 뒤로 옮겼다(조건은 그대로). 실행별 보고서는 `e2e/runs/`(규칙 `e2e/runs/README.md`), 실패 분류는 [`docs/QA.md`](docs/QA.md) §12.10. Chromium 결과는 **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이고 Playwright WebKit 결과도 iPad Safari 실기기 결과가 아니다 — 실기기는 미검증이다. 7차까지의 결과는 [`docs/E2E.md`](docs/E2E.md)·[`docs/QA.md`](docs/QA.md) §11.
 
 검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6)과 실기기 점검 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
 ## 사람 인계
 
-8차 코드 커밋 `{{CODE8}}` 이 **C6 투입 기준**이다(도록 저장 안내, WebKit 결함 2건과 Chromium 회전 앵커링 결함 수정이 들어 있음) — 자동 검증(C1~C5·전체 테스트·리플레이)은 통과, 브라우저 E2E 는 Chromium 에뮬레이션·Playwright WebKit 모두 실패 0 이지만 시나리오 '통과'는 0/7(비핵심 `[FAV-1]` 건너뜀 때문)이고 Playwright WebKit 은 실기기가 아니며, 실기기(Android Chrome·iPad Safari)는 미검증, C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. WebKit 자동화와 별개로 아래 순서로 바로 시작할 수 있다. 자세한 내용은 모두 [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 에 있고, 여기서는 순서와 위치만 적는다.
+8차 코드 커밋 `{{CODE8}}` 이 **C6 투입 기준**이다(도록 저장 안내, WebKit 결함 2건과 Chromium 회전 앵커링 결함 수정이 들어 있음) — 자동 검증(C1~C5·전체 테스트·리플레이)은 통과, 브라우저 E2E 는 Chromium 에뮬레이션·Playwright WebKit 기본 실행 모두 실패 0 이지만 시나리오 '통과'는 0/7(비핵심 `[FAV-1]` 건너뜀 때문 — 전체 Chrome 실행 파일로는 7/7)이고 Playwright WebKit 은 실기기가 아니며, 실기기(Android Chrome·iPad Safari)는 미검증, C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. WebKit 자동화와 별개로 아래 순서로 바로 시작할 수 있다. 자세한 내용은 모두 [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 에 있고, 여기서는 순서와 위치만 적는다.
 
 | 순서 | 할 일 | 어디에 |
 |---|---|---|
@@ -170,7 +171,7 @@ WebKit 은 브라우저만 받아서는 안 된다 — 하네스가 불러올 **
 | 7 | 기록 위치 — C6: `docs/playtest/C6-<YYYYMMDD>-쌍<n>.md`, 실기기·사전 점검: `docs/playtest/device-<YYYYMMDD>-<기기>.md`. 녹화·사진·도록 파일은 저장소 밖. 참가자가 없으면 결과를 만들지 않고 빈 기록지 그대로 둔다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#13-기록-위치) §1.3 |
 | (선택) | Playwright WebKit 다시 돌리기(WebKit 을 받을 수 있는 기계에서) — 결과는 iPad Safari 실기기와 따로 적는다 | [`docs/E2E.md`](docs/E2E.md#webkit-이-있는-기계에서-돌리기-사람에게-넘기는-절차) §1 'WebKit 이 있는 기계에서 돌리기' |
 
-남은 미검증 항목은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목'. 운영 원칙(8차 지시): 8차 작업 뒤에는(지금부터) 실제 관찰 기록이나 재현된 결함이 들어올 때까지 표현 사전 확대와 추가 검수 차수를 시작하지 않는다.
+남은 미검증 항목은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목' — 그중 S5 '다시 심사 받기' 버튼이 화면 밖에 남는 관찰은 결함으로 단정하지 않은 미분류 관찰이라, 외장 키보드로 심사를 받아 볼 때 그 버튼이 보이는지 봐 두면 된다([`docs/PLAYTEST.md`](docs/PLAYTEST.md) §8.3 12). 운영 원칙(8차 지시): 8차 작업 뒤에는(지금부터) 실제 관찰 기록이나 재현된 결함이 들어올 때까지 표현 사전 확대와 추가 검수 차수를 시작하지 않는다.
 
 ## 구조
 

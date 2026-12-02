@@ -1,0 +1,13 @@
+작업자 patch8c(8차). 고친 하네스로 지금 트리 S3·S4 를 기본 Chromium(헤드리스 셸)으로 — 통과가 유지되는지.
+대상: report.json target.head 2a19d30 · target.dirty true(d7ctl·favcap·patch8c 의 미커밋 하네스·테스트·문서 변경 포함 — 제품 코드 apps·packages 는 HEAD 그대로).
+하네스 판(sha256 앞 16자리, 실행 내내 같음 — 14:06:40Z 이후 하네스 편집 없음, 끝난 뒤 다시 재어 같음): helpers.mjs dba784e8a230d9ea · run.mjs c953787d75f0a1e5 · summary.mjs 92c7294602748cc9 · s4-devices.mjs 6967b7f2180466b3(patch8c — [D7-NO-DRAG] 새 컨텍스트 대조·부드러운 스크롤 이력 맞춤, [FAV-1] 0건 증거 범위). flows.mjs·s3-resume.mjs 는 HEAD 그대로.
+빌드: 하네스가 지금 트리에서 결과 폴더에 빌드(--dist 없음, 791ms) — index-DO1LUmQM.js md5 5205cf4f… · index-D4Y0svhQ.css md5 3d1cf253… · index.html md5 a55739fc…(verify8b·review8c 기준 빌드와 같음).
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S3,S4 --ports 9231-9239 --out <스크래치>/w8c/patch8c/runs/final-ch-s3s4
+시각: 14:20:46Z~14:22:03Z(report.json 14:20:46.384Z~14:22:03.615Z) · 종료 코드 0 · chromium 158.0.8127.36 · Playwright 1.63.0 기본 헤드리스 셸.
+숫자: 시나리오 통과 0/2(S3·S4 모두 pass-skip — 통과로 세지 않음) · 실패 0 · 단계 61/61 · error 점검 122/122 · warn 실패 0(관찰 3) · 건너뜀 5(모두 비핵심 [FAV-1] — 시작 탐침 0건이라 판정 불가, 핵심 흐름 0).
+기록값: [D7-NO-DRAG] ✓ 2/2(verdict control). Pixel 7 past-move-furnace 2212 → 1370 → 2212, 같은 페이지 대조 1370/2212 · 새 컨텍스트 대조 1370/2212(시도 각 1/3회 유효, 새 페이지 focusin 기록에 past-* 0건, 부드러운 스크롤 이력 본 2회·새 1회) → 차 0/0. iPad past-node-entrance 872 → 795 → 851, 두 대조 모두 795/851 → 차 0/0.
+분류: 통과(실패 0). 시나리오 상태 pass-skip 은 [FAV-1] 비핵심 건너뜀 때문 — verify8b 이후 기본 실행과 같음.
+겹친 실행: patch8c 실행은 모두 차례로 돌렸다(run1.sh 를 하나씩, 앞 실행이 끝난 뒤 다음 실행 시작). 끝난 뒤(14:24Z) ps 로 run.mjs·브라우저·서버 0.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+
+옮김: 2026-12-02 14:24Z patch8c 가 스크래치 <스크래치>/w8c/patch8c/runs/final-ch-s3s4 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 8e193529b1b049aedde2a3f2fdd143cabbd4bf6edbe082b235167aa6c6778f69 · console.log 91104d68030049d17682d24a15c69ccc84ddb2a247cf2ab902747db3c11d0b9b.

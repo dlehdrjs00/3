@@ -1,0 +1,13 @@
+작업자 d7ctl(8차). 음성 대조: review8b 변이 dist-drag, WebKit. 제품 결과가 아니다. Playwright WebKit 은 iPad Safari 실기기 결과가 아니다.
+대상: report.json target.head 2a19d30(팀장 커밋 13:04:53Z — d7anchor·flaky8·runsdocs·docs8b 변경 포함) · target.dirty true. HEAD 대비 바뀐 하네스·테스트: e2e/scenarios/s4-devices.mjs(d7ctl — [D7-NO-DRAG] 대조 다시 맞추기 최대 3회, 끝내 무효면 통과로 닫지 않음; sha256 408290a2a785db49… 여섯 실행 모두 같음), test/regression/wave8.e2e-harness.test.ts(d7ctl, 실행에는 쓰이지 않음), e2e/lib/helpers.mjs·e2e/run.mjs·e2e/lib/summary.mjs·새 test/regression/wave8.e2e-fav.test.ts(favcap — [FAV-1] 시작 탐침; 같은 시각 다른 작업자가 고치던 중). apps/**·packages/**·package.json 변경 0.
+하네스 판(시작 시점 sha256 앞 16자리): helpers.mjs c2afff7b07a1ec96 · run.mjs c953787d75f0a1e5 · summary.mjs 92c7294602748cc9 · s4-devices.mjs 408290a2a785db49(세 favcap 파일의 마지막 변경 13:14:23Z 이 이 실행 시작보다 앞섬).
+변이 빌드 출처: review8b 가 만든 <스크래치>/w8b/review8b/dist-drag·dist-dragdoc 를 <스크래치>/w8c/d7ctl/ 로 복사해 썼다(다시 빌드하지 않음). 두 변이의 자산(index-DO1LUmQM.js md5 5205cf4f…·index-D4Y0svhQ.css md5 3d1cf253…)은 지금 트리 빌드와 md5 가 같고, index.html 은 기준 빌드 index.html(md5 a55739fc…)의 <head> 에 아래 스크립트만 더한 것(diff 로 확인). m-drag 스크립트: window resize 60ms 뒤 초점 요소의 data-testid 가 past-* 이고 화면 밖이면 남은 거리의 절반만큼 window.scrollBy(scrollIntoView 없음 — 조작은 화면 밖에 남는다). index.html md5 30cc24be200b587146435854fd8241dc.
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --only S4 --ports 9211-9219 --dist <스크래치>/w8c/d7ctl/dist-drag --out <스크래치>/w8c/d7ctl/runs/wk-s4-drag
+시각: 13:17:52Z~13:19:26Z(report.json 13:17:52.996Z~13:19:26.017Z) · 종료 코드 1 · webkit 26.6 · Playwright 1.63.0 WebKit(헤드리스).
+숫자: 시나리오 통과 0/1 · 실패 S4 · 단계 52/52 · error 점검 107/109 · warn 실패 0(관찰 3) · 건너뜀 4(모두 [FAV-1], 핵심 흐름 0).
+기록값: [D7-NO-DRAG] ✕ 2/2: Pixel 7 past-move-furnace 2201 → 1057 → 884, 대조 1363/884(시도 1/3회 유효, 차 -306/+0 — 가로 단계에서 끌림) → fail · iPad past-node-entrance 871 → 762 → 652, 대조 871/671(시도 1/3회, 차 -109/-19) → fail.
+분류: 기대대로 ✕(대조 유효 + 차). 제품 결과가 아니다.
+겹친 실행: 시작(13:17:52Z)·끝(13:19:26Z) 때 ps 로 다른 run.mjs 0. 시작 때 부하 평균(1분) 2.08.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 13:21Z d7ctl 가 스크래치 <스크래치>/w8c/d7ctl/runs/wk-s4-drag 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 7f24922fa0cd09572e6212226908810bc7b772816ce0a00314da76c5dc399e94 · console.log 21cb73c947b4d09a279dac3ccbffddfeb5def7b27ff927ef06efc542e29f58cb.
+정정(patch8c 덧붙임, 2026-12-02 14:10Z): 위 '변이 빌드 출처' 줄의 '<head> 에 … 더한 것'은 틀렸다 — 변이 스크립트는 <body> 첫머리(<div id="app"> 앞)에 들어 있다(diff 기준 빌드 index.html 대 변이 index.html: dist-drag '14a15,26', dist-dragdoc '14a15,33' — 14행이 <body>, 13행이 </head>). 인라인 스크립트가 앱 모듈보다 먼저 붙는 것은 같아 동작 차이는 없다(review8c R8C-D7CTL-NOTE-HEAD-WORDING).

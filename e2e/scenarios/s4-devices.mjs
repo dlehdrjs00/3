@@ -30,7 +30,14 @@
  *   앱 수정(apps/client/src/screens/past/useMedia.ts MediaHub: 어느 쿼리가 바뀌든 모두 다시 읽어 한 렌더로) 뒤 두 엔진 모두 초점·대조가 같다.
  *   그래서 판정은 대칭이다: 초점 회전마다 같은 출발점(같은 scrollY·문서 높이·뷰포트)에서 초점 없이 같은 회전을 한 번 더 해(대조 회전)
  *   **모든 단계**의 scrollY 가 대조와 ±1px 안일 때만 통과(noDragVerdict). scrollIntoView 0·같은 조작 초점 조건은 그대로 필수.
- *   대조가 출발점을 못 맞추거나 초점이 남거나 scrollIntoView 가 불리면(무효) 예전 엄격 조건(두 단계 모두 화면 밖)으로만 닫는다.
+ *   8차 d7ctl(R8B-D7-INVALID-CONTROL-STRICT-PASS): 대조가 출발점을 못 맞추거나 초점이 남거나 scrollIntoView 가 불리면(무효) 같은 출발
+ *   scrollY 로 다시 맞춰 대조를 다시 한다(최대 NO_DRAG_CONTROL_ATTEMPTS 회, 시도마다 대기 시간은 같다). 그래도 무효면 '통과'로 닫지 않는다 —
+ *   엄격 조건(두 단계 모두 화면 밖)이 깨졌으면 실패, 엄격 조건만 맞으면 '판정 불가'로 핵심 흐름 건너뜀(종료 코드 4). 엄격 조건은 화면 밖에
+ *   머무는 끌림을 놓친다(review8b 변이 dist-dragdoc: 끌림 + resize 마다 문서 끝 1px — 대조가 늘 무효라 예전엔 두 프로필 모두 헛통과).
+ *   8차 patch8c(R8C-D7-STALE-MEMORY-CONTROL-HOLLOW-PASS): 같은 페이지 대조는 blur 만 한다 — 끌림 원인이 blur 뒤에도 남으면(마지막 초점
+ *   조작의 열쇠를 기억했다가 resize 때 그쪽으로 scrollBy) 대조도 똑같이 끌려 '대조와 같음'이 헛통과였다(review8c 변이 dist-stale).
+ *   그래서 같은 화면을 새 컨텍스트에서 새로 열어(과거 조작에 초점 이력 없음 — focusin 기록으로 확인) 같은 출발점에서 대조를 한 번 더 하고
+ *   (noDragFreshControl), 두 대조 모두 유효하고 모든 단계에서 둘 다와 같을 때만 통과다. 하나라도 무효면 위 d7ctl 규칙(실패 또는 판정 불가).
  *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
  *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
  *   뷰포트만 바꾼 390×844 ↔ 844×390).
@@ -125,21 +132,77 @@ export const NO_DRAG_SETTLE_MS = 1300;
  */
 export const NO_DRAG_MARGIN_PX = 120;
 
-/** [D7-NO-DRAG] 컨텍스트마다 Element.prototype.scrollIntoView 호출을 센다(원래 함수는 그대로 부른다) */
+/**
+ * [D7-NO-DRAG] 컨텍스트마다 Element.prototype.scrollIntoView 호출을 센다(원래 함수는 그대로 부른다).
+ * 8차 patch8c: 부드러운(behavior 'smooth') 호출은 비우지 않는 누계 window.__e2eSmoothSiv 에도 센다 — Playwright WebKit 26.6 은 부드러운
+ * 스크롤을 한 번이라도 한 문서에서는 그 뒤 창 크기 변화 때 스크롤 앵커링 보정을 하지 않는다(탐침: iPad 871 → 가로 871, 한 번도 안 한
+ * 새 문서는 871 → 794 — 지도 높이 490→413 만큼). 새 컨텍스트 대조는 이 이력을 본 페이지와 같게 맞춘다(noDragFreshControl).
+ */
 function countScrollIntoView() {
   const proto = Element.prototype;
   if (proto.__e2eSivWrapped) return;
   const orig = proto.scrollIntoView;
   window.__e2eSiv = [];
+  window.__e2eSmoothSiv = 0;
   proto.scrollIntoView = function (...args) {
     try {
-      window.__e2eSiv.push({ at: Math.round(performance.now()), testid: this.getAttribute?.('data-testid') ?? null, id: this.id || null, tag: this.tagName?.toLowerCase?.() ?? null });
+      const smooth = !!args[0] && typeof args[0] === 'object' && args[0].behavior === 'smooth';
+      if (smooth) window.__e2eSmoothSiv++;
+      window.__e2eSiv.push({ at: Math.round(performance.now()), testid: this.getAttribute?.('data-testid') ?? null, id: this.id || null, tag: this.tagName?.toLowerCase?.() ?? null, smooth });
     } catch {
       /* 기록 실패는 무시 */
     }
     return orig.apply(this, args);
   };
   proto.__e2eSivWrapped = true;
+}
+
+/**
+ * [D7-NO-DRAG] 새 컨텍스트 대조용(8차 patch8c): 컨텍스트의 모든 focusin 을 적는다(최대 60건). 대조 페이지가 정말 초점 이력이 없는지
+ * (과거 조작 past-* 에 초점이 간 적이 없는지) 확인하는 데 쓴다.
+ */
+function recordFocusIn() {
+  if (window.__e2eFocusLog) return;
+  window.__e2eFocusLog = [];
+  document.addEventListener(
+    'focusin',
+    (e) => {
+      try {
+        const t = e.target;
+        if (window.__e2eFocusLog.length < 60)
+          window.__e2eFocusLog.push({ at: Math.round(performance.now()), testid: t?.getAttribute?.('data-testid') ?? null, payload: t?.getAttribute?.('data-payload') ?? null, id: t?.id || null, tag: t?.tagName?.toLowerCase?.() ?? null });
+      } catch {
+        /* 기록 실패는 무시 */
+      }
+    },
+    true,
+  );
+}
+
+/**
+ * [D7-NO-DRAG] 새 컨텍스트 대조 준비(8차 patch8c): 초점 없이 부드러운 스크롤을 한 번 한다 — 문서를 조금 내린 뒤 body 를 맨 위로
+ * scrollIntoView({ behavior: 'smooth' }). 맨 위(scrollY 0)에서 멈출 때까지(50ms 간격, 상한 3000ms) 기다린다 — 시간 초과는 기록만 하고
+ * 판정은 noDragFreshControl 의 이력 비교·출발점 확인이 한다. 반환: { from, to, ms, timedOut }.
+ */
+async function smoothScrollWarmup(page) {
+  const from = await page.evaluate(() => {
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo({ top: Math.min(300, max), behavior: 'instant' });
+    const y = Math.round(window.scrollY);
+    document.body.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return y;
+  });
+  const t0 = Date.now();
+  let to = null;
+  let still = 0;
+  for (;;) {
+    await page.waitForTimeout(50);
+    const y = await page.evaluate(() => Math.round(window.scrollY));
+    still = y === to ? still + 1 : 0;
+    to = y;
+    if (to === 0 && still >= 2) return { from, to, ms: Date.now() - t0, timedOut: false };
+    if (Date.now() - t0 >= 3000) return { from, to, ms: Date.now() - t0, timedOut: true };
+  }
 }
 
 /** [D7-NO-DRAG] 초점 요소·화면 위치·scrollIntoView 호출 수 */
@@ -167,68 +230,169 @@ async function noDragState(page) {
 }
 
 /**
+ * [D7-NO-DRAG] 대조 회전 시도 상한(8차 d7ctl, R8B-D7-INVALID-CONTROL-STRICT-PASS). 대조가 무효면 같은 출발 scrollY 로 다시 맞추고
+ * 대조를 다시 한다 — 이 횟수까지. 시도마다 기다리는 시간은 첫 시도와 똑같다(고정 대기를 늘려 차이를 가리지 않는다).
+ * 그래도 무효면 판정은 '대조 없음'이다(noDragVerdict: 엄격 조건이 깨졌으면 실패, 맞으면 판정 불가 — 핵심 흐름 건너뜀).
+ */
+export const NO_DRAG_CONTROL_ATTEMPTS = 3;
+
+/**
  * [D7-NO-DRAG] 대조 회전(8차 엔진 차이 처리, 8차 d7anchor 부터 늘 돈다): 초점 회전과 같은 출발점(같은 뷰포트·scrollY·문서 높이)에서
  * 초점을 뺀 채 같은 회전을 하고 단계마다 scrollY 를 잰다. 초점 회전의 scrollY 가 이것과 같으면 그 단계의 스크롤 위치는 초점과
- * 상관없다(끌려가지 않았다). valid 가 false(출발점을 못 맞춤·초점이 남음·scrollIntoView 호출)면 비교에 쓰지 않는다 —
- * 판정은 엄격한 조건(두 단계 모두 화면 밖)으로 돌아간다.
+ * 상관없다(끌려가지 않았다). valid 가 false(출발점을 못 맞춤·초점이 남음·scrollIntoView 호출)면 비교에 쓰지 않는다.
+ * 8차 d7ctl: 시도마다 (프로필 뷰포트 → 초점 풀기 → 초점 회전의 출발 scrollY 로 스크롤 → 출발점 확인). 출발점이 다르면 회전하지 않고
+ * 다음 시도에서 다시 맞춘다(마지막 시도만은 기록을 위해 회전한다 — 무효라 판정에는 쓰지 않음). 출발점이 맞았는데 회전 중 초점이 생기거나
+ * scrollIntoView 가 불리면 그 시도도 무효 — 다음 시도에서 대조를 처음부터 다시 한다. 시도 기록은 tries(시도마다 출발점·단계·무효 사유).
+ * 반환: { valid, start, mid, after, attempts, tries } — start·mid·after 는 마지막 시도의 값.
  */
-async function noDragControl(page, pre, baseViewport, rotated) {
-  await page.setViewportSize(baseViewport);
-  await settle(page);
-  await page.evaluate((top) => {
-    document.activeElement?.blur?.();
-    window.scrollTo({ top, behavior: 'instant' });
-  }, pre.state.scrollY);
-  await page.waitForTimeout(250);
-  const s0 = await noDragState(page);
-  await page.evaluate(() => {
-    window.__e2eSiv = [];
-  });
-  await page.setViewportSize(rotated);
-  await page.waitForTimeout(NO_DRAG_SETTLE_MS);
-  const mid = await noDragState(page);
-  await page.setViewportSize(baseViewport);
-  await page.waitForTimeout(NO_DRAG_SETTLE_MS);
-  const after = await noDragState(page);
+export async function noDragControl(page, pre, baseViewport, rotated) {
   const pick = (st) => ({ scrollY: st.scrollY, docH: st.docH, vh: st.vh, vw: st.vw, focus: st.tag, siv: st.siv.length, layout: st.layout });
-  const valid =
-    s0.tag === 'body' &&
-    mid.tag === 'body' &&
-    after.tag === 'body' &&
-    s0.scrollY === pre.state.scrollY &&
-    s0.docH === pre.state.docH &&
-    s0.vh === pre.state.vh &&
-    mid.siv.length === 0 &&
-    after.siv.length === 0;
-  return { valid, start: pick(s0), mid: pick(mid), after: pick(after) };
+  const want = pre.state;
+  const tries = [];
+  for (let n = 1; n <= NO_DRAG_CONTROL_ATTEMPTS; n++) {
+    await page.setViewportSize(baseViewport);
+    await settle(page);
+    await page.evaluate((top) => {
+      document.activeElement?.blur?.();
+      window.scrollTo({ top, behavior: 'instant' });
+    }, want.scrollY);
+    await page.waitForTimeout(250);
+    const s0 = await noDragState(page);
+    const why = [];
+    if (s0.tag !== 'body') why.push(`출발점 초점 남음(${s0.testid ?? s0.tag})`);
+    if (s0.scrollY !== want.scrollY) why.push(`출발 scrollY ${s0.scrollY}≠${want.scrollY}`);
+    if (s0.docH !== want.docH) why.push(`출발 문서 높이 ${s0.docH}≠${want.docH}`);
+    if (s0.vh !== want.vh || s0.vw !== want.vw) why.push(`출발 뷰포트 ${s0.vw}×${s0.vh}≠${want.vw}×${want.vh}`);
+    const t = { n, start: pick(s0), startOk: why.length === 0, rotated: false, mid: null, after: null, valid: false, why };
+    tries.push(t);
+    if (!t.startOk && n < NO_DRAG_CONTROL_ATTEMPTS) continue;
+    await page.evaluate(() => {
+      window.__e2eSiv = [];
+    });
+    await page.setViewportSize(rotated);
+    await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+    const mid = await noDragState(page);
+    await page.setViewportSize(baseViewport);
+    await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+    const after = await noDragState(page);
+    t.rotated = true;
+    t.mid = pick(mid);
+    t.after = pick(after);
+    if (mid.tag !== 'body') why.push(`가로에서 초점 생김(${mid.testid ?? mid.tag})`);
+    if (after.tag !== 'body') why.push(`세로 복귀에서 초점 생김(${after.testid ?? after.tag})`);
+    if (mid.siv.length !== 0) why.push(`가로 scrollIntoView ${mid.siv.length}회`);
+    if (after.siv.length !== 0) why.push(`세로 복귀 scrollIntoView ${after.siv.length}회`);
+    t.valid =
+      t.startOk &&
+      mid.tag === 'body' &&
+      after.tag === 'body' &&
+      mid.siv.length === 0 &&
+      after.siv.length === 0;
+    if (t.valid) break;
+  }
+  const last = tries.at(-1);
+  return { valid: last.valid, start: last.start, mid: last.mid, after: last.after, attempts: tries.length, tries };
+}
+
+/** [D7-NO-DRAG] 새 컨텍스트 대조 페이지에서 초점을 받으면 '초점 이력 있음'으로 보는 조작 — 과거 화면 조작의 testid 머리 */
+export const NO_DRAG_FRESH_FOCUS_RE = /^past-/;
+
+/**
+ * [D7-NO-DRAG] 새 컨텍스트 대조(8차 patch8c, R8C-D7-STALE-MEMORY-CONTROL-HOLLOW-PASS). 같은 페이지 대조(noDragControl)는 blur 만 하고
+ * 같은 페이지에서 돈다 — 끌림의 원인이 blur 뒤에도 남으면(마지막으로 초점을 받은 조작의 열쇠를 기억했다가 resize 때 그쪽으로 scrollBy)
+ * 대조도 똑같이 끌려 '대조와 같음'이 헛통과다(review8c 변이 dist-stale: WebKit Pixel 초점·대조 모두 1057/884, 기준 1363/884).
+ * 그래서 같은 화면을 새 브라우저 컨텍스트(저장소·메모리 공유 없음)에서 새로 열어 — 과거 조작에 초점을 한 번도 주지 않은 채 —
+ * 같은 출발점(scrollY·문서 높이·뷰포트)에서 같은 회전을 한 번 더 한다(noDragControl 그대로: 시도 상한·대기 시간 같음).
+ * open({ smoothWarmup }): 새 컨텍스트의 과거 화면을 연다 → { page, close }. page 에는 countScrollIntoView·recordFocusIn 이 붙어 있어야 한다.
+ *  smoothWarmup 이면 초점 없이 부드러운 스크롤을 한 번 한다 — 본 페이지(mainSmooth = 초점 회전 직전 window.__e2eSmoothSiv)에 부드러운
+ *  스크롤 이력이 있을 때만. Playwright WebKit 26.6 은 그 이력이 있는 문서에서 창 크기 변화 때 스크롤 앵커링 보정을 하지 않아(초점과 무관한
+ *  엔진 상태 — patch8c 탐침: iPad 새 문서 871 → 794, 부드러운 스크롤 한 번 뒤 871 → 871, Chromium 은 차이 없음) 이력이 다르면 같은 출발점이어도
+ *  가로 scrollY 가 갈린다. 초점 이력만 빼고 나머지 이력은 맞춘다.
+ * 유효 조건: noDragControl 이 유효 + 새 페이지의 focusin 기록에 과거 조작(NO_DRAG_FRESH_FOCUS_RE) 0건(기록을 못 읽으면 무효)
+ *  + 부드러운 스크롤 이력(있음·없음)이 본 페이지와 같음(어느 쪽이든 기록이 없으면 무효).
+ * 여는 중 예외는 던지지 않고 무효(error)로 적는다 — 판정은 noDragVerdict 가 통과로 닫지 않는다.
+ * 반환: noDragControl 결과 + { fresh: true, focusLog, focusHistory, smoothHistory: { main, fresh, warmup }, error }.
+ */
+export async function noDragFreshControl(open, pre, baseViewport, rotated, { mainSmooth = null } = {}) {
+  let fresh = null;
+  const smoothWarmup = Number.isInteger(mainSmooth) && mainSmooth > 0;
+  try {
+    fresh = await open({ smoothWarmup });
+    const c = await noDragControl(fresh.page, pre, baseViewport, rotated);
+    const focusLog = await fresh.page.evaluate(() => (Array.isArray(window.__e2eFocusLog) ? window.__e2eFocusLog.slice(0, 60) : null));
+    const freshSmooth = await fresh.page.evaluate(() => (Number.isInteger(window.__e2eSmoothSiv) ? window.__e2eSmoothSiv : null));
+    const touched = (focusLog ?? []).filter((f) => typeof f?.testid === 'string' && NO_DRAG_FRESH_FOCUS_RE.test(f.testid));
+    const why = [];
+    if (!Array.isArray(focusLog)) why.push('새 컨텍스트 초점 기록 없음(recordFocusIn 미적용)');
+    if (touched.length) why.push(`새 컨텍스트에서 과거 조작에 초점이 간 적 있음(${touched.map((f) => f.testid).slice(0, 3).join('·')})`);
+    // 부드러운 스크롤 이력(있음·없음)이 본 페이지와 같아야 한다 — 본 페이지 기록이 없으면(null) 맞출 수 없어 무효
+    if (!Number.isInteger(mainSmooth) || !Number.isInteger(freshSmooth)) why.push(`부드러운 스크롤 이력 기록 없음(본 페이지 ${mainSmooth ?? '-'}·새 컨텍스트 ${freshSmooth ?? '-'})`);
+    else if (mainSmooth > 0 !== freshSmooth > 0) why.push(`부드러운 스크롤 이력 다름(본 페이지 ${mainSmooth}회·새 컨텍스트 ${freshSmooth}회)`);
+    const last = c.tries.at(-1);
+    if (last && why.length) last.why = [...last.why, ...why];
+    return { ...c, valid: c.valid && why.length === 0, fresh: true, focusLog, focusHistory: touched.length, smoothHistory: { main: mainSmooth, fresh: freshSmooth, warmup: smoothWarmup, warmupResult: fresh.warmup ?? null }, error: null };
+  } catch (e) {
+    const error = String(e?.message ?? e).split('\n')[0].slice(0, 300);
+    return {
+      valid: false,
+      start: null,
+      mid: null,
+      after: null,
+      attempts: 0,
+      tries: [{ n: 0, startOk: false, rotated: false, mid: null, after: null, valid: false, why: [`새 컨텍스트 열기·대조 실패: ${error}`] }],
+      fresh: true,
+      focusLog: null,
+      focusHistory: null,
+      smoothHistory: { main: mainSmooth, fresh: null, warmup: smoothWarmup },
+      error,
+    };
+  } finally {
+    if (fresh?.close) await fresh.close().catch(() => {});
+  }
 }
 
 /** [D7-NO-DRAG] 대조와 같은 scrollY 로 볼 허용 차(px) — 반올림 차이만 */
 export const NO_DRAG_CONTROL_TOLERANCE_PX = 1;
 
 /**
- * [D7-NO-DRAG] 판정(8차 d7anchor — 대칭). 필수: scrollIntoView 0회(두 단계)·초점이 같은 조작(base).
+ * [D7-NO-DRAG] 판정(8차 d7anchor — 대칭, 8차 d7ctl — 무효 대조는 통과로 닫지 않음). 필수: scrollIntoView 0회(두 단계)·초점이 같은 조작(base).
  *  - 대조 회전이 유효하면(valid): **모든 단계**에서 초점 회전 scrollY 가 대조의 같은 단계와 ±NO_DRAG_CONTROL_TOLERANCE_PX 안이어야 한다.
  *    그 조작이 화면 밖이어도 대조와 다르면 실패다 — 초점 때문에 읽던 자리가 그 조작 쪽으로 옮겨졌는데 아직 화면에 닿지 않은 경우
  *    (R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT: Chromium 초점 2212→986→1290, 대조 2212→1370→2212, 버튼 top -330 '밖'이라 예전 판정이 놓쳤다).
- *    verdict 'control'.
- *  - 대조가 없거나 무효면: 예전 엄격 조건(두 단계 모두 화면 밖)으로만 닫는다. verdict 'strict'.
+ *    verdict 'control'(통과) 또는 'fail'.
+ *  - 대조가 없거나 무효면(noDragControl 이 NO_DRAG_CONTROL_ATTEMPTS 회 다시 맞춰도): 통과가 없다.
+ *    엄격 조건(두 단계 모두 화면 밖)이 깨졌으면 'fail', 엄격 조건만 맞으면 'undecidable'(판정 불가 — 호출하는 쪽이 핵심 흐름 건너뜀으로 센다).
+ *    8차 d7anchor 까지는 이 경우를 'strict' 통과로 닫았다 — 엄격 조건은 화면 밖에 머무는 끌림을 놓친다(R8B-D7-INVALID-CONTROL-STRICT-PASS:
+ *    review8b 변이 dist-dragdoc 에서 Chromium Pixel 차 약 -314/-907·iPad -71/-128 끌림이 대조 무효 때문에 두 프로필 모두 'strict' ✓).
+ *  - 8차 patch8c(R8C-D7-STALE-MEMORY-CONTROL-HOLLOW-PASS): 같은 페이지 대조(control)만으로는 blur 뒤에도 남는 끌림을 가를 수 없다 —
+ *    새 컨텍스트 대조(fresh, noDragFreshControl — 과거 조작에 초점 이력 없음)도 **둘 다** 유효하고 모든 단계에서 둘 다와 ±허용 차 안일 때만
+ *    'control'. 유효한 대조 어느 하나와 한 단계라도 다르면 'fail'. 다른 데가 없는데 둘 중 하나라도 무효(또는 없음)면 통과가 없다 —
+ *    엄격 조건이 깨졌으면 'fail', 맞으면 'undecidable'. (review8c dist-stale: WebKit Pixel 초점 1057/884 = 같은 페이지 대조 1057/884 → 예전 ✓,
+ *    새 컨텍스트 대조는 기준과 같은 1363/884 → 'fail'.)
  * 단계 값: 'same-as-control' · 'differs-from-control' · 'off'(대조 없이 화면 밖) · 'on-screen-no-control'(대조 없이 화면 안 — 가를 수 없음).
- * 반환: { ok, verdict: 'control' | 'strict' | 'fail', phases, base, diffs: { mid, after } | null, controlValid }
+ * phases·diffs·controlValid 는 같은 페이지 대조, freshPhases·freshDiffs·freshValid 는 새 컨텍스트 대조(무효면 null·false).
+ * 반환: { ok, verdict: 'control' | 'undecidable' | 'fail', phases, base, strict, diffs: { mid, after } | null, controlValid, freshPhases, freshDiffs, freshValid }
+ *  ok 는 verdict 'control' 일 때만 true. strict 는 엄격 조건(두 단계 모두 화면 밖)이 맞는지 — 기록용, 그 자체로 통과가 아니다.
  */
-export function noDragVerdict({ mid, after, same, control }) {
+export function noDragVerdict({ mid, after, same, control, fresh = null }) {
   const base = mid.siv.length === 0 && after.siv.length === 0 && same(mid) && same(after);
-  const controlValid = !!(control?.valid && control.mid && control.after);
-  const phase = (st, ctl) => {
-    if (controlValid) return Math.abs(st.scrollY - ctl.scrollY) <= NO_DRAG_CONTROL_TOLERANCE_PX ? 'same-as-control' : 'differs-from-control';
-    return st.off ? 'off' : 'on-screen-no-control';
-  };
+  const usable = (c) => !!(c?.valid && c.mid && c.after);
+  const controlValid = usable(control);
+  const freshValid = usable(fresh);
+  const cmp = (st, ctl) => (Math.abs(st.scrollY - ctl.scrollY) <= NO_DRAG_CONTROL_TOLERANCE_PX ? 'same-as-control' : 'differs-from-control');
+  const phase = (st, ctl) => (controlValid ? cmp(st, ctl) : st.off ? 'off' : 'on-screen-no-control');
   const phases = { mid: phase(mid, control?.mid), after: phase(after, control?.after) };
-  const vals = Object.values(phases);
-  const good = controlValid ? 'same-as-control' : 'off';
-  const ok = base && vals.every((v) => v === good);
+  const freshPhases = freshValid ? { mid: cmp(mid, fresh.mid), after: cmp(after, fresh.after) } : null;
+  const compared = [...(controlValid ? Object.values(phases) : []), ...(freshValid ? Object.values(freshPhases) : [])];
+  const strict = !!mid.off && !!after.off;
   const diffs = controlValid ? { mid: mid.scrollY - control.mid.scrollY, after: after.scrollY - control.after.scrollY } : null;
-  return { ok, verdict: !ok ? 'fail' : controlValid ? 'control' : 'strict', phases, base, diffs, controlValid };
+  const freshDiffs = freshValid ? { mid: mid.scrollY - fresh.mid.scrollY, after: after.scrollY - fresh.after.scrollY } : null;
+  let verdict;
+  if (!base) verdict = 'fail';
+  else if (compared.some((v) => v === 'differs-from-control')) verdict = 'fail';
+  else if (controlValid && freshValid) verdict = 'control';
+  else verdict = strict ? 'undecidable' : 'fail';
+  return { ok: verdict === 'control', verdict, phases, base, strict, diffs, controlValid, freshPhases, freshDiffs, freshValid };
 }
 
 /**
@@ -236,7 +400,7 @@ export function noDragVerdict({ mid, after, same, control }) {
  * 전제 만들기: 보이는 이동 버튼마다 (아래 끝까지 스크롤 → 버튼이 위로 사라짐) 다음 (맨 위로 → 버튼이 아래에 남음) 순서로 시도.
  * 아무것도 전제를 못 만들면 건너뜀(skip)으로 사유를 적는다 — 헛통과 금지.
  */
-async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
+async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages, openFresh) {
   const ps = `${baseViewport.width}×${baseViewport.height}`;
   const ls = `${rotated.width}×${rotated.height}`;
   const out = { attempts: [] };
@@ -321,6 +485,8 @@ async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
       }
       const tag = `${pre.testid}${pre.payload !== null ? ` ${pre.payload}` : ''}`;
       out.pre = { testid: pre.testid, payload: pre.payload, dir: pre.dir, top: pre.state.top, bottom: pre.state.bottom, scrollY: pre.state.scrollY, vh: pre.state.vh, layout: pre.state.layout };
+      // 8차 patch8c: 초점 회전 직전 본 페이지의 부드러운 스크롤 누계 — 새 컨텍스트 대조가 같은 이력(있음·없음)으로 맞춘다
+      out.mainSmooth = await page.evaluate(() => (Number.isInteger(window.__e2eSmoothSiv) ? window.__e2eSmoothSiv : null));
       await page.evaluate(() => {
         window.__e2eSiv = [];
       });
@@ -337,24 +503,56 @@ async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
       out.after = after;
       const same = (st) => st.testid === pre.testid && st.payload === pre.payload;
       // 8차 d7anchor: 초점 없는 대조 회전을 늘 돌리고(대칭), 모든 단계에서 초점 회전 scrollY 와 대조의 차이를 판정에 쓴다
+      // 8차 d7ctl: 대조가 무효면 NO_DRAG_CONTROL_ATTEMPTS 회까지 다시 맞춘다. 끝내 무효면 통과로 닫지 않는다(실패 또는 판정 불가)
       out.control = await noDragControl(page, pre, baseViewport, rotated);
-      const v = noDragVerdict({ mid, after, same, control: out.control });
+      // 8차 patch8c(R8C-D7-STALE-MEMORY-CONTROL-HOLLOW-PASS): 같은 화면을 새 컨텍스트에서 새로 열어(과거 조작 초점 이력 없음) 같은 출발점에서 한 번 더 —
+      // blur 뒤에도 남는 끌림은 같은 페이지 대조도 똑같이 끌려 가를 수 없다. 두 대조 모두와 같아야 통과
+      out.fresh = await noDragFreshControl(openFresh, pre, baseViewport, rotated, { mainSmooth: out.mainSmooth });
+      const v = noDragVerdict({ mid, after, same, control: out.control, fresh: out.fresh });
       out.verdict = v;
-      const ctlNote = (st, ctl) =>
-        out.control.valid ? `·대조 scrollY ${ctl.scrollY}(차 ${st.scrollY - ctl.scrollY >= 0 ? '+' : ''}${st.scrollY - ctl.scrollY})` : `·대조 무효(scrollY ${ctl.scrollY})`;
-      const where = (st, ctl) => `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}${ctlNote(st, ctl)}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
+      const tries = `대조 시도 ${out.control.attempts}/${NO_DRAG_CONTROL_ATTEMPTS}회·새 컨텍스트 대조 시도 ${out.fresh.attempts}/${NO_DRAG_CONTROL_ATTEMPTS}회`;
+      const lastWhy = out.control.tries.at(-1)?.why ?? [];
+      const freshWhy = out.fresh.tries.at(-1)?.why ?? [];
+      const diffNote = (label, st, ctl, valid) =>
+        valid ? `·${label} scrollY ${ctl.scrollY}(차 ${st.scrollY - ctl.scrollY >= 0 ? '+' : ''}${st.scrollY - ctl.scrollY})` : `·${label} 무효(scrollY ${ctl?.scrollY ?? '-'}, 판정에 안 씀)`;
+      const where = (st, ctl, fr) =>
+        `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}${diffNote('대조', st, ctl, v.controlValid)}${diffNote('새 컨텍스트 대조', st, fr, v.freshValid)}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
+      const invalidParts = [
+        ...(v.controlValid ? [] : [`같은 페이지 대조 무효(마지막 사유: ${lastWhy.join('·') || '-'})`]),
+        ...(v.freshValid ? [] : [`새 컨텍스트 대조 무효(마지막 사유: ${freshWhy.join('·') || '-'})`]),
+      ];
+      const invalidNote = `${invalidParts.join(' · ')}(${tries})`;
+      const differs = [
+        ...(v.controlValid && Object.values(v.phases).includes('differs-from-control') ? ['같은 페이지 대조'] : []),
+        ...(v.freshValid && Object.values(v.freshPhases).includes('differs-from-control') ? ['새 컨텍스트 대조'] : []),
+      ];
       const how =
         v.verdict === 'control'
-          ? ` — 두 단계 모두 초점 없는 대조와 같은 scrollY(±${NO_DRAG_CONTROL_TOLERANCE_PX}px, 초점이 문서를 움직이지 않음)`
-          : v.verdict === 'strict'
-            ? ' — 대조 무효: 엄격 조건(두 단계 모두 화면 밖)으로 판정'
-            : '';
+          ? ` — 두 단계 모두 초점 없는 대조·새 컨텍스트 대조(초점 이력 없음)와 같은 scrollY(±${NO_DRAG_CONTROL_TOLERANCE_PX}px, 초점이 문서를 움직이지 않음; ${tries})`
+          : !v.base
+            ? ` — 필수 조건 깨짐(scrollIntoView 호출 또는 초점이 다른 조작; ${invalidParts.length ? invalidNote : tries})`
+            : differs.length
+              ? ` — 초점 회전 scrollY 가 ${differs.join('·')}와 다름(${tries})`
+              : ` — ${invalidNote} + 엄격 조건(두 단계 모두 화면 밖) 깨짐`;
+      const desc = `${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid, out.control.mid, out.fresh.mid)} → ${ps}: ${where(after, out.control.after, out.fresh.after)}`;
+      if (v.verdict === 'undecidable') {
+        // 8차 d7ctl(R8B-D7-INVALID-CONTROL-STRICT-PASS): 대조 없이 '두 단계 모두 화면 밖'만으로는 화면 밖에 머무는 끌림을 가를 수 없다 —
+        // 통과로 세지 않고 핵심 흐름 건너뜀(종료 코드 4)으로 드러낸다. 시도 기록은 out.control.tries·out.fresh.tries.
+        // 8차 patch8c: 두 대조(같은 페이지·새 컨텍스트) 중 하나라도 무효면 여기로 온다(다른 대조와 다르면 앞에서 실패).
+        sc.skip(
+          `${name}: ${desc}`,
+          `판정 불가 — ${invalidNote}. 엄격 조건(두 단계 모두 화면 밖)만 맞음 — 화면 밖에 머무는 끌림을 가를 수 없어 통과로 세지 않는다`,
+          out,
+          { core: true },
+        );
+        return `${tag}: 판정 불가(핵심 흐름 건너뜀 — 통과로 세지 않음) · 초점 ${mid.scrollY}/${after.scrollY} · 대조 ${out.control.mid?.scrollY ?? '-'}/${out.control.after?.scrollY ?? '-'}(유효 ${v.controlValid}) · 새 컨텍스트 대조 ${out.fresh.mid?.scrollY ?? '-'}/${out.fresh.after?.scrollY ?? '-'}(유효 ${v.freshValid}) · ${tries}`;
+      }
       sc.check(
-        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid, out.control.mid)} → ${ps}: ${where(after, out.control.after)}${how}`,
+        `${name}: ${desc}${how}`,
         v.ok,
         out,
       );
-      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회 — 판정 ${v.verdict} (초점 ${mid.scrollY}/${after.scrollY} · 대조 ${out.control.mid.scrollY}/${out.control.after.scrollY}, 유효 ${out.control.valid})`;
+      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회 — 판정 ${v.verdict} (초점 ${mid.scrollY}/${after.scrollY} · 대조 ${out.control.mid?.scrollY ?? '-'}/${out.control.after?.scrollY ?? '-'}(유효 ${v.controlValid}) · 새 컨텍스트 대조 ${out.fresh.mid?.scrollY ?? '-'}/${out.fresh.after?.scrollY ?? '-'}(유효 ${v.freshValid}), ${tries})`;
     }, { pages });
   } finally {
     await page.setViewportSize(baseViewport);
@@ -527,6 +725,8 @@ export async function run(env) {
     await ctx.addInitScript(countScrollIntoView);
     const page = await ctx.newPage();
     const mon = monitor(page, prof.qa);
+    /** [D7-NO-DRAG] 새 컨텍스트 대조 페이지의 감시 결과(8차 patch8c) — 콘솔·페이지 오류 점검에 함께 넣는다 */
+    const freshMons = [];
     const pages = [[prof.qa, page]];
 
     const audit = async (screen) => {
@@ -698,7 +898,28 @@ export async function run(env) {
         await jumpRotate(sc, page, rec, prof, 'past', baseViewport, pages);
         await scrollTop(page);
         // [D7-NO-DRAG] 회전 전 화면 밖이던 초점 요소로 끌려가지 않음(배치 바뀜: Pixel 7, 배치 그대로: iPad)
-        await noDragRotate(sc, page, rec, prof, baseViewport, portraitRotate, pages);
+        // 8차 patch8c: 새 컨텍스트 대조 — 같은 프로필 옵션의 새 컨텍스트에서 로비 → 1인 연습(tap)으로 같은 과거 탐색 화면을 연다.
+        // 과거 조작에는 초점을 주지 않는다(recordFocusIn 으로 확인). 감시 결과는 이 프로필의 콘솔·페이지 오류 점검에 함께 넣는다.
+        const openFresh = async ({ smoothWarmup = false } = {}) => {
+          const fctx = await env.browser.newContext({ ...opts, locale: 'ko-KR' });
+          try {
+            await fctx.addInitScript(countScrollIntoView);
+            await fctx.addInitScript(recordFocusIn);
+            const fp = await fctx.newPage();
+            freshMons.push(monitor(fp, `${prof.qa}-fresh`));
+            await fp.goto(env.baseUrl, { waitUntil: 'networkidle' });
+            await startPractice(fp, 'tap');
+            await settle(fp);
+            await nextFrames(fp);
+            // 본 페이지에 부드러운 스크롤 이력이 있으면 여기서도 초점 없이 한 번(문서 몸통을 맨 위로 — 과거 조작은 건드리지 않음)
+            const warmup = smoothWarmup ? await smoothScrollWarmup(fp) : null;
+            return { page: fp, close: () => fctx.close(), warmup };
+          } catch (e) {
+            await fctx.close().catch(() => {});
+            throw e;
+          }
+        };
+        await noDragRotate(sc, page, rec, prof, baseViewport, portraitRotate, pages, openFresh);
       }
 
       let traceCmds = 0;
@@ -813,7 +1034,7 @@ export async function run(env) {
       err = err ?? e;
       rec.failed = String(e?.message ?? e).slice(0, 300);
     } finally {
-      const ce = consoleErrorsCheck(sc, [mon], `${prof.qa} (d) 콘솔·페이지 오류 0`);
+      const ce = consoleErrorsCheck(sc, [mon, ...freshMons], `${prof.qa} (d) 콘솔·페이지 오류 0`);
       rec.errors = [...ce.errs, ...ce.bad];
       rec.faviconRequests = ce.fav.length;
       await ctx.close().catch(() => {});

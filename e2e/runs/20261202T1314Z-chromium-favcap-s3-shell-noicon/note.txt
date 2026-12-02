@@ -1,0 +1,11 @@
+작업자 favcap(8차). (d) Playwright 기본 실행 파일(헤드리스 셸) + 아이콘 뺀 빌드 — 건너뜀인지.
+대상: report.json target.head 2a19d30 · target.dirty true(changedFiles 6 — e2e/lib/helpers.mjs·e2e/lib/summary.mjs·e2e/run.mjs·test/regression/wave8.e2e-fav.test.ts 는 favcap 변경([FAV-1] 시작 탐침), e2e/scenarios/s4-devices.mjs·test/regression/wave8.e2e-harness.test.ts 는 같은 시각 d7ctl 의 작업 중 변경 — S3 경로와 무관).
+번들(--dist): <스크래치>/w8c/favcap/dist-base 는 같은 트리를 vite build 한 기준 빌드(index.html md5 a55739fcb6635d3135959ffc7dade5c8). dist-noicon 은 그 사본에서 index.html 의 <link rel="icon"> 한 줄만 뺀 변이(index.html md5 af75bc55d6d3e17074f88b2a56afa692, JS md5 5205cf4f3006121405612e318889224f 같음) — 제품 결과가 아니다.
+명령(<스크래치>=/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad): NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S3 --ports 9201-9209 --dist <스크래치>/w8c/favcap/dist-noicon --out <스크래치>/w8c/favcap/runs2/d-shell-noicon
+시각: 13:14:53Z~13:15:03Z · 종료 코드 0.
+숫자: chromium 158.0.8127.36 · 시작 탐침: 서버 0건·감시 0건·5000ms 시간 초과(5108ms) → decidable false(pathGuess 도 false). 시나리오 통과 0 · 건너뜀 있는 통과 S3 · 단계 9/9 · error 점검 13/13 · 건너뜀 1([FAV-1], 핵심 흐름 0). env.browserExecutable 은 Playwright 가 알려 주는 chrome 경로(예전과 같음 — 헤드리스는 같은 판의 헤드리스 셸을 띄움).
+분류: 기대대로 건너뜀. 제품 결과가 아니다(변이 빌드).
+겹친 실행: 끝 무렵 d7ctl 의 WebKit S4 실행(포트 9211-9219, 13:15:02Z 시작 — ps)과 약 1초 겹쳤다. 이 실행은 포트 9201-9209.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다.
+같은 조건 1회차(13:12:59Z~13:13:59Z, 문구 수정 전 run.mjs — pathMismatch 문장 한 줄만 다름)도 판정이 같았다(스크래치 <스크래치>/w8c/favcap/runs 에만 있음, 옮기지 않음).
+옮김: 2026-12-02 13:16Z favcap 이 스크래치 <스크래치>/w8c/favcap/runs2 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 85eeb7b4cf6cc295c682f92f9fc9540ead99c7e546878c15fda95ec55d59e758 · console.log 0e7d49e8c7c6377060f9cab29ccea2f35b0b3c95633f97701c126bf08279e175.

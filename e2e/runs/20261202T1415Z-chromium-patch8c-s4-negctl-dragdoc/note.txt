@@ -1,0 +1,13 @@
+작업자 patch8c(8차). 음성 대조(고친 뒤 하네스): review8b 변이 dist-dragdoc(끌림 + resize 마다 문서 끝 1px) — 대조가 출발점을 못 맞추는 빌드에서 새 컨텍스트 대조를 더해도 통과로 닫지 않는지(판정 불가 = 핵심 흐름 건너뜀). 제품 결과가 아니다.
+대상: report.json target.head 2a19d30 · target.dirty true(d7ctl·favcap·patch8c 의 미커밋 하네스·테스트·문서 변경 포함).
+하네스 판(sha256 앞 16자리, 실행 내내 같음 — 14:06:40Z 이후 하네스 편집 없음, 끝난 뒤 다시 재어 같음): helpers.mjs dba784e8a230d9ea · run.mjs c953787d75f0a1e5 · summary.mjs 92c7294602748cc9 · s4-devices.mjs 6967b7f2180466b3(patch8c — [D7-NO-DRAG] 새 컨텍스트 대조·부드러운 스크롤 이력 맞춤, [FAV-1] 0건 증거 범위). flows.mjs·s3-resume.mjs 는 HEAD 그대로.
+변이 빌드 dist-dragdoc: review8b 가 만든 <스크래치>/w8b/review8b/dist-dragdoc 를 d7ctl 이 <스크래치>/w8c/d7ctl/ 로 복사한 것을 다시 <스크래치>/w8c/patch8c/ 로 복사해 썼다(다시 빌드하지 않음). 자산 md5 는 patch8c dist-base 와 같고(5205cf4f…·3d1cf253…), index.html(md5 69e6ffb5d7cd6bae8ebd12d4e72894dc)은 기준 index.html 의 <body> 첫머리(<div id="app"> 앞)에 m-drag 스크립트와 resize 마다 문서 끝에 높이 1px div 를 붙이는 스크립트를 더한 것(diff 14a15,33). m-drag: window resize 60ms 뒤 지금 초점 요소의 data-testid 가 past-* 이고 화면 밖이면 남은 거리의 절반만큼 window.scrollBy.
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S4 --ports 9231-9239 --out <스크래치>/w8c/patch8c/runs/fix2-ch-s4-dragdoc --dist <스크래치>/w8c/patch8c/dist-dragdoc
+시각: 14:15:42Z~14:17:00Z(report.json 14:15:42.373Z~14:17:00.900Z) · 종료 코드 1 · chromium 158.0.8127.36 · Playwright 1.63.0 기본 헤드리스 셸.
+숫자: 시나리오 통과 0/1 · 실패 S4 · 단계 52/52 · error 점검 106/107 · warn 실패 0(관찰 3) · 건너뜀 6(핵심 흐름 2 — [D7-NO-DRAG] 판정 불가 2, 비핵심 [FAV-1] 4).
+기록값: [D7-NO-DRAG] 판정 불가 2/2(verdict undecidable — 핵심 흐름 건너뜀, 통과로 세지 않음). Pixel 7 past-move-furnace 2220 → 1067 → 1317(두 단계 모두 화면 밖), 같은 페이지 대조 3/3회 무효(출발 문서 높이 3061≠3059), 새 컨텍스트 대조 3/3회 무효(출발 scrollY 2213≠2220·문서 높이 3052≠3059 — 새 페이지는 resize 가 적어 1px 줄이 덜 붙음; past-* 초점 0건, 부드러운 스크롤 본 2회·새 1회). iPad past-node-entrance 874 → 726 → 725, 같은 페이지 대조 무효(1956≠1954), 새 컨텍스트 대조 무효(873≠874·1953≠1954). 실패 1건 M-android-portrait [D7-ROTATE-REVEAL](가로 384/445 > 360 — 변이 부작용). 종료 코드는 그 실패로 1(실패가 없었으면 4).
+분류: 기대대로 통과 아님(대조 둘 다 무효 → 판정 불가). d7ctl 의 같은 변이 실행(20261202T1313Z-chromium-d7ctl-s4-negctl-dragdoc)과 같은 판정. 제품 결과가 아니다.
+겹친 실행: patch8c 실행은 모두 차례로 돌렸다(run1.sh 를 하나씩, 앞 실행이 끝난 뒤 다음 실행 시작). 14:13Z 쯤 ps 로 patch8c 밖 run.mjs 0.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+
+옮김: 2026-12-02 14:24Z patch8c 가 스크래치 <스크래치>/w8c/patch8c/runs/fix2-ch-s4-dragdoc 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json ec093a53cba3b3d326de9bd2e5c7d9111bd05882b7c2c8182ee3f8450d1eda7e · console.log a0aec773547621b30d94e048ca36469bd594dd794f565ce81248773de02b2f42.

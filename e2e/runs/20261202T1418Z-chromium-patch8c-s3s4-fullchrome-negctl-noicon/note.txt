@@ -1,0 +1,13 @@
+작업자 patch8c(8차). 음성 대조: 전체 Chrome + 아이콘 링크를 뺀 빌드로 S3·S4 — 404 는 방 서버 주소를 처음 연 페이지(S3)에서만 잡히고, 뒤 시나리오(S4)의 0건은 '증거 아님'으로 적히는지(R8C-FAV1-PER-SCENARIO-CACHE, review8c fc-noicon-s3s4 와 같은 조건). 제품 결과가 아니다.
+대상: report.json target.head 2a19d30 · target.dirty true(d7ctl·favcap·patch8c 의 미커밋 하네스·테스트·문서 변경 포함).
+하네스 판(sha256 앞 16자리, 실행 내내 같음 — 14:06:40Z 이후 하네스 편집 없음, 끝난 뒤 다시 재어 같음): helpers.mjs dba784e8a230d9ea · run.mjs c953787d75f0a1e5 · summary.mjs 92c7294602748cc9 · s4-devices.mjs 6967b7f2180466b3(patch8c — [D7-NO-DRAG] 새 컨텍스트 대조·부드러운 스크롤 이력 맞춤, [FAV-1] 0건 증거 범위). flows.mjs·s3-resume.mjs 는 HEAD 그대로.
+변이 빌드 dist-noicon: patch8c dist-base 에서 index.html 의 <link rel="icon" …data:image/svg+xml…> 한 줄만 뺐다(review8c dist-noicon/index.html 을 복사 — diff 로 그 한 줄만 다름 확인, index.html md5 af75bc55d6d3e17074f88b2a56afa692, 자산 md5 dist-base 와 같음).
+명령: E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S3,S4 --ports 9231-9239 --out <스크래치>/w8c/patch8c/runs/fc-s3s4-noicon --dist <스크래치>/w8c/patch8c/dist-noicon
+시각: 14:18:14Z~14:19:27Z(report.json 14:18:14.990Z~14:19:27.489Z) · 종료 코드 1 · chromium 158.0.8127.36 전체 Chrome 실행 파일 · Playwright 1.63.0. 시작 탐침: 서버 1건(122ms)·감시 404 1건 → 판정 가능.
+숫자: 시나리오 통과 0/2 · 실패 S3·S4 · 단계 61/61 · error 점검 122/127 · warn 실패 0(관찰 3) · 건너뜀 0.
+기록값: S3 [FAV-1] ✕ 404 1건(past console: Failed to load resource … 404 … [http://127.0.0.1:9231/favicon.ico]). S4 [FAV-1] /favicon.ico 404 0건 ✓ 4개 — 이름에 '이 시나리오만의 증거 아님: 같은 브라우저의 S3 past 가 이 주소를 먼저 열었다(파비콘 실패 캐시 — 실행 단위 판정은 그 첫 페이지의 [FAV-1])'(예전에는 같은 0건이 증거처럼 ✓ 만 남았다). S4 '로비 <head> 아이콘 링크 0개' ✕ 4. [D7-NO-DRAG] ✓ 2/2(대조 둘 다 차 0).
+분류: 기대대로 — 실행 단위로는 ✕(S3), S4 의 0건은 증거 아님으로 표시. 제품 결과가 아니다.
+겹친 실행: patch8c 실행은 모두 차례로 돌렸다(run1.sh 를 하나씩, 앞 실행이 끝난 뒤 다음 실행 시작). 14:13Z 쯤 ps 로 patch8c 밖 run.mjs 0.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+
+옮김: 2026-12-02 14:24Z patch8c 가 스크래치 <스크래치>/w8c/patch8c/runs/fc-s3s4-noicon 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 1333fad46e54f2af2a63f1ac7c768ff058c7f998cc27c1de9ee849c13ac7e3de · console.log 88fe11a4e5e7b99413b3b8fb0df287b55bb3630442726dcd13992de43689a54d.

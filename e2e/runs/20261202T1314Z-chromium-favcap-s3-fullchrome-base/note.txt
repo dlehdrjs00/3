@@ -1,0 +1,11 @@
+작업자 favcap(8차). (a) 전체 Chrome + 아이콘 있는 기준 빌드 — 시작 탐침이 판정 가능으로 보고 [FAV-1] 을 실제로 판정하는지.
+대상: report.json target.head 2a19d30 · target.dirty true(changedFiles 6 — e2e/lib/helpers.mjs·e2e/lib/summary.mjs·e2e/run.mjs·test/regression/wave8.e2e-fav.test.ts 는 favcap 변경([FAV-1] 시작 탐침), e2e/scenarios/s4-devices.mjs·test/regression/wave8.e2e-harness.test.ts 는 같은 시각 d7ctl 의 작업 중 변경 — S3 경로와 무관).
+번들(--dist): <스크래치>/w8c/favcap/dist-base 는 같은 트리를 vite build 한 기준 빌드(index.html md5 a55739fcb6635d3135959ffc7dade5c8). dist-noicon 은 그 사본에서 index.html 의 <link rel="icon"> 한 줄만 뺀 변이(index.html md5 af75bc55d6d3e17074f88b2a56afa692, JS md5 5205cf4f3006121405612e318889224f 같음) — 제품 결과가 아니다.
+명령(<스크래치>=/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad): NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome npm run e2e -- --only S3 --ports 9201-9209 --dist <스크래치>/w8c/favcap/dist-base --out <스크래치>/w8c/favcap/runs2/a-chfull-base
+시각: 13:14:32Z~13:14:37Z · 종료 코드 0.
+숫자: chromium 158.0.8127.36 · 시작 탐침(env.faviconCheck.probe): 서버 /favicon.ico 1건(첫 요청 132ms)·감시 404 1건(콘솔 1)·191ms·시간 초과 아님 → decidable true. 시나리오 통과 1/1 · 단계 9/9 · error 점검 14/14 · 건너뜀 0. [FAV-1] ✓(0건, level error).
+분류: 기대대로 ✓ — 판정 가능 실행에서 아이콘 있는 빌드는 404 0건.
+겹친 실행: d7ctl 의 Chromium S4 실행(포트 9211-9219, 13:13:40Z~13:14:47Z — 그 보고서 startedAt·finishedAt)과 겹쳤다. 이 실행은 포트 9201-9209.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다.
+같은 조건 1회차(13:12:59Z~13:13:59Z, 문구 수정 전 run.mjs — pathMismatch 문장 한 줄만 다름)도 판정이 같았다(스크래치 <스크래치>/w8c/favcap/runs 에만 있음, 옮기지 않음).
+옮김: 2026-12-02 13:16Z favcap 이 스크래치 <스크래치>/w8c/favcap/runs2 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 24d4de339322a2882740a32b1d7fa955d5f8bef8b72cbb203750646eff114417 · console.log 086d805e7bc91cfe5aab0cb0f5dc1319c09424b45725ce0d345240d8e3f8ef60.

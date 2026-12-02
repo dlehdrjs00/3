@@ -1,0 +1,13 @@
+작업자 patch8c(8차). 음성 대조(고친 뒤 하네스): review8c 변이 dist-doconly(끌림 없이 resize 마다 문서 끝 1px) — 대조 둘 다 출발점을 못 맞출 때 통과도 실패도 아닌 판정 불가(핵심 흐름 건너뜀 → 종료 코드 4)가 되는지. 제품 결과가 아니다.
+대상: report.json target.head 2a19d30 · target.dirty true(d7ctl·favcap·patch8c 의 미커밋 하네스·테스트·문서 변경 포함).
+하네스 판(sha256 앞 16자리, 실행 내내 같음 — 14:06:40Z 이후 하네스 편집 없음, 끝난 뒤 다시 재어 같음): helpers.mjs dba784e8a230d9ea · run.mjs c953787d75f0a1e5 · summary.mjs 92c7294602748cc9 · s4-devices.mjs 6967b7f2180466b3(patch8c — [D7-NO-DRAG] 새 컨텍스트 대조·부드러운 스크롤 이력 맞춤, [FAV-1] 0건 증거 범위). flows.mjs·s3-resume.mjs 는 HEAD 그대로.
+변이 빌드 dist-doconly: patch8c dist-base 의 index.html 10행 뒤(<head> 안, 앱 모듈 script 앞)에 review8c m-doconly.js 스크립트만 넣었다(review8c dist-doconly/index.html 과 diff 없음, index.html md5 f41347868a4cf779e14a22054ba533b7, 자산 md5 dist-base 와 같음). m-doconly: window resize 마다 body 끝에 높이 1px div(aria-hidden)를 붙인다 — 끌림 없음.
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S4 --ports 9231-9239 --out <스크래치>/w8c/patch8c/runs/fix2-ch-s4-doconly --dist <스크래치>/w8c/patch8c/dist-doconly
+시각: 14:19:27Z~14:20:45Z(report.json 14:19:27.691Z~14:20:45.703Z) · 종료 코드 4(핵심 흐름 건너뜀, 실패 0) · chromium 158.0.8127.36 · Playwright 1.63.0 기본 헤드리스 셸.
+숫자: 시나리오 통과 0/1(S4 pass-skip — 통과로 세지 않음) · 실패 0 · 단계 52/52 · error 점검 107/107 · warn 실패 0(관찰 3) · 건너뜀 6(핵심 흐름 2 — [D7-NO-DRAG] 판정 불가 2, 비핵심 [FAV-1] 4).
+기록값: [D7-NO-DRAG] 판정 불가 2/2(verdict undecidable). Pixel 7 past-move-furnace 2221 → 1379 → 2223(두 단계 모두 화면 밖), 같은 페이지 대조 3/3회 무효(출발 문서 높이 3062≠3060), 새 컨텍스트 대조 3/3회 무효(출발 scrollY 2213≠2221·문서 높이 3052≠3060; past-* 초점 0건, 부드러운 스크롤 본 2회·새 1회). iPad past-node-entrance 875 → 798 → 854, 같은 페이지 대조 무효(1957≠1955), 새 컨텍스트 대조 무효(873≠875·1953≠1955). review8c ch-s4-doconly(13:37:43Z~13:38:49Z, 종료 4 — 스크래치에만 있음)와 같은 판정.
+분류: 기대대로 — 통과가 아니라 판정 불가(핵심 흐름 건너뜀), 종료 코드 4. 제품 결과가 아니다.
+겹친 실행: patch8c 실행은 모두 차례로 돌렸다(run1.sh 를 하나씩, 앞 실행이 끝난 뒤 다음 실행 시작). 14:13Z 쯤 ps 로 patch8c 밖 run.mjs 0.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+
+옮김: 2026-12-02 14:24Z patch8c 가 스크래치 <스크래치>/w8c/patch8c/runs/fix2-ch-s4-doconly 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 6e49b990029f3801c3e00c848c93629325bb80d7c3009464fb213ced1af8ccd7 · console.log a63b688aa9c3396adabe4c7b989e77de148bbd7f8a3ffefde03f5cfb5c3b32f7.

@@ -30,7 +30,13 @@
  *          · 3 고른 엔진(chromium 밖, 예: webkit)의 실행 파일이 없거나 띄우지 못함 — 시나리오는 모두 '미실행'(통과로 세지 않음)
  *          · 4 실패는 없지만 핵심 흐름 점검([F1-…]~[F6-…]·[D7-…])이 건너뜀(전제 불성립 등) — 핵심 흐름 미검증
  *  건너뜀(skip)이 하나라도 있는 시나리오의 상태는 'pass-skip' 이고 '통과'로 세지 않는다. 요약 첫머리에 건너뛴 점검의 태그를 나열한다
- *  (핵심 흐름이 아닌 건너뜀만 있으면 종료 코드는 0 — 예: 전체 Chrome 이 아닌 실행(기본 헤드리스 셸·WebKit)의 [FAV-1]). 집계 규칙: e2e/lib/summary.mjs
+ *  (핵심 흐름이 아닌 건너뜀만 있으면 종료 코드는 0 — 예: 시작 탐침에서 /favicon.ico 를 요청하지 않은 브라우저(기본 헤드리스 셸·WebKit)의 [FAV-1]).
+ *  집계 규칙: e2e/lib/summary.mjs
+ *
+ * [FAV-1] 판정 가능 여부(8차 favcap): 브라우저를 띄운 뒤 빌드·시나리오 전에, 하네스가 127.0.0.1 임시 포트에 띄운 작은 서버에서 아이콘 링크 없는
+ *  페이지를 열어 서버가 /favicon.ico 요청을 받는지·감시가 그 404 를 잡는지 본다(e2e/lib/helpers.mjs probeFaviconCapability·faviconProbeMode).
+ *  둘 다 올 때만 '/favicon.ico 404 없음' 을 판정하고, 아니면 사유를 적고 비핵심 건너뜀. 실행 파일 이름으로 정하지 않는다.
+ *  결과: report env.faviconCheck(판정·사유·탐침 기록·경로 이름 추정)·env.browserMode.
  * 이 스크립트는 브라우저를 설치하지 않는다(설치 명령은 안내로 출력만 한다).
  * Playwright WebKit 결과는 iPad Safari 실기기 결과가 아니다(엔진 계열만 같고 판·플랫폼·iOS 전용 동작은 다름 — docs/E2E.md §5).
  */
@@ -41,7 +47,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { buildClient, guardChildren, pickPort, startServerProcess } from './lib/proc.mjs';
-import { faviconCheckMode, selectorLog } from './lib/helpers.mjs';
+import { browserModeLabel, faviconCheckMode, faviconProbeMode, probeFaviconCapability, selectorLog } from './lib/helpers.mjs';
 import { countChecks, exitCodeFor, statusLabel, sumCounts, summarize, summaryLine } from './lib/summary.mjs';
 
 const require = createRequire(import.meta.url);
@@ -296,8 +302,6 @@ async function main() {
     }
     report.env.chromium = browser.version();
     report.env.chromiumExecutable = exe ?? `${safeExecutablePath(playwright, engine)} (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)`;
-    // 어떤 판으로 돌렸는가 — 전체 Chrome 은 /favicon.ico 를 요청하고(FAV-1 점검이 뜻을 가짐), 헤드리스 셸은 요청하지 않는다
-    report.env.browserMode = exe ? `전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) ${exe}` : 'Playwright 기본 헤드리스 셸(chromium_headless_shell)';
   } else {
     // ── 그 밖의 엔진(webkit): 실행 파일이 없거나 띄우지 못하면 환경 준비 실패 — 시나리오 미실행, 종료 코드 3 ──
     const expected = exe ?? safeExecutablePath(playwright, engine);
@@ -319,14 +323,27 @@ async function main() {
       return;
     }
     report.env[engine] = browser.version();
-    report.env.browserMode = `Playwright ${engine}(헤드리스)${exe ? ` — E2E_WEBKIT_PATH ${exe}` : ''} · 실기기 Safari 아님`;
   }
   report.env.browserVersion = browser.version();
   report.env.browserExecutable = exe ?? safeExecutablePath(playwright, engine);
   report.env.ports = `${portRange[0]}-${portRange[1]}`;
-  // [FAV-1] 이 실행에서 '/favicon.ico 404 없음' 을 판정할 수 있는가(8차 d7anchor) — 없으면 시나리오마다 비핵심 건너뜀
-  const favicon = faviconCheckMode({ engine, executable: exe ?? null });
-  report.env.faviconCheck = favicon;
+  // [FAV-1] 이 실행에서 '/favicon.ico 404 없음' 을 판정할 수 있는가 — 실행 파일 이름이 아니라 시작 탐침으로 정한다
+  // (8차 favcap — R8B-FAV1-PATH-NAME-FORGEABLE). 판정 불가면 시나리오마다 비핵심 건너뜀. 탐침은 방 서버와 다른 출처(임시 포트)라
+  // 시나리오 페이지의 파비콘 요청에 영향을 주지 않는다.
+  const exeSource = exe ? (engine === 'chromium' ? (process.env.E2E_CHROMIUM_PATH?.trim() ? 'E2E_CHROMIUM_PATH' : 'PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH') : 'E2E_WEBKIT_PATH') : null;
+  const favProbe = await probeFaviconCapability(browser);
+  const favicon = faviconProbeMode(favProbe);
+  // 경로 이름으로 본 추정(예전 판정 방식) — 판정에 쓰지 않고 참고로만 남긴다. 탐침과 다르면 드러낸다(이름만 바꾼 래퍼 등).
+  const pathGuess = faviconCheckMode({ engine, executable: exe ?? null });
+  report.env.faviconCheck = {
+    ...favicon,
+    pathGuess: { decidable: pathGuess.decidable, why: pathGuess.why, usedForVerdict: false },
+    ...(pathGuess.decidable !== favicon.decidable
+      ? { pathMismatch: `실행 파일 이름으로 본 추정(판정 ${pathGuess.decidable ? '가능' : '불가'})과 시작 탐침 결과(판정 ${favicon.decidable ? '가능' : '불가'})가 다르다 — 탐침을 따른다` }
+      : {}),
+  };
+  report.env.browserMode = browserModeLabel({ engine, executable: exe ?? null, source: exeSource, mode: favicon });
+  console.log(`[e2e] [FAV-1] ${favicon.decidable ? '판정 가능' : '판정 불가(건너뜀)'} — ${favicon.why}`);
   console.log(`[e2e] 엔진 ${engine} ${browser.version()} · 결과 폴더 ${shown(outDir)} · 대상 ${report.target.short ?? '?'}${report.target.dirty ? '(작업 트리 변경 있음)' : ''}`);
 
   // 지난 실행의 스크린숏·다운로드는 지운다(빌드 산출물은 빌드가 비운다)
@@ -384,7 +401,7 @@ async function main() {
       engine,
       /** 화면 제목·기록에 쓰는 엔진 이름 */
       engineLabel: engine === 'chromium' ? 'Chromium' : engine === 'webkit' ? 'WebKit' : engine,
-      /** [FAV-1] 판정 가능 여부·사유(helpers.mjs faviconCheckMode) */
+      /** [FAV-1] 판정 가능 여부·사유·탐침 기록(helpers.mjs faviconProbeMode — 시작 탐침 결과) */
       favicon,
       quiet,
       shared: {},
