@@ -708,3 +708,104 @@ export function workerUsable(h: WorkerHealth): boolean {
 
 /** 'down' 에서 무대에 들어올 때 다시 확인(retry)하는 최대 횟수(한 페이지) — 멈춘 환경에서 Worker 를 끝없이 만들지 않게 */
 export const WORKER_RETRY_MAX = 2;
+
+// ───────────────────────────── 13단계 M3: 미리 진단 기다림 경합 ─────────────────────────────
+
+/**
+ * 미리 진단 기한(ms, 그 미리 진단을 보낸 때부터 — 미리 진단 Worker 시간과 같은 잣대): 패널이 계산 중인 같은 키의 미리 진단을 기다리는데(wait) 보낸 지 이만큼이
+ * 지나도 답이 없으면(미리 진단 Worker 만 멈춤·저사양 기기에서 느림) 같은 대기 항목을 패널 경로(패널 Worker — 쓸 수 없으면 동기)에도 보내 먼저 온 결과를 쓴다.
+ * 같은 키는 결정적이라 어느 쪽이 이겨도 같은 줄이다. 값(13단계 측정 — 헤드리스 Chromium 1280·Pixel 7, 부하 1.6~4.6): 정상 미리 진단 Worker 시간(보내고 받기까지)
+ * 863표본 p50 252·p99 405·최대 500ms 의 2배 — 정상 wait 은 경합 없이 미리 진단이 채우고(넘은 표본 0), 멈춘 미리 진단에서도 가장 나쁜 때(넣자마자 한 박 — 미리 진단을
+ * 막 보냄)에 이 값 + 패널 Worker 시간 ≈ 0.9~1.1초(< 1.5초) 안에 채운다(1500 이면 1.45~1.53초로 넘음, 500 이면 정상 최대와 같아 헛경합).
+ * 시간은 어느 결과를 쓸지만 정하고 줄 내용은 바꾸지 않는다(결정성 그대로).
+ */
+export const PREFETCH_RACE_MS = 1000;
+
+/** 패널을 열어 기다리기 시작할 때 경합(패널 경로에도 보냄)까지 남은 시간(ms): 그 미리 진단을 보낸 지 ageMs — 기한을 이미 넘겼으면 0(바로) */
+export function prefetchRaceDelay(ageMs: number, limitMs: number = PREFETCH_RACE_MS): number {
+  const age = Number.isFinite(ageMs) ? Math.max(0, ageMs) : 0;
+  const lim = Number.isFinite(limitMs) ? Math.max(0, limitMs) : PREFETCH_RACE_MS;
+  return Math.max(0, lim - age);
+}
+
+/**
+ * 미리 진단을 기다리는 패널의 상태(13단계 M3): 'wait' = 미리 진단만 기다림, 'race' = 미리 진단과 패널 경로(패널 Worker) 둘 다 기다림(먼저 온 것을 씀),
+ * 'panel' = 패널 Worker 만(미리 진단이 실패·키 어긋남·취소·멈춤 판정으로 빠짐), 'done' = 채움·동기 경로로 물러섬(뒤에 온 응답은 모두 버림).
+ */
+export type WaitRace = 'wait' | 'race' | 'panel' | 'done';
+
+/**
+ * 사건: due = 경합 기한(prefetchRaceDelay), prefetchOk / prefetchBad = 미리 진단 응답(키가 같고 줄 모양이 맞음 / 계산 실패·키 어긋남, 그 Worker 오류·멈춤 판정·취소도 bad),
+ * panelOk / panelBad = 패널 Worker 응답(줄 모양이 맞음 / 계산 실패·모양 다름·그 Worker 오류), deadline = 패널 기한(DIAG_WORKER_TIMEOUT_MS — 기다리는 쪽 모두 무응답).
+ */
+export type WaitRaceEvent = 'due' | 'prefetchOk' | 'prefetchBad' | 'panelOk' | 'panelBad' | 'deadline';
+
+/**
+ * 할 일: send = 패널 경로에 같은 대기 항목을 보냄(패널 Worker — canSend 가 거짓이면 이 함수가 대신 'sync' 를 냄), sync = 동기 경로로 채움(10단계 J7),
+ * applyPrefetch / applyPanel = 그 응답의 줄로 채움(다른 쪽은 버림 — 패널 요청은 취소, 미리 진단은 끝나면 미리 진단 캐시에만), drop = 이 응답은 버림(기다리지 않는 쪽·늦은 쪽),
+ * timeout = 기다리던 Worker 를 기한 넘김으로 처리(12단계 L7 (b) 복구 — 새 Worker·ping)하고 동기 경로로, none = 그대로 기다림.
+ */
+export type WaitRaceAction = 'none' | 'send' | 'sync' | 'applyPrefetch' | 'applyPanel' | 'drop' | 'timeout';
+
+/**
+ * 미리 진단 기다림 경합 상태 전이(13단계 M3 — 순수, play.ts 가 그대로 따름). canSend = 지금 패널 Worker 로 보낼 수 있나(diagWorker.route() === 'worker').
+ * 원칙: 먼저 온 맞는 결과를 쓰고 뒤에 온 것은 버린다(같은 키 — 같은 줄). 한쪽이 실패하면 다른 쪽을 기다리고, 기다릴 쪽이 없으면 패널 경로(보낼 수 없으면 동기).
+ * 경합 중 패널 Worker 가 실패하면 이미 기한을 넘긴 미리 진단을 더 기다리지 않고 동기 경로(11단계 K1 패널 실패와 같음).
+ */
+export function waitRaceNext(s: WaitRace, ev: WaitRaceEvent, canSend: boolean): { state: WaitRace; action: WaitRaceAction } {
+  const toPanel = (): { state: WaitRace; action: WaitRaceAction } => (canSend ? { state: 'race', action: 'send' } : { state: 'done', action: 'sync' });
+  switch (s) {
+    case 'wait':
+      switch (ev) {
+        case 'due':
+          return toPanel();
+        case 'prefetchOk':
+          return { state: 'done', action: 'applyPrefetch' };
+        case 'prefetchBad': {
+          // 기다릴 쪽이 없음 — 패널 경로로(12단계 L7 rerouteFill 과 같음)
+          const r = toPanel();
+          return r.action === 'send' ? { state: 'panel', action: 'send' } : r;
+        }
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        default:
+          return { state: s, action: 'drop' };
+      }
+    case 'race':
+      switch (ev) {
+        case 'prefetchOk':
+          return { state: 'done', action: 'applyPrefetch' };
+        case 'panelOk':
+          return { state: 'done', action: 'applyPanel' };
+        case 'prefetchBad':
+          return { state: 'panel', action: 'none' };
+        case 'panelBad':
+          return { state: 'done', action: 'sync' };
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        default:
+          return { state: s, action: 'none' };
+      }
+    case 'panel':
+      switch (ev) {
+        case 'panelOk':
+          return { state: 'done', action: 'applyPanel' };
+        case 'panelBad':
+          return { state: 'done', action: 'sync' };
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        case 'due':
+          return { state: s, action: 'none' };
+        default:
+          return { state: s, action: 'drop' };
+      }
+    case 'done':
+      return { state: 'done', action: ev === 'due' || ev === 'deadline' ? 'none' : 'drop' };
+  }
+  return { state: s, action: 'none' };
+}
+
+/** 상태에서 아직 답을 기다리는 쪽(기한 넘김 처리 대상 — 'timeout' 때 이 쪽 Worker 를 복구로) */
+export function waitRaceOwed(s: WaitRace): { prefetch: boolean; panel: boolean } {
+  return { prefetch: s === 'wait' || s === 'race', panel: s === 'race' || s === 'panel' };
+}

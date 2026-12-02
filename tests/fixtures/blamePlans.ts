@@ -3003,3 +3003,118 @@ export const WHY_L5_X89 = [
   '28박 설치를 빼면 날개 창에 침입 장치가 없어 42박까지 날개 큐 통과 — 그때 32박 옮기기는 대상(날개 부채)이 무대에 없어 NO_SUCH_ACTUATOR. 그 대상은 편집이 치운 장치 → 딸린 거부(편집의 직접 결과, 다른 배우의 독립 행동이 아님) → 강등하지 않음.',
   '11단계는 이것을 부작용으로 강등해 "32박 옮길 칸을 1레일·4열로" 를 골랐고, 그 편집은 F = 42 뒤 45박 꼬리 퇴장 뒤 큐 실패를 예고 없이 앞당겼다(잔여 예고 범위 — blameRoleCue.residual 은 그 역할 큐만).',
 ];
+
+// ───────────── 13단계 (엔진) M4·M6 고정물 — 처방 따라하기 850(phase10 follow corpus10.json)·검토관 (y)(phase11 critic corpus11c.json)·손으로 만든 계획 ─────────────
+
+/**
+ * M4 계산 처방의 인사 부위 변화(BowChange). 종합 무대의 머리는 사전 배치 고정 경첩(인사 동작 bow2, 머리와 같은 모양·같은 칸)이 맡는다 — 경첩에 신호가 걸리면
+ * 발화한 박에 숙이고(1단계) 다음 박에 들어 올려(2단계) 인사 하나를 완주한다(R-8.2: 분류열 N→B 시작, B→N 완주). 창 103~110박, 창 앞 시작은 이른 인사(R-8.3).
+ *  - firstBeat = 머리를 움직이는 작동기(그 그림자 하나로 머리 목표 자세를 만들 수 있는 것 = 경첩)의 자리·자세가 원래와 처음 달라지는 박.
+ */
+export interface M4Case {
+  id: string;
+  title: string;
+  items: Item[];
+  /** 엔진이 고르는 첫 고칠 것(blameHandover — 턱 8박)의 편집 */
+  edit: { drop: Array<{ beat: number; actor: string }>; put: Array<{ beat: number; actor: string; action: Action }> };
+  /** 기대 BowChange(손 셈): null = 밝힐 것 없음 */
+  expect: { firstBeat: number | null; from: [number, number]; to: [number, number] } | null;
+  why: string[];
+}
+export const M4_CASES: readonly M4Case[] = [
+  {
+    id: 'Y117',
+    title: '인사 래치 미설치 해법 − 2박 막내·둘째 + 2박 둘째 꼬리 바퀴 4·1 + 2박 막내 못을 날개 바퀴·머리 경첩에 + 9박 맏이 날개 캠을 턱 바퀴·빨래집게에',
+    items: editItems(solItems('main-no-latch'), [[2, 'maknae'], [2, 'dul']], [
+      [2, 'dul', { type: 'tune', wheel: 'tailWheel', period: 4, phase: 1 }],
+      [2, 'maknae', { type: 'attach', tool: 'jawNail', source: 'wingWheel', actuator: 'headHinge' }],
+      [9, 'mat', { type: 'attach', tool: 'wingCam', source: 'jawWheel', actuator: 'clamp' }],
+    ]),
+    edit: { drop: [], put: [{ beat: 2, actor: 'maknae', action: { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'clamp' } }] },
+    expect: { firstBeat: 10, from: [1, 24], to: [0, 0] },
+    why: [
+      '원래: 2박 못(핀 [0])이 날개 바퀴(맏이 5박 주기 4·위상 2, 8박 가동 → 9박부터 돎)로 머리 경첩에 걸림 → c = (n + 2) mod 4 = 0 ⇔ n ≡ 2 (mod 4) 인 박마다 발화.' +
+        ' 첫 발화 10박, 그 뒤 4박마다 경첩이 숙였다 듦 → 10~102박 시작 인사 24회(이른 인사 — 창 103 앞), 106박 시작 인사 1회(창 안). 래치는 없음(해법 자체가 래치 미설치).',
+      '첫 고칠 것(8박 턱 교대 — 빨래집게에 신호가 없음) = 2박 연결의 바퀴를 턱 바퀴·작동기를 빨래집게로(지금 날개 바퀴·머리 경첩). 그러면 경첩에 신호가 없어 한 번도 숙이지 않음 → 인사 0회·이른 인사 0회.' +
+        ' 경첩 자세가 처음 달라지는 박 = 원래 첫 발화 10박. 9박 맏이 날개 캠 연결은 빨래집게에 이미 신호가 있어 거부(K7 꼬리 — 다른 사실).',
+    ],
+  },
+  {
+    id: 'YY65',
+    title: '마감 박 정각 해법 − 2박 막내·둘째·9박 맏이 + 2박 둘째 꼬리 바퀴 2·1 + 2박 막내 하품 캠을 날개 바퀴·머리 경첩에 + 9박 맏이 날개 캠을 날개 바퀴·빨래집게에',
+    items: editItems(solItems('main-deadline-exact'), [[2, 'maknae'], [2, 'dul'], [9, 'mat']], [
+      [2, 'dul', { type: 'tune', wheel: 'tailWheel', period: 2, phase: 1 }],
+      [2, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'headHinge' }],
+      [9, 'mat', { type: 'attach', tool: 'wingCam', source: 'wingWheel', actuator: 'clamp' }],
+    ]),
+    edit: { drop: [], put: [{ beat: 2, actor: 'maknae', action: { type: 'attach', tool: 'jawCam', source: 'jawWheel', actuator: 'clamp' } }] },
+    expect: { firstBeat: 10, from: [2, 24], to: [0, 0] },
+    why: [
+      '원래: 하품 캠(주기 4 자세표)이 날개 바퀴로 머리 경첩을 움직여 10박부터 4박마다 경첩이 숙였다 듦 → 이른 인사 24회, 창 안 2회(래치 없음 — 9박 맏이 연결은 빨래집게로 감).',
+      '첫 고칠 것 = 2박 연결을 턱 바퀴·빨래집게로 → 경첩에 신호 없음 → 인사 0·이른 0. 원래 인사 판정도 실패(창 안 2회)라 "잃음"은 아니지만 인사 수 변화는 밝힘.',
+    ],
+  },
+];
+/**
+ * M4 대조: R185(K7P_CASES) — 첫 고칠 것 '24박 날개 부채 옮기기 빼기'는 경첩을 건드리지 않음(firstBeat null)이지만 그 편집으로 33박 큰 우산 설치가 새로
+ * 받아들여져(K7′ 꼬리) 머리 창을 가려 103~110박 분류가 모두 X → 인사 1 → 0(정확 계산, firstBeat null). YY42(L1_YY42_ITEMS) — 첫 고칠 것 '7박 못 연결 넣기'는
+ * 빨래집게(머리 창에 그림자가 닿지만 머리를 움직이는 작동기는 아님)만 바꿈 → 분류가 바뀌는 서브포즈 없음 → 밝힐 것 없음(소음 없음).
+ */
+export const M4_R185_EXPECT = { firstBeat: null, from: [1, 0] as [number, number], to: [0, 0] as [number, number] };
+
+/**
+ * M6 말뭉치에 나오지 않은 꼴 — (1) 부작용 꼬리 '외 N개(이상)'(같은 묶음 3개 이상)·'(그러면 …도 대상이 없어 거부됨)'.
+ * X89(L5_X89_ITEMS) + 33박 날개 부채를 2레일·3열로 + 36박 다시 3레일·3열로(+ 37박 2레일·3열로). 맏이는 39박 교대 전이지만 33·36·37박은 날개 빈 박(n ≡ 0,1 mod 4)이라
+ * 작업 가능, 같은 열의 다른 레일로 옮기기라 받아들여짐(R-5.6). 날개 큐 지목(46박 패널, F = 42) = 28박 날개 부채 설치 빼기 → 부채가 무대에 한 번도 서지 않아 32·33·36(·37)박
+ * 옮기기가 모두 NO_SUCH_ACTUATOR — 편집이 치운 장치를 대상으로 한 딸린 거부(dep) 3개(4개). 목표 F = 42 앞이라 newlyRejected(목표 이하) 묶음.
+ */
+export const M6_DEP3_ITEMS: Item[] = editItems(L5_X89_ITEMS, [], [
+  [33, 'mat', { type: 'shift', actuator: 'wingFan', cell: { r: 1, c: 2 } }],
+  [36, 'mat', { type: 'shift', actuator: 'wingFan', cell: { r: 2, c: 2 } }],
+]);
+export const M6_DEP4_ITEMS: Item[] = editItems(M6_DEP3_ITEMS, [], [[37, 'mat', { type: 'shift', actuator: 'wingFan', cell: { r: 1, c: 2 } }]]);
+
+/**
+ * M6 (2) L2 '…교대를 고칠 길이 막힘(계산해 봄)' — 멈춘 바퀴 처방(probeWheelStart)의 retune 이 대기 교대의 길(그 교대의 박자 바퀴)을 건드려 버려지는데,
+ * 그 대기 교대가 원래도 실패(breaks.origOk = false). 해법 A − 2·3·5박 막내 + 2박 막내 못을 날개 바퀴·빨래집게에(+ 1박 맏이 날개 회전팔을 2레일·2열에).
+ */
+export const M6_L2_LOST_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[2, 'maknae'], [3, 'maknae'], [5, 'maknae']], [
+  [2, 'maknae', { type: 'attach', tool: 'jawNail', source: 'wingWheel', actuator: 'clamp' }],
+]);
+export const M6_L2_BLOCKED_ITEMS: Item[] = editItems(M6_L2_LOST_ITEMS, [[1, 'mat']], [[1, 'mat', { type: 'install', tool: 'wingArm', cell: { r: 1, c: 1 } }]]);
+export const WHY_M6_L2 = [
+  '빨래집게 못이 맏이의 날개 바퀴(5박 주기 4·위상 2, 8박 가동 → 9박부터)에 걸림 → 8박에 바퀴가 아직 멈춰 있어 빨래집게가 움직이지 않음 → 8박 턱 교대 실패.',
+  '멈춘 바퀴 처방(probeWheelStart, 턱 8 · 날개 바퀴): 교대 전 빈 박 가동만으로는 발화가 8박에 맞지 않음(c(8) = (8 + 2) mod 4 = 2 ∉ 핀 [0]) → 5박 조정을 주기 4·위상 0으로(c(8) = 0) + 7박 막내 가동을 시험.' +
+    ' 그 조정은 날개 바퀴(맏이가 처음 맞춘 날개의 박자 바퀴 — R-6.2)를 바꿔 39박 날개 교대의 길을 건드림 → 버림(breaks 날개 39).',
+  'LOST: 해법 A 의 날개 회전팔(1레일·2열)이라 39박 날개 교대가 원래 성공 → origOk = true(UI "…39박 날개 교대를 잃음(계산해 봄)").' +
+    ' BLOCKED: 1박 날개 회전팔을 2레일·2열에 두어 39박 날개 교대가 원래도 실패 → origOk = false(UI "…39박 날개 교대를 고칠 길이 막힘(계산해 봄)").',
+];
+
+/**
+ * M6 (3) K5 인사 래치 자리 뺏김의 '바꿔도 거부됨'·'바꾸면 … 교대를 잃음'. 래치 연결 예약이 없고(9박 맏이 래치 뺌) 머리 경첩에 계획의 다른 연결이 신호를 건 계획.
+ *  - REJECT: 해법 A − 9박 맏이 + 7박 막내 하품 캠을 날개 바퀴·머리 경첩에. 그 (7박, 막내) 항목을 래치 연결로 바꾸면 막내 작업대에 인사 래치가 없어 NO_TOOL(R-5.5).
+ *  - LOST: 해법 B − 9박 맏이·6·15박 둘째 + 9박 맏이 쌍못을 날개 바퀴·머리 경첩에 + 12박 맏이 쌍못을 날개 바퀴·꼬리 부채에 + 14박 둘째 꼬리 캠을 꼬리 바퀴·꼬리 부채에
+ *    + 17박 둘째 교대. 원래 12박 쌍못 연결은 쌍못이 9박에 이미 쓰여 NO_TOOL, 꼬리 부채는 14박 꼬리 캠으로 움직여 17박 꼬리 교대 성공.
+ *    (9박, 맏이)를 래치 연결로 바꾸면 래치는 받아들여지지만 쌍못이 작업대에 남아 12박 쌍못 → 꼬리 부채가 새로 받아들여지고, 14박 꼬리 캠 연결은 그 작동기에
+ *    이미 신호가 있어 ACTUATOR_ALREADY_LINKED → 꼬리 부채가 날개 바퀴 박자로 움직여 17박 꼬리 교대 실패(원래 성공 → 잃음).
+ *  - '확인하지 못함'(예산·계산 오류)은 실제 레벨에서 도달 불가 — 보고서 M6 증명(BOW 패널은 110박 단독, K5 진행 비용 ≤ 110 × structural = 3.44 < 패널 예산 64).
+ */
+export const M6_K5_REJECT_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[9, 'mat']], [[7, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'headHinge' }]]);
+export const M6_K5_LOST_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[9, 'mat'], [6, 'dul'], [15, 'dul']], [
+  [9, 'mat', { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'headHinge' }],
+  [12, 'mat', { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'tailFan' }],
+  [14, 'dul', { type: 'attach', tool: 'tailCam', source: 'tailWheel', actuator: 'tailFan' }],
+  [17, 'dul', { type: 'handover' }],
+]);
+export const M6_LATCH_ACTION: Action = { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' };
+
+/**
+ * M6 (4) 잔여 예고 freshFailure(L5 — 지목 반사실에서 F 뒤 패널 박까지 처음 난 다른 역할·배우의 새 실패). 말뭉치에서 한 번도 나오지 않았다(지목이 대개 빼기라).
+ * X89(L5_X89_ITEMS) + 29박 맏이 큰 우산을 1레일·3열에 설치(원래 그 칸에 28박 날개 부채가 있어 CELL_HAS_DEVICE — 날개 빈 박 29 ≡ 1 mod 4 라 작업 가능).
+ *  - 날개 큐 지목(46박 패널, F = 42): 28박 설치 빼기는 1레일·3열을 비워 29박 큰 우산 설치를 새로 받아들임(목표 42 이하·목표 길 밖 — L1 (a) 교란) → 강등.
+ *    32박 옮기기 빼기는 부채가 1레일·3열에 남아 42박 날개 큐 실패 그대로. 값 바꾸기: 32박 옮길 칸을 1레일·4열로 → 42박 날개 큐 통과(부작용 없음) = 지목.
+ *  - 그 반사실: 1레일·4열 부채 그림자가 꼬리 창을 가려 43박 잠금 뒤 첫 꼬리 필수 박 45박 POST_EXIT_CUE(꼬리) — 날개(대상 역할) 자신의 실패가 아님 → freshFailure 45,
+ *    날개는 42·46박 모두 통과 → residual 없음. 패널 박 46 앞이라 UI 잔여 예고 '(이것만 고치면 45박 퇴장 뒤 부위 큐 실패(꼬리)로 다시 멈춤 …)'.
+ *  - freshFailure 가 역할 큐 다시 어긋남(residual)보다 '이른' 꼴(둘 다 있음)은 만들지 못함 — 보고서 M6 (4).
+ */
+export const M6_FRESH_ITEMS: Item[] = editItems(L5_X89_ITEMS, [], [[29, 'mat', { type: 'install', tool: 'umbrella', cell: { r: 0, c: 2 } }]]);

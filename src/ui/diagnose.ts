@@ -72,9 +72,21 @@
  *    L4-promo-safe(패널 박 앞 실패 없음·패널 박 실패는 원래 것뿐)를 확인한다(promoChecker). 후보 순서는 L4 그대로, 확인된 첫 것만 올린다.
  *    본 예산을 쓰지 않으므로 원인 줄·첫 고칠 것·다른 부위 줄·꼬리는 바뀌지 않는다(바뀌는 것은 첫 항목의 첫 고칠 것 자리의 승격뿐).
  *  - [M2] 승격 줄 끝 '제자리' 꼬리: 확인한 진행이 패널 박에 남긴 실패 가운데 그 줄의 다른 꼬리가 말하지 않은 것을
- *    ' (이것만 고치면 {Fp}박 {부위·배우} {실패}은 그대로 남음 — 그다음 고칠 것 참고)'(remainTailText). 계산하지 않았으면 쓰지 않는다.
+ *    ' (이것만 고치면 {Fp}박 {실패}은/는 그대로 남음 — 그다음 고칠 것 참고)'(remainTailText — 여러 실패는 '·'로). 계산하지 않았으면 쓰지 않는다.
  *  - [M5] 인사 래치 '이미 신호' 지목(latchBlockerFix)은 표지 없는 '…빼거나 다른 작동기로'를 내지 않는다 — 빼도 래치가 거부되면 '그 연결을 빼도 {p}박 …
  *    연결이 거부됨(계산해 봄)', 예산 부족·계산 오류면 '(빼면 래치 연결이 받아들여지는지는 [다시 계산 한도를 넘어 ]확인하지 못함)'.
+ * 13단계(UI 진단 2차 — M4·M6·M7):
+ *  - [M4] 계산 처방의 인사 부위 변화 꼬리(bowChangeText — 엔진 bowChangeOf, 계산한 사실만): 편집이 있는 처방 줄(부작용 꼬리 side 를 쓰는 줄 — 교대·탑승·의심·
+ *    역할 큐·다른 부위 줄)마다, 목표가 인사인 처방(J5 래치 지목·K5 래치 자리 뺏김)은 빼고. (a) '(그러면 인사가 {n}회가 됨 — 계산해 봄)'(이른 인사도 바뀌면
+ *    '(그러면 인사 {n}회·이른 인사 {e}회가 됨 — 계산해 봄)'), (b) '(그러면 {b}박부터 머리 움직임이 달라짐 — 인사는 끝까지 진행해 확인)', 한도면
+ *    '(인사에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)'(그 줄 부작용 한도 단서와 함께면 '(인사와 {N}박부터 다른 행동에 미치는 영향은 …)' 하나로).
+ *    자리: 부작용 묶음(거부됨·대상이 없어 거부됨·새로 받아들여짐) 뒤, 한도 단서·잔여·동반 꼬리 앞(M2 승격 꼬리는 맨 끝). 계산 순서: 패널의 다른 꼬리를 모두
+ *    계산한 뒤(resolveBow) 패널 표시 순서(승격 줄 → 항목 순, 항목 안은 첫 고칠 것 → 원인 → 나머지 고칠 것)로 남은 예산 + 인사 꼬리 몫 DIAG_BOW_BUDGET 에서.
+ *    다른 줄·꼬리는 이 계산 앞에 끝나므로 바뀌지 않는다(말뭉치 1711패널 — 인사 꼬리를 걷어 내면 12단계·1차 줄과 같음).
+ *  - [M7] L4 승격: 첫 항목의 계산된 처방이 모두 그 실패를 고치지 못함이 계산된 것(FixMeta.refutes — 의심 (3) 갈래 걸쇠 유지 지목의 '이것만으로는 F박 의심이
+ *    한도 밑으로 내려가지 않음 — 계산해 봄')이면 '계산된 처방 있음'으로 치지 않고, 패널 박에 첫 항목의 실패가 남지 않음까지 계산으로 확인된 처방(엔진 확인이
+ *    끝까지 간 것의 remain, 또는 승격 확인 몫의 판정 진행)만 첫 고칠 것으로 올린다(promoPick strict — 그 줄은 그다음 고칠 것으로 남음). R145·MM4945.
+ *    승격 확인 몫 P = 36(MM4945 의 34박 확인까지).
  */
 import {
   actionsForBeat,
@@ -131,6 +143,8 @@ import {
   type PlanEditSpec,
   applyPlanEdit,
   tailFacts,
+  bowChangeOf,
+  type BowScan,
   type TailFacts,
   type RoleBeat,
   type SuspicionCandidate,
@@ -139,6 +153,7 @@ import {
 } from '../core';
 import type { Action, ActorId, BeatReport, CueCheck, FailRecord, LevelData, Plan, PlanIssue, RoleId, SimResult, ToolId } from '../core/types';
 import { failLabel } from './labels';
+import { diagDisplayOrder } from './a11y';
 
 export interface DiagLine {
   text: string;
@@ -1651,6 +1666,15 @@ interface FixMeta {
    * 확인이 끝나 실패를 찾은 처방(반증)·편집이 없는 처방은 없음.
    */
   pending?: PlanEditSpec;
+  /**
+   * 13단계 [M7]: 계산된 처방이지만 이 항목의 실패(패널 실패)는 고치지 못함이 계산으로 확인됨(의심 (3) 갈래 걸쇠 유지 지목의 '이것만으로는 F박 의심이 한도 밑으로
+   * 내려가지 않음 — 계산해 봄'). 그 줄은 그대로 두되, L4 승격에서 '첫 항목에 계산된 처방이 있음'으로 치지 않는다(promoPick — 패널 실패를 고친다고 확인된 처방만 올림).
+   */
+  refutes?: boolean;
+  /**
+   * 13단계 [M7]: safe 일 때 그 처방을 따른 진행이 패널 박 Fp 에 남긴 실패(엔진 확인 — 동반 실패·Fp 의 잔여). 알 수 없으면 없음.
+   */
+  remain?: CoFailure[];
 }
 const NOT_COMPUTED: FixMeta = { computed: false, safe: false };
 
@@ -1661,7 +1685,9 @@ function blameSafe(bl: BlameResult, Fp: number): boolean {
 
 /** [L4·M1] 역할 큐 지목 처방의 FixMeta — 확인이 끊겨((iii)·(iv) 미확인) safe 가 아니고 반증(새 실패·Fp 앞 다시 어긋남)도 없으면 승격 확인 몫 대상(pending) */
 function blameMeta(bl: BlameResult, Fp: number): FixMeta {
-  if (blameSafe(bl, Fp)) return { computed: true, safe: true };
+  // [M7] remain: 그 역할 큐가 Fp 에 다시 어긋나면 그것이 Fp 의 어떤 실패인지(잠금 전 오차·잠금 뒤 큐 실패) 정하지 않으므로 모름
+  if (blameSafe(bl, Fp))
+    return { computed: true, safe: true, ...(!bl.residual || bl.residual.beat > Fp ? { remain: (bl.coFailures ?? []).filter((c) => c.beat === Fp).map((c) => ({ ...c })) } : {}) };
   const refuted = !!bl.freshFailure || (!!bl.residual && bl.residual.beat < Fp);
   return { computed: true, safe: false, ...(!refuted && bl.edit ? { pending: bl.edit } : {}) };
 }
@@ -1670,8 +1696,18 @@ function blameMeta(bl: BlameResult, Fp: number): FixMeta {
  * [L4·M1] 편집 확인(잔여 — 목표 뒤 Fp 까지 판정 진행)이 붙은 처방의 FixMeta: 끊기지 않았으면 residualSafe 그대로, 끊겼으면(엔진은 끊긴 확인의 잔여·동반을 비워 둠 —
  * 반증된 것 없음) 승격 확인 몫 대상(pending = 그 편집). 편집이 없으면 확인할 길이 없어 safe = false.
  */
-function editMeta(r: HandoverResidual | null | undefined, cut: boolean, Fp: number, orig: readonly FailRecord[], edit: PlanEditSpec | null | undefined): FixMeta {
-  if (!cut) return { computed: true, safe: residualSafe(r, false, Fp, orig) };
+function editMeta(
+  r: HandoverResidual | null | undefined,
+  cut: boolean,
+  Fp: number,
+  orig: readonly FailRecord[],
+  edit: PlanEditSpec | null | undefined,
+  cos: readonly CoFailure[] = [],
+): FixMeta {
+  if (!cut) {
+    const safe = residualSafe(r, false, Fp, orig);
+    return { computed: true, safe, ...(safe ? { remain: fpAll(r, cos, Fp) } : {}) };
+  }
   if (r && !residualSafe(r, false, Fp, orig)) return { computed: true, safe: false };
   return { computed: true, safe: false, ...(edit ? { pending: edit } : {}) };
 }
@@ -2458,6 +2494,8 @@ interface OtherPromo {
   make: (tl: Pick<Tails, 'side' | 'res'>) => DiagLine;
   pending: PlanEditSpec | null;
   remain: CoFailure[];
+  /** 13단계 [M7]: 엔진 확인이 끝까지 간 것(pending = null)이면 그 진행이 Fp 에 남긴 실패 전부(FixMeta.remain), 아니면 null */
+  fp: CoFailure[] | null;
 }
 
 function otherRoleItems(
@@ -2580,7 +2618,7 @@ function otherRoleItems(
       // 13단계 [M1]: 잔여 찾기가 예산에 끊긴 것(반증 없음)은 pending 으로 — 승격 확인 몫으로 다시 확인해 확인될 때만 올린다
       ...(() => {
         if (!hc || !hb) return {};
-        const m = editMeta(hb.residual, hb.residualExhausted, failBeat, origFails, hb.edit);
+        const m = editMeta(hb.residual, hb.residualExhausted, failBeat, origFails, hb.edit, hb.coFailures ?? []);
         if (!m.safe && !m.pending) return {};
         const remain = m.safe ? fpRemain(hb.residual, hb.coFailures ?? [], failBeat) : [];
         return {
@@ -2593,6 +2631,7 @@ function otherRoleItems(
             }),
             pending: m.safe ? null : m.pending!,
             remain,
+            fp: m.safe ? m.remain ?? null : null,
           } satisfies OtherPromo,
         };
       })(),
@@ -2959,12 +2998,20 @@ interface Tails {
   /**
    * 12단계 [L1·L5·L6] 부작용 꼬리 자리표: main = 엔진 본 계산이 이미 센 것(목표 박 이하 새 거부·길 밖 새 받아들여짐 — 고르는 순서에 쓰임),
    * edit·goal = 그 처방 편집과 목표 박(목표 박 뒤 새 받아들여짐·새 거부는 꼬리 계산 tailFacts — 남은 예산). skip = 세지 않을 항목(그 처방의 목표 행동 자체).
+   * 13단계 [M4]: bow = 그 편집의 인사 부위 변화도 밝힘(기본 true — 목표가 인사인 처방(J5 래치 지목·K5 래치 자리 뺏김)만 false). 부작용 묶음 뒤·한도 단서 앞에
+   * 인사 꼬리(bowChangeText) — 패널의 다른 꼬리를 모두 계산한 뒤(resolveBow) 남은 예산에서.
    */
-  side(main: SideEffects, edit: PlanEditSpec | null | undefined, goal: number, skip?: (x: TailItem) => boolean): string;
+  side(main: SideEffects, edit: PlanEditSpec | null | undefined, goal: number, skip?: (x: TailItem) => boolean, bow?: boolean): string;
   /** 편집 확인(EditCheck)의 꼬리 — 부작용(side) + 잔여·동반 실패(K3). cut(예산)이면 엔진이 잔여·동반을 비워 둠 */
   check(ck: EditCheck | null | undefined, edit: PlanEditSpec | null | undefined, goal: number): string;
   /** 미뤄 둔 꼬리를 계산해 줄 글의 자리표를 바꾼다(패널의 본 계산이 모두 끝난 뒤, 만든 순서대로) */
   resolve(lines: DiagLine[]): void;
+  /**
+   * 13단계 [M4]: 미뤄 둔 인사 꼬리(side 의 bow)를 계산해 자리표를 바꾼다 — 패널의 모든 항목의 resolve(다른 꼬리) 뒤 남은 예산에서(밝힘이 다른 꼬리의 예산을
+   * 먼저 쓰지 않음 — 기존 꼬리는 그대로). lines 는 패널 표시 순서(승격 줄 → 항목 순, 항목 안은 첫 고칠 것 → 원인 → 나머지 고칠 것 — diagDisplayOrder)로 주고,
+   * 줄마다 글에 나온 순서로 센다(사람이 먼저 읽는 처방의 밝힘이 먼저 예산을 씀). 같은 편집은 패널에 한 번(패널 메모). 주지 않은 줄의 자리표는 버린다.
+   */
+  resolveBow(lines: DiagLine[]): void;
 }
 
 function makeTails(level: LevelData, ctx: PanelCtx, opts: DiagnoseOptions, budget: BlameBudget, self: FailRecord): Tails {
@@ -2993,26 +3040,53 @@ function makeTails(level: LevelData, ctx: PanelCtx, opts: DiagnoseOptions, budge
     memo.set(key, tf);
     return tf;
   };
-  const side = (main: SideEffects, edit: PlanEditSpec | null | undefined, goal: number, skip?: (x: TailItem) => boolean): string => {
-    const keep = <T extends TailItem>(xs: readonly T[] | null | undefined): T[] => (xs ?? []).filter((x) => !skip?.(x));
-    // 엔진이 꼬리까지 센 결과(laterRejected 있음)거나 편집이 없으면 그대로
-    if (!edit || (!edit.drop.length && !edit.put.length) || main.laterRejected) {
-      return sideEffectTailText(level, { ...main, newlyRejected: keep(main.newlyRejected), laterRejected: keep(main.laterRejected), newlyAccepted: keep(main.newlyAccepted) });
+  // 13단계 [M4]: 인사 꼬리 자리표(다른 꼬리를 모두 계산한 뒤 — resolveBow). 같은 편집의 인사 부위 변화는 패널 메모(한 번만 셈)
+  const bowPending: Array<{ token: string; compute: () => string }> = [];
+  const bowOf = (edit: PlanEditSpec): BowScan => {
+    const memo = memoOf(budget)!;
+    const key = `BOW|${JSON.stringify(edit)}`;
+    if (memo.has(key)) return memo.get(key) as BowScan;
+    let sc: BowScan;
+    try {
+      sc = bowChangeOf(level, ctx.plan, { states: ctx.struct.states, reports: ctx.reports as BeatReport[] }, edit, { budget });
+    } catch {
+      sc = { change: null, cut: true, exact: false };
     }
+    memo.set(key, sc);
+    return sc;
+  };
+  /** 인사 꼬리 자리표 — sideCut() = 같은 처방의 부작용 꼬리가 예산으로 멈춘 박(한도 단서를 인사 꼬리 뒤로 옮겨 하나로 합침), 없으면 null */
+  const bowToken = (edit: PlanEditSpec, sideCut: () => number | null): string => {
+    const token = `\u0000BW:${bowPending.length}\u0000`;
+    bowPending.push({ token, compute: () => (level.bow ? bowChangeText(bowOf(edit), sideCut()) : cutFromText(sideCut())) });
+    return token;
+  };
+  const side = (main: SideEffects, edit: PlanEditSpec | null | undefined, goal: number, skip?: (x: TailItem) => boolean, bow = true): string => {
+    const keep = <T extends TailItem>(xs: readonly T[] | null | undefined): T[] => (xs ?? []).filter((x) => !skip?.(x));
+    const hasEdit = !!edit && (edit.drop.length > 0 || edit.put.length > 0);
+    // 엔진이 꼬리까지 센 결과(laterRejected 있음)거나 편집이 없으면 그대로(13단계 [M4]: 편집이 있으면 뒤에 인사 꼬리 자리표)
+    if (!hasEdit || main.laterRejected) {
+      const t = sideEffectTailText(level, { ...main, newlyRejected: keep(main.newlyRejected), laterRejected: keep(main.laterRejected), newlyAccepted: keep(main.newlyAccepted) });
+      return hasEdit && bow && level.bow ? `${t}${bowToken(edit!, () => null)}` : t;
+    }
+    // 13단계 [M4]: 인사 꼬리를 밝히면 부작용 꼬리의 한도 단서(cutFrom)는 인사 꼬리 자리표 쪽에서 쓴다(사실 → 단서 순, 둘 다 한도면 한 단서로)
+    const withBow = bow && !!level.bow;
+    let cutFrom: number | null = null;
     const token = `\u0000SE:${pending.length}\u0000`;
     pending.push({
       token,
       compute: () => {
-        const tf = tailOf(edit, goal);
+        const tf = tailOf(edit!, goal);
+        cutFrom = tf.cut ? Math.max(tf.scannedTo + 1, goal + 1) : null;
         return sideEffectTailText(level, {
           newlyRejected: keep(main.newlyRejected),
           laterRejected: keep(tf.laterRejected),
           newlyAccepted: [...keep(main.newlyAccepted), ...keep(tf.newlyAccepted)],
-          cutFrom: tf.cut ? Math.max(tf.scannedTo + 1, goal + 1) : null,
+          cutFrom: withBow ? null : cutFrom,
         });
       },
     });
-    return token;
+    return withBow ? `${token}${bowToken(edit!, () => cutFrom)}` : token;
   };
   const coNow = (edit: PlanEditSpec | null | undefined, cos: readonly CoFailure[]): string => {
     const ok: CoFailure[] = [];
@@ -3048,14 +3122,65 @@ function makeTails(level: LevelData, ctx: PanelCtx, opts: DiagnoseOptions, budge
   };
   const check = (ck: EditCheck | null | undefined, edit: PlanEditSpec | null | undefined, goal: number): string =>
     ck ? `${side(ck, edit, goal)}${res(ck.residual, ck.coFailures, edit)}` : '';
-  const resolve = (lines: DiagLine[]): void => {
-    for (const p of pending) {
+  const run = (ps: Array<{ token: string; compute: () => string }>, lines: DiagLine[]): void => {
+    for (const p of ps) {
       const v = p.compute();
       for (const l of lines) if (l.text.includes(p.token)) l.text = l.text.split(p.token).join(v);
     }
-    pending.length = 0;
+    ps.length = 0;
   };
-  return { co, res, side, check, resolve };
+  const resolve = (lines: DiagLine[]): void => run(pending, lines);
+  const resolveBow = (lines: DiagLine[]): void => {
+    for (const l of lines) {
+      // 그 줄의 인사 꼬리 자리표를 글에 나온 순서로(계산한 자리표는 목록에서 뺌 — 다시 부르면 남은 것만)
+      const found = [...l.text.matchAll(/\u0000BW:\d+\u0000/g)].map((m) => m[0]);
+      for (const tk of found) {
+        const i = bowPending.findIndex((p) => p.token === tk);
+        if (i < 0) continue;
+        const [p] = bowPending.splice(i, 1);
+        const v = p!.compute();
+        for (const l2 of lines) if (l2.text.includes(tk)) l2.text = l2.text.split(tk).join(v);
+      }
+    }
+  };
+  return { co, res, side, check, resolve, resolveBow };
+}
+
+/** 13단계 [M4]: 패널 표시 순서(play.ts diagItems — 첫 고칠 것 → 원인들 → 나머지 고칠 것, a11y diagDisplayOrder)로 늘어놓은 줄(같은 객체) */
+function displayOrdered(lines: readonly DiagLine[]): DiagLine[] {
+  return diagDisplayOrder(lines.map((l) => l.kind)).map((i) => lines[i]!);
+}
+
+/** 12단계 [L6] 부작용 꼬리 한도 단서(sideEffectTailText 의 cutFrom 과 같은 글) — 없으면 '' */
+function cutFromText(cutFrom: number | null): string {
+  return typeof cutFrom === 'number' ? ` (${cutFrom}박부터 다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)` : '';
+}
+
+/**
+ * 13단계 [M4] 계산 처방의 인사 부위 변화 꼬리(엔진 bowChangeOf — BowScan, 계산한 사실만):
+ *  - (a) 인사 수를 끝 박까지 계산함(change.exact): ' (그러면 인사가 {n}회가 됨 — 계산해 봄)' — 이른 인사 수도 바뀌면
+ *    ' (그러면 인사 {n}회·이른 인사 {e}회가 됨 — 계산해 봄)'(R-8.3 두 수 — 결과 표시 '인사 n회 · 이른 인사 e회'와 같은 말)
+ *  - (b) 머리를 움직이는 작동기의 자세가 처음 달라지는 박만 계산함(!change.exact): ' (그러면 {b}박부터 머리 움직임이 달라짐 — 인사는 끝까지 진행해 확인)'
+ *  - 편집 구간 비교도 예산으로 끝나지 않음(cut): 기존 한도 단서 문체 ' (인사에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)' —
+ *    같은 처방의 부작용 꼬리도 sideCut 박에서 멈췄으면 한 단서로 ' (인사와 {N}박부터 다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)'
+ *  - 그 밖(인사 판정 그대로 — 계산, 또는 (b) 구간 끝까지 머리 움직임 같음): '' (그때도 sideCut 이면 부작용 한도 단서는 그대로 씀)
+ * 순서: 부작용 묶음(거부됨 · 대상이 없어 거부됨 · 새로 받아들여짐) 뒤, 한도 단서 앞(사실 → 단서).
+ */
+export function bowChangeText(sc: Pick<BowScan, 'change' | 'cut'> | null | undefined, sideCut: number | null = null): string {
+  const ch = sc?.change ?? null;
+  if (ch?.exact && ch.to) {
+    const to = ch.to;
+    const earlySame = !ch.from || ch.from.early === to.early;
+    const t = earlySame ? `인사가 ${to.inWindow}회가 됨` : `인사 ${to.inWindow}회·이른 인사 ${to.early}회가 됨`;
+    return ` (그러면 ${t} — 계산해 봄)${cutFromText(sideCut)}`;
+  }
+  if (ch && !ch.exact && typeof ch.firstBeat === 'number') return ` (그러면 ${ch.firstBeat}박부터 머리 움직임이 달라짐 — 인사는 끝까지 진행해 확인)${cutFromText(sideCut)}`;
+  if (!ch && sc?.cut) {
+    return typeof sideCut === 'number'
+      ? ` (인사와 ${sideCut}박부터 다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)`
+      : ' (인사에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)';
+  }
+  return cutFromText(sideCut);
 }
 
 /**
@@ -3136,6 +3261,8 @@ export interface DiagnoseOptions {
   budget?: number | BlameBudget;
   /** 13단계 [M1]: 승격 확인 몫 P 덮어쓰기(측정·테스트 — 기본 DIAG_PROMO_BUDGET). 본 예산과 따로 센다 */
   promoCheck?: number;
+  /** 13단계 [M4]: 인사 꼬리 몫 덮어쓰기(측정·테스트 — 기본 DIAG_BOW_BUDGET). 다른 꼬리를 모두 계산한 뒤 남은 예산에 더해 인사 꼬리에만 쓴다 */
+  bowCheck?: number;
 }
 
 /**
@@ -3152,7 +3279,9 @@ interface CoreOut {
    * [L4·M1] 앞 항목으로 올릴 수 있는 계산 처방 줄 후보(그 항목 lines 안 번호, 줄 순): 확인된 것(pending = null)과 확인이 예산에 끊긴 것(pending = 그 편집 — 승격 확인 몫으로 확인).
    * 반증된 처방·계산하지 않은 줄은 없음.
    */
-  cands: Array<{ line: number; pending: PlanEditSpec | null }>;
+  cands: Array<{ line: number; pending: PlanEditSpec | null; remain: CoFailure[] | null }>;
+  /** 13단계 [M7]: 계산된 처방 줄은 있지만 모두 이 항목의 실패를 고치지 못함이 계산됨(FixMeta.refutes) — L4 승격은 패널 실패를 고친다고 확인된 처방만 */
+  refutedFix: boolean;
   /** [L4·M1] 다른 부위 줄의 승격 후보(OtherRoleItem.promo — 줄 순). 없으면 [] */
   otherCands: OtherPromo[];
 }
@@ -3171,7 +3300,8 @@ function diagnoseSingle(
   opts: DiagnoseOptions,
   budget: BlameBudget,
 ): CoreOut {
-  const key = `${level.id}|${ctx.reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|${budgetTag(budget)}|${planKeyOf(ctx.plan)}`;
+  const W = opts.bowCheck ?? DIAG_BOW_BUDGET;
+  const key = `${level.id}|${ctx.reports.length}|${f.beat}|${f.reason}|${f.actorId ?? ''}|${f.roleId ?? ''}|${f.message}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|${budgetTag(budget)}|W${W}|${planKeyOf(ctx.plan)}`;
   const memo = memoOf(budget)!;
   const c = lruGet(coreCache, key);
   if (c.hit) {
@@ -3186,6 +3316,13 @@ function diagnoseSingle(
   const tl = makeTails(level, ctx, opts, budget, f);
   const out = diagnoseLinesRaw(level, f, ctx, opts, budget, tl);
   tl.resolve(out.lines);
+  // 13단계 [M4]: 인사 꼬리는 남은 예산 + 인사 꼬리 몫 W(호출한 쪽 예산 객체의 한도는 되돌림 — 쓴 양에는 들어감)
+  budget.limit += W;
+  try {
+    tl.resolveBow(displayOrdered(out.lines));
+  } finally {
+    budget.limit -= W;
+  }
   lruSet(coreCache, key, {
     out: copyOut(out),
     used: budget.used - u0,
@@ -3204,6 +3341,7 @@ const panelCache = new Map<string, DiagLine[][]>();
  *  2) [L6] 꼬리: 항목 순·만든 순으로 남은 예산에서(목표 뒤 부작용 tailFacts · 동반 처방 유효성 coFixHolds). 모자라면 단정 없는 단서
  *  3) [J6] 같은 부위 줄은 앞 항목에 한 번만(dropRepeatedParts)
  *  4) [L4] 첫 항목이 일반 문구뿐이면 계산된 처방이 있는 첫 뒤 항목의 처방을 첫 항목의 첫 고칠 것으로 올림(promoteComputed)
+ * 13단계: [M1·M7] 올릴 처방은 본 계산 직후 고름(promoPick — 확인이 끊긴 후보는 승격 확인 몫 P), [M4] 2) 뒤 인사 꼬리(resolveBow — 표시 순서, 남은 예산 + W)
  */
 function diagnosePanel(
   level: LevelData,
@@ -3213,8 +3351,9 @@ function diagnosePanel(
 ): DiagLine[][] {
   const limit = typeof opts.budget === 'number' ? opts.budget : DIAG_PANEL_BUDGET;
   const P = opts.promoCheck ?? DIAG_PROMO_BUDGET;
+  const W = opts.bowCheck ?? DIAG_BOW_BUDGET;
   const fk = fs.map((g) => `${g.reason}/${g.actorId ?? ''}/${g.roleId ?? ''}/${g.message}`).join('§');
-  const key = `${level.id}|${ctx.reports.length}|${fs[0]?.beat ?? 0}|${fk}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|L${limit}|P${P}|${planKeyOf(ctx.plan)}`;
+  const key = `${level.id}|${ctx.reports.length}|${fs[0]?.beat ?? 0}|${fk}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|L${limit}|P${P}|W${W}|${planKeyOf(ctx.plan)}`;
   const hit = lruGet(panelCache, key);
   if (hit.hit) return hit.v!;
   const budget = createBlameBudget(limit);
@@ -3226,8 +3365,14 @@ function diagnosePanel(
   const Fp = fs[0]?.beat ?? 0;
   const pick = promoPick(outs, promoChecker(level, ctx, Fp, ctx.reports[Fp - 1]?.failures ?? [], P), fs[0]);
   const made = pick && 'make' in pick ? pick.make(tls[0]!) : null;
-  // 2) 꼬리(항목 순, 만든 순)
-  outs.forEach((o, i) => tls[i]!.resolve(i === 0 && made ? [...o.lines, made] : o.lines));
+  // 2) 꼬리(항목 순, 만든 순) — 13단계 [M4]: 그 뒤 인사 꼬리(항목 순, 만든 순 — 다른 꼬리를 모두 계산한 뒤 남은 예산에서)
+  const withMade = (o: CoreOut, i: number) => (i === 0 && made ? [...o.lines, made] : o.lines);
+  outs.forEach((o, i) => tls[i]!.resolve(withMade(o, i)));
+  // 13단계 [M4]: 인사 꼬리는 패널 표시 순서대로 — 승격 줄(패널의 첫 고칠 것이 될 줄)부터, 그다음 항목 순(항목 안은 첫 고칠 것 → 원인 → 나머지 고칠 것)
+  const promoSrc = made ?? (pick && 'line' in pick ? outs[pick.j]!.lines[pick.line]! : null);
+  budget.limit += W;
+  if (pick && promoSrc) tls[made ? 0 : pick.j]!.resolveBow([promoSrc]);
+  outs.forEach((o, i) => tls[i]!.resolveBow(displayOrdered(o.lines)));
   // 3) J6 정리 — 4) L4 승격(13단계 [M2]: 확인한 진행이 패널 박에 남긴 실패 중 그 줄이 말하지 않은 것을 줄 끝에)
   const lines = outs.map((o, i) => dropRepeatedParts(o, outs.slice(0, i)));
   const promoLine0 = made ?? (pick && 'line' in pick ? { ...outs[pick.j]!.lines[pick.line]! } : null);
@@ -3241,10 +3386,19 @@ function diagnosePanel(
  * 13단계 [M1] 승격 확인 몫 P(가중 박 — 판정 진행 1박 = BLAME_BUDGET_WEIGHTS.judged = 1): L4 승격 후보의 안전 확인(따른 뒤 패널 박 앞 실패 없음·패널 박 실패는
  * 원래 것만 — L4-promo-safe)이 본 예산(DIAG_PANEL_BUDGET)에 끊겼을 때만 쓰는, 본 예산과 따로 세는 고정 예산(패널 하나에 P — 후보 여럿이면 함께 씀).
  * 본 계산(원인 줄·첫 고칠 것·다른 부위 줄)과 꼬리는 이 몫을 쓰지 않으므로 바뀌지 않는다 — 바뀌는 것은 승격(첫 항목의 첫 고칠 것 자리)뿐.
- * 값은 측정으로 골랐다(13단계 보고 — 고정물 MM251·MM334·MM756·MM805·MM1384·MM2316·MM3657·MM3749·Q107·R134·S61 이 모두 승격되는 가장 작은 값 근처이고,
- * L7 (c) 네 조건을 지킴). 편집 첫 박 b 부터 패널 박 Fp 까지 판정 진행 (Fp − b + 1) 박이 남은 몫을 넘는 후보는 확인하지 않는다(확인되지 않은 것은 올리지 않음).
+ * 값은 측정으로 골랐다(13단계 보고 — 고정물 MM251·MM334·MM756·MM805·MM1384·MM2316·MM3657·MM3749·Q107·R134·S61(M1, 최대 30박)과 M7 의 MM4945(2박 편집 ·
+ * 35박 패널 — 34박)가 모두 승격되는 가장 작은 값 34 에 여유 2(35박 마감 패널의 1박 편집까지 덮음) — L7 (c) 네 조건을 지킴. 13단계 UI 진단 1차 값은 32).
+ * 편집 첫 박 b 부터 패널 박 Fp 까지 판정 진행 (Fp − b + 1) 박이 남은 몫을 넘는 후보는 확인하지 않는다(확인되지 않은 것은 올리지 않음).
  */
-export const DIAG_PROMO_BUDGET: number = 32;
+export const DIAG_PROMO_BUDGET: number = 36;
+
+/**
+ * 13단계 [M4] 인사 꼬리 몫 W(가중 박 — BLAME_BUDGET_WEIGHTS 눈금): 패널의 다른 꼬리를 모두 계산한 뒤 남은 본 예산에 이 몫을 더해 인사 꼬리(bowChangeOf)에만 쓴다
+ * (다른 줄·꼬리는 이 몫을 쓰지 않으므로 바뀌지 않는다). 결정적(박 수로 셈). 값은 측정으로 골랐다(13단계 UI 진단 2차 보고 — 다섯 말뭉치 + 최악 계획에서
+ * 남은 예산만 쓰면(W = 0) 의심·다중 실패 패널은 본 계산이 예산을 다 써 인사 꼬리 288개가 '확인하지 못함' 단서였고 그중 254개는 실제로 인사가 같음(소음),
+ * W = 16 이면 단서 3개·(b) 1개 — 실제 인사 변화는 모두 (a) 로 밝힘. 인사 꼬리 하나의 비용은 최대 약 14 가중 박).
+ */
+export const DIAG_BOW_BUDGET: number = 16;
 
 /**
  * [M2] 다른 부위 줄 승격 줄의 동반 꼬리(Tails.res)가 받는 패널 박 Fp 의 동반 실패 목록(엔진 확인이 끝까지 간 것 — 그 줄은 omitSelf 로 첫 항목 자신의 실패를 빼고 쓴다):
@@ -3260,6 +3414,14 @@ function fpRemain(r: HandoverResidual | null | undefined, cos: readonly CoFailur
  * 13단계 [M2] 승격 줄 끝 '제자리' 꼬리: 승격한 처방을 따라도 패널 박 Fp 에 남는 실패(계산한 진행으로 확인한 것 — 승격 확인 몫의 판정 진행, 또는 엔진 확인의 잔여·동반 실패
  * 가운데 그 줄의 다른 꼬리가 말하지 않은 것)를 잔여 예고 문체로 — ' (이것만 고치면 20박 막내 막차 놓침은 그대로 남음 — 그다음 고칠 것 참고)'. 계산하지 않았거나 없으면 ''.
  */
+/** 13단계 [M7]: 편집 확인(끝까지 간 것)이 Fp 에 남긴 실패 전부 — fpRemain(동반 실패) + Fp 의 잔여(원래 Fp 실패와 같은 것 — residualSafe 가 허용한 것) */
+function fpAll(r: HandoverResidual | null | undefined, cos: readonly CoFailure[], Fp: number): CoFailure[] {
+  const out = fpRemain(r, cos, Fp);
+  if (r && !r.coFailure && r.beat === Fp && !out.some((c) => c.reason === r.reason && (c.roleId ?? null) === (r.roleId ?? null) && (c.actorId ?? null) === (r.actorId ?? null)))
+    out.push({ beat: r.beat, reason: r.reason, ...(r.roleId ? { roleId: r.roleId } : {}), ...(r.actorId ? { actorId: r.actorId } : {}) });
+  return out;
+}
+
 export function remainTailText(level: LevelData, Fp: number, remain: readonly CoFailure[]): string {
   if (!remain.length) return '';
   return ` (이것만 고치면 ${Fp}박 ${josa(coWhat(level, remain), '은/는')} 그대로 남음 — 그다음 고칠 것 참고)`;
@@ -3339,18 +3501,28 @@ type PromoPick = ({ j: number; line: number } | { j: number; make: (tl: Pick<Tai
 function promoPick(outs: readonly CoreOut[], check: PromoCheck, self?: FailRecord): PromoPick | null {
   if (!outs.length || outs[0]!.computedFix) return null;
   const isSelf = (c: CoFailure) => !!self && c.reason === self.reason && (c.roleId ?? null) === (self.roleId ?? null) && (c.actorId ?? null) === (self.actorId ?? null);
+  // 13단계 [M7]: 첫 항목의 계산된 처방이 모두 그 실패를 고치지 못함이 계산된 것(refutedFix)이면, 패널 박에 첫 항목의 실패가 남지 않음까지 계산으로 확인된 처방만 올린다
+  // (계산된 부분 처방을 확인된 해결 처방이 앞선다 — 남은 실패를 모르면 올리지 않음)
+  const strict = outs[0]!.refutedFix;
+  const resolves = (rem: readonly CoFailure[] | null | undefined) => !strict || (!!rem && !rem.some(isSelf));
   for (let j = 0; j < outs.length; j++) {
     const o = outs[j]!;
     if (j > 0)
       for (const c of o.cands) {
-        if (!c.pending) return { j, line: c.line, remain: [] };
+        if (!c.pending) {
+          if (resolves(c.remain)) return { j, line: c.line, remain: [] };
+          continue;
+        }
         const r = check(c.pending);
-        if (r) return { j, line: c.line, remain: r.remain };
+        if (r && resolves(r.remain)) return { j, line: c.line, remain: r.remain };
       }
     for (const p of o.otherCands) {
-      if (!p.pending) return { j, make: p.make, remain: p.remain.filter(isSelf) };
+      if (!p.pending) {
+        if (resolves(p.fp)) return { j, make: p.make, remain: p.remain.filter(isSelf) };
+        continue;
+      }
       const r = check(p.pending);
-      if (r) return { j, make: p.make, remain: r.remain };
+      if (r && resolves(r.remain)) return { j, make: p.make, remain: r.remain };
     }
   }
   return null;
@@ -3503,12 +3675,12 @@ function diagnoseLinesRaw(
           const pf0 = relink && !relink.ok ? relink.phaseFix : null;
           if (link) {
             if (relink?.ok) hm = { computed: true, safe: false };
-            else if (pf0?.at && pf0.handoverBeat && pf0.roleName) hm = editMeta(pf0.check?.residual, !pf0.check || pf0.check.cut, Fp, origFails, pf0.edit);
+            else if (pf0?.at && pf0.handoverBeat && pf0.roleName) hm = editMeta(pf0.check?.residual, !pf0.check || pf0.check.cut, Fp, origFails, pf0.edit, pf0.check?.coFailures);
             else if (hc) hm = { computed: true, safe: false };
           } else if (rsGo) {
             const ck = restart?.probe?.check ?? null;
-            hm = editMeta(ck?.residual, !ck || ck.cut, Fp, origFails, restart?.probe?.edit);
-          } else if (hc) hm = editMeta(hb!.residual, hb!.residualExhausted, Fp, origFails, hb!.edit);
+            hm = editMeta(ck?.residual, !ck || ck.cut, Fp, origFails, restart?.probe?.edit, ck?.coFailures);
+          } else if (hc) hm = editMeta(hb!.residual, hb!.residualExhausted, Fp, origFails, hb!.edit, hb!.coFailures ?? []);
         }
         fix(
           hf
@@ -3551,7 +3723,7 @@ function diagnoseLinesRaw(
           `${nm}: ${dl}박(${clockLabel(level, dl)})까지 출구에 닿도록 ${exitMoveFixText(level, ex, ctx)}${tl.check(ck, dec.exit!.edit, f.beat)}`,
           ex.toBeat,
           ex.actor,
-          editMeta(ck?.residual, !ck || ck.cut, Fp, origFails, dec.exit!.edit),
+          editMeta(ck?.residual, !ck || ck.cut, Fp, origFails, dec.exit!.edit, ck?.coFailures),
         );
       } else fix(`${nm}: ${dl}박(${clockLabel(level, dl)})까지 출구에 닿도록 ${role && !okHo ? '더 일찍 교대하고 ' : ''}이동`, dl, id);
       break;
@@ -3678,7 +3850,9 @@ function diagnoseLinesRaw(
           // 10단계 J6: (3) 갈래(주 지목 없음)에서 계산된 지목(culprit·묶음·값 바꾸기)이면 '오차 박을 탭해' 줄보다 앞 — 의심 쪽은 단정하지 않는 단서와 함께
           if (!culprit && !sc && hbl && pointed(hbl)) {
             holdComputed = true;
-            holdLines[0] = mark({ ...rb.fix, text: `${rb.fix.text}${holdSuspicionCaveat(level, hbl, sb, f.beat)}` }, rb.meta);
+            // 13단계 [M7]: '이것만으로는 … 의심이 한도 밑으로 내려가지 않음 — 계산해 봄'이면 이 항목(의심)을 고치지 못함이 계산된 처방(refutes)
+            const hc0 = holdSuspicionCaveat(level, hbl, sb, f.beat);
+            holdLines[0] = mark({ ...rb.fix, text: `${rb.fix.text}${hc0}` }, hc0 === suspicionStaysText(f.beat) ? { ...rb.meta, refutes: true } : rb.meta);
           }
         } else {
           holdLines = [
@@ -3807,7 +3981,8 @@ function diagnoseLinesRaw(
       const lk = planned && bad?.reason === 'ACTUATOR_ALREADY_LINKED' ? latchBlockerFix(level, ctx, planned, budget) : null;
       if (lk) {
         // 12단계 [L1·L6]: 그 연결을 뺀 편집의 부작용 꼬리(목표 = 래치 연결 — 그 래치 연결 자체는 세지 않음, 편집 박의 다른 배우 행동부터)
-        const tail = lk.edit && planned ? tl.side({}, lk.edit, lk.beat - 1, (x) => x.beat === planned.beat && x.actor === planned.actor) : '';
+        // 13단계 [M4]: 목표가 인사(래치 연결)인 처방이라 인사 꼬리는 붙이지 않는다(bow = false)
+        const tail = lk.edit && planned ? tl.side({}, lk.edit, lk.beat - 1, (x) => x.beat === planned.beat && x.actor === planned.actor, false) : '';
         // 인사 판정은 계산하지 않음(구조 진행만) — 앞 항목으로 올리지 않음
         fix(`${lk.text}${tail}`, lk.beat, lk.actor, { computed: !!lk.edit, safe: false });
         break;
@@ -3816,7 +3991,8 @@ function diagnoseLinesRaw(
       const st = !planned ? latchStealFix(level, ctx, budget) : null;
       if (st) {
         // 12단계 [L1·L6]: 래치로 바꾼 편집의 부작용 꼬리(목표 = 그 래치 연결 — 그 박의 다른 배우 행동부터)
-        fix(`${st.text}${st.edit ? tl.side({}, st.edit, st.beat - 1) : ''}`, st.beat, st.actor, { computed: st.computed, safe: false });
+        // 13단계 [M4]: 목표가 인사(래치 연결)인 처방 — 인사 꼬리 없음(bow = false)
+        fix(`${st.text}${st.edit ? tl.side({}, st.edit, st.beat - 1, undefined, false) : ''}`, st.beat, st.actor, { computed: st.computed, safe: false });
         break;
       }
       fix(
@@ -3848,12 +4024,14 @@ function diagnoseLinesRaw(
 }
 
 /** 12단계 [L4]·13단계 [M1]: 항목의 계산된 처방 여부와 앞 항목으로 올릴 수 있는 계산 처방 줄 후보(그 항목 lines 안 번호 — 확인된 것·확인이 끊긴 것, 줄 순) */
-function fixInfo(lines: readonly DiagLine[], metaOf: ReadonlyMap<DiagLine, FixMeta>): Pick<CoreOut, 'computedFix' | 'cands'> {
-  const computedFix = lines.some((l) => l.kind === 'fix' && metaOf.get(l)?.computed);
+function fixInfo(lines: readonly DiagLine[], metaOf: ReadonlyMap<DiagLine, FixMeta>): Pick<CoreOut, 'computedFix' | 'refutedFix' | 'cands'> {
+  // 13단계 [M7]: 이 항목의 실패를 고치지 못함이 계산된 처방(refutes)은 '계산된 처방 있음'으로 치지 않고 refutedFix 로 따로
+  const computedFix = lines.some((l) => l.kind === 'fix' && metaOf.get(l)?.computed && !metaOf.get(l)?.refutes);
+  const refutedFix = !computedFix && lines.some((l) => l.kind === 'fix' && metaOf.get(l)?.refutes);
   const cands: CoreOut['cands'] = [];
   lines.forEach((l, i) => {
     const m = l.kind === 'fix' ? metaOf.get(l) : undefined;
-    if (m?.computed && (m.safe || m.pending)) cands.push({ line: i, pending: m.safe ? null : m.pending! });
+    if (m?.computed && (m.safe || m.pending)) cands.push({ line: i, pending: m.safe ? null : m.pending!, remain: m.safe ? m.remain ?? null : null });
   });
-  return { computedFix, cands };
+  return { computedFix, refutedFix, cands };
 }

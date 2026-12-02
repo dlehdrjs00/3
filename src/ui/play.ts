@@ -109,10 +109,16 @@ import {
   panelPending,
   PREFETCH_CACHE_MAX,
   PREFETCH_DEBOUNCE_MS,
+  PREFETCH_RACE_MS,
   prefetchKey,
   prefetchPlanKey,
+  prefetchRaceDelay,
   prefetchStale,
   prefetchUse,
+  waitRaceNext,
+  waitRaceOwed,
+  type WaitRace,
+  type WaitRaceEvent,
   WORKER_RETRY_MAX,
   workerHealthNext,
   workerUsable,
@@ -203,6 +209,28 @@ interface DiagFill {
   src: 'panel' | 'prefetch';
   /** (12단계 L7) 이 패널의 미리 진단 키(기다리는 미리 진단의 응답 키가 같을 때만 채움) */
   pfKey: string | null;
+  /**
+   * (13단계 M3) 미리 진단을 기다리는 패널(src 'prefetch')의 경합 상태(a11y.ts waitRaceNext — wait·race·panel·done), 아니면 null(지금 경로 그대로).
+   * 기다리는 미리 진단을 보낸 지 PREFETCH_RACE_MS 가 지나도 답이 없으면 같은 대기 항목을 패널 Worker 에도 보내 먼저 온 결과를 쓴다(같은 키 — 같은 줄).
+   */
+  race: WaitRace | null;
+  /** (13단계 M3) 경합으로 패널 Worker 에 보낸 요청 id(보내기 전·버린 뒤 null) — 응답이 이 id 일 때만 이 패널에 */
+  raceId: number | null;
+  /** (13단계 M3) 경합 기한 타이머 */
+  raceTimer: number;
+  /** (13단계 M3) 기다리는 미리 진단을 보낸 시각(performance.now) — 경합 기한·멈춤 감시의 기준 */
+  pfSentAt: number | null;
+  /** (13단계 M3 계측) 패널을 연 시각(performance.now) — 경합 시작까지(diagStats.raceAt) */
+  openAt: number;
+  /** (13단계 M3 계측) 경합 기한을 넘겨 패널 경로에도 보냈나(미리 진단 실패로 옮긴 것은 경합 아님) */
+  raced: boolean;
+}
+
+/** (13단계 M3) 마지막으로 끝난 경합(늦게 온 진 쪽 응답을 세려고 — diagStats.prefetch.raceLate). 진 쪽 응답은 패널에 넣지 않는다 */
+interface RaceLast {
+  prefetchId: number | null;
+  panelId: number | null;
+  win: 'prefetch' | 'panel' | 'sync';
 }
 
 /** (12단계 L7 (a)) 미리 진단 결과(키 → 대기 항목 줄, Worker 진단 시간) */
@@ -236,6 +264,17 @@ interface PrefetchStats {
   lastWallMs: number | null;
   lastBeat: number | null;
   postMs: number | null;
+  /**
+   * (13단계 M3) 경합: races = 기다리던 미리 진단이 기한(PREFETCH_RACE_MS)을 넘겨 패널 경로에도 보낸 수, raceWinPrefetch·raceWinPanel = 먼저 와서 쓴 쪽,
+   * raceSync = 경합 뒤 동기 경로로 물러섬(패널 Worker 실패·둘 다 기한 넘김), raceLate = 진 쪽 응답이 늦게 옴(패널에 넣지 않음 — 미리 진단이면 캐시에만),
+   * stalls = 기한을 넘긴 미리 진단 Worker 가 끝내 답하지 않아(보낸 지 DIAG_WORKER_TIMEOUT_MS) 복구(새 Worker·ping)한 수
+   */
+  races: number;
+  raceWinPrefetch: number;
+  raceWinPanel: number;
+  raceSync: number;
+  raceLate: number;
+  stalls: number;
 }
 function emptyPrefetchStats(): PrefetchStats {
   return {
@@ -257,6 +296,12 @@ function emptyPrefetchStats(): PrefetchStats {
     lastWallMs: null,
     lastBeat: null,
     postMs: null,
+    races: 0,
+    raceWinPrefetch: 0,
+    raceWinPanel: 0,
+    raceSync: 0,
+    raceLate: 0,
+    stalls: 0,
   };
 }
 
@@ -265,6 +310,10 @@ interface DiagHandler {
   onResponse(r: DiagResponse): void;
   onPrefetch(r: DiagPrefetchResponse): void;
   onBroken(role: 'panel' | 'prefetch'): void;
+  /** (13단계 M3) 기한을 넘긴 요청(owe)에 끝내 답하지 않아 복구 직전 — 그 Worker 로 보낸 요청은 잃음 */
+  onStall(role: 'panel' | 'prefetch'): void;
+  /** (13단계 M3) ping 에 답함(ready 로 돌아옴) — 미리 진단 Worker 면 지금 계획으로 다시 미리 진단 */
+  onReady(role: 'panel' | 'prefetch'): void;
 }
 
 /** (11단계 K1) Worker 로 보낸 진단 요청의 대기 항목 — 응답 줄은 이 순서(패널 순서의 대기 자리) */
@@ -280,6 +329,8 @@ interface DiagSent {
  * 12단계 L7: 같은 스크립트로 둘을 둔다 — role 'panel'(패널 요청·예열, 11단계 K1)과 'prefetch'(미리 진단 — 낡은 미리 진단이 패널 요청을 막지 않게 따로).
  * 응답 기한을 넘기면(L7 (b)) 그 Worker 를 버리고 새로 만들어 ping 을 보내며, 짝 Worker 도 ping 으로 확인한다(같은 스크립트). ping 에 답할 때까지(probing)·
  * 기한 안에 답이 없으면(down) 동기 경로를 바로 쓴다 — 패널마다 5초씩 기다리지 않음(a11y.ts workerHealthNext). down 은 다음 무대에 들어올 때 다시 확인(최대 WORKER_RETRY_MAX).
+ * 13단계 M3: 패널이 기다리던 미리 진단이 기한(PREFETCH_RACE_MS)을 넘겨 경합을 시작하면 그 미리 진단 Worker 가 빚진 답을 지켜본다(owe) — 어떤 메시지든 오면 풀고,
+ * 보낸 때 + DIAG_WORKER_TIMEOUT_MS 까지 아무것도 오지 않으면 기다리는 패널이 없어도 복구(timeout). ping 에 답하면(pong) 처리기에 알려 미리 진단을 다시 보낸다.
  */
 class DiagWorkerClient {
   private worker: Worker | null = null;
@@ -296,8 +347,14 @@ class DiagWorkerClient {
   private retries = 0;
   /** 짝 Worker(같은 스크립트) — 이 Worker 가 기한을 넘기면 짝도 ping 으로 확인 */
   peer: DiagWorkerClient | null = null;
-  /** 계측: 만든 수·오류 수·기한 넘김 수(11단계 K1), ping·pong·ping 기한 넘김·다시 확인 수(12단계 L7 (b)) */
-  readonly stats = { created: 0, errors: 0, timeouts: 0, probes: 0, pongs: 0, probeTimeouts: 0, retries: 0 };
+  /**
+   * (13단계 M3) 답을 빚진 때: 기한(PREFETCH_RACE_MS)을 넘긴 미리 진단 때문에 경합을 시작하면 그 미리 진단을 보낸 때부터 지켜본다 — 이 Worker 에서 어떤 메시지든
+   * (응답·pong) 오면 풀고, 보낸 때 + DIAG_WORKER_TIMEOUT_MS 까지 아무것도 오지 않으면 멈춘 것으로 보고 복구(timeout — 새 Worker·ping, 12단계 L7 (b)).
+   * 패널이 경합으로 먼저 채워져 기다리는 패널이 없어도, 또 그 사이 그 미리 진단이 취소돼(취소한 미리 진단은 답하지 않음) 새 미리 진단을 보내도 지켜보기는 이어진다.
+   */
+  private owed: { timer: number } | null = null;
+  /** 계측: 만든 수·오류 수·기한 넘김 수(11단계 K1), ping·pong·ping 기한 넘김·다시 확인 수(12단계 L7 (b)), 빚진 답을 끝내 받지 못해 복구한 수(13단계 M3) */
+  readonly stats = { created: 0, errors: 0, timeouts: 0, probes: 0, pongs: 0, probeTimeouts: 0, retries: 0, stalls: 0 };
 
   constructor(readonly role: 'panel' | 'prefetch') {}
 
@@ -367,6 +424,8 @@ class DiagWorkerClient {
 
   private onMessage(m: DiagWorkerOut): void {
     if (!m || typeof m !== 'object') return;
+    // 13단계 M3: 이 Worker 가 살아 있음 — 빚진 답 지켜보기를 푼다
+    this.clearOwed();
     if (m.type === 'pong') {
       if (this.probe && m.id === this.probe.id) {
         window.clearTimeout(this.probe.timer);
@@ -375,6 +434,7 @@ class DiagWorkerClient {
         this.apply('pong');
         // 되살아난 패널 Worker 는 그 레벨로 다시 예열(새 Worker 라 차가움)
         if (this.role === 'panel' && this.lastLevel) this.ensure(this.lastLevel);
+        this.handler?.onReady(this.role);
       }
       return;
     }
@@ -441,8 +501,34 @@ class DiagWorkerClient {
   }
 
   private terminate(): void {
+    this.clearOwed();
     this.worker?.terminate();
     this.worker = null;
+  }
+
+  /** (13단계 M3) since(그 요청을 보낸 performance.now)부터 답을 지켜본다 — 이미 지켜보는 중이면 그대로(더 이른 기준) */
+  owe(since: number): void {
+    if (this.owed || !this.worker || this.health !== 'ready') return;
+    const wait = Math.max(0, since + DIAG_WORKER_TIMEOUT_MS - performance.now());
+    const timer = window.setTimeout(() => {
+      if (this.owed?.timer !== timer) return;
+      this.owed = null;
+      this.stats.stalls++;
+      // 처리기가 먼저 이 Worker 로 보낸 요청을 잃은 것으로 정리(기다리던 패널은 다른 쪽·패널 경로로) — 그 뒤 버리고 새 Worker·ping(12단계 L7 (b))
+      this.handler?.onStall(this.role);
+      this.timeout();
+    }, wait);
+    this.owed = { timer };
+  }
+
+  private clearOwed(): void {
+    if (this.owed) window.clearTimeout(this.owed.timer);
+    this.owed = null;
+  }
+
+  /** (13단계 M3 검수) 빚진 답을 지켜보는 중인가 */
+  get owing(): boolean {
+    return !!this.owed;
   }
 
   /** 진단 요청을 보낸다 — 요청 id(되풀이되지 않는 증가 수), 보낼 수 없으면 null(동기 경로로) */
@@ -482,8 +568,22 @@ class DiagWorkerClient {
   }
 
   /** 검수 훅용 상태 */
-  info(): { route: DiagRoute; health: WorkerHealth; broken: boolean; disabled: boolean; created: number; errors: number; timeouts: number; probes: number; pongs: number; probeTimeouts: number; retries: number } {
-    return { route: this.route(), health: this.health, broken: this.broken, disabled: this.disabled, ...this.stats };
+  info(): {
+    route: DiagRoute;
+    health: WorkerHealth;
+    broken: boolean;
+    disabled: boolean;
+    owing: boolean;
+    created: number;
+    errors: number;
+    timeouts: number;
+    probes: number;
+    pongs: number;
+    probeTimeouts: number;
+    retries: number;
+    stalls: number;
+  } {
+    return { route: this.route(), health: this.health, broken: this.broken, disabled: this.disabled, owing: this.owing, ...this.stats };
   }
 }
 
@@ -497,6 +597,8 @@ prefetchWorker.peer = diagWorker;
 const prefetchCache = new Map<string, PrefetchEntry>();
 /** (12단계 L7 검수 훅 __game.diagPrefetch) 미리 진단 켬·끔 — 끄면 패널은 11단계 K1 경로 그대로 */
 let prefetchOn = true;
+/** (13단계 M3 측정 훅 __game.diagRace) 미리 진단 기한 덮어쓰기(ms) — 기본 PREFETCH_RACE_MS. 어느 결과를 쓸지만 바뀌고 줄은 같다 */
+let prefetchRaceMs = PREFETCH_RACE_MS;
 /** 검수 훅 __game.diagBudget — 패널 예산 덮어쓰기(K2 예산 측정용, 없으면 DIAG_PANEL_BUDGET). 동기·Worker 경로 모두 */
 let diagBudgetOverride: number | undefined;
 /** 검수 훅 __game.diagHold — 계산된 줄을 패널에 넣기 전에 이만큼(ms) 더 기다림(채우는 중 조작을 사람 반응 시간으로 점검하는 e2e 용, 기본 0) */
@@ -3423,6 +3525,8 @@ export class PlayScreen {
     let reqId: number | null = null;
     let src: 'panel' | 'prefetch' = 'panel';
     let ready: DiagLine[][] | null = null;
+    // 13단계 M3: 기다리는 미리 진단을 보낸 시각(경합 기한 기준)
+    let pfSentAt: number | null = null;
     const atOpen = slots.map((x) => this.slotLike(x));
     if (pf?.use === 'hit') {
       if (diagHoldMs > 0) ready = pf.entry!.lines;
@@ -3436,6 +3540,7 @@ export class PlayScreen {
     } else if (pf?.use === 'wait') {
       reqId = pf.id ?? null;
       src = 'prefetch';
+      pfSentAt = pf.sentAt ?? null;
     } else if (pend.length) reqId = this.postDiag(pend.map((x) => x.f));
     const items = rep.failures.map((f, i) => {
       const an = f.actorId ? L.actors.find((a) => a.id === f.actorId) : null;
@@ -3505,10 +3610,12 @@ export class PlayScreen {
     if (this.host.store.extras.sound) click('fail');
     this.invalidate(true);
     st.pf = pf ? pf.use : null;
+    st.raceAt = null;
+    st.raceWin = null;
     st.worker = st.deferred ? reqId !== null || ready !== null : preUsed ? true : null;
     st.workerMs = pf?.use === 'hit' ? pf.entry!.ms : null;
     st.workerStructMs = null;
-    if (st.deferred) this.startDiagFill(card, slots, tc, settled.line === null, reqId, src, pf?.key ?? null, ready);
+    if (st.deferred) this.startDiagFill(card, slots, tc, settled.line === null, reqId, src, pf?.key ?? null, ready, pfSentAt);
     else if (reqId !== null && src === 'panel') this.dropDiagRequest(reqId);
   }
 
@@ -3541,6 +3648,7 @@ export class PlayScreen {
     src: 'panel' | 'prefetch' = 'panel',
     pfKey: string | null = null,
     ready: DiagLine[][] | null = null,
+    pfSentAt: number | null = null,
   ): void {
     this.cancelDiagFill();
     const fill: DiagFill = {
@@ -3555,6 +3663,12 @@ export class PlayScreen {
       heldLive: false,
       src,
       pfKey,
+      race: null,
+      raceId: null,
+      raceTimer: 0,
+      pfSentAt,
+      openAt: performance.now(),
+      raced: false,
     };
     this.diagFill = fill;
     // 채운 뒤 첫 줄을 알릴 패널이면 같은 조작의 박 진행 알림(아직 쓰기 전)을 붙잡아 '박 알림 · 고칠 것: …'을 한 번에(10단계 J7 낭독 그대로 — 계산이 Worker 로 가
@@ -3567,6 +3681,16 @@ export class PlayScreen {
     }
     if (reqId !== null) {
       fill.timer = window.setTimeout(() => this.diagWorkerTimeout(fill), DIAG_WORKER_TIMEOUT_MS);
+      // 13단계 M3: 계산 중인 미리 진단을 기다리는 패널 — 그 미리 진단을 보낸 지 기한(PREFETCH_RACE_MS)이 지나도 답이 없으면 패널 Worker 에도 보내 먼저 온 결과를
+      // 쓴다(이미 넘겼으면 바로). 정상 미리 진단은 기한 훨씬 전에 와서 경합 없이 채운다
+      if (src === 'prefetch') {
+        fill.race = 'wait';
+        const delay = prefetchRaceDelay(performance.now() - (pfSentAt ?? performance.now()), prefetchRaceMs);
+        fill.raceTimer = window.setTimeout(() => {
+          fill.raceTimer = 0;
+          this.raceEvent(fill, 'due');
+        }, delay);
+      }
       return;
     }
     this.scheduleSyncFill(fill);
@@ -3595,8 +3719,14 @@ export class PlayScreen {
     this.diagFill = null;
     if (fill.raf) cancelAnimationFrame(fill.raf);
     if (fill.timer) window.clearTimeout(fill.timer);
+    if (fill.raceTimer) window.clearTimeout(fill.raceTimer);
+    fill.raceTimer = 0;
     // 패널 요청은 버리고(11단계 K1), 기다리던 미리 진단은 그대로 둔다(그 계획의 결과로 미리 진단 캐시에 들어감 — 패널에는 넣지 않음)
     if (fill.reqId !== null && fill.src === 'panel') this.dropDiagRequest(fill.reqId);
+    // 13단계 M3: 경합으로 보낸 패널 요청도 버림
+    if (fill.raceId !== null) this.dropDiagRequest(fill.raceId);
+    fill.raceId = null;
+    if (fill.race !== null) fill.race = 'done';
     if (fill.heldLive) releaseAnnounce();
     this.diagStats.canceled++;
   }
@@ -3634,8 +3764,22 @@ export class PlayScreen {
     this.diagSent.delete(r.id);
     const fill = this.disposed ? null : this.diagFill;
     const ok = !!sent && r.ok && diagResponseValid(r.lines, sent.failures.length);
-    const act = diagResponseAction(fill && fill.src === 'panel' ? fill.reqId : null, r.id, ok);
     const st = this.diagStats;
+    // 13단계 M3: 진 쪽(미리 진단이 먼저 채운 경합)의 패널 응답이 늦게 옴 — 패널에 넣지 않음(세기만)
+    if (this.raceLast && this.raceLast.panelId === r.id && this.raceLast.win !== 'panel') {
+      st.prefetch.raceLate++;
+      this.raceLast.panelId = null;
+    }
+    // 13단계 M3: 경합으로 보낸 요청의 응답 — 경합 상태 전이로(먼저 온 맞는 결과를 씀)
+    if (fill && fill.race !== null && fill.raceId !== null && fill.raceId === r.id) {
+      if (ok) {
+        st.workerMs = typeof r.ms === 'number' ? r.ms : null;
+        st.workerStructMs = typeof r.structMs === 'number' ? r.structMs : null;
+      }
+      this.raceEvent(fill, ok ? 'panelOk' : 'panelBad', ok ? r.lines! : undefined);
+      return;
+    }
+    const act = diagResponseAction(fill && fill.src === 'panel' ? fill.reqId : null, r.id, ok);
     if (act === 'drop' || !fill) {
       st.dropped++;
       return;
@@ -3660,7 +3804,14 @@ export class PlayScreen {
     if (role === 'panel') this.diagSent.clear();
     else this.pf.req = null;
     const fill = this.diagFill;
-    if (!fill || fill.reqId === null || this.disposed || fill.src !== role) return;
+    if (!fill || this.disposed) return;
+    // 13단계 M3: 미리 진단을 기다리는 패널 — 그 쪽을 잃음(다른 쪽을 기다리거나 패널 경로·동기로)
+    if (fill.race !== null) {
+      if (role === 'prefetch') this.raceEvent(fill, 'prefetchBad');
+      else if (fill.raceId !== null) this.raceEvent(fill, 'panelBad');
+      return;
+    }
+    if (fill.reqId === null || fill.src !== role) return;
     this.diagStats.fallbacks++;
     this.diagStats.worker = false;
     this.scheduleSyncFill(fill);
@@ -3672,17 +3823,122 @@ export class PlayScreen {
    */
   private diagWorkerTimeout(fill: DiagFill): void {
     fill.timer = 0;
-    if (this.diagFill !== fill || fill.reqId === null) return;
-    if (fill.src === 'prefetch') {
-      this.pf.req = null;
-      prefetchWorker.timeout();
-    } else {
-      this.diagSent.clear();
-      diagWorker.timeout();
+    if (this.diagFill !== fill) return;
+    // 13단계 M3: 미리 진단을 기다리는 패널은 경합 상태 전이로(기다리던 쪽 모두 기한 넘김 — 복구하고 동기 경로)
+    if (fill.race !== null) {
+      this.raceEvent(fill, 'deadline');
+      return;
     }
+    if (fill.reqId === null) return;
+    this.diagSent.clear();
+    diagWorker.timeout();
     this.diagStats.fallbacks++;
     this.diagStats.worker = false;
     this.scheduleSyncFill(fill);
+  }
+
+  /**
+   * (13단계 M3) 미리 진단 기다림 경합 — 사건을 a11y.ts waitRaceNext 로 옮기고 할 일을 한다. 같은 키(같은 대기 항목·같은 계획·예산)라 어느 쪽 줄을 써도 같다.
+   * 먼저 온 맞는 결과를 쓰고(진 쪽 패널 요청은 버림, 진 쪽 미리 진단은 끝나면 미리 진단 캐시에만), 둘 다 기한(DIAG_WORKER_TIMEOUT_MS — 패널을 연 때부터)을 넘기면
+   * 둘 다 복구(12단계 L7 (b) — 새 Worker·ping)하고 동기 경로로 채운다.
+   */
+  private raceEvent(fill: DiagFill, ev: WaitRaceEvent, lines?: DiagLine[][], entry?: PrefetchEntry): void {
+    if (this.diagFill !== fill || fill.race === null) return;
+    const prev = fill.race;
+    const canSend = !this.disposed && diagWorker.route() === 'worker';
+    const { state, action } = waitRaceNext(prev, ev, canSend);
+    fill.race = state;
+    const st = this.diagStats;
+    const pst = st.prefetch;
+    if (ev === 'due' && prev === 'wait') {
+      // 기한을 넘긴 미리 진단 — 경합 시작(패널 경로에도 보냄). 그 Worker 가 끝내 답하지 않으면 복구(보낸 때 + DIAG_WORKER_TIMEOUT_MS — 기다리는 패널이 없어져도)
+      fill.raced = true;
+      pst.races++;
+      st.raceAt = performance.now() - fill.openAt;
+      if (fill.pfSentAt !== null) prefetchWorker.owe(fill.pfSentAt);
+    }
+    const finish = (win: RaceLast['win']) => {
+      if (fill.raceTimer) window.clearTimeout(fill.raceTimer);
+      fill.raceTimer = 0;
+      window.clearTimeout(fill.timer);
+      fill.timer = 0;
+      if (fill.raced) {
+        st.raceWin = win;
+        this.raceLast = { prefetchId: win === 'prefetch' ? null : fill.reqId, panelId: win === 'panel' ? null : fill.raceId, win };
+        if (win === 'prefetch') pst.raceWinPrefetch++;
+        else if (win === 'panel') pst.raceWinPanel++;
+        else pst.raceSync++;
+      }
+      // 진 쪽 패널 요청은 버림(아직 시작 전이면 계산하지 않게 — 늦게 오면 id 로 버려짐)
+      if (win !== 'panel' && fill.raceId !== null) {
+        this.diagSent.delete(fill.raceId);
+        diagWorker.cancel(fill.raceId);
+      }
+    };
+    const toSync = (win: RaceLast['win']) => {
+      finish(win);
+      st.fallbacks++;
+      st.worker = false;
+      this.scheduleSyncFill(fill);
+    };
+    const put = (ls: DiagLine[][]) => {
+      if (diagHoldMs > 0) fill.timer = window.setTimeout(() => this.fillDiag(fill, ls), diagHoldMs);
+      else this.fillDiag(fill, ls);
+    };
+    switch (action) {
+      case 'send': {
+        // 계획이 바뀐 패널(곧 닫힘)은 취소(12단계 L7 rerouteFill 과 같음)
+        if (this.disposed || JSON.stringify(this.session.plan.entries) !== fill.planKey) {
+          this.cancelDiagFill();
+          return;
+        }
+        const id = this.postDiag(fill.slots.filter((x) => !x.lines).map((x) => x.f));
+        if (id === null) {
+          fill.race = 'done';
+          toSync('sync');
+          return;
+        }
+        fill.raceId = id;
+        if (ev !== 'due') {
+          // 미리 진단을 잃어 패널 경로로 옮김(12단계 L7 rerouteFill) — 패널 요청에 새 기한
+          window.clearTimeout(fill.timer);
+          fill.timer = window.setTimeout(() => this.diagWorkerTimeout(fill), DIAG_WORKER_TIMEOUT_MS);
+        }
+        return;
+      }
+      case 'applyPrefetch': {
+        finish('prefetch');
+        pst.waitHits++;
+        st.workerMs = entry ? entry.ms : st.workerMs;
+        st.worker = true;
+        put(lines ?? entry!.lines);
+        return;
+      }
+      case 'applyPanel': {
+        finish('panel');
+        st.worker = true;
+        put(lines!);
+        return;
+      }
+      case 'sync':
+        toSync('sync');
+        return;
+      case 'timeout': {
+        const owed = waitRaceOwed(prev);
+        if (owed.prefetch) {
+          this.pf.req = null;
+          prefetchWorker.timeout();
+        }
+        if (owed.panel) {
+          this.diagSent.clear();
+          diagWorker.timeout();
+        }
+        toSync('sync');
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   /**
@@ -3779,6 +4035,10 @@ export class PlayScreen {
     dropped: number;
     /** (12단계 L7) 마지막 패널에서 미리 진단을 어떻게 썼나: hit(바로 채움)·wait(계산 중인 같은 키를 기다림)·miss(지금 경로)·off(꺼짐·Worker 못 씀)·null(대기 항목 없음) */
     pf: 'hit' | 'wait' | 'miss' | 'off' | null;
+    /** (13단계 M3) 마지막 패널(wait)에서 기다리던 미리 진단이 기한을 넘겨 패널 경로에도 보낸 때(패널을 연 뒤 ms) — 경합 없음 null */
+    raceAt: number | null;
+    /** (13단계 M3) 마지막 패널 경합에서 쓴 쪽: prefetch·panel(먼저 온 응답)·sync(동기 경로로 물러섬) — 경합 없음 null */
+    raceWin: 'prefetch' | 'panel' | 'sync' | null;
     /** (12단계 L7) 미리 진단 계측(누적 — diagStats(true) 로 0) */
     prefetch: PrefetchStats;
   } = {
@@ -3802,8 +4062,12 @@ export class PlayScreen {
     fallbacks: 0,
     dropped: 0,
     pf: null,
+    raceAt: null,
+    raceWin: null,
     prefetch: emptyPrefetchStats(),
   };
+  /** (13단계 M3) 마지막으로 끝난 경합 — 진 쪽 응답이 늦게 오면 세기만(raceLate) */
+  private raceLast: RaceLast | null = null;
   /** (11단계 K1) Worker 로 보내고 아직 응답을 받지 않은 요청(요청 id → 대기 항목). 취소하면 지운다 — 늦게 온 응답은 버려짐 */
   private diagSent = new Map<number, DiagSent>();
   /** (11단계 K1) 진단 Worker 응답·오류를 받는 처리기(무대가 바뀌면 손잡이가 새 무대의 것으로 바꿈) */
@@ -3811,7 +4075,24 @@ export class PlayScreen {
     onResponse: (r: DiagResponse) => this.onDiagResponse(r),
     onPrefetch: (r: DiagPrefetchResponse) => this.onPrefetch(r),
     onBroken: (role) => this.onDiagWorkerBroken(role),
+    onStall: (role) => this.onDiagWorkerStall(role),
+    onReady: (role) => {
+      // 13단계 M3: 되살아난 미리 진단 Worker — 지금 계획으로 다시 미리 진단(낡았거나 없으면)
+      if (role === 'prefetch' && !this.disposed) this.prefetchCheck();
+    },
   };
+
+  /**
+   * (13단계 M3) 기한을 넘긴 미리 진단을 보낸 Worker 가 끝내 답하지 않음(보낸 지 DIAG_WORKER_TIMEOUT_MS — DiagWorkerClient.owe) — 곧 버리고 새 Worker·ping(12단계 L7 (b)).
+   * 그 Worker 로 보낸 미리 진단은 잃음: 기다리는 패널이 있으면 미리 진단 쪽을 잃은 것으로(경합 중이면 패널 Worker 응답을, 아니면 패널 경로로).
+   */
+  private onDiagWorkerStall(role: 'panel' | 'prefetch'): void {
+    if (role !== 'prefetch') return;
+    this.pf.req = null;
+    this.diagStats.prefetch.stalls++;
+    const fill = this.disposed ? null : this.diagFill;
+    if (fill && fill.src === 'prefetch' && fill.race !== null) this.raceEvent(fill, 'prefetchBad');
+  }
 
   // ───────────── 12단계 L7 (a) 미리 진단 ─────────────
 
@@ -3861,26 +4142,10 @@ export class PlayScreen {
     this.pf.req = null;
     prefetchWorker.cancel(req.id);
     this.diagStats.prefetch.canceled++;
+    // 그 미리 진단을 기다리던 패널: 미리 진단 쪽을 잃음 — 경합 중이면 패널 Worker 응답을 기다리고, 아니면 지금 경로로(패널 Worker, 보낼 수 없으면 동기.
+    // 계획이 바뀐 패널(곧 닫힘)은 취소 — 13단계 M3 raceEvent 'send')
     const fill = this.diagFill;
-    if (fill && fill.src === 'prefetch' && fill.reqId === req.id) this.rerouteFill(fill);
-  }
-
-  /** 미리 진단을 기다리던 패널을 지금 경로로(패널 Worker 요청, 보낼 수 없으면 동기). 계획이 바뀐 패널(곧 닫힘)은 취소 */
-  private rerouteFill(fill: DiagFill): void {
-    window.clearTimeout(fill.timer);
-    fill.timer = 0;
-    if (this.disposed || JSON.stringify(this.session.plan.entries) !== fill.planKey) {
-      this.cancelDiagFill();
-      return;
-    }
-    const id = this.postDiag(fill.slots.filter((x) => !x.lines).map((x) => x.f));
-    fill.src = 'panel';
-    fill.reqId = id;
-    if (id !== null) fill.timer = window.setTimeout(() => this.diagWorkerTimeout(fill), DIAG_WORKER_TIMEOUT_MS);
-    else {
-      this.diagStats.worker = false;
-      this.scheduleSyncFill(fill);
-    }
+    if (fill && fill.src === 'prefetch' && fill.reqId === req.id && fill.race !== null) this.raceEvent(fill, 'prefetchBad');
   }
 
   /** 미리 진단 보내기: 지금 계획·커서 다음 박부터·받아들인 실패·예산. 패널이 떠 있으면 미룬다(닫힐 때 prefetchCheck) */
@@ -3959,20 +4224,19 @@ export class PlayScreen {
       st.errors++;
       this.pf.pred = null;
     }
-    // 이 미리 진단을 기다리던 패널: 키가 같으면 그 줄로, 아니면(있을 수 없지만 — 판정·대기 항목이 어긋남) 지금 경로로
+    // 13단계 M3: 진 쪽(패널 Worker 가 먼저 채운 경합)의 미리 진단이 늦게 옴 — 패널에 넣지 않음(미리 진단 캐시에는 위에서 넣음 — 같은 키·같은 줄)
+    if (this.raceLast && this.raceLast.prefetchId === r.id && this.raceLast.win !== 'prefetch') {
+      st.raceLate++;
+      this.raceLast.prefetchId = null;
+    }
+    // 이 미리 진단을 기다리던 패널: 키가 같으면 그 줄로, 아니면(있을 수 없지만 — 판정·대기 항목이 어긋남) 지금 경로로(13단계 M3 경합 상태 전이 — 이미 패널 Worker 에도
+    // 보냈으면 그 응답을 기다림)
     const fill = this.diagFill;
-    if (!fill || fill.src !== 'prefetch' || fill.reqId !== r.id) return;
-    window.clearTimeout(fill.timer);
-    fill.timer = 0;
-    if (entry && key !== null && key === fill.pfKey) {
-      st.waitHits++;
-      this.diagStats.workerMs = entry.ms;
-      const lines = entry.lines;
-      if (diagHoldMs > 0) fill.timer = window.setTimeout(() => this.fillDiag(fill, lines), diagHoldMs);
-      else this.fillDiag(fill, lines);
-    } else {
+    if (!fill || fill.src !== 'prefetch' || fill.reqId !== r.id || fill.race === null) return;
+    if (entry && key !== null && key === fill.pfKey) this.raceEvent(fill, 'prefetchOk', undefined, entry);
+    else {
       st.mismatches++;
-      this.rerouteFill(fill);
+      this.raceEvent(fill, 'prefetchBad');
     }
   }
 
@@ -3981,7 +4245,10 @@ export class PlayScreen {
    * 같은 키를 계산하는 중이면(그 미리 진단의 from·받아들인 실패로 지금 판정 보고서에서 다음 패널을 찾아 — a11y.ts nextPanel, Worker 와 같은 함수 — 같은 박·항목) wait,
    * 아니면 miss(계산 중인 다른 미리 진단·디바운스는 취소 — 패널 계산과 CPU 를 다투지 않게, 패널이 닫히면 다시 봄).
    */
-  private prefetchLookup(beat: number, failures: FailRecord[]): { use: 'hit' | 'wait' | 'miss' | 'off'; key: string | null; entry?: PrefetchEntry; id?: number } {
+  private prefetchLookup(
+    beat: number,
+    failures: FailRecord[],
+  ): { use: 'hit' | 'wait' | 'miss' | 'off'; key: string | null; entry?: PrefetchEntry; id?: number; sentAt?: number } {
     const st = this.diagStats.prefetch;
     if (!this.prefetchActive()) return { use: 'off', key: null };
     if (this.pf.timer) {
@@ -4010,7 +4277,7 @@ export class PlayScreen {
     }
     if (use === 'wait') {
       st.waits++;
-      return { use, key, id: req!.id };
+      return { use, key, id: req!.id, sentAt: req!.sentAt };
     }
     st.misses++;
     if (this.pf.pred && this.pf.pred.planKey === planKey && this.pf.pred.beat !== null) st.mismatches++;
@@ -4028,11 +4295,21 @@ export class PlayScreen {
     cache: number;
     worker: ReturnType<DiagWorkerClient['info']>;
     stats: PrefetchStats;
+    race: {
+      limitMs: number;
+      fill: WaitRace | null;
+      raced: boolean;
+      raceId: number | null;
+      waitMs: number | null;
+      last: RaceLast | null;
+    };
   } {
     const active = this.prefetchActive();
     const req = this.pf.req;
     const pred = this.pf.pred;
     const state = !active ? 'off' : this.pf.timer ? 'debounce' : req ? 'pending' : pred ? 'ready' : 'idle';
+    const fill = this.diagFill;
+    const rf = fill && fill.race !== null ? fill : null;
     return {
       on: prefetchOn,
       active,
@@ -4042,13 +4319,31 @@ export class PlayScreen {
       cache: prefetchCache.size,
       worker: prefetchWorker.info(),
       stats: { ...this.diagStats.prefetch },
+      // 13단계 M3: 기한(ms)·지금 패널의 경합 상태(wait·race·panel·done — 미리 진단을 기다리지 않는 패널이면 null)·경합으로 보낸 패널 요청 id·연 뒤 ms·마지막 경합
+      race: {
+        limitMs: prefetchRaceMs,
+        fill: rf ? rf.race : null,
+        raced: rf ? rf.raced : false,
+        raceId: rf ? rf.raceId : null,
+        waitMs: rf ? Math.round(performance.now() - rf.openAt) : null,
+        last: this.raceLast ? { ...this.raceLast } : null,
+      },
     };
+  }
+
+  /** (13단계 M3 측정 훅 __game.diagRace) 미리 진단 기한 덮어쓰기(ms, null = PREFETCH_RACE_MS) — 다음 패널부터. 돌려주는 값 = 지금 값 */
+  setDiagRace(ms?: number | null): number {
+    if (ms === null) prefetchRaceMs = PREFETCH_RACE_MS;
+    else if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) prefetchRaceMs = Math.min(ms, 60000);
+    return prefetchRaceMs;
   }
 
   /** (12단계 L7 검수 훅) diagStats(true) — 미리 진단 계측도 0 으로(새 객체 — 앞서 읽은 값은 그대로) */
   resetPrefetchStats(): void {
     this.diagStats.prefetch = emptyPrefetchStats();
     this.diagStats.pf = null;
+    this.diagStats.raceAt = null;
+    this.diagStats.raceWin = null;
   }
 
   /** (12단계 L7 검수 훅) 미리 진단 켜기·끄기 — 끄면 보낸 것을 취소하고 다음 패널부터 11단계 K1 경로, 켜면 지금 계획으로 다시 미리 진단. clear = 결과 캐시 비움 */

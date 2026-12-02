@@ -99,6 +99,7 @@ export {
   type TailFacts,
   type BowChange,
   type BowTally,
+  type BowScan,
   type RoleBreak,
   type PlanEditSpec,
   type ExitMoveFix,

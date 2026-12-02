@@ -37,6 +37,11 @@
  *  [L5] 딸린 거부(NewReject.dep — 편집이 놓거나 치우거나 옮긴 장치를 대상으로 한 행동의 거부)는 강등하지 않고 밝히기만(X89·X46). blameRoleCue.freshFailure(잔여 예고 범위).
  *  [L6] 꼬리(동반 꼬리·K7′·L1 b)는 opts.tails = false 로 미루고 tailFacts 로 남은 예산에서 따로 셀 수 있다(원인 줄·첫 고칠 것 먼저).
  *
+ * 13단계:
+ *  [M4] 계산 처방의 인사 부위 변화(bowChangeOf·tailFacts(opts.bow) — BowChange·BowScan): 편집 계획을 판정 없이 진행하며 머리 창 서명을 원래와 비교해
+ *       (a) 끝 박까지 인사 수(R-8.2·R-8.3)를 셀 수 있으면 인사 수가 바뀔 때만 from·to, (b) 예산이 모자라면 머리를 움직이는 작동기(headMover — 그 그림자 하나로
+ *       머리 목표 자세를 만들 수 있는 작동기)의 자세가 처음 달라지는 박. 고르는 순서는 그대로(밝힘만). Y117·YY65(인사 1·2 → 0)·R185(1 → 0, 경첩 그대로).
+ *
  * 9단계 [H2] 패널 공유 예산(BlameBudget): 위 함수는 모두 opts.budget(실패 패널 하나가 함께 쓰는 카운터 객체)을 받아, 반사실·가정 시험의
  * 진행 박을 가중치(BLAME_BUDGET_WEIGHTS — 판정 1박 = 1)로 센다. 다음 시험의 최대 비용이 남은 예산을 넘으면 그 시험을 하지 않고
  * exhausted 로 남긴다(확인하지 못한 것은 단정하지 않음). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수다.
@@ -66,12 +71,11 @@ import type {
   Subpose,
   ToolId,
 } from './types';
-import { HANDOVER_IOU_MIN, REACH, SNAP_PROFILE } from './constants';
+import { HANDOVER_IOU_MIN, REACH } from './constants';
 import { cloneState, legalActions, stepBeat, validateAction } from './engine';
 import { cellAnchor, chebyshev, inGrid, placeShape, placeSilhouette } from './geom';
 import { SpanBuf, gridWindow, levelGrid, scanPolygon, type PixWin } from './mask';
 import { actionsForBeat, indexPlan, setAction } from './plan';
-import { partTargetP } from './choreo';
 import { designatedOf, isExitRef, levelIndex, resolveBeat, type ResolvedBeat } from './resolve';
 import { sceneFromResolved, sceneOfState } from './scene';
 import { devicesInWindow, linkedActuators } from './judge';
@@ -441,13 +445,14 @@ export interface TailFacts {
   scannedTo: number;
   cut: boolean;
   /**
-   * 13단계 [M4] 인사 부위 변화(BowChange 머리 주석 — tailFacts 를 opts.bow = true 로 불렀을 때만 있음, 없으면 계산하지 않은 것): null = 밝힐 것 없음 — 끝 박까지
-   * 머리 창(level.bow 부위 창)의 그림자가 원래와 같음(계산), 또는 달라지지만 끝까지 판정한 인사 수(창 안·이른)가 원래와 같음(계산), 또는 bowCut(확인하지 못함).
-   * 인사 레벨이 아니면 null.
+   * 13단계 [M4] 인사 부위 변화(BowChange 머리 주석 — tailFacts 를 opts.bow = true 로 불렀을 때만 있음, 없으면 계산하지 않은 것): null = 밝힐 것 없음 — 머리 창
+   * 그림자가 원래와 같음(계산), 또는 달라지지만 끝 박까지 센 인사 수(창 안·이른)가 원래와 같음(계산), 또는 bowCut(확인하지 못함). 인사 레벨이 아니면 null.
    */
   bowChange?: BowChange | null;
-  /** 13단계 [M4]: 머리 창 비교·인사 판정이 예산으로 끝까지 가지 못해 bowChange 가 null 인데 '없다'는 단정이 아님(달라짐을 찾은 경우는 bowChange.exact = false 로 남김) */
+  /** 13단계 [M4]: BowScan.cut — 편집 구간 비교가 예산으로 끝나지 않아 bowChange 가 null 인데 '없다'는 단정이 아님(머리 움직임 차이를 찾았으면 bowChange.exact = false 로 남김) */
   bowCut?: boolean;
+  /** 13단계 [M4]: BowScan.exact — 인사 수까지 끝 박까지 계산했는가(bowChange 가 null 이고 이것이 true 면 인사 판정 그대로 — 계산) */
+  bowExact?: boolean;
 }
 
 /** 13단계 [M4]: 인사 판정 수(R-8.2·R-8.3 — engine bowCounts 와 같은 셈) */
@@ -459,24 +464,49 @@ export interface BowTally {
 }
 
 /**
- * 13단계 [M4] 계산 처방의 인사 부위 변화(tailFacts — 목표가 인사가 아닌 모든 편집 처방, 꼬리 자리·남은 예산).
- * 편집 자신의 효과로 인사 판정(R-8.1 — 서브포즈마다 머리 창 W_h 의 그림자 S∩W_h 를 목표 머리 p=0/p=1 과 비교한 분류 N/B/X)이 보는 것이 달라지는지를
- * 판정 없는 진행으로 편집 첫 박부터 끝 박까지(원래 진행과 상태가 같아지면 거기까지) 원래 구조 진행과 박·서브포즈마다 비교한다.
- *  - 머리 창 그림자: 그 서브포즈 장면(sceneFromResolved)의 캐스터 중 머리 창의 픽셀 중심을 하나라도 덮는 것(작동기·역할 소품·배우 몸 — 세트는 늘 같음)과
- *    목표 자세. 같으면 분류가 같다(분류는 이 둘만의 함수 — evaluateScene).
- *  - firstBeat: 그 가운데 작동기(고정 경첩 포함 — 머리를 움직이는 것: 그 부위 창에 닿는 작동기의 자리·자세)가 원래와 달라지는 첫 박. 역할 소품·배우 몸만
- *    달라지면 null.
- *  - exact = true: 원래·편집 계획 모두 1..끝 박의 머리 창 분류열을 계산해(판정 보고서에 있는 박은 그 분류, 없는 박은 같은 그림자끼리 한 번만 분류 — R-8.1 과
- *    같은 계산) 인사 수(BowTally)를 셌다 — from(원래)·to(편집)가 다를 때만 BowChange 를 낸다(같으면 null — 인사 판정은 그대로). UI '(그러면 인사가 {n}회가
- *    됨 — 계산해 봄)'. exact = false: 머리 창 작동기가 firstBeat 부터 달라짐은 계산했지만 인사 판정까지는 예산이 모자람 — UI '(그러면 {b}박부터 머리
- *    움직임이 달라짐 — 인사는 끝까지 진행해 확인)'. 이때 firstBeat 는 늘 수(작동기가 달라지지 않았으면 BowChange 를 내지 않고 bowCut).
- * 예산(가중 진행 박): 비교 한 박 = structural × 2(편집 진행 1박 + 두 계획의 박 해결·머리 창 서명), 원래 계획만 더 셀 박 = structural ÷ 2, 새 그림자 분류 하나 =
- * structural × 2. 고르는 순서는 바꾸지 않는다(밝힘만). 결정적·순수(모듈 캐시는 레벨 데이터의 함수 — 결과·예산과 무관).
+ * 13단계 [M4] 인사 부위 변화 계산 결과(bowChangeOf·tailFacts(opts.bow)). 셋 중 하나:
+ *  - change 있음: 밝힐 것(BowChange — exact 면 인사 수가 바뀜, 아니면 머리 움직임이 firstBeat 부터 달라짐).
+ *  - change = null·exact = true: 밝힐 것 없음(계산 — 머리 창 그림자가 같거나, 달라진 서브포즈의 분류가 같거나, 인사 수가 같음).
+ *  - change = null·exact = false·cut = false: 편집 구간 끝까지 머리를 움직이는 작동기(headMover)는 원래와 같음(계산)이지만 인사 수까지는 예산이 모자람 —
+ *    (b) 정의대로 쓸 것 없음(인사가 그대로라는 단정도 아님).
+ *  - change = null·cut = true: 편집 구간 비교도 예산으로 끝나지 않음 — 확인하지 못함(UI 한도 단서).
+ */
+export interface BowScan {
+  change: BowChange | null;
+  /** 편집 구간 비교가 예산(또는 구조 진행 길이)으로 끝나지 않았고 머리 움직임의 차이도 찾지 못함 */
+  cut: boolean;
+  /** (a) 정확 계산을 끝까지 했는가 */
+  exact: boolean;
+}
+
+/**
+ * 13단계 [M4] 계산 처방의 인사 부위 변화(BowChange — 목표가 인사가 아닌 모든 편집 처방에 공통, 꼬리 자리·남은 예산: tailFacts(opts.bow) 또는 bowChangeOf).
+ * 편집 자신의 효과로 인사 판정(R-8.1 — 서브포즈마다 머리 창 W_h 의 그림자 S∩W_h 를 목표(머리만 p = 0 / p = 1)와 비교한 분류 N/B/X)이 보는 것이 달라지는지를
+ * 판정 없는 진행으로 편집 첫 박부터(원래 진행과 상태가 같아지면 거기까지, 아니면 끝 박까지) 원래 구조 진행과 박·서브포즈마다 비교한다.
+ *  - 머리 창 서명: 그 서브포즈 장면(sceneFromResolved)의 캐스터 중 머리 창의 픽셀 중심을 하나라도 덮는 것(작동기 자리·자세, 역할 소품 자세, 배우 몸 실루엣·
+ *    자리 — 세트는 늘 같음)과 목표 자세. 분류(judge evaluateScene 의 인사 분류)는 이것만의 함수라 서명이 같으면 분류가 같다.
+ *  - (a) 정확 계산(exact = true): 두 계획의 1..끝 박 분류열을 세어(원래 = 판정 보고서의 분류, 보고서가 없는 박은 서명마다 한 번 분류 — judge 와 같은 계산을
+ *    머리 창으로 자른 래스터로; 편집 = 원래 분류열에서 서명이 달라진 서브포즈만 그 서명의 분류로) 인사 수(BowTally — R-8.2·R-8.3, engine bowCounts 와 같은
+ *    셈)가 다를 때만 낸다. 같으면 null(인사 판정은 그대로 — 계산). UI '(그러면 인사가 {to.inWindow}회가 됨 — 계산해 봄)' 류.
+ *  - (b) 예산이 모자라 (a) 를 끝내지 못했고 머리를 움직이는 작동기(headMover — 그 그림자 하나로 머리 목표 자세(숙이기 전·후)를 인사 기준 이상으로 만들 수 있는
+ *    작동기, 종합 무대의 머리 경첩; 그 자리·서브포즈 자세 — 신호·래치·바퀴의 차이는 그 자세로 나타남)가 원래와 달라지는 박을 찾았으면 exact = false 와 그 첫 박
+ *    firstBeat. UI '(그러면 {firstBeat}박부터 머리 움직임이 달라짐 — 인사는 끝까지 진행해 확인)' 류. 머리 창을 가리기만 하는 작동기(빨래집게·큰 우산 등)의 차이는
+ *    (b) 로 쓰지 않는다(그 영향은 (a) 의 분류로만 — 소음 방지). 편집 구간 비교를 끝냈는데 머리 움직임 차이가 없으면 쓸 것 없음, 끝내지 못했으면 bowCut.
+ * 고르는 순서는 바꾸지 않는다(밝힘만). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수 — 모듈 캐시(머리 창 덮음·서명 분류·원래 계획 서명)는 시간만
+ * 줄이고 예산은 캐시와 상관없이 호출마다 센다(UI 패널 캐시가 호출을 건너뛰어도 같은 결과). 예산 가중: 편집 구간 한 박 structural × 2, 판정 보고서 없는 원래 박
+ * structural ÷ 2, 이 호출에서 처음 보는 서명 분류 하나 structural × 2(13단계 실측: 1 가중 박 0.99~1.01ms, 같은 프로세스 판정 1박 1.26~1.36ms — 가중이 실제 비용보다 가볍지 않음).
  */
 export interface BowChange {
+  /**
+   * 머리를 움직이는 작동기(headMover)의 자리·서브포즈 자세가 원래와 처음 달라지는 박(편집 첫 박 이후). exact = true 이고 머리를 움직이는 작동기는 같은데 머리 창을
+   * 가리는 것(다른 작동기·역할 소품·배우 몸)만 달라져 인사 수가 바뀌었으면 null(R185). exact = false 면 늘 수.
+   */
   firstBeat: number | null;
+  /** true = (a) 인사 수를 끝 박까지 계산함(from·to 있음), false = (b) 머리 움직임이 firstBeat 부터 달라짐만 계산함(인사 수는 모름) */
   exact: boolean;
+  /** (a) 원래 계획의 인사 수 */
   from?: BowTally;
+  /** (a) 편집한 계획의 인사 수(from 과 다름) */
   to?: BowTally;
 }
 
@@ -1314,14 +1344,17 @@ function tailOf(
   const t = tailScanM(level, plan, sim, idx, e, goal, m);
   const out: TailFacts = { newlyAccepted: t.acc, laterRejected: t.rej, coFailures: co, scannedTo: t.to, cut: t.cut };
   if (bow) {
-    const bc = bowScanM(level, sim, idx, e, m);
+    const bc = bowScanM(level, plan, sim, idx, e, m);
     out.bowChange = bc.change;
     out.bowCut = bc.cut;
+    out.bowExact = bc.exact;
   }
   return out;
 }
 
 // ───────────── 13단계 [M4]: 계산 처방의 인사 부위 변화(BowChange) ─────────────
+
+type BowClass = 'N' | 'B' | 'X';
 
 /** 머리 창(인사 판정 창) 기하 — 레벨 데이터만의 함수(캐시) */
 interface HeadGeom {
@@ -1331,10 +1364,12 @@ interface HeadGeom {
   N: Polygon;
   B: Polygon;
   thr: number;
-  /** 캐스터 서명 → 머리 창 픽셀 중심을 하나라도 덮는가(정확 — 그 창으로 래스터) */
+  /** 캐스터 서명 → 머리 창 픽셀 중심을 하나라도 덮는가(정확 — 그 창으로 래스터). 시간 캐시: 캐스터 서명의 순수 함수라 결과·예산과 무관 */
   hits: Map<string, boolean>;
-  /** 고정 작동기 자세·목표 자세 → B 가능(bowPossible) */
-  bowOk: Map<string, boolean>;
+  /** 머리 창 서명 → 분류(R-8.1). 시간 캐시: 서명의 순수 함수라 결과·예산과 무관(예산은 캐시와 상관없이 호출마다 센다) */
+  cls: Map<string, BowClass>;
+  /** (도구, 칸) → 머리를 움직이는 작동기인가(headMover — 정적 기하 캐시) */
+  movers: Map<string, boolean>;
 }
 const headGeomCache = new WeakMap<LevelData, HeadGeom | null>();
 function headGeomOf(level: LevelData): HeadGeom | null {
@@ -1345,10 +1380,17 @@ function headGeomOf(level: LevelData): HeadGeom | null {
   if (bow && head) {
     const g = levelGrid(level);
     const anchor = cellAnchor(level, head.cell);
-    hg = { head, pw: gridWindow(g, head.window), N: placeShape(level, head.shape, anchor, 0), B: placeShape(level, head.shape, anchor, 1), thr: bow.threshold, hits: new Map(), bowOk: new Map() };
+    hg = { head, pw: gridWindow(g, head.window), N: placeShape(level, head.shape, anchor, 0), B: placeShape(level, head.shape, anchor, 1), thr: bow.threshold, hits: new Map(), cls: new Map(), movers: new Map() };
   }
   headGeomCache.set(level, hg);
   return hg;
+}
+
+/** 시간 캐시 크기 한도(넘으면 비움 — 결과와 무관) */
+const HEAD_CACHE_MAX = 50000;
+function capSet<V>(m: Map<string, V>, k: string, v: V): void {
+  if (m.size >= HEAD_CACHE_MAX) m.clear();
+  m.set(k, v);
 }
 
 const headSpans = new SpanBuf(1024);
@@ -1359,25 +1401,79 @@ function coversWindow(level: LevelData, hg: HeadGeom, key: string, poly: () => P
     headSpans.reset();
     scanPolygon(poly(), levelGrid(level), hg.pw, headSpans);
     v = headSpans.n > 0;
-    hg.hits.set(key, v);
+    capSet(hg.hits, key, v);
+  }
+  return v;
+}
+
+/** 창 래스터 → 창 크기 표시 배열(1 = 픽셀 중심이 폴리곤 안) */
+function headMask(level: LevelData, hg: HeadGeom, poly: Polygon): Uint8Array {
+  const pw = hg.pw;
+  const w = Math.max(0, pw.i1 - pw.i0);
+  const out = new Uint8Array(w * Math.max(0, pw.j1 - pw.j0));
+  headSpans.reset();
+  scanPolygon(poly, levelGrid(level), pw, headSpans);
+  const a = headSpans.data;
+  for (let k = 0; k < headSpans.n; k++) {
+    const row = (a[k * 3]! - pw.j0) * w - pw.i0;
+    out.fill(1, row + a[k * 3 + 1]!, row + a[k * 3 + 2]!);
+  }
+  return out;
+}
+function maskIoU(x: Uint8Array, y: Uint8Array): number {
+  let i = 0;
+  let u = 0;
+  for (let k = 0; k < x.length; k++) {
+    if (x[k] && y[k]) i++;
+    if (x[k] || y[k]) u++;
+  }
+  return u === 0 ? 0 : i / u;
+}
+const MOVER_POSES: readonly number[] = [0, 0.25, 0.5, 0.75, 1];
+/**
+ * 13단계 [M4] 머리를 움직이는 작동기(정적 기하 — 레벨 데이터만의 함수, 캐시): 작동기 도구 toolId 를 칸 cell 에 두면 자세 표본(0·¼·½·¾·1) 중 하나에서
+ * 그 그림자 하나의 머리 창 부분이 머리 목표 폴리곤(p = 0 숙이기 전 또는 p = 1 숙인 자세)의 머리 창 부분과 IoU ≥ 인사 기준(level.bow.threshold)이 되는가.
+ * 곧 그 그림자 하나로 머리의 숙임 전·후 모양을 만들 수 있는 작동기(종합 무대: 머리 경첩). 머리 창을 가리기만 하는 작동기(빨래집게·큰 우산 등)는 아니다 —
+ * 그 영향은 정확 계산(a)의 분류로만 센다.
+ */
+function headMover(level: LevelData, hg: HeadGeom, toolId: ToolId, cell: CellRef): boolean {
+  const key = `${toolId}|${cell.r},${cell.c}`;
+  let v = hg.movers.get(key);
+  if (v === undefined) {
+    v = false;
+    const tool = levelIndex(level).tool.get(toolId);
+    if (tool && tool.type === 'actuator') {
+      const mN = headMask(level, hg, hg.N);
+      const mB = headMask(level, hg, hg.B);
+      const anchor = cellAnchor(level, cell);
+      for (const p of MOVER_POSES) {
+        const d = headMask(level, hg, placeShape(level, tool.shape, anchor, p));
+        if (maskIoU(d, mN) >= hg.thr || maskIoU(d, mB) >= hg.thr) {
+          v = true;
+          break;
+        }
+      }
+    }
+    capSet(hg.movers, key, v);
   }
   return v;
 }
 
 /**
  * 해결된 박 rb 의 서브포즈마다 머리 창 서명: full = 머리 창에 닿는 작동기·역할 소품·배우 몸(장면 순)과 목표 자세 — 분류(R-8.1)는 이것만의 함수,
- * act = 그중 작동기만(머리를 움직이는 것 — firstBeat). 세트는 늘 같아 넣지 않는다.
+ * mov = 머리를 움직이는 작동기(headMover)의 자리·자세(창에 닿든 아니든 — firstBeat '머리 움직임'). 세트는 늘 같아 넣지 않는다.
  */
-function headSigs(level: LevelData, hg: HeadGeom, rb: ResolvedBeat): { full: string[]; act: string[] } {
+function headSigs(level: LevelData, hg: HeadGeom, rb: ResolvedBeat): { full: string[]; mov: string[] } {
   const ix = levelIndex(level);
   const prev = rb.prev;
   const actIds: ToolId[] = [];
   for (const t of level.tools) if (prev.actuators[t.id]) actIds.push(t.id);
   for (const id of Object.keys(prev.actuators)) if (!ix.tool.has(id)) actIds.push(id);
   const full: string[] = [];
-  const act: string[] = [];
+  const mov: string[] = [];
   for (let q = 0; q < 4; q++) {
     let a = '';
+    let mv = '';
     for (const id of actIds) {
       const st = prev.actuators[id]!;
       const tool = ix.tool.get(id);
@@ -1385,6 +1481,7 @@ function headSigs(level: LevelData, hg: HeadGeom, rb: ResolvedBeat): { full: str
       const p = rb.actuatorP[id]?.[q] ?? st.p;
       const key = `d|${id}|${st.cell.r},${st.cell.c}|${p}`;
       if (coversWindow(level, hg, key, () => placeShape(level, tool.shape, cellAnchor(level, st.cell), p))) a += key + ';';
+      if (headMover(level, hg, id, st.cell)) mv += key + ';';
     }
     let o = '';
     for (const role of level.roles) {
@@ -1404,10 +1501,10 @@ function headSigs(level: LevelData, hg: HeadGeom, rb: ResolvedBeat): { full: str
     }
     let t = '';
     for (const part of level.parts) t += `${rb.targetP[part.id]?.[q] ?? 0},`;
-    act.push(a);
+    mov.push(mv);
     full.push(`${a}#${o}#${t}`);
   }
-  return { full, act };
+  return { full, mov };
 }
 
 let headC = new Uint16Array(0);
@@ -1479,309 +1576,227 @@ function headClassOf(level: LevelData, hg: HeadGeom, rb: ResolvedBeat, q: Subpos
   return 'X';
 }
 
-// 13단계 [M4] 예산 가중(가중 진행 박 — 2의 거듭제곱 분수, 실측은 보고서):
-//  편집 계획 한 박 진행(판정 없음 + 두 계획의 작동기 자세 — 머리 창 작동기 비교·인사 가능 자리) · 원래 계획만 한 박 작동기 자세 · 한 계획의 한 박 해결(머리 창 서명) · 새 그림자 분류 하나
-const W_BOW_STEP = W_S + W_S / 8;
-const W_BOW_POSE = W_S / 8;
-const W_BOW_RESOLVE = W_S / 2;
+// 13단계 [M4] 예산 가중(가중 진행 박 — 2의 거듭제곱 분수, 실측은 13단계 엔진 보고서):
+//  W_BOW_PAIR  편집 구간 한 박: 편집 계획 판정 없는 진행(stepBeat) + 두 계획의 박 해결(resolveBeat)·머리 창 서명 + 합류 검사
+//  W_BOW_ORIG  원래 계획만 한 박: 박 해결·머리 창 서명(판정 보고서가 없는 박 — 편집 구간 밖)
+//  W_BOW_CLASS 이 호출에서 처음 보는 머리 창 서명 하나의 분류(서브포즈 장면 + 창 래스터 — judge 의 인사 분류와 같은 계산)
+const W_BOW_PAIR = W_S * 2;
+const W_BOW_ORIG = W_S / 2;
 const W_BOW_CLASS = W_S * 2;
 
-type Quad4 = [number, number, number, number];
-const modp = (a: number, m: number): number => ((a % m) + m) % m;
-/**
- * 13단계 [M4] 순수 도우미: 박 n 의 작동기 서브포즈 자세(resolveBeat 2·3a 단계 — 신호 → 작동기 자세, R-6.2~R-6.4)를 박 시작 상태 prev 만으로.
- * 행동 검증(1 단계)과 무관하다(R-5.9 — 설치·연결·조정·옮기기는 박 끝에 적용). resolveBeat(...).actuatorP 와 같은 값(테스트로 대조).
- */
-function actuatorQuadsOf(level: LevelData, prev: SimState, n: number): Map<ToolId, Quad4> {
-  const ix = levelIndex(level);
-  const fire = new Set<ToolId>();
-  const camRow = new Map<ToolId, number[]>();
-  const sigIds: ToolId[] = [];
-  for (const t of level.tools) if (prev.signals[t.id]) sigIds.push(t.id);
-  for (const id of Object.keys(prev.signals)) if (!ix.tool.has(id)) sigIds.push(id);
-  for (const sid of sigIds) {
-    const sg = prev.signals[sid]!;
-    const tool = ix.tool.get(sg.toolId);
-    const wheel = prev.wheels[sg.sourceId];
-    const cue = ix.cue.get(sg.sourceId);
-    const running = !!wheel && wheel.running && wheel.period >= 1;
-    const c = running ? modp(n + wheel!.phase, wheel!.period) : -1;
-    if (sg.type === 'nail') {
-      if (!running || !tool || tool.type !== 'nail') continue;
-      if (tool.pins.some((p) => modp(p, wheel!.period) === c)) fire.add(sg.actuatorId);
-    } else if (sg.type === 'cam') {
-      if (!running || !tool || tool.type !== 'cam') continue;
-      const row = tool.profile[c];
-      if (row) camRow.set(sg.actuatorId, row);
-    } else if (sg.type === 'latch') {
-      if (sg.spent) continue;
-      if (wheel ? running && c === 0 : !!cue && cue.beats.includes(n)) fire.add(sg.actuatorId);
-    }
-  }
-  const out = new Map<ToolId, Quad4>();
-  const ids: ToolId[] = [];
-  for (const t of level.tools) if (prev.actuators[t.id]) ids.push(t.id);
-  for (const id of Object.keys(prev.actuators)) if (!ix.tool.has(id)) ids.push(id);
-  const q4 = (f: (q: number) => number): Quad4 => [f(0), f(1), f(2), f(3)];
-  const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-  for (const id of ids) {
-    const a = prev.actuators[id]!;
-    const tool = ix.tool.get(id);
-    const p0 = a.p;
-    const row = camRow.get(id);
-    let P: Quad4;
-    if (row) P = q4((q) => clamp01(row[q] ?? p0));
-    else if (a.bowStage === 1) P = q4((q) => 1 - (q + 1) / 4);
-    else if (fire.has(id) && tool && tool.type === 'actuator') {
-      switch (tool.nailGesture) {
-        case 'snap':
-          P = q4((q) => SNAP_PROFILE[q]!);
-          break;
-        case 'toggle': {
-          const tgt = p0 < 0.5 ? 1 : 0;
-          P = q4((q) => p0 + ((tgt - p0) * (q + 1)) / 4);
-          break;
-        }
-        case 'bow2':
-          P = q4((q) => (q + 1) / 4);
-          break;
-        default:
-          P = [p0, p0, p0, p0];
-      }
-    } else P = [p0, p0, p0, p0];
-    out.set(id, P);
-  }
-  return out;
+/** 해결된 박 하나의 머리 창 서명(서브포즈마다) */
+interface HeadSig {
+  full: string[];
+  mov: string[];
+  rb: ResolvedBeat;
 }
-
-/** [M4] 머리 창에 닿는 작동기(자리·서브포즈 자세)의 서명 — 머리를 움직이는 것(firstBeat 비교) */
-function headActSig(level: LevelData, hg: HeadGeom, prev: SimState, quads: Map<ToolId, Quad4>): string {
-  const ix = levelIndex(level);
-  let out = '';
-  for (const [id, P] of quads) {
-    const st = prev.actuators[id]!;
-    const tool = ix.tool.get(id);
-    if (!tool || tool.type !== 'actuator') continue;
-    for (let q = 0; q < 4; q++) {
-      const p = P[q]!;
-      const key = `d|${id}|${st.cell.r},${st.cell.c}|${p}`;
-      if (coversWindow(level, hg, key, () => placeShape(level, tool.shape, cellAnchor(level, st.cell), p))) out += `${q}${key};`;
+/**
+ * [M4] 원래 계획의 박마다 머리 창 서명 — 시간 캐시(sim.states 배열·계획 객체가 같으면 같은 값). 예산은 캐시와 상관없이 호출마다 센다
+ * (UI 패널 캐시가 엔진 호출을 건너뛰어도 같은 입력·같은 남은 예산이면 같은 결과 — 결정성).
+ */
+const origHeadCache = new WeakMap<readonly SimState[], { plan: Plan; sigs: Map<number, HeadSig> }>();
+function origHeadOf(level: LevelData, hg: HeadGeom, plan: Plan, states: readonly SimState[], idx: Map<number, BeatActions>): (n: number) => HeadSig {
+  let c = origHeadCache.get(states);
+  if (!c || c.plan !== plan) origHeadCache.set(states, (c = { plan, sigs: new Map() }));
+  const sigs = c.sigs;
+  return (n) => {
+    let s = sigs.get(n);
+    if (!s) {
+      const rb = resolveBeat(level, states[n - 1]!, idx.get(n) ?? {}, n);
+      sigs.set(n, (s = { ...headSigs(level, hg, rb), rb }));
     }
-  }
-  return out;
+    return s;
+  };
 }
 
 /**
- * [M4] 인사 가능 자리(B 분류가 될 수 있는가)의 상한: 늘 있는 그림자 K(세트 + 무대 고정 작동기 — 그 서브포즈 자세)는 S 에 들므로
- * b = IoU(S∩W, Y∩W) ≤ |Y_w| / |K_w ∪ Y_w|(Y = 그 서브포즈 목표에서 머리만 p = 1). 이 상한이 인사 기준(threshold) 미만이면 그 서브포즈는 B 가 될 수 없다(R-8.1).
- * |Y_w| = 0 이면 판단하지 않는다(가능으로 봄). 키 = 고정 작동기 자세·목표 자세(레벨 데이터의 함수 — 캐시).
+ * [M4] 두 상태의 mechKey 가 틀림없이 다른가(빠른 필요조건 — 시간만 줄임): 장치·신호·바퀴·배우·역할 소품·잠금의 주요 값 중 하나라도 다르면 true.
+ * false 면 mechKey 로 확인한다(같다는 단정이 아님). 값 비교는 !== (-0·0 은 같게 봄 — mechKey 직렬화와 어긋나지 않는 쪽).
  */
-function bowPossible(level: LevelData, hg: HeadGeom, n: number, q: Subpose, fixedPoses: string, fixedOf: () => Array<{ id: ToolId; cell: CellRef; p: number }>): boolean {
-  const ix = levelIndex(level);
-  let tkey = '';
-  for (const part of level.parts) if (part.id !== hg.head.id) tkey += `${partTargetP(level, part, n, q)},`;
-  const key = `${fixedPoses}#${tkey}`;
-  let v = hg.bowOk.get(key);
-  if (v === undefined) {
-    const g = levelGrid(level);
-    const pw = hg.pw;
-    const w = Math.max(0, pw.i1 - pw.i0);
-    const N = w * Math.max(0, pw.j1 - pw.j0);
-    const Y = new Uint8Array(N);
-    const K = new Uint8Array(N);
-    const sp = headSpans;
-    const paint = (d: Uint8Array): void => {
-      const a = sp.data;
-      for (let s = 0; s < sp.n; s++) {
-        const k = s * 3;
-        const row = (a[k]! - pw.j0) * w - pw.i0;
-        d.fill(1, row + a[k + 1]!, row + a[k + 2]!);
-      }
-    };
-    for (const part of level.parts) {
-      const poly = part.id === hg.head.id ? hg.B : placeShape(level, part.shape, cellAnchor(level, part.cell), partTargetP(level, part, n, q));
-      sp.reset();
-      scanPolygon(poly, g, pw, sp);
-      paint(Y);
-    }
-    for (const sp0 of level.setPieces) {
-      sp.reset();
-      scanPolygon(placeShape(level, sp0.shape, cellAnchor(level, sp0.cell), 0), g, pw, sp);
-      paint(K);
-    }
-    for (const f of fixedOf()) {
-      const tool = ix.tool.get(f.id);
-      if (!tool || tool.type !== 'actuator') continue;
-      sp.reset();
-      scanPolygon(placeShape(level, tool.shape, cellAnchor(level, f.cell), f.p), g, pw, sp);
-      paint(K);
-    }
-    let y = 0;
-    let u = 0;
-    for (let k = 0; k < N; k++) {
-      if (Y[k]) y++;
-      if (Y[k] || K[k]) u++;
-    }
-    v = y === 0 || u === 0 || y / u >= hg.thr;
-    hg.bowOk.set(key, v);
+function mechDiffers(a: SimState, b: SimState): boolean {
+  // mechKey 는 undefined 속성을 빼고 숫자는 JSON 으로 적는다 — 그와 어긋나지 않게: 정의된 키만 세고, NaN 끼리는 같게 봄
+  const keys = (o: Record<string, unknown>) => Object.keys(o).filter((k) => o[k] !== undefined);
+  const nd = (x: number, y: number) => x !== y && !(x !== x && y !== y);
+  if (a.locked !== b.locked) return true;
+  const ka = keys(a.actuators);
+  if (ka.length !== keys(b.actuators).length) return true;
+  for (const k of ka) {
+    const x = a.actuators[k]!;
+    const y = b.actuators[k];
+    if (!y || nd(x.p, y.p) || nd(x.cell.r, y.cell.r) || nd(x.cell.c, y.cell.c) || x.bowStage !== y.bowStage) return true;
   }
-  return v;
+  const sa = keys(a.signals);
+  if (sa.length !== keys(b.signals).length) return true;
+  for (const k of sa) {
+    const x = a.signals[k]!;
+    const y = b.signals[k];
+    if (!y || x.actuatorId !== y.actuatorId || x.sourceId !== y.sourceId || x.spent !== y.spent || nd(x.attachedAtBeat, y.attachedAtBeat)) return true;
+  }
+  for (const k of keys(a.wheels)) {
+    const x = a.wheels[k]!;
+    const y = b.wheels[k];
+    if (!y || x.running !== y.running || nd(x.period, y.period) || nd(x.phase, y.phase)) return true;
+  }
+  for (const k of keys(a.actors)) {
+    const x = a.actors[k]!;
+    const y = b.actors[k];
+    if (!y || x.boundRole !== y.boundRole || (x.cell === null) !== (y.cell === null) || (x.cell && y.cell && (nd(x.cell.r, y.cell.r) || nd(x.cell.c, y.cell.c)))) return true;
+  }
+  for (const k of keys(a.rolePieces)) {
+    const x = a.rolePieces[k]!;
+    const y = b.rolePieces[k];
+    if (!y || x.present !== y.present || nd(x.p, y.p)) return true;
+  }
+  return false;
+}
+
+/** 분류열(박 순·서브포즈 순, X 건너뜀)로 인사 수 — engine stepBeat 인사 분류열(R-8.2)·bowCounts(R-8.3·R-12.4)와 같은 셈 */
+function bowTallyOf(level: LevelData, cls: readonly BowClass[]): BowTally {
+  const bw = level.bow!;
+  let last: 'N' | 'B' = 'N';
+  let pending: number | null = null;
+  let inWindow = 0;
+  let early = 0;
+  for (let k = 0; k < cls.length; k++) {
+    const c = cls[k];
+    const n = Math.floor(k / 4) + 1;
+    if (c === 'B' && last !== 'B') {
+      pending = n;
+      last = 'B';
+    } else if (c === 'N' && last === 'B') {
+      const start = pending ?? n;
+      if (start < bw.windowStart) early++;
+      else if (start <= bw.windowEnd && n >= bw.windowStart && n <= bw.windowEnd) inWindow++;
+      pending = null;
+      last = 'N';
+    }
+  }
+  if (pending !== null && pending < bw.windowStart) early++;
+  return { inWindow, early };
 }
 
 /**
- * 13단계 [M4]: 편집 e 의 인사 부위 변화(BowChange 머리 주석). sim.states 는 끝 박까지 있어야 정확 계산(exact)을 할 수 있다(모자라면 firstBeat 까지만).
- * 1) 진행: 편집 첫 박부터 판정 없이 진행하며(박마다 W_BOW_STEP) 두 계획의 작동기 자세(actuatorQuadsOf)로 머리 창 작동기 서명을 비교(firstBeat) —
- *    마지막 편집 박 뒤 원래 진행과 상태가 같아지면 멈춤(그 뒤 두 계획은 같음).
- * 2) 정확 계산(인사 수): 분류열을 처음부터 다시 쌓되 분류가 필요한 서브포즈만 계산한다 — 인사 누적(R-8.2)은 B 가 나오거나(시작) B 뒤 N(완주)일 때만
- *    바뀌므로, (가) 늘 있는 그림자 상한(bowPossible)이 B 를 허용하는 서브포즈와 (나) 직전 상태가 B(진행 중 인사)인 서브포즈만 분류가 필요하다(그 밖은 N·X 이고
- *    직전이 N 이라 누적이 바뀌지 않음). 원래 계획은 판정 보고서의 분류(있으면), 없으면 그 박을 해결해 머리 창 서명 → 같은 서명은 한 번만 분류(headClassOf —
- *    R-8.1 과 같은 계산). 편집 계획은 편집 구간에서 서명이 원래와 같으면 원래 분류를 쓴다. 두 BowTally 가 같으면 null.
- * 예산이 모자라면: 1 에서 작동기 차이를 찾았으면 {firstBeat, exact: false}, 아니면 null + cut.
+ * 13단계 [M4]: 편집 e 의 인사 부위 변화(BowChange·BowScan 머리 주석). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수.
+ * 1) 편집 구간 비교: 편집 첫 박 b 부터 편집 계획을 판정 없이 진행하며(박마다 W_BOW_PAIR) 두 계획의 박을 해결해 서브포즈마다 머리 창 서명을 비교한다.
+ *    마지막 편집 박 뒤 원래 진행과 상태(mechKey)가 같아지면 멈춘다(그 뒤 두 계획의 장면은 같음). 서명이 다른 서브포즈 = D, 머리를 움직이는 작동기(headMover)의
+ *    자리·자세가 다른 첫 박 = firstMove. D 가 비면 분류열이 원래와 같다(분류는 서명의 함수) → 밝힐 것 없음(정확).
+ * 2a) D 의 분류만 비교: 원래 = 판정 보고서의 분류(있는 박) 또는 그 서명의 분류, 편집 = 그 서명의 분류(이 호출에서 처음 보는 서명마다 W_BOW_CLASS — 판정 보고서가
+ *    있는 박의 원래 서명은 그 분류를 공짜로 앎). 모두 같으면 분류열이 같다 → 밝힐 것 없음(정확).
+ * 2b) 다른 것이 있으면 원래 분류열 전체(판정 보고서가 없고 편집 구간 밖인 박마다 W_BOW_ORIG + 새 서명 분류)와 편집 분류열(원래에서 D 만 바꿈)로 인사 수를 세어
+ *    다르면 {firstBeat: firstMove, exact: true, from, to}.
+ * 예산이 모자라면: 1 이 끝났으면 firstMove 로 (b)(없으면 쓸 것 없음), 1 이 끝나지 않았으면 firstMove 로 (b), 없으면 cut. sim.states 가 끝 박까지 없으면 1 을
+ * 원래와 합류할 때까지만 하고 합류하지 못하면 cut 과 같다.
  */
-function bowScanM(level: LevelData, sim: BlameSim, idx: Map<number, BeatActions>, e: PlanEdit, m: Meter): { change: BowChange | null; cut: boolean } {
+function bowScanM(level: LevelData, plan: Plan, sim: BlameSim, idx: Map<number, BeatActions>, e: PlanEdit, m: Meter): BowScan {
   const hg = headGeomOf(level);
   const states = sim.states;
-  if (!hg || !level.bow || (!e.drop.length && !e.put.length)) return { change: null, cut: false };
+  if (!hg || !level.bow || (!e.drop.length && !e.put.length)) return { change: null, cut: false, exact: true };
   const b = editFirst(e);
-  if (!Number.isInteger(b) || b < 1 || !states[b - 1]) return { change: null, cut: false };
+  if (!Number.isInteger(b) || b < 1 || !states[b - 1]) return { change: null, cut: false, exact: true };
   const total = level.totalBeats;
   const top = Math.min(total, states.length - 1);
   const last = editLast(e);
   const origKeyAt = origKeys(states);
-  const fixedIds = level.preinstalled.filter((x) => x.fixed).map((x) => x.toolId);
-  // 1) 편집 계획 진행 — 박 n 시작 상태(prevE)와 두 계획의 작동기 자세
-  const prevE = new Map<number, SimState>();
-  const quadsE = new Map<number, Map<ToolId, Quad4>>();
-  const quadsO = new Map<number, Map<ToolId, Quad4>>();
+  const orig = origHeadOf(level, hg, plan, states, idx);
+  const reports = sim.reports;
+  /** 판정 보고서의 인사 분류(그 박 보고서가 판정 보고서일 때만) */
+  const repClass = (n: number, q: number): BowClass | null => {
+    const rep = reports[n - 1];
+    if (!rep || rep.beat !== n || rep.subposes.length !== 4) return null;
+    return rep.subposes[q]?.bowClass ?? null;
+  };
+  /** 이 호출에서 분류를 아는 서명(판정 보고서에서 공짜로 또는 이 호출에서 센 분류) */
+  const known = new Map<string, BowClass>();
+  /** 이 호출에서 서명을 센 원래 박 */
+  const seenO = new Set<number>();
+  // 1) 편집 구간 비교
+  const diff: Array<{ k: number; sig: string; rb: ResolvedBeat; q: Subpose }> = [];
   let state = states[b - 1]!;
   let firstMove: number | null = null;
-  let merged = top + 1;
+  let merged = false;
   let cut = false;
-  for (let n = b; n <= top; n++) {
-    if (n - 1 >= last) {
+  let n = b;
+  for (; n <= top; n++) {
+    if (n - 1 >= last && !mechDiffers(state, states[n - 1]!)) {
       const ok = origKeyAt(n - 1);
       if (ok !== null && ok === mechKey(state)) {
-        merged = n; // 이 박부터 원래와 같음
+        merged = true; // 이 박부터 원래와 같음
         break;
       }
     }
-    if (!m.take(W_BOW_STEP)) {
+    if (!m.take(W_BOW_PAIR)) {
       cut = true;
       break;
     }
-    const qE = actuatorQuadsOf(level, state, n);
-    const qO = actuatorQuadsOf(level, states[n - 1]!, n);
-    prevE.set(n, state);
-    quadsE.set(n, qE);
-    quadsO.set(n, qO);
-    if (firstMove === null && headActSig(level, hg, state, qE) !== headActSig(level, hg, states[n - 1]!, qO)) firstMove = n;
-    state = stepBeat(level, state, editedActs(idx, e, n), { judge: false }).state;
-  }
-  const approx = (): { change: BowChange | null; cut: boolean } => (firstMove !== null ? { change: { firstBeat: firstMove, exact: false }, cut: false } : { change: null, cut: true });
-  if (cut || top < total) return approx();
-  // 2) 정확 계산 — 필요한 서브포즈만 분류
-  const inEdit = (n: number) => n >= b && n < merged;
-  const repClass = (n: number, q: number): 'N' | 'B' | 'X' | null => {
-    const rep = sim.reports[n - 1];
-    const c = rep && rep.subposes.length === 4 ? rep.subposes[q]?.bowClass : null;
-    return c ?? null;
-  };
-  const prevOf = (run: 'O' | 'E', n: number): SimState => (run === 'E' && inEdit(n) ? prevE.get(n)! : states[n - 1]!);
-  const quadsOf = (run: 'O' | 'E', n: number): Map<ToolId, Quad4> | null => {
-    const cache = run === 'E' && inEdit(n) ? quadsE : quadsO;
-    let qs = cache.get(n);
-    if (!qs) {
-      if (!m.take(W_BOW_POSE)) return null;
-      qs = actuatorQuadsOf(level, prevOf(run, n), n);
-      cache.set(n, qs);
-    }
-    return qs;
-  };
-  const possible = (run: 'O' | 'E', n: number, q: Subpose): boolean | null => {
-    const qs = quadsOf(run, n);
-    if (!qs) return null;
-    const prev = prevOf(run, n);
-    const fx = fixedIds.filter((id) => prev.actuators[id]).map((id) => ({ id, cell: prev.actuators[id]!.cell, p: qs.get(id)?.[q] ?? prev.actuators[id]!.p }));
-    return bowPossible(level, hg, n, q, fx.map((f) => `${f.id}@${f.cell.r},${f.cell.c}:${f.p}`).join(';'), () => fx);
-  };
-  const rbs = new Map<string, ResolvedBeat>();
-  const sigs = new Map<string, string[]>();
-  const sigOf = (run: 'O' | 'E', n: number): string[] | null => {
-    const k = `${run === 'E' && inEdit(n) ? 'E' : 'O'}${n}`;
-    let s0 = sigs.get(k);
-    if (!s0) {
-      if (!m.take(W_BOW_RESOLVE)) return null;
-      const rb = resolveBeat(level, prevOf(run, n), run === 'E' && inEdit(n) ? editedActs(idx, e, n) : idx.get(n) ?? {}, n);
-      rbs.set(k, rb);
-      sigs.set(k, (s0 = headSigs(level, hg, rb).full));
-    }
-    return s0;
-  };
-  const classMemo = new Map<string, 'N' | 'B' | 'X'>();
-  const classOf = (run: 'O' | 'E', n: number, q: Subpose): 'N' | 'B' | 'X' | null => {
-    const own = run === 'E' && inEdit(n) ? 'E' : 'O';
-    if (own === 'O') {
+    const acts = editedActs(idx, e, n);
+    const rbE = resolveBeat(level, state, acts, n);
+    const sE = headSigs(level, hg, rbE);
+    const sO = orig(n);
+    seenO.add(n);
+    for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) {
       const rc = repClass(n, q);
-      if (rc) return rc;
-    } else {
-      // 편집 구간: 서명이 원래와 같으면 원래 분류
-      const sE = sigOf('E', n);
-      const sO = sigOf('O', n);
-      if (!sE || !sO) return null;
-      if (sE[q] === sO[q]) return classOf('O', n, q);
+      if (rc && !known.has(sO.full[q]!)) known.set(sO.full[q]!, rc);
+      if (sE.full[q] !== sO.full[q]) diff.push({ k: (n - 1) * 4 + q, sig: sE.full[q]!, rb: rbE, q });
+      if (firstMove === null && sE.mov[q] !== sO.mov[q]) firstMove = n;
     }
-    const sg = sigOf(own, n);
-    if (!sg) return null;
-    let c = classMemo.get(sg[q]!);
-    if (c === undefined) {
-      if (!m.take(W_BOW_CLASS)) return null;
-      classMemo.set(sg[q]!, (c = headClassOf(level, hg, rbs.get(`${own}${n}`)!, q)));
-    }
+    state = stepBeat(level, state, acts, { judge: false }).state;
+  }
+  // (b) 머리 움직임만: 편집 구간을 끝까지 비교했으면(cut 아님) firstMove 가 없을 때 쓸 것이 없다(밝히지 않음 — 정확 계산이 아님은 exact = false)
+  const approx = (): BowScan =>
+    firstMove !== null ? { change: { firstBeat: firstMove, exact: false }, cut: false, exact: false } : { change: null, cut: cut, exact: false };
+  if (cut || (!merged && top < total)) {
+    cut = true;
+    return approx();
+  }
+  if (!diff.length) return { change: null, cut: false, exact: true };
+  // 2) 정확 계산
+  const classify = (sig: string, rb: ResolvedBeat, q: Subpose): BowClass | null => {
+    const kc = known.get(sig);
+    if (kc) return kc;
+    if (!m.take(W_BOW_CLASS)) return null;
+    let c = hg.cls.get(sig);
+    if (!c) capSet(hg.cls, sig, (c = headClassOf(level, hg, rb, q)));
+    known.set(sig, c);
     return c;
   };
-  const tally = (run: 'O' | 'E'): BowTally | null => {
-    const bw = level.bow!;
-    let lastC: 'N' | 'B' = 'N';
-    let pending: number | null = null;
-    let inWindow = 0;
-    let early = 0;
-    for (let n = 1; n <= total; n++)
-      for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) {
-        const known = (run === 'O' || !inEdit(n)) && repClass(n, q);
-        let c: 'N' | 'B' | 'X' | null;
-        if (known) c = known;
-        else {
-          if (lastC !== 'B') {
-            const pb = possible(run, n, q);
-            if (pb === null) return null;
-            if (!pb) continue; // N·X 이고 직전이 N — 누적이 바뀌지 않음
-          }
-          c = classOf(run, n, q);
-          if (c === null) return null;
-        }
-        if (c === 'B' && lastC !== 'B') {
-          pending = n;
-          lastC = 'B';
-        } else if (c === 'N' && lastC === 'B') {
-          const start = pending ?? n;
-          if (start < bw.windowStart) early++;
-          else if (start <= bw.windowEnd && n >= bw.windowStart && n <= bw.windowEnd) inWindow++;
-          pending = null;
-          lastC = 'N';
-        }
-      }
-    if (pending !== null && pending < bw.windowStart) early++;
-    return { inWindow, early };
+  const clsO: Array<BowClass | undefined> = new Array<BowClass | undefined>(total * 4);
+  const origClass = (t: number, q: Subpose): BowClass | null => {
+    const k = (t - 1) * 4 + q;
+    const have = clsO[k];
+    if (have) return have;
+    const rc = repClass(t, q);
+    if (rc) return (clsO[k] = rc);
+    if (!seenO.has(t)) {
+      if (!m.take(W_BOW_ORIG)) return null;
+      seenO.add(t);
+    }
+    const sO = orig(t);
+    const c = classify(sO.full[q]!, sO.rb, q);
+    if (c) clsO[k] = c;
+    return c;
   };
-  const from = tally('O');
-  if (!from) return approx();
-  if (merged === b) return { change: null, cut: false };
-  const to = tally('E');
-  if (!to) return approx();
-  if (from.inWindow === to.inWindow && from.early === to.early) return { change: null, cut: false };
-  return { change: { firstBeat: firstMove, exact: true, from, to }, cut: false };
+  // 2a) 서명이 달라진 서브포즈의 분류만 비교 — 모두 같으면 분류열이 원래와 같다(인사 판정 그대로 — 계산)
+  const clsD: BowClass[] = [];
+  let anyDiff = false;
+  for (const d of diff) {
+    const cO = origClass(Math.floor(d.k / 4) + 1, d.q);
+    const cE = cO === null ? null : classify(d.sig, d.rb, d.q);
+    if (cO === null || cE === null) return approx();
+    clsD.push(cE);
+    if (cE !== cO) anyDiff = true;
+  }
+  if (!anyDiff) return { change: null, cut: false, exact: true };
+  // 2b) 분류가 달라진 서브포즈가 있으면 두 분류열 전체로 인사 수
+  for (let t = 1; t <= total; t++)
+    for (let q = 0 as Subpose; q < 4; q = (q + 1) as Subpose) if (origClass(t, q) === null) return approx();
+  const full = clsO as BowClass[];
+  const clsE = full.slice();
+  diff.forEach((d, x) => (clsE[d.k] = clsD[x]!));
+  const from = bowTallyOf(level, full);
+  const to = bowTallyOf(level, clsE);
+  if (from.inWindow === to.inWindow && from.early === to.early) return { change: null, cut: false, exact: true };
+  return { change: { firstBeat: firstMove, exact: true, from, to }, cut: false, exact: true };
 }
-
 
 /**
  * 11단계 보완 [K7′]: 처방 편집 edit 가 목표 박 goalBeat 뒤의 편집 밖 장치 행동을 '원래 거부 → 받아들여짐'으로 바꾸는 것(EditCheck.newlyAccepted 의 목표 뒤 부분과 같은 정의 —
@@ -1799,9 +1814,9 @@ export function newlyAcceptedBy(level: LevelData, plan: Plan, sim: BlameSim, edi
  * 같은 순서·같은 잣대라 처방 함수를 opts.tails = true(기본)로 부른 결과의 꼬리와 같다(예산이 충분할 때). 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수.
  * 목표 박: blameHandover·probeWheelStart·phaseFixAt = 교대 박, blameRoleCue = failBeat(F), blameSuspicion = failBeat, probeExitMove = 마감 박.
  * 목표 박 이하 길 밖의 새 받아들여짐(beforeGoal)은 처방 함수 결과 newlyAccepted 에 이미 있다(고르는 순서에 쓰므로 꼬리가 아님) — UI 는 둘을 이어 쓴다(박 순).
- *  3) 13단계 [M4]: opts.bow = true 이고 인사 레벨이면 그 뒤 인사 부위 변화(bowChange·bowCut — BowChange 머리 주석, 같은 계량기의 남은 예산). 기본은 계산하지 않음
- *     (bowChange 없음 — 부르는 쪽이 예산 순서를 정함: 패널은 모든 꼬리 뒤 처방마다 bowChangeOf 를 부르는 것을 권함). 목표가 인사인 편집(인사 래치 지목·래치 자리
- *     뺏김 등 UI 가 계산한 인사 처방)에는 부르지 않는다. 처방 함수의 꼬리(opts.tails = true)에는 들지 않는다.
+ *  3) 13단계 [M4]: opts.bow = true 이고 인사 레벨이면 그 뒤 인사 부위 변화(bowChange·bowCut·bowExact — BowChange·BowScan 머리 주석, 같은 계량기의 남은 예산).
+ *     기본은 계산하지 않음(세 필드 없음 — 부르는 쪽이 예산 순서를 정함: 패널은 원인 줄·첫 고칠 것·부작용 꼬리를 모두 계산한 뒤 처방마다 패널 순서로 bowChangeOf 를
+ *     부르는 것을 권함). 목표가 인사인 편집(인사 래치 지목 J5·래치 자리 뺏김 K5 등 UI 가 계산한 인사 처방)에는 부르지 않는다. 처방 함수의 꼬리(opts.tails = true)에는 들지 않는다.
  */
 export function tailFacts(
   level: LevelData,
@@ -1815,13 +1830,14 @@ export function tailFacts(
 }
 
 /**
- * 13단계 [M4]: 처방 편집 edit 의 인사 부위 변화만 따로(BowChange 머리 주석 — tailFacts(opts.bow = true) 의 3) 과 같은 계산). 패널의 원인 줄·첫 고칠 것·부작용 꼬리를
- * 모두 계산한 뒤 남은 예산으로 처방마다 부를 때 쓴다(밝힘이 다른 꼬리의 예산을 먼저 쓰지 않게). 인사 레벨이 아니면 { change: null, cut: false }.
+ * 13단계 [M4]: 처방 편집 edit 의 인사 부위 변화만 따로(BowChange·BowScan 머리 주석 — tailFacts(opts.bow = true) 의 3) 과 같은 계산). 패널의 원인 줄·첫 고칠 것·부작용
+ * 꼬리를 모두 계산한 뒤 남은 예산으로 처방마다 부를 때 쓴다(밝힘이 다른 꼬리의 예산을 먼저 쓰지 않게). 인사 레벨이 아니면 { change: null, cut: false, exact: true }.
  * 결과는 (입력, 호출을 시작할 때 남은 예산)의 결정적 함수. sim.states 는 끝 박까지 있어야 정확 계산(exact)을 한다(판정 보고서 sim.reports 는 있는 박까지 그 분류를 쓴다).
+ * 같은 패널의 처방들은 같은 sim.states 배열·같은 plan 객체로 부르면 원래 계획 쪽 계산(박 해결·서명)을 시간 캐시로 나눠 쓴다(예산은 호출마다 같게 셈).
  */
-export function bowChangeOf(level: LevelData, plan: Plan, sim: BlameSim, edit: PlanEditSpec, opts?: { budget?: BlameBudget }): { change: BowChange | null; cut: boolean } {
-  if (!level.bow) return { change: null, cut: false };
-  return bowScanM(level, sim, indexPlan(plan), edit, new Meter(opts?.budget));
+export function bowChangeOf(level: LevelData, plan: Plan, sim: BlameSim, edit: PlanEditSpec, opts?: { budget?: BlameBudget }): BowScan {
+  if (!level.bow) return { change: null, cut: false, exact: true };
+  return bowScanM(level, plan, sim, indexPlan(plan), edit, new Meter(opts?.budget));
 }
 
 /** 편집의 넣은 행동이 모두 받아들여졌는가(그 박 보고서) */

@@ -34,8 +34,15 @@ import {
   PREFETCH_DEBOUNCE_MS,
   prefetchKey,
   prefetchPlanKey,
+  PREFETCH_RACE_MS,
+  prefetchRaceDelay,
   prefetchStale,
   prefetchUse,
+  waitRaceNext,
+  waitRaceOwed,
+  type WaitRace,
+  type WaitRaceAction,
+  type WaitRaceEvent,
   WORKER_RETRY_MAX,
   workerHealthNext,
   workerUsable,
@@ -1041,5 +1048,151 @@ describe('12단계 L7 미리 진단(키 정규화·키 일치·대기 항목 목
     const bad = computePrefetch({ type: 'prefetch', id: 3, levelId: 'no-such', plan: { levelId: 'no-such', entries: [] }, from: 1, acked: [] });
     expect(bad.ok).toBe(false);
     expect(bad.id).toBe(3);
+  });
+});
+
+describe('13단계 M3 미리 진단 기다림 경합(기한·상태 전이·먼저 온 결과 선택·늦은 결과 버림·같은 줄)', () => {
+  const ALL_STATES: WaitRace[] = ['wait', 'race', 'panel', 'done'];
+  const ALL_EVENTS: WaitRaceEvent[] = ['due', 'prefetchOk', 'prefetchBad', 'panelOk', 'panelBad', 'deadline'];
+  /** 사건 열을 차례로 — 각 단계의 할 일과 끝 상태 */
+  const run = (evs: Array<WaitRaceEvent | [WaitRaceEvent, boolean]>, s0: WaitRace = 'wait') => {
+    let s = s0;
+    const acts: WaitRaceAction[] = [];
+    for (const e of evs) {
+      const [ev, canSend] = Array.isArray(e) ? e : [e, true];
+      const r = waitRaceNext(s, ev, canSend);
+      s = r.state;
+      acts.push(r.action);
+    }
+    return { state: s, acts };
+  };
+
+  it('기한 상수: 정상 미리 진단 Worker 시간(13단계 실측 최대 500ms — 12단계 382ms)의 2배 이상, 기한 + 무거운 패널 Worker 시간(~0.3초)이 1.5초 안, 응답 기한(5초)보다 작음', () => {
+    expect(PREFETCH_RACE_MS).toBeGreaterThanOrEqual(2 * 500);
+    expect(PREFETCH_RACE_MS + 300).toBeLessThan(1500);
+    expect(PREFETCH_RACE_MS).toBeLessThan(DIAG_WORKER_TIMEOUT_MS);
+  });
+
+  it('prefetchRaceDelay: 보낸 지 age ms — 기한까지 남은 시간(이미 넘겼으면 0, 이상한 값은 0으로 봄)', () => {
+    expect(prefetchRaceDelay(0)).toBe(PREFETCH_RACE_MS);
+    expect(prefetchRaceDelay(850, 1000)).toBe(150); // 실제 흐름(편집 → 1초 → 한 박): 열 때 이미 850ms — 150ms 뒤 경합
+    expect(prefetchRaceDelay(50, 1000)).toBe(950); // 차가운 흐름(넣자마자): 열 때 50ms — 정상 미리 진단(< 0.4초)이 먼저 옴
+    expect(prefetchRaceDelay(1000, 1000)).toBe(0);
+    expect(prefetchRaceDelay(4000, 1000)).toBe(0);
+    expect(prefetchRaceDelay(-5, 1000)).toBe(1000);
+    expect(prefetchRaceDelay(Number.NaN, 1000)).toBe(1000);
+    expect(prefetchRaceDelay(100, 0)).toBe(0);
+    expect(prefetchRaceDelay(100, Number.NaN)).toBe(PREFETCH_RACE_MS - 100);
+  });
+
+  it('상태 전이 표 전체(4 상태 × 6 사건 × 보낼 수 있음/없음)', () => {
+    const table: Record<WaitRace, Partial<Record<WaitRaceEvent, [string, string]>>> = {
+      wait: { due: ['race/send', 'done/sync'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['panel/send', 'done/sync'], panelOk: ['wait/drop', 'wait/drop'], panelBad: ['wait/drop', 'wait/drop'], deadline: ['done/timeout', 'done/timeout'] },
+      race: { due: ['race/none', 'race/none'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['panel/none', 'panel/none'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['done/sync', 'done/sync'], deadline: ['done/timeout', 'done/timeout'] },
+      panel: { due: ['panel/none', 'panel/none'], prefetchOk: ['panel/drop', 'panel/drop'], prefetchBad: ['panel/drop', 'panel/drop'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['done/sync', 'done/sync'], deadline: ['done/timeout', 'done/timeout'] },
+      done: { due: ['done/none', 'done/none'], prefetchOk: ['done/drop', 'done/drop'], prefetchBad: ['done/drop', 'done/drop'], panelOk: ['done/drop', 'done/drop'], panelBad: ['done/drop', 'done/drop'], deadline: ['done/none', 'done/none'] },
+    };
+    for (const s of ALL_STATES)
+      for (const ev of ALL_EVENTS)
+        [true, false].forEach((canSend, k) => {
+          const r = waitRaceNext(s, ev, canSend);
+          expect(`${r.state}/${r.action}`, `${s} + ${ev} (보냄 ${canSend})`).toBe(table[s][ev]![k]);
+        });
+  });
+
+  it('흐름: 정상 wait 은 경합 없이 미리 진단으로 채움 / 멈춘 미리 진단은 기한에 패널 Worker 로 보내 그 응답으로 채우고, 늦게 온 미리 진단은 버림', () => {
+    expect(run(['prefetchOk'])).toEqual({ state: 'done', acts: ['applyPrefetch'] });
+    expect(run(['due', 'panelOk', 'prefetchOk'])).toEqual({ state: 'done', acts: ['send', 'applyPanel', 'drop'] });
+    // 저사양 기기에서 느린 미리 진단: 기한 뒤 보냈지만 미리 진단이 먼저 옴 → 그 줄, 늦게 온 패널 응답은 버림
+    expect(run(['due', 'prefetchOk', 'panelOk'])).toEqual({ state: 'done', acts: ['send', 'applyPrefetch', 'drop'] });
+  });
+
+  it('먼저 온 결과 선택: 기한 뒤 두 응답이 어느 순서로 와도 채움은 정확히 한 번(먼저 온 쪽), 다른 쪽은 버림', () => {
+    const oks: WaitRaceEvent[] = ['prefetchOk', 'panelOk'];
+    for (const order of [oks, [...oks].reverse()]) {
+      const r = run(['due', ...order]);
+      expect(r.acts.filter((a) => a === 'applyPrefetch' || a === 'applyPanel'), order.join('→')).toHaveLength(1);
+      expect(r.acts[1], order.join('→')).toBe(order[0] === 'prefetchOk' ? 'applyPrefetch' : 'applyPanel');
+      expect(r.acts[2], order.join('→')).toBe('drop');
+    }
+    // 채운 뒤에는 어떤 사건도 다시 채우지 않음(늦은 응답·기한·경합 기한)
+    for (const ev of ALL_EVENTS) expect(['drop', 'none']).toContain(waitRaceNext('done', ev, true).action);
+  });
+
+  it('한쪽 실패: 미리 진단이 실패하면 패널 Worker 를 기다리고, 경합 중 패널 Worker 가 실패하면 기한을 넘긴 미리 진단을 더 기다리지 않고 동기', () => {
+    expect(run(['due', 'prefetchBad', 'panelOk'])).toEqual({ state: 'done', acts: ['send', 'none', 'applyPanel'] });
+    expect(run(['due', 'panelBad', 'prefetchOk'])).toEqual({ state: 'done', acts: ['send', 'sync', 'drop'] });
+    // 기한 전 미리 진단 실패(키 어긋남·오류·취소·멈춤 판정): 12단계 L7 rerouteFill 과 같음 — 패널 Worker 로(보낼 수 없으면 동기)
+    expect(run(['prefetchBad', 'panelOk'])).toEqual({ state: 'done', acts: ['send', 'applyPanel'] });
+    expect(run([['prefetchBad', false]])).toEqual({ state: 'done', acts: ['sync'] });
+    // 패널 Worker 를 쓸 수 없는 때(확인 중·멈춤·오류) 기한 — 동기 경로
+    expect(run([['due', false], 'prefetchOk'])).toEqual({ state: 'done', acts: ['sync', 'drop'] });
+  });
+
+  it('둘 다 무응답: 패널 기한에 기다리던 쪽 모두 기한 넘김(복구 — 새 Worker·ping)하고 동기 경로(12단계 L7 (b) 그대로)', () => {
+    const r = run(['due', 'deadline']);
+    expect(r).toEqual({ state: 'done', acts: ['send', 'timeout'] });
+    expect(waitRaceOwed('race')).toEqual({ prefetch: true, panel: true });
+    expect(waitRaceOwed('wait')).toEqual({ prefetch: true, panel: false });
+    expect(waitRaceOwed('panel')).toEqual({ prefetch: false, panel: true });
+    expect(waitRaceOwed('done')).toEqual({ prefetch: false, panel: false });
+    // 미리 진단만 실패한 뒤 패널 Worker 도 무응답: 패널 쪽만
+    const r2 = run(['due', 'prefetchBad', 'deadline']);
+    expect(r2.acts.at(-1)).toBe('timeout');
+  });
+
+  it('어느 사건 열에서도 채움(apply·sync·timeout)은 최대 한 번이고, 채운 뒤 상태는 done(늦은 응답이 줄을 바꾸지 않음)', () => {
+    // 길이 4 까지의 모든 사건 열 × 보낼 수 있음/없음
+    const evs = ALL_EVENTS;
+    const fills = new Set<WaitRaceAction>(['applyPrefetch', 'applyPanel', 'sync', 'timeout']);
+    let n = 0;
+    const walk = (s: WaitRace, depth: number, filled: number) => {
+      if (depth === 4) return;
+      for (const ev of evs)
+        for (const canSend of [true, false]) {
+          const r = waitRaceNext(s, ev, canSend);
+          const f = filled + (fills.has(r.action) ? 1 : 0);
+          expect(f).toBeLessThanOrEqual(1);
+          if (fills.has(r.action)) expect(r.state).toBe('done');
+          if (r.action === 'send') expect(['race', 'panel']).toContain(r.state);
+          n++;
+          walk(r.state, depth + 1, f);
+        }
+    };
+    walk('wait', 0, 0);
+    expect(n).toBeGreaterThan(1000);
+  });
+
+  it('같은 키 → 같은 줄: 미리 진단(computePrefetch)과 패널 Worker(computeDiag)가 같은 대기 항목을 계산한 줄이 같아, 경합에서 어느 쪽이 이겨도 패널 줄은 하나', () => {
+    const c174 = normalizePlan(blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items));
+    const late = normalizePlan(SOLUTIONS.find((x) => x.id === 'main-late-maknae')!.plan);
+    const strL = (ls: DiagLine[][]) => JSON.stringify(ls);
+    for (const [id, plan] of [['case174', c174], ['late-maknae', late]] as const) {
+      for (const budget of [undefined, 64]) {
+        const pf = computePrefetch(structuredClone({ type: 'prefetch' as const, id: 1, levelId: plan.levelId, plan, from: 1, acked: [], budget }));
+        expect(pf.ok && typeof pf.beat === 'number', id).toBe(true);
+        const full = simulate(getLevel(plan.levelId), plan, { untilBeat: pf.beat! });
+        const st = simulate(getLevel(plan.levelId), plan, { judge: false });
+        const panel = computeDiag(
+          structuredClone({ type: 'diag' as const, id: 2, levelId: plan.levelId, plan, reports: full.reports, failures: pf.failures!, struct: st, issues: planIssues(getLevel(plan.levelId), plan), budget }),
+        );
+        expect(panel.ok, id).toBe(true);
+        // 경합 결과를 두 순서로 고름 — 먼저 온 쪽의 줄
+        const pick = (first: 'prefetch' | 'panel') => {
+          const order: WaitRaceEvent[] = first === 'prefetch' ? ['prefetchOk', 'panelOk'] : ['panelOk', 'prefetchOk'];
+          let s: WaitRace = waitRaceNext('wait', 'due', true).state;
+          let used: DiagLine[][] | null = null;
+          for (const ev of order) {
+            const r = waitRaceNext(s, ev, true);
+            s = r.state;
+            if (r.action === 'applyPrefetch') used = pf.lines!;
+            if (r.action === 'applyPanel') used = panel.lines!;
+          }
+          return used!;
+        };
+        expect(strL(pick('prefetch')), `${id} 예산 ${budget ?? 'd'}`).toBe(strL(pick('panel')));
+        expect(pick('prefetch').some((ls) => ls.length > 0)).toBe(true);
+      }
+    }
   });
 });
