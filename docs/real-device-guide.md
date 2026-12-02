@@ -30,8 +30,8 @@ node -v          # v22.13.0 이상인지 확인
 npm -v           # 10 이상
 git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit   # 브랜치 지정 필수
 cd devils-edit
-git checkout <플레이테스트 기준 SHA>   # 검증한 커밋에 고정 — 값은 docs/build-verification.md 맨 위
-git log -1 --format=%h                # 기준 SHA와 같은지 확인
+git checkout dd5c5bf                  # 플레이테스트 기준 SHA에 고정 (docs/build-verification.md 0절)
+git log -1 --format=%h                # 결과가 dd5c5bf여야 함
 npm ci           # 잠금 파일 그대로 설치 (또는 npm install)
 npm run build    # 화면 파일 만들기 → apps/client/dist
 ```
@@ -39,8 +39,8 @@ npm run build    # 화면 파일 만들기 → apps/client/dist
 - SHA로 고정한 뒤에는 `git branch --show-current`가 **빈 줄**인 것이 정상이다(특정 커밋에 고정된 상태). 커밋 확인은 `git log -1 --format=%h`로 한다.
 - **이 게임이 맞는지 확인**: `README.md` 첫 줄이 `# 《악마의 편집》`, `package.json`의 `"name"`이 `devils-edit-monorepo`, `npm start` 첫 안내가 `《악마의 편집》 방 서버가 시작되었어요.`
 - **이미 다른 브랜치로 받아 둔 폴더**(얕은 클론·단일 브랜치 클론 포함)라면:
-  `git remote set-branches --add origin ccr-9706bb52-fwwnw2` → `git fetch origin ccr-9706bb52-fwwnw2` → `git checkout ccr-9706bb52-fwwnw2 && git pull` → `git checkout <플레이테스트 기준 SHA>` → `npm ci && npm run build`.
-- **git이 없으면** 압축 파일로 받는다: 기준 SHA로 고정한 `https://github.com/dlehdrjs00/3/archive/<기준 SHA 전체>.zip`(폴더 `3-<기준 SHA 전체>`), 또는 브랜치 최신 `https://github.com/dlehdrjs00/3/archive/refs/heads/ccr-9706bb52-fwwnw2.zip`(폴더 `3-ccr-9706bb52-fwwnw2`). 압축을 푼 폴더로 이동한 뒤 `npm ci`, `npm run build`.
+  `git remote set-branches --add origin ccr-9706bb52-fwwnw2` → `git fetch origin ccr-9706bb52-fwwnw2` → `git checkout ccr-9706bb52-fwwnw2 && git pull` → `git checkout dd5c5bf` → `npm ci && npm run build`.
+- **git이 없으면** 압축 파일로 받는다: 기준 SHA로 고정한 `https://github.com/dlehdrjs00/3/archive/dd5c5bf8899da2a0d8d2a75a2eb65c0baf30e57c.zip`(폴더 `3-dd5c5bf8899da2a0d8d2a75a2eb65c0baf30e57c`), 또는 브랜치 최신 `https://github.com/dlehdrjs00/3/archive/refs/heads/ccr-9706bb52-fwwnw2.zip`(폴더 `3-ccr-9706bb52-fwwnw2`). 압축을 푼 폴더로 이동한 뒤 `npm ci`, `npm run build`.
 - `npm ci`는 `package-lock.json` 그대로 설치하므로 더 안전하다. `npm install`도 된다.
 - 처음 설치하는 컴퓨터는 인터넷 속도에 따라 수십 초~몇 분 걸릴 수 있다.
 - 플레이테스트 전에 `git log -1 --format=%h`(또는 압축본 SHA)를 `docs/human-playtest.md` 8-1 기록 양식에 적는다.

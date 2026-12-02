@@ -57,7 +57,7 @@
 
 - 서버 실행·접속 확인·문제 해결은 `docs/real-device-guide.md`를 따른다.
 - **이 빌드로 서버를 새로 띄우고 새 방에서 시작한다.** 끝난 판 보관(`GameState.archive`) 기능 이전에 만든 방은 지난 판의 원문·캡처·배심표가 남아 있지 않아, 보고서에 현재 판과 history 요약만 나온다.
-- 코드 커밋을 8-1에 적는다: `git rev-parse --short HEAD`.
+- 코드 커밋을 8-1에 적는다: `git rev-parse --short HEAD`. 플레이테스트 기준 SHA `dd5c5bf`(`docs/build-verification.md` 0절)와 같아야 한다. 다르면 README 설치 절대로 `ccr-9706bb52-fwwnw2` 브랜치를 받아 `git checkout dd5c5bf` 한다.
 - 서버 컴퓨터는 진행자가 쓰고, 참가자의 게임 기기로 쓰지 않는 것이 좋다(판 사이에 참가자에게 보이지 않게 보고서를 열 수 있다).
 - 믿을 수 있는 집·사무실 Wi-Fi에서 한다. 통신이 평문(`http`·`ws://`)이라 같은 망의 누군가가 배역의 사실표·재접속 키를 엿볼 수 있다(12절).
 

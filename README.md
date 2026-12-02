@@ -25,8 +25,8 @@
 ```bash
 git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit
 cd devils-edit
-git checkout <플레이테스트 기준 SHA>   # 검증한 커밋에 고정 — 값은 docs/build-verification.md 맨 위 '플레이테스트 기준 SHA'
-git log -1 --format=%h                # 기준 SHA와 같아야 함 (고정 뒤에는 git branch --show-current가 빈 줄인 것이 정상)
+git checkout dd5c5bf                  # 플레이테스트 기준 SHA에 고정 (docs/build-verification.md 0절)
+git log -1 --format=%h                # 결과가 dd5c5bf여야 함 (고정 뒤에는 git branch --show-current가 빈 줄인 것이 정상)
 npm ci                                # 잠금 파일 그대로 설치 (또는 npm install)
 ```
 
@@ -37,11 +37,11 @@ npm ci                                # 잠금 파일 그대로 설치 (또는 n
   git remote set-branches --add origin ccr-9706bb52-fwwnw2
   git fetch origin ccr-9706bb52-fwwnw2
   git checkout ccr-9706bb52-fwwnw2 && git pull
-  git checkout <플레이테스트 기준 SHA>   # 다시 고정
+  git checkout dd5c5bf                  # 다시 고정
   npm ci && npm run build               # 옮긴 뒤 다시 설치·빌드
   ```
 - **git이 없으면** 압축 파일로 받습니다.
-  - 기준 SHA로 고정한 압축본: `https://github.com/dlehdrjs00/3/archive/<기준 SHA 전체>.zip` → 압축을 풀면 폴더 `3-<기준 SHA 전체>`
+  - 기준 SHA로 고정한 압축본: `https://github.com/dlehdrjs00/3/archive/dd5c5bf8899da2a0d8d2a75a2eb65c0baf30e57c.zip` → 압축을 풀면 폴더 `3-dd5c5bf8899da2a0d8d2a75a2eb65c0baf30e57c`
   - 브랜치 최신 압축본: `https://github.com/dlehdrjs00/3/archive/refs/heads/ccr-9706bb52-fwwnw2.zip` → 폴더 `3-ccr-9706bb52-fwwnw2`
   - 압축을 푼 폴더로 이동(`cd 3-…`)한 뒤 `npm ci`. 기록 양식에는 받은 압축본의 SHA를 적습니다.
 

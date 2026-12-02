@@ -6,7 +6,7 @@
 
 | 항목 | 값 |
 |---|---|
-| **플레이테스트 기준 SHA** | **이 표를 담은 커밋**(2026-12-02 ‘플레이테스트 기준 문서’ 커밋). 커밋은 자기 SHA를 담을 수 없어, 값은 바로 다음 문서 커밋에서 이 칸과 README·`docs/real-device-guide.md` 설치 절에 적는다. 고정한 폴더에서는 `git log -1 --format=%h`로 확인 |
+| **플레이테스트 기준 SHA** | **`dd5c5bf`** (`dd5c5bf8899da2a0d8d2a75a2eb65c0baf30e57c`) — ‘플레이테스트 기준 문서’ 커밋. 이 값을 적은 커밋은 그 뒤의 문서 커밋이라, `dd5c5bf`로 고정한 폴더의 이 칸에는 SHA 대신 ‘이 표를 담은 커밋’이라고 적혀 있다(정상). 고정한 폴더에서는 `git log -1 --format=%h`로 확인 |
 | 받는 브랜치 | **`ccr-9706bb52-fwwnw2`** — 저장소 `dlehdrjs00/3`의 기본 브랜치는 다른 프로젝트(‘말의 질량 보존 메신저’)다. `git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit` |
 | 코드 기준 커밋 | `815a566` (`815a566d50d57911a18f941fb28ce2e7a47aba5f`) — 기준 SHA와 **코드·테스트·설정·잠금 파일이 같고 문서만 다르다** |
 | 엔진·클라이언트 | `0458b0b` 이후 **변경 없음**(`git diff 0458b0b 815a566 -- packages apps/client` 비어 있음). 서버는 시작 안내 문구(`apps/server/src/banner.ts`)만 바뀜 |
