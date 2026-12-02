@@ -1,9 +1,10 @@
 # 브라우저 E2E · 모바일 에뮬레이션 점검
 
-> `npm run e2e` (= `node e2e/run.mjs`)의 준비·실행 방법과 마지막 실행 결과를 적는다. 원자료는 실행할 때마다 다시 써지는 `e2e/out/report.json`(git 제외)이다.
-> **7차(2026-12-01) — 대상: 7차 코드 커밋 `83972a1`.** 하네스가 브라우저 엔진을 고를 수 있게 되었다(`--engine chromium` / `--engine webkit`, §1). 마지막 Chromium 실행은 팀장 통합 최종 재실행 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8961-8969`(헤드리스 셸, 빌드부터, report.json startedAt 03:12:45.712Z ~ finishedAt 03:14:18.938Z, 코드·테스트는 `83972a1` 과 같음, **지금 `e2e/out` 의 산출물** — 그 전 7차/fix7 실행 `--ports 8951-8959` 02:47:37~02:49:10Z 도 같은 숫자): 7/7 시나리오, 단계 151/151, error 점검 292/292, 경고 0·관찰 5, 알려진 문제 0, 건너뜀 0, 셀렉터 337번·대체 0, 종료 코드 0, 약 93초. 같은 명령에 `--engine webkit` 을 붙인 실행(03:14:19 UTC, 결과 `e2e/out/webkit/report.json`)은 이 환경에 WebKit 실행 파일이 없어(설치 금지 — 설치 시도는 권한 정책으로 거부) **환경 준비 실패, 종료 코드 3, 시나리오 7개 모두 미실행**이다 — WebKit 의 단계·점검 숫자는 없고 통과로 세지 않는다. 7차의 다른 실행(e2e7·harness7·review7)과 새 점검은 §3·§7, 검수 기록은 docs/QA.md §11·§12.9.
+> `npm run e2e` (= `node e2e/run.mjs`)의 준비·실행 방법과 마지막 실행 결과를 적는다. 기본 결과 폴더 `e2e/out/`(git 제외)는 다음 실행이 덮어쓴다. **8차부터 실행마다 report.json·console.log 를 `e2e/runs/<시각>-<엔진>-<설명>/` 에 보존한다**(덮어쓰지 않음 — 규칙 [`../e2e/runs/README.md`](../e2e/runs/README.md)).
+> **8차(2026-12-02) — 대상: 8차 코드 커밋 `{{CODE8}}`**(커밋 전 작업 트리 `0933063` + 미커밋 변경에서 잼 — docs/QA.md 머리말). **Playwright WebKit 을 처음 실제로 돌렸다**(WebKit 26.6, 리눅스 헤드리스 — iPad Safari 실기기 아님, 설치는 §1 'WebKit 이 있는 기계에서 돌리기'). 마지막 실행(8차/verify8): Chromium `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 9001-9009`(09:14:19~09:15:49 UTC) **7/7 통과**, 단계 151/151, error 점검 294/294, 경고 0·관찰 5, 건너뜀 0, 종료 코드 0 — `e2e/runs/20261202T0914Z-chromium-final/`. WebKit `… PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --ports 9001-9009`(09:16:03~09:19:32 UTC) 종료 코드 1 — 단계 151/151, error 282/284(재현 안 되는 실패 2), 건너뜀 10(`[FAV-1]`, 핵심 0) — `e2e/runs/20261202T0916Z-webkit-final/`, 같은 트리 재실행(09:22:19~09:25:08) 종료 코드 0 — 151/151 · 284/284 · 건너뜀 10 — `e2e/runs/20261202T0922Z-webkit-final-rerun1/`. WebKit 은 어느 실행이든 건너뜀 때문에 시나리오 '통과' 0/7(`pass-skip`)이다. 실행별 표와 실패 분류는 §3 'Playwright WebKit 결과'와 docs/QA.md §12.10.
+> **7차(2026-12-01, 이전 기준) — 대상: 7차 코드 커밋 `83972a1`.** 하네스가 브라우저 엔진을 고를 수 있게 되었다(`--engine chromium` / `--engine webkit`, §1). 마지막 Chromium 실행은 팀장 통합 최종 재실행 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8961-8969`(헤드리스 셸, 빌드부터, report.json startedAt 03:12:45.712Z ~ finishedAt 03:14:18.938Z, 코드·테스트는 `83972a1` 과 같음, **지금 `e2e/out` 의 산출물** — 그 전 7차/fix7 실행 `--ports 8951-8959` 02:47:37~02:49:10Z 도 같은 숫자): 7/7 시나리오, 단계 151/151, error 점검 292/292, 경고 0·관찰 5, 알려진 문제 0, 건너뜀 0, 셀렉터 337번·대체 0, 종료 코드 0, 약 93초. 같은 명령에 `--engine webkit` 을 붙인 실행(03:14:19 UTC, 결과 `e2e/out/webkit/report.json`)은 이 환경에 WebKit 실행 파일이 없어(설치 금지 — 설치 시도는 권한 정책으로 거부) **환경 준비 실패, 종료 코드 3, 시나리오 7개 모두 미실행**이다 — WebKit 의 단계·점검 숫자는 없고 통과로 세지 않는다. 7차의 다른 실행(e2e7·harness7·review7)과 새 점검은 §3·§7, 검수 기록은 docs/QA.md §11·§12.9.
 > 이전 기록(6차까지): 이 문서의 '4차'·'5차'·'6차' 표기 값은 **2026-11-30 5차 실행 결과**를 옮긴 것이다(S4·합계 점검 수와 `[D7-ROTATE-REVEAL]` 값은 아래 6차 팀장 통합 실행) — `npm run e2e -- --ports 8831-8839` 를 기본 헤드리스 셸로 1회(14:32:48~14:33:59 UTC, 종료 코드 0), 같은 명령을 전체 Chrome 실행 파일(`E2E_CHROMIUM_PATH`)로 1회(14:34:11~14:35:23 UTC, 종료 코드 0). 그 뒤 예전 빌드 비교(§7, S4 만)로 `e2e/out` 이 덮여서 헤드리스 셸로 같은 명령을 1회 더 돌렸다(14:39:38~14:40:48 UTC, 종료 코드 0). 세 번 모두 빌드부터 다시 했고 단계·점검·경고·셀렉터 숫자가 같다. 그 뒤 하네스 재실행(15:12:52~15:14:02 UTC, `--ports 8841-8849`)과 파서 최종 수정 뒤 문서 재실행(15:44:12~15:45:22 UTC, `--ports 8861-8869`), 6차 하네스(16:40:54~16:42:06 UTC, `--ports 8871-8879`)·6차 최종 수정 작업자(`--ports 8881-8889`)·6차 문서 재실행(17:31:26~17:32:37 UTC, `--ports 8891-8899`, 헤드리스 셸, 빌드부터)도 같은 숫자다(7/7, 단계 142/142, 점검 273/273, 경고 0·관찰 5, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4). **6차 팀장 통합**: S4 회전 단계에 `[D7-ROTATE-REVEAL]` error 점검 2개(세로 프로필 Pixel 7·iPad 각 1개)를 넣어 S4 점검 109 → 111, 합계 273 → 275. 첫 실행(`--ports 8901-8909`)은 iPad 세로 → 가로에서 초점 이동 버튼이 화면 밖으로 남는 결함을 찾아 6/7·점검 274/275(§6·§7), 클라이언트 수정 뒤 `NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8911-8919`(헤드리스 셸, 빌드부터, 17:53:37~17:54:51 UTC — report.json startedAt·finishedAt, 6차 마지막 산출물)로 7/7, 단계 142/142, 점검 275/275, 경고 0·관찰 5, 알려진 문제 0, 셀렉터 329번·대체 0, `[LAND-FIT]` 288/332px, `[JUMP-ROTATE]` 4/4, `[D7-ROTATE-REVEAL]` 2/2. 4차(12:29~12:37 UTC) 결과와 다른 곳은 그 자리에 '4차' 값을 함께 적었다. 다시 실행해 숫자가 달라지면 report.json 을 기준으로 고친다.
-> 나온 결과는 모두 **헤드리스 Chromium 에뮬레이션**이다. Playwright WebKit 은 이 환경에서 미실행(환경 준비 실패)이고, 실기기(Android Chrome·iPad Safari)는 미검증이다(§5). Playwright WebKit 결과는 iPad Safari 실기기 결과와 따로 적는다.
+> 나온 결과는 **헤드리스 Chromium 에뮬레이션**과 (8차부터) **리눅스 헤드리스 Playwright WebKit** 이다. 실기기(Android Chrome·iPad Safari)는 미검증이다(§5). Playwright WebKit 결과는 iPad Safari 실기기 결과와 따로 적고, 그 결과로 실기기 칸을 채우지 않는다.
 
 ## 1. 준비와 실행
 
@@ -17,11 +18,12 @@
 | 전역에 이미 설치됨 | `NODE_PATH="$(npm root -g)" npm run e2e` |
 | 브라우저가 다른 폴더에 미리 깔림(설치 금지 환경) | 내려받지 말고 위치만 알린다: `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e` |
 | chrome 실행 파일을 직접 지정(전체 Chrome) | `E2E_CHROMIUM_PATH=/경로/chrome npm run e2e` (또는 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`) |
-| WebKit 으로 돌리기(7차) | WebKit 을 받을 수 있는 기계에서 `npx playwright@1.63.0 install webkit`(리눅스는 `npx playwright@1.63.0 install-deps webkit` 도 — root 권한) 뒤 `npm run e2e -- --engine webkit`(= `npm run e2e:webkit`, `E2E_ENGINE=webkit` 도 같음). 이미 받은 WebKit 이 다른 폴더에 있으면 `PLAYWRIGHT_BROWSERS_PATH=<폴더>`, 실행 파일을 직접 주려면 `E2E_WEBKIT_PATH=/경로/pw_run.sh` |
+| WebKit 으로 돌리기(8차에 실제로 성공한 방법) | 하네스가 불러올 **Playwright 패키지**와 **WebKit 브라우저** 둘 다 필요하다. 같은 Playwright 패키지의 `cli.js` 로 `install webkit`(+ 리눅스는 `install-deps webkit`, root)을 하고, 실행할 때 `NODE_PATH`(패키지 위치)와 `PLAYWRIGHT_BROWSERS_PATH`(브라우저 위치)를 설치 때와 같게 준다 — 아래 'WebKit 이 있는 기계에서 돌리기'. `npx playwright install webkit` 으로 브라우저만 받으면 하네스가 패키지를 못 찾거나(종료 코드 2) 다른 판·다른 폴더의 브라우저를 찾지 못할 수 있다(종료 코드 3). 실행 파일을 직접 주려면 `E2E_WEBKIT_PATH=/경로/pw_run.sh` |
 
-- 이 문서의 실행 환경은 전역 `NODE_PATH`(`/usr/local/lib/node_modules_global`)로 `playwright` 를, `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers` 로 브라우저를 찾았다. **여기서 `npx playwright install` 을 돌리면 안 된다**(다른 폴더에 받아 기존 브라우저를 못 찾게 된다).
+- 이 문서의 실행 환경은 전역 `NODE_PATH`(`/usr/local/lib/node_modules_global`)로 `playwright` 를, `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers` 로 브라우저를 찾았다. **여기서 `npx playwright install` 을 돌리면 안 된다**(다른 폴더에 받아 기존 브라우저를 못 찾게 된다). 8차 실행은 모두 `NODE_PATH=/opt/node22/lib/node_modules`(Playwright 1.63.0 — 실제 위치 `/opt/node-tools/node_modules/playwright`, 심볼릭 링크)로 패키지를 찾고, Chromium 은 `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`, WebKit 은 `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit` 로 브라우저를 찾았다(두 브라우저 폴더를 나눔).
 - 전체 Chrome 실행 파일: `/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 셸이 아닌 판). 기본 실행은 같은 판의 헤드리스 셸(`chromium_headless_shell-1243`)을 쓴다. 둘의 차이는 §6 FAV-1(전체 Chrome 만 `/favicon.ico` 를 요청).
 - 실행 파일 경로가 틀리거나 브라우저를 띄우지 못하면, 기대한 실행 파일 경로와 `PLAYWRIGHT_BROWSERS_PATH` 값을 보이고 종료 코드 2 로 끝난다(3차에 확인한 실패 경로: `NODE_PATH=` 비움, `E2E_CHROMIUM_PATH=/nonexistent/chrome`, 빈 `PLAYWRIGHT_BROWSERS_PATH` → 모두 exit 2. 7차에 다시 확인: `E2E_CHROMIUM_PATH=/nonexistent/chrome` → chromium-path-missing 2, `NODE_PATH=` 비움 → playwright-missing 2).
+- **WebKit 이 있을 때(8차)**: `/opt/pw-webkit/webkit-2359/pw_run.sh`(WebKit 26.6)를 띄워 S1~S7 을 돌린다. report.json `env.engine` webkit, `env.browserVersion` 26.6, `env.browserExecutable`, `env.browsersPath`, `env.browserMode` 'Playwright webkit(헤드리스) · 실기기 Safari 아님'. WebKit 에서는 `[FAV-1] /favicon.ico 404 없음` 점검이 0건이면 건너뜀이라(감지 방법이 없음 — §6) 시나리오 상태가 `pass-skip` 이 되고 통과로 세지 않는다(핵심 흐름이 아니라 종료 코드는 0).
 - **WebKit 이 없을 때(7차)**: `--engine webkit` 인데 실행 파일이 없거나(engine-missing) 띄우지 못하면(engine-launch-failed) 기대한 경로·있는 브라우저 목록·준비 방법을 보이고 **종료 코드 3** 으로 끝난다. 빌드·서버는 띄우지 않고, 고른 시나리오를 모두 `status: 'not-run'` 으로 적어 `summary.notRun`·`summary.setupFailed: true` 로 따로 센다(통과로 세지 않음). report.json 에 `setupError = { kind: 'engine-missing' | 'engine-launch-failed', engine, detail }` 이 남는다. 스크립트는 **아무것도 설치하지 않는다**(설치 명령은 안내로 출력만). 이 문서의 실행 환경(`/opt/pw-browsers` 에 chromium·chromium_headless_shell·ffmpeg 뿐, 설치 금지)에서는 7차의 WebKit 실행 다섯 번이 모두 engine-missing·종료 코드 3 이었다(기대 실행 파일 `/opt/pw-browsers/webkit-2359/pw_run.sh`). 7차에 확인한 실패 경로: 기본 위치에 없음 → engine-missing, `E2E_WEBKIT_PATH=/nonexistent/...` → engine-missing, `E2E_WEBKIT_PATH=/bin/true`·`/bin/false` → engine-launch-failed(모두 3), `--engine firefox` → 알 수 없는 엔진 2(Firefox 는 `devices` 의 isMobile 을 지원하지 않아 고를 수 없게 했다).
 
 ### 실행
@@ -49,19 +51,36 @@ E2E_WEBKIT_PATH=/경로/pw_run.sh npm run e2e -- --engine webkit   # WebKit 실�
 3. **시나리오** — 고른 엔진(기본 Chromium, 7차부터 `--engine webkit` 이면 WebKit — `playwright[engine].launch`)의 브라우저 하나를 띄우고 시나리오마다 새 브라우저 컨텍스트를 만든다(컨텍스트 = 기기 하나, localStorage 분리). S7 은 시작 전에 `tsx e2e/lib/ch3-prep.ts <ws 주소> <경로>` 자식 프로세스(WS 봇 두 좌석)로 방을 3장 관문 직전까지 진행한다(§3 S7).
 4. **산출물** — 결과 폴더(기본 `e2e/out`, WebKit 은 `e2e/out/webkit`, `--out` 이면 그 폴더) 아래 report.json(시나리오별 단계·점검·측정값, `summary.counts` 에 등급별 합계, `env.browserMode` 에 헤드리스 셸/전체 Chrome 구분. 7차부터 `command`·`target`(HEAD·브랜치·작업 트리 변경 파일)·`outDir`·`env.engine`·`env.browserVersion`·`env.browserExecutable`·`setupError`·`summary.notRun`·`summary.passedWithSkips`·`summary.counts.skip`·`selectors.racedRechecks`), `e2e/out/screens/*.png`(실패 단계는 `FAIL-*`), `e2e/out/downloads/`(도록 HTML/JSON), `e2e/out/build.log`, `e2e/out/server.log`.
 
-전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다). 6차 팀장 통합 실행은 약 74초(빌드 0.8초, S4 39.7초 — `[D7-ROTATE-REVEAL]` 의 위치 측정 대기가 늘었다). 7차 마지막 실행(fix7)은 약 93초(S4 51.3초 — `[D7-NO-DRAG]` 의 회전 대기 1300ms × 2, S1 14.6초 — F1~F3 점검).
+전체 소요: 약 71초(빌드 0.75초 + 시나리오 약 70초 — S4 36초가 가장 길다. 4차 66초·S4 31초에서 5차 회전 점검 4단계와 844×390 측정이 늘었다). 6차 팀장 통합 실행은 약 74초(빌드 0.8초, S4 39.7초 — `[D7-ROTATE-REVEAL]` 의 위치 측정 대기가 늘었다). 7차 마지막 실행(fix7)은 약 93초(S4 51.3초 — `[D7-NO-DRAG]` 의 회전 대기 1300ms × 2, S1 14.6초 — F1~F3 점검). 8차 최종: Chromium 약 90초(빌드 0.73초, S4 49.6초), Playwright WebKit 은 혼자 돌 때 약 169초(S4 78.4초 · S1 38.1초 — 같은 시나리오가 Chromium 보다 2~3배 느림), 다른 WebKit 실행과 겹친 09:16 실행은 약 209초(S4 97.8초).
 
 ### WebKit 이 있는 기계에서 돌리기 (사람에게 넘기는 절차)
 
-이 저장소를 만든 환경에는 WebKit 이 없어(설치 금지) WebKit 결과가 한 번도 나오지 않았다. WebKit 을 받을 수 있는 기계(맥, 또는 설치가 허용된 리눅스)에서 아래를 한다.
+8차에 이 저장소의 에이전트 환경(리눅스 x64 컨테이너)에서 **실제로 성공한 순서**다. 저장소의 `package.json`·`package-lock.json` 은 바꾸지 않는다 — Playwright 패키지와 브라우저는 저장소 밖 폴더에 둔다(8차에도 두 파일은 바뀌지 않았다). 다른 기계(맥, 설치가 허용된 리눅스)에서도 같은 순서로 한다.
 
-1. 저장소를 받고 기준 커밋(7차 코드 커밋 `83972a1` — docs/PLAYTEST.md '인계 상태')으로 맞춘다: 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet 83972a1 -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0 인지, `git status --short` 가 비었는지 본다. 그다음 `npm install`.
-2. Playwright 1.63.0 을 준비한다: `npm i -D playwright@1.63.0`(또는 전역 설치 뒤 `NODE_PATH="$(npm root -g)"`). 이 판이 이 문서의 Chromium 결과를 낸 판이다.
-3. WebKit 을 받는다: `npx playwright@1.63.0 install webkit`(리눅스는 `npx playwright@1.63.0 install-deps webkit` 도 — root 권한). 이 스크립트는 설치를 하지 않는다.
-4. 같은 커밋에서 Chromium 과 WebKit 을 차례로 돌린다(결과 폴더가 나뉜다): `npm run e2e -- --ports 8811-8819` → `npm run e2e -- --ports 8811-8819 --engine webkit`. 종료 코드를 적는다(3 = WebKit 을 못 찾음 — 3단계를 다시 본다, 4 = 핵심 흐름 점검이 건너뜀 — 통과 아님).
-5. `e2e/out/webkit/report.json` 에서 `env.browserVersion`(WebKit 판), `env.os`, `target`(커밋·작업 트리 변경), `summary`(시나리오 n/7·단계·error 점검·건너뜀·`passedWithSkips`)와 실패·건너뜀 점검 이름을 옮겨 적는다 — docs/PLAYTEST.md §8.1 'Playwright WebKit (자동)' 열과 §8.2 표, 그리고 docs/QA.md §10(M-ipad-safari-engine)·§12.9.2(F1~F6 표의 WebKit 칸). 실기기 칸에는 옮기지 않는다.
-6. 실패가 나오면 바로 점검을 느슨하게 하지 않는다. 엔진 차이일 수 있는 곳(docs/QA.md §14 'WebKit 첫 실행 때…' — 맥 WebKit 의 Tab 키보드 탐색 설정, 포인터로 연 대화의 초점, `[FAV-1]` 건너뜀)인지, 진행·입력·복구 결함인지 스크린숏(`e2e/out/webkit/screens/S?-FAIL-*.png`)과 함께 가려 적고, 결함이면 재현 → 수정 → 같은 명령으로 다시 확인한다.
-7. Playwright WebKit 은 컴퓨터에서 도는 WebKit 이다 — iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 다르다. 그 결과로 iPad Safari 실기기 점검(docs/PLAYTEST.md §8.3)을 대신하지 않는다.
+1. 기준 커밋을 맞춘다: `git checkout claude/claude-code-final-impl-p5clif && git pull` 로 브랜치 끝을 받고, `git diff --quiet {{CODE8}} -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0(기준 코드와 같음)인지, `git status --short` 가 비었는지 본다. 그다음 `npm install`.
+2. **하네스가 불러올 Playwright 1.63.0 패키지**를 저장소 밖에 준비한다. 이미 있으면 그대로 쓴다(8차: `/opt/node22/lib/node_modules/playwright` = 1.63.0, 재사용). 새 기계에서는 예:
+   ```bash
+   npm i -g playwright@1.63.0                                 # 전역 — 패키지가 놓이는 node_modules 폴더는 "$(npm root -g)"
+   npm i --prefix "$HOME/pw-tools" playwright@1.63.0          # 또는 저장소 밖 폴더 — node_modules 폴더는 $HOME/pw-tools/node_modules
+   ```
+   `npx playwright install webkit` 처럼 **브라우저만** 받으면 하네스(`e2e/run.mjs` 는 `playwright` → `playwright-core` 를 `NODE_PATH` 로 찾는다)가 패키지를 찾지 못해 종료 코드 2 로 끝날 수 있다. 1.63.0 은 이 문서의 결과를 낸 판이다.
+3. **같은 패키지의 `cli.js` 로** 브라우저를 받는다(브라우저 폴더는 엔진마다 따로 — 기존 폴더를 덮지 않게):
+   ```bash
+   PW_PKG="$(npm root -g)/playwright"                                          # 2단계에서 고른 패키지 위치
+   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit node "$PW_PKG/cli.js" install webkit  # WebKit (8차: webkit-2359 = WebKit 26.6)
+   sudo node "$PW_PKG/cli.js" install-deps webkit                              # 리눅스만 — apt 로 시스템 라이브러리(root). 맥은 필요 없음
+   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node "$PW_PKG/cli.js" install chromium  # 같은 커밋 Chromium 비교용(이미 있으면 생략)
+   ```
+   8차 기록(docs/QA.md §12.10.1): 첫 내려받기는 네트워크 프록시가 `cdn.playwright.dev`·`playwright.download.prss.microsoft.com` 을 막아(403 `no rule or allowlist entry allows host`) 실패했고, 사용자 승인으로 이 두 호스트만 허용한 개인 환경으로 옮긴 뒤 성공했다. `install-deps` 전에는 공유 라이브러리 11개(`libgtk-4.so.1` 등)가 없어 WebKit 이 뜨지 않았다 — apt 새 설치 93 · 업그레이드 2(로그의 `Setting up` 95줄). 받은 실행 파일: `/opt/pw-webkit/webkit-2359/pw_run.sh`.
+4. 같은 커밋에서 Chromium 과 WebKit 을 차례로, **실행마다 다른 결과 폴더**로 돌린다. `NODE_PATH` 는 2단계 패키지가 있는 `node_modules` 폴더, `PLAYWRIGHT_BROWSERS_PATH` 는 3단계에서 그 엔진을 받은 폴더와 **같게** 준다:
+   ```bash
+   NODE_PATH="$(npm root -g)" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 8811-8819 --out /tmp/e2e-chromium
+   NODE_PATH="$(npm root -g)" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --ports 8811-8819 --out /tmp/e2e-webkit
+   ```
+   8차 명령은 `NODE_PATH=/opt/node22/lib/node_modules` 였다. 종료 코드를 적는다: 0 실패 없음(WebKit 은 `[FAV-1]` 건너뜀 때문에 시나리오가 `pass-skip` — 통과로 세지 않음) · 1 실패 · 2 Playwright 패키지·Chromium 을 못 찾음(2단계·`NODE_PATH`) · 3 WebKit 을 못 찾거나 못 띄움(3단계·`PLAYWRIGHT_BROWSERS_PATH`·`install-deps`) · 4 핵심 흐름 점검이 건너뜀(통과 아님).
+5. 결과를 보존한다: 실행마다 결과 폴더의 report.json 과 콘솔 출력 전체를 `e2e/runs/<시작 시각 UTC YYYYMMDDTHHMMZ>-<엔진>-<짧은 설명>/` 에 report.json·console.log 로 넣는다 — 덮어쓰지 않고, 넣기 전에 개인 정보를 grep 하고, 실행 조건이 보통과 다르면(동시 실행, 변이 빌드, 커밋 전 트리) note.txt 를 쓴다(규칙 [`../e2e/runs/README.md`](../e2e/runs/README.md)). 그다음 report.json 의 `env.browserVersion`·`env.os`·`target`(커밋·작업 트리 변경)·`summary`(시나리오 n/7·`passedWithSkips`·단계·error 점검·건너뜀)와 실패·건너뜀 점검 이름을 docs/PLAYTEST.md §8.1·§8.2 의 '자동' 칸, docs/QA.md 상태 표·§12.10 에 옮긴다. 실기기 칸에는 옮기지 않는다.
+6. 실패가 나오면 점검을 느슨하게 하지 않는다. 같은 명령으로 다시 돌려 재현되는지 보고(재현 실행도 새 폴더로 보존), 같은 커밋의 Chromium 결과·탐침과 비교해 **제품 결함 / 하네스 / 환경 / 재현 안 됨(flaky-unconfirmed)** 으로 나눠 docs/QA.md 에 실행 폴더 이름과 함께 적는다(8차 예 — docs/QA.md §12.10.3: 스크롤 앵커링 때문에 면 탭이 빗나감은 제품, `[D7-NO-DRAG]` 의 '화면 밖' 대리 지표는 하네스, `[FAV-1]` 404 감지 불가는 환경, 동시 실행 중 한 번 난 `[JUMP-ROTATE]`·S5 초점 스크롤은 재현 안 됨). 제품 결함이면 재현 → 실패 테스트 → 수정 → 같은 명령으로 다시 확인한다. 같은 기계에서 E2E 를 동시에 돌리면 고정 대기를 쓰는 점검이 흔들릴 수 있으니 동시 실행 여부를 기록한다.
+7. Playwright WebKit 은 컴퓨터에서 도는 WebKit 이다 — iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 다르다. 그 결과로 iPad Safari 실기기 점검(docs/PLAYTEST.md §1.4·§8.3)을 대신하지 않는다.
 
 ### 파일
 
@@ -105,16 +124,16 @@ testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `regio
 
 | 항목 | 값 |
 |---|---|
-| OS | Linux 6.18.44 (linux/x64), 헤드리스 — 7차 report.json `env.os` 는 `Linux 6.18.44-fc-v1045`(5차 기록은 `-fc-v880`) |
+| OS | Linux 6.18.44 (linux/x64), 헤드리스 — 8차 report.json `env.os` 는 `Linux 6.18.44-fc-v1098`(7차 `-fc-v1045`, 5차 `-fc-v880`), 4 CPU |
 | Node | v22.23.5 |
-| Playwright | 1.63.0 (`/opt/node-tools/node_modules/playwright`, 5차 실행은 `NODE_PATH=/opt/node22/lib/node_modules` — 같은 폴더로 가는 심볼릭 링크 — 로 찾음) |
-| 브라우저 엔진 | 7차부터 `--engine` 으로 고름(기본 chromium). Chromium 158.0.8127.36 (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). 기본 = 헤드리스 셸(`chromium_headless_shell-1243`), 전체 Chrome 실행 = `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 모드) |
-| WebKit | **설치 안 됨**(설치 금지 — 7차에 팀장의 설치 시도는 권한 정책으로 거부) → 7차 `--engine webkit` 실행은 환경 준비 실패(종료 코드 3, 미실행). iPad·iPhone Safari 엔진 동작은 미검증 |
-| 방 서버 | `apps/server/src/main.ts`, 127.0.0.1:8951(7차 마지막 실행 `--ports 8951-8959`, 5차 8831), `CAGE_DB=:memory:`, 정적 파일 `e2e/out/dist`(결과 폴더 아래 `dist`) |
+| Playwright | 1.63.0 (`/opt/node-tools/node_modules/playwright` — `NODE_PATH=/opt/node22/lib/node_modules` 의 `playwright` 가 그곳을 가리키는 심볼릭 링크. 5차~8차 실행 모두 이 패키지. 8차 WebKit 도 이 패키지의 `cli.js` 로 받음 — 저장소 `package.json` 에는 없음) |
+| 브라우저 엔진 | 7차부터 `--engine` 으로 고름(기본 chromium). Chromium 158.0.8127.36 (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). 기본 = 헤드리스 셸(`chromium_headless_shell-1243`), 전체 Chrome 실행 = `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`(헤드리스 모드). WebKit 은 아래 줄 |
+| WebKit | **8차**: WebKit 26.6(Playwright 1.63.0 의 webkit-2359), `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit`, 실행 파일 `/opt/pw-webkit/webkit-2359/pw_run.sh`(헤드리스 WPE MiniBrowser) — 사용자 승인 뒤 설치, 시스템 의존성은 `install-deps webkit`(docs/QA.md §12.10.1). iPad·iPhone Safari 실기기 동작은 여전히 미검증. 7차: 설치 안 됨(설치 시도는 권한 정책으로 거부) → 환경 준비 실패(종료 코드 3, 미실행) |
+| 방 서버 | `apps/server/src/main.ts`, 127.0.0.1:9001(8차 마지막 실행 `--ports 9001-9009`, 7차 8951, 5차 8831), `CAGE_DB=:memory:`, 정적 파일은 결과 폴더 아래 `dist`(기본 `e2e/out/dist`) |
 | 로케일 | `ko-KR` |
-| 클라이언트·엔진 | 7차: 7차 코드 커밋 `83972a1` 과 같은 소스(실행 당시 작업 트리 `527c1a2` + 7차 변경 — report.json `target.dirty: true`, 7차는 apps·packages 변경 0줄). 5차 기록 당시: 작업 트리(기준 커밋 c227de2 + 5차 파서·사전(parser5)·과거 화면 낮은 배치(client5) 수정, 그때 커밋 전) |
+| 클라이언트·엔진 | 8차: `{{CODE8}}` 로 커밋할 작업 트리(`0933063` + 미커밋 변경 — report.json `target.dirty: true`, 전용 빌드 index-DSxKxR9o.js · index-D4Y0svhQ.css). 7차: 7차 코드 커밋 `83972a1` 과 같은 소스(실행 당시 작업 트리 `527c1a2` + 7차 변경 — report.json `target.dirty: true`, 7차는 apps·packages 변경 0줄). 5차 기록 당시: 작업 트리(기준 커밋 c227de2 + 5차 파서·사전(parser5)·과거 화면 낮은 배치(client5) 수정, 그때 커밋 전) |
 
-### 에뮬레이션 프로필 (Playwright `devices` — 지금까지 나온 결과의 엔진은 모두 Chromium)
+### 에뮬레이션 프로필 (Playwright `devices` — 7차까지 결과의 엔진은 모두 Chromium, 8차부터 같은 프로필을 WebKit 으로도 돌림)
 
 | 검수 ID | 쓰는 곳 | 프로필 | 뷰포트(CSS px) | DPR | isMobile / hasTouch | User-Agent | 프로필 기본 엔진 |
 |---|---|---|---|---|---|---|---|
@@ -131,7 +150,61 @@ testid 가 없어 처음부터 역할·CSS 로 찾는 곳(대체 아님): `regio
 회전은 같은 컨텍스트에서 `page.setViewportSize` 로 세로 ↔ 같은 기기 가로 프로필의 뷰포트(Pixel 7: 412×839 ↔ 863×360, iPad: 810×1080 ↔ 1080×810)를 오간다. 실제 기기 회전(방향 이벤트·주소창 변화)과는 다르다.
 iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이다. Safari(WebKit)의 레이아웃·`100dvh`·가상 키보드·입력 확대·`<dialog>` 동작은 이 결과로 보장되지 않는다. M-phone-390 의 844px 높이는 주소창·도구 막대가 없는 화면 전체 높이라 실제 Safari 보다 세로가 넉넉하다.
 
-## 3. 시나리오 결과 (7차 마지막 Chromium 실행 — 7차/fix7 2026-12-01 02:47:37~02:49:10 UTC, `npm run e2e -- --ports 8951-8959` 7/7 통과, 종료 코드 0 · WebKit 은 미실행)
+## 3. 시나리오 결과 (8차 마지막 실행 — 8차/verify8 2026-12-02 UTC · Chromium `npm run e2e -- --ports 9001-9009` 7/7 통과, 종료 코드 0 · Playwright WebKit 은 아래 별도 표)
+
+Chromium 158.0.8127.36 헤드리스 셸, 09:14:19.771~09:15:49.570 UTC(빌드 0.73초 포함 약 90초), 보고서 `e2e/runs/20261202T0914Z-chromium-final/`. 셀렉터 조회 337번 · 대체 0번 · 경쟁 재확인 0번.
+
+| ID | 내용 | 결과 | 단계 | 점검(error) | 경고(warn) | 알려진 문제 | 건너뜀 | 시간 |
+|---|---|---|---|---|---|---|---|---|
+| S1 | 두 사람 실플레이 — 과거 = Pixel 7 에뮬, 미래 = iPad (gen 7) 에뮬, 분리된 컨텍스트 2개(`[F1-CTX]`), A 자유 문장·시험 되감기 대화(`[F3-*]`), B 타일 뜻 확정(`[F2-TILES]`) | **통과** | 36/36 | 40/40 | 0 | 0 | 0 | 14.6초 |
+| S2 | 1인 연습(연습 안내) → 1장 관문 → 도록(표시·인쇄·HTML/JSON 저장 — `[F6-*]`, 8차: 저장 뒤 화면 안내가 `다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.` 인지 2점검 추가) | **통과** | 15/15 | 13/13 | 0 | 0 | 0 | 4.2초 |
+| S3 | 재접속(이어하기) + 로비 오류 문구 | **통과** | 9/9 | 14/14 | 0 | 0 | 0 | 4.0초 |
+| S4 | 기기 매트릭스 4프로필 × 5화면 + 회전(상태·초점·빠른 이동·초점 요소 화면 안·화면 밖이던 초점으로 끌려가지 않음) + LAND-1·LAND-FIT | **통과** | 52/52 | 113/113 | 0 (관찰 3) | 0 | 0 | 49.6초 |
+| S5 | 키보드 전용(Tab/Shift+Tab/Enter/Space/화살표) | **통과** | 12/12 | 27/27 | 0 | 0 | 0 | 4.3초 |
+| S6 | 색 비의존 + 심사서·해석 상태 | **통과** | 17/17 | 31/31 | 0 | 0 | 0 | 5.4초 |
+| S7 | 3장(정원) 관문 긴 버튼 + 관문 통과 + 도록 마지막 면 | **통과** | 10/10 | 56/56 | 0 (관찰 2) | 0 | 0 | 6.4초 |
+| 합계 | | **7/7** | **151/151** | **294/294** | **0** (관찰 5) | **0** | **0** | 약 90초 |
+
+7차 대비: S2 점검 11 → 13(`[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` 화면 안내 각 1), 합계 292 → 294. 다른 시나리오의 단계·점검 수는 같다. 294 안의 `[FAV-1] /favicon.ico 404 없음` 10개는 헤드리스 셸이 `/favicon.ico` 를 요청하지 않아 실질 판정이 아니다(review8 R8-FAV1-CHROMIUM-HOLLOW-PASS — §6 FAV-1). 같은 트리의 다른 Chromium 전체 실행(webkit8 08:52:19, client8 09:06:28, review8 09:20:45)도 7/7 · 151/151 · 294/294.
+
+### Playwright WebKit 결과 (8차 — 리눅스 헤드리스 WebKit 26.6, iPad Safari 실기기 아님)
+
+마지막 두 실행(같은 트리·같은 번들)의 시나리오별 값이다. 'pass-skip' 은 실패는 없지만 건너뜀(`[FAV-1]` 404 — 0건을 판정할 방법이 없음)이 있는 상태로, **통과로 세지 않는다**. WebKit 의 error 점검 수가 Chromium 보다 10 적은 것은 그 10건이 건너뜀이기 때문이다.
+
+| ID | 09:16 최종(`e2e/runs/20261202T0916Z-webkit-final/`) — 상태 · 단계 · 점검 · 건너뜀 · 시간 | 09:22 재실행(`e2e/runs/20261202T0922Z-webkit-final-rerun1/`) — 같은 순서 | Chromium 09:14 (단계 · 점검) |
+|---|---|---|---|
+| S1 | pass-skip · 36/36 · 39/39 · 1 · 49.0초 | pass-skip · 36/36 · 39/39 · 1 · 38.1초 | 36/36 · 40/40 |
+| S2 | pass-skip · 15/15 · 12/12 · 1 · 17.2초 | pass-skip · 15/15 · 12/12 · 1 · 11.0초 | 15/15 · 13/13 |
+| S3 | pass-skip · 9/9 · 13/13 · 1 · 10.2초 | pass-skip · 9/9 · 13/13 · 1 · 8.1초 | 9/9 · 14/14 |
+| S4 | **실패** · 52/52 · 108/109 · 4 · 97.8초 — M-android-portrait `[JUMP-ROTATE]` 미래 863×360 → 412×839 에서 세로 복귀 뒤 빠른 이동이 다시 그려지지 않음(초점은 기대대로 `#fx-chapter-title`) | pass-skip · 52/52 · 109/109 · 4 · 78.4초 | 52/52 · 113/113 |
+| S5 | **실패** · 12/12 · 25/26 · 1 · 4.6초 — '초점이 간 요소가 화면 안으로 스크롤됨'(인용 체크박스 1 inViewport false) | pass-skip · 12/12 · 26/26 · 1 · 5.0초 | 12/12 · 27/27 |
+| S6 | pass-skip · 17/17 · 30/30 · 1 · 14.4초 | pass-skip · 17/17 · 30/30 · 1 · 14.0초 | 17/17 · 31/31 |
+| S7 | pass-skip · 10/10 · 55/55 · 1 · 13.2초 | pass-skip · 10/10 · 55/55 · 1 · 12.7초 | 10/10 · 56/56 |
+| 합계 | 통과 0/7(pass-skip 5 · 실패 2) · 151/151 · 282/284 · 10(핵심 0) · 약 209초 · 종료 코드 1 | 통과 0/7(pass-skip 7) · 151/151 · 284/284 · 10(핵심 0) · 약 169초 · 종료 코드 0 | 7/7 · 151/151 · 294/294 |
+
+09:16 실행의 실패 2건은 다른 작업자의 WebKit 전체 실행이 같은 기계(4 CPU)에서 겹친 동안 났고, 혼자 돈 재실행 3회(위 09:22 전체, `e2e/runs/20261202T0925Z-webkit-s4s5-rerun2/`·`e2e/runs/20261202T0926Z-webkit-s4s5-rerun3/` S4,S5)에서는 나지 않았다. 일부러 두 실행을 동시에 돌린 `e2e/runs/20261202T0929Z-webkit-s4s5-load-a/` 에서 S5 같은 점검이 다른 요소('초안 저장' 버튼)로 다시 실패했다(`…load-b` 는 통과). 분류: 재현 안 됨(flaky-unconfirmed) — 원인(하네스의 고정 대기 대 제품) 미확정, 단언은 그대로(docs/QA.md §12.10.3). 경고 실패 0(관찰 5), 셀렉터 조회 337번 · 대체 0번(경쟁 재확인 09:16 4번 · 09:22 6번).
+
+**실행별 표**(8차의 모든 보존 실행 — 대상은 모두 커밋 전 작업 트리. 분류·근거는 docs/QA.md §12.10.2·§12.10.3):
+
+| 실행 폴더(`e2e/runs/`) | 엔진 · 범위 | 대상 | 단계 · error · 건너뜀 | 종료 코드 | 뜻 |
+|---|---|---|---|---|---|
+| `e2e/runs/20261202T0828Z-webkit-full-run1/` | WebKit · 전체 | `905156c` + 저장 안내 변경(번들 = `0933063`) | 145/146 · 269/273 · 10 | 1 | 첫 WebKit 실행 — S4 실패: 제품 2종(iPad 가로 '출토 맥락' 면 탭 빗나감 1단계, ResizeObserver 루프 오류 3점검) + 하네스 오판 1(`[D7-NO-DRAG]`) |
+| `e2e/runs/20261202T0831Z-webkit-s4-repro1/` · `e2e/runs/20261202T0833Z-webkit-s4-repro2/` | WebKit · S4 | `0933063` | 46/47 · 94/98 · 4 (두 번) | 1 · 1 | 재현 — 같은 4건 |
+| `e2e/runs/20261202T0834Z-chromium-s4-compare/` | Chromium · S4 | `0933063` | 52/52 · 113/113 · 0 | 0 | 같은 커밋 엔진 비교 |
+| `e2e/runs/20261202T0844Z-webkit-s4-harnessfix/` | WebKit · S4 | + 하네스 수정 | 46/47 · 95/98 · 4 | 1 | `[D7-NO-DRAG]` 통과, 제품 2종 남음 |
+| `e2e/runs/20261202T0846Z-webkit-s4-negctl-dragmutant/` · `e2e/runs/20261202T0847Z-chromium-s4-negctl-dragmutant/` | WebKit · Chromium · S4 | 음성 대조(초점 쪽 `window.scrollTo` 변이 빌드 — 제품 결과 아님) | 46/47 · 93/98 · 4 / 52/52 · 111/113 · 0 | 1 · 1 | 기대대로 `[D7-NO-DRAG]` ✕ 2/2(두 엔진) |
+| `e2e/runs/20261202T0848Z-chromium-s4-harnessfix/` | Chromium · S4 | + 하네스 수정 | 52/52 · 113/113 · 0 | 0 | 엄격 판정 그대로 |
+| `e2e/runs/20261202T0849Z-webkit-full-run2-harnessfix/` | WebKit · 전체 | + 하네스 수정 | 145/146 · 270/273 · 10 | 1 | 남은 실패 = 제품 2종 |
+| `e2e/runs/20261202T0852Z-chromium-full-after-harnessfix/` | Chromium · 전체 | + 하네스 수정 | 151/151 · 294/294 · 0 | 0 | |
+| `e2e/runs/20261202T0914Z-chromium-final/` | Chromium · 전체 | 최종 트리(+ 클라이언트 수정) | 151/151 · 294/294 · 0 | 0 | 8차 최종(위 첫 표) |
+| `e2e/runs/20261202T0916Z-webkit-final/` | WebKit · 전체 | 최종 트리 | 151/151 · 282/284 · 10 | 1 | 8차 최종 — 실패 2 flaky-unconfirmed |
+| `e2e/runs/20261202T0922Z-webkit-final-rerun1/` | WebKit · 전체 | 최종 트리 | 151/151 · 284/284 · 10 | 0 | 재현 확인 — 실패 0 |
+| `e2e/runs/20261202T0925Z-webkit-s4s5-rerun2/` · `e2e/runs/20261202T0926Z-webkit-s4s5-rerun3/` | WebKit · S4,S5 | 최종 트리 | 64/64 · 135/135 · 5 (두 번) | 0 · 0 | 재현 확인 — 실패 0 |
+| `e2e/runs/20261202T0929Z-webkit-s4s5-load-a/` · `e2e/runs/20261202T0929Z-webkit-s4s5-load-b/` | WebKit · S4,S5 두 실행 동시 | 최종 트리(일부러 만든 CPU 경합) | 64/64 · 134/135 · 5 / 64/64 · 135/135 · 5 | 1 / 0 | 부하에서 S5 1건 재현 |
+
+클라이언트 수정 전후의 client8 실행(WebKit S4 46/47·95/98 → 52/52·109/109, WebKit 전체 151/151·284/284)과 save8·review8 의 실행은 스크래치에만 있다(숫자는 docs/QA.md §12.10.2).
+
+이전 기록 — **7차 마지막 Chromium 실행**(7차/fix7 2026-12-01 02:47:37~02:49:10 UTC, `npm run e2e -- --ports 8951-8959` 7/7 통과, 종료 코드 0 · 그때 WebKit 은 미실행):
 
 | ID | 내용 | 결과 | 단계 | 점검(error) | 경고(warn) | 알려진 문제 | 건너뜀 | 시간 |
 |---|---|---|---|---|---|---|---|---|
@@ -144,7 +217,7 @@ iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이�
 | S7 | 3장(정원) 관문 긴 버튼 + 관문 통과 + 도록 마지막 면 | **통과** | 10/10 | 56/56 | 0 (관찰 2) | 0 | 0 | 6.7초 |
 | 합계 | | **7/7** | **151/151** | **292/292** | **0** (관찰 5) | **0** | **0** | 약 93초 |
 
-같은 명령에 `--engine webkit`(02:49:21 UTC): **환경 준비 실패 — S1~S7 모두 미실행**, 단계·점검 0, 종료 코드 3(`e2e/out/webkit/report.json` `setupError.kind = engine-missing`). WebKit 칸을 채울 값이 없다.
+7차에 같은 명령에 `--engine webkit`(2026-12-01 02:49:21 UTC): **환경 준비 실패 — S1~S7 모두 미실행**, 단계·점검 0, 종료 코드 3(`e2e/out/webkit/report.json` `setupError.kind = engine-missing`). 그때는 WebKit 칸을 채울 값이 없었다(8차 값은 위 'Playwright WebKit 결과').
 7차 앞선 Chromium 실행 — e2e7 실행 1·2(02:04:43~02:06:15 · 02:06:53~02:08:25, `--ports 8921-8929`)와 harness7(02:27:04~02:28:40, `--ports 8931-8939`) — 은 S1 `[F3-RESET-FOCUS-APP]`(2점검·2단계, fix7)이 들어가기 전이라 단계 149/149·점검 290/290(S1 34/38)이고 나머지는 같다. e2e7 실행 1 만 셀렉터 대체 1번(경쟁 상태 — 고침).
 6차 대비 늘어난 것: 단계 142 → 151(S1 +7, S4 +2), 점검 275 → 292(S1 +10 — `[F1-CTX]` 1·`[F3-RESET-FOCUS]` 3·`[F3-RESET]` 2·`[F2-TILES]` 2·`[F3-RESET-FOCUS-APP]` 2, S2 +5 — `[F6-CATALOG]` 1·`[F6-PRINT]` 2·`[F6-SAVE-HTML]` 1·`[F6-SAVE-JSON]` 1, S4 +2 — `[D7-NO-DRAG]` 2). 6차 팀장 통합 실행의 시나리오별(단계/점검) 값: S1 29/30 · S2 15/6 · S3 9/14 · S4 50/111 · S5 12/27 · S6 17/31 · S7 10/56, 합계 142/275, 시간 S1 10.5 · S2 4.0 · S3 3.4 · S4 39.7 · S5 3.9 · S6 5.2 · S7 5.8초.
 
@@ -167,18 +240,18 @@ iPad·iPhone 프로필은 화면 크기·DPR·터치·UA 만 흉내 낸 것이�
 
 4차(2026-11-30 12:29) 대비: S4 단계 46 → 50(`[JUMP-ROTATE]` 과거·미래 × 두 회전 쌍 = 4단계), 점검 103 → 109(`[JUMP-ROTATE]` 4, `[LAND-FIT]` 2 — 863×360 은 warn 에서 error 로 옮겼고 844×390 은 새로 잼), warn 4(실패 1) → 3(실패 0). 다른 시나리오는 단계·점검 수가 4차와 같다.
 
-### 7차 — 핵심 흐름 F1~F6 대응표
+### 핵심 흐름 F1~F6 대응표 (7차 지시 — 8차 결과)
 
-7차 지시의 WebKit 확인 흐름을 어느 점검이 덮는지. 'Chromium' 은 위 실행의 결과, 'WebKit' 은 이 환경에서 미실행이다. 실기기 대응은 docs/PLAYTEST.md §8.2·§8.3.
+7차 지시의 WebKit 확인 흐름을 어느 점검이 덮는지. 'Chromium' 은 8차 최종(09:14), 'WebKit' 은 8차 최종 트리의 두 전체 실행(09:16 · 09:22)의 결과다(7차에는 WebKit 미실행). 실기기 대응은 docs/PLAYTEST.md §8.2·§8.3 — 모두 미검증.
 
 | 흐름 | 시나리오 · 점검 | Chromium | WebKit |
 |---|---|---|---|
-| F1 서로 분리된 두 브라우저 컨텍스트로 방 생성·입장·역할별 진행 | S1 A·B 단계(로비 방 만들기 → 코드 입장 → 1장 → 2장), `[F1-CTX]`(각 컨텍스트의 좌석 표에 자기 좌석만), 정보 분리 프레임 검사·상대 접속 배지 | ✓ | 미실행 |
-| F2 자유 문장 입력·타일 선택·심사·기능 제출 | S1 A(원문 입력 → 해석 후보 자동 채택 → 인용 3 → 저장·심사 승인 → 제출 → 과거 기능 사용), S1 B `[F2-TILES]` 2(타일 4칸 `aria-pressed`·미리보기 → `meaningSource=tiles` 저장 → 승인·제출 → 과거 takeEmber·releaseBird) | ✓ | 미실행 |
-| F3 시험 되감기와 확인 대화상자의 초점 복귀 | S1 A `[F3-RESET-FOCUS]` 3(키보드로 연 대화 → `취소`·Esc·확인 뒤 초점이 `past-action-resetTrial`, 취소·Esc 명령 0), `[F3-RESET]` 2(resetTrial committed·드러난 정보 0·되감기 1회 → 같은 기능으로 같은 표식), `[F3-RESET-FOCUS-APP]` 2(브라우저 기본 복귀를 지운 채 앱 복귀만), S4 회전 중 대화 보존 | ✓ | 미실행 |
-| F4 세로↔가로 전환 시 입력값·인용·초점 유지 | S4 회전: 미래 원문·제목·인용 보존, 원문 칸 같은 DOM·초점 유지, `[R3-CLIENT-ROTATE-MOVE-FOCUS]`, `[JUMP-ROTATE]` | ✓ | 미실행 |
-| F5 회전 전 보이던 조작의 화면 내 복귀 / 원래 화면 밖이던 조작으로 끌려가지 않음 | S4 `[D7-ROTATE-REVEAL]` 2 / S4 `[D7-NO-DRAG]` 2(건너뜀 0) | ✓ | 미실행 |
-| F6 좌석 재접속과 도록 표시·저장 | S3 이어하기(`resume`·같은 좌석·최신 뷰), S1 'A 재접속'(확정 직후), S7 이어하기 / S2 `[F6-CATALOG]`·`[F6-PRINT]` 2·`[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` | ✓ | 미실행 |
+| F1 서로 분리된 두 브라우저 컨텍스트로 방 생성·입장·역할별 진행 | S1 A·B 단계(로비 방 만들기 → 코드 입장 → 1장 → 2장), `[F1-CTX]`(각 컨텍스트의 좌석 표에 자기 좌석만), 정보 분리 프레임 검사·상대 접속 배지 | ✓ | ✓ (`[F1-CTX]` 1/1 · 1/1) |
+| F2 자유 문장 입력·타일 선택·심사·기능 제출 | S1 A(원문 입력 → 해석 후보 자동 채택 → 인용 3 → 저장·심사 승인 → 제출 → 과거 기능 사용), S1 B `[F2-TILES]` 2(타일 4칸 `aria-pressed`·미리보기 → `meaningSource=tiles` 저장 → 승인·제출 → 과거 takeEmber·releaseBird) | ✓ | ✓ (`[F2-TILES]` 2/2 · 2/2) |
+| F3 시험 되감기와 확인 대화상자의 초점 복귀 | S1 A `[F3-RESET-FOCUS]` 3(키보드로 연 대화 → `취소`·Esc·확인 뒤 초점이 `past-action-resetTrial`, 취소·Esc 명령 0), `[F3-RESET]` 2(resetTrial committed·드러난 정보 0·되감기 1회 → 같은 기능으로 같은 표식), `[F3-RESET-FOCUS-APP]` 2(브라우저 기본 복귀를 지운 채 앱 복귀만), S4 회전 중 대화 보존 | ✓ | ✓ (`[F3-RESET-FOCUS]` 3/3 · `[F3-RESET]` 2/2 · `[F3-RESET-FOCUS-APP]` 2/2 — 두 실행 모두) |
+| F4 세로↔가로 전환 시 입력값·인용·초점 유지 | S4 회전: 미래 원문·제목·인용 보존, 원문 칸 같은 DOM·초점 유지, `[R3-CLIENT-ROTATE-MOVE-FOCUS]`, `[JUMP-ROTATE]` | ✓ | ◐ 09:16 `[JUMP-ROTATE]` 3/4(재현 안 되는 실패 1) · 09:22 4/4, 회전 보존·`[R3-CLIENT-ROTATE-MOVE-FOCUS]` 2/2 두 실행 모두 |
+| F5 회전 전 보이던 조작의 화면 내 복귀 / 원래 화면 밖이던 조작으로 끌려가지 않음 | S4 `[D7-ROTATE-REVEAL]` 2 / S4 `[D7-NO-DRAG]` 2(건너뜀 0) | ✓ | ✓ (`[D7-ROTATE-REVEAL]` 2/2 · `[D7-NO-DRAG]` 2/2 — Pixel 7 은 대조 회전 판정, 두 실행 모두) |
+| F6 좌석 재접속과 도록 표시·저장 | S3 이어하기(`resume`·같은 좌석·최신 뷰), S1 'A 재접속'(확정 직후), S7 이어하기 / S2 `[F6-CATALOG]`·`[F6-PRINT]` 2·`[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` | ✓ | ✓ (이어하기 점검 · `[F6-CATALOG]` 1/1 · `[F6-PRINT]` 2/2 · `[F6-SAVE-HTML]` 2/2 · `[F6-SAVE-JSON]` 2/2 — 두 실행 모두) |
 
 ### S1 두 사람 실플레이 — 단계
 
@@ -357,14 +430,14 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 | M-ipad-landscape | 같은 엔진, `iPad (gen 7) landscape` (1080×810) | 같음(회전 제외) | 넘침 0·미달 0·줄바꿈 0, 13/13, 오류 0. 첫 행동 버튼 733~777px = 0.90화면(LAND-1 ≤1.0 통과, 첫 화면 안) | 통과(에뮬레이션) | emulation |
 | M-phone-360 | 같은 엔진, `Galaxy S8` (360×740, DPR 3, isMobile, hasTouch, Android 7 Chrome 153 UA) | S7: 이어하기로 3장 시험 → 관문 버튼 측정(두 방) → tap 으로 관문 → 도록 | 관문 버튼 298×61~78, 라벨 2줄, 낱말 중간 줄바꿈 0, 넘침 0, 터치 미달 0, 도록 넘침·미달·줄바꿈 0 | 통과(에뮬레이션) | emulation |
 | M-phone-390 | 같은 엔진, `iPhone 13` UA·DPR 3, 뷰포트 390×844(화면 크기), isMobile, hasTouch — 엔진은 Chromium | S7: 이어하기 → 관문 버튼 측정(두 방) | 328×61~78, 라벨 2줄, 줄바꿈 0, 넘침 0, 미달 0 | 통과(에뮬레이션) | emulation |
-| M-ipad-safari-engine (Playwright WebKit) | 7차: WebKit 미설치(설치 금지 — 설치 시도는 권한 정책으로 거부), Playwright 1.63.0 | `npm run e2e -- --ports 8951-8959 --engine webkit`(7차/fix7 02:49:21 UTC, 같은 결과 다섯 번) | 종료 코드 3, `engine-missing`, S1~S7 not-run, 단계·점검 0 — WebKit 엔진에서 한 번도 돌지 않음 | **미실행(환경 준비 실패)** | not-run |
+| M-ipad-safari-engine (Playwright WebKit) | **8차**: Playwright 1.63.0 + WebKit 26.6(`/opt/pw-webkit/webkit-2359/pw_run.sh`, 리눅스 헤드리스), 같은 기기 프로필(iPad gen 7 등)을 WebKit 엔진으로 | `npm run e2e -- --engine webkit --ports 9001-9009`(verify8 09:16 · 09:22, 그 밖의 실행은 §3 실행별 표) | 09:22: S1~S7 실패 0, 단계 151/151, error 284/284, 건너뜀 10(`[FAV-1]` 404). 09:16: 282/284(재현 안 되는 실패 2). 첫 실행(08:28)이 찾은 제품 결함 2종은 고침 | pass-skip(통과로 세지 않음) — 실기기 아님 | automated-test(webkit) |
 | M-android-chrome-real | 실기기 없음 | — | — | **미검증** | unverified |
 | M-ipad-safari-real | 실기기 없음 | — | — | **미검증** | unverified |
 | E2E-F1-CTX (7차) | Chromium 158, 과거 Pixel 7 · 미래 iPad 컨텍스트 2개 | S1 A 방 만들기·코드 입장 뒤 각 컨텍스트 좌석 표 | 과거 기기 past 만, 미래 기기 future 만(재접속 키 있음) | 통과 | emulation |
 | E2E-F2-TILES (7차) | 같음, S1 B | `타일로 직접 조립` 네 칸 click → 저장·심사 → 제출 | `aria-pressed` 4/4, `meaningSource=tiles`(cage·carry·fire_spirit·on_fire_dies), 승인·제출 → 과거 takeEmber·releaseBird | 통과 | emulation |
 | E2E-F3-RESET (7차) | 같음, S1 A 시험 단계(Pixel 7 과거) | 키보드로 연 되감기 확인 대화 → `취소` / Esc / `↺ 되감기`, 그리고 브라우저 기본 초점 복귀를 지운 채 `취소` / Esc | 닫힌 뒤 초점 `past-action-resetTrial`(세 경우 + 앱 복귀만 두 경우, 앱 `focus()` 각 1회), 취소·Esc 명령 0, 확인 뒤 resetTrial committed·드러난 정보 0·되감기 1회, 다시 쓴 기능 표식 같음 — `[F3-RESET-FOCUS]` 3·`[F3-RESET]` 2·`[F3-RESET-FOCUS-APP]` 2 | 통과 | emulation |
 | E2E-F5-NO-DRAG (7차) | Chromium 158, Pixel 7·iPad 세로 에뮬, `setViewportSize`, `scrollIntoView` 계수 | 회전 전 120px 넘게 화면 밖인 초점 조작 → 회전 → 되돌림 | 두 프로필 scrollIntoView 0회·같은 초점·화면 밖 그대로(값은 §3 S4 회전 표) | 통과(에뮬레이션) | emulation |
-| E2E-F6-CATALOG (7차) | Chromium 158, iPad 에뮬(S2) | 도록 표시·`⎙ 인쇄`·print 매체·`⇩ HTML로 저장`·`⇩ JSON으로 저장` | 도판 1·마지막 면·연습 도록·아이의 일기, `window.print` 1회, 도구 막대 숨김, HTML 4,639자(script 없음)·JSON 1,835자·엔트리 1 — `[F6-*]` 5개 | 통과 | automated-test |
+| E2E-F6-CATALOG (7차 · 8차 화면 안내 점검 추가) | Chromium 158(8차는 WebKit 26.6 도), iPad 에뮬(S2) | 도록 표시·`⎙ 인쇄`·print 매체·`⇩ HTML로 저장`·`⇩ JSON으로 저장` | 도판 1·마지막 면·연습 도록·아이의 일기, `window.print` 1회, 도구 막대 숨김, HTML 4,639자(script 없음)·JSON 1,835자·엔트리 1 — `[F6-*]` 5개(7차). 8차: 저장 뒤 보이는 안내 `.cat-msg` 와 낭독 영역 `[role=status]` 가 `다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.` 이고 '저장했' 없음 — `[F6-*]` 7개, Chromium·WebKit 모두 통과 | 통과 | automated-test |
 | A11Y-keyboard | Chromium 158 데스크톱 1280×800, 포인터 없음 | S5 표 | 목표 19곳 도달·명령 9개 커밋, 초점 링 19/19, 초점 유실 0, 가림 0, Tab 89회 | 통과 | automated-test |
 | A11Y-focus-not-obscured | 같음 + S4 iPad(sticky) | 지도 칸 초점, scroll-padding 측정 | 가린 초점 0, `scroll-padding-top 76px ≥ 막대 61px` | 통과 | automated-test |
 | A11Y-focus-rotation | Chromium 158, Pixel 7·iPad 세로 에뮬, `setViewportSize` | 과거 이동 버튼 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS) | 가로·세로 복귀 모두 같은 `past-move-furnace` (3차 빌드: body 로 빠짐, §7) | 통과(에뮬레이션) | emulation |
@@ -400,14 +473,14 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 |---|---|---|
 | Android Chrome **실기기** | 미검증 | 이 환경에 기기 없음 |
 | iPad·iPhone Safari **실기기** | 미검증 | 이 환경에 기기 없음 |
-| Playwright WebKit(자동 — 실기기 아님) | **미실행(환경 준비 실패)** | 7차 하네스는 `--engine webkit` 으로 준비됨. 이 환경에는 WebKit 실행 파일이 없고 설치 금지(설치 시도는 권한 정책으로 거부) → 다섯 번 모두 종료 코드 3·S1~S7 not-run. WebKit 이 있는 기계에서 돌리는 절차는 §1. Linux·맥용 Playwright WebKit 은 iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 달라, 결과가 나와도 iPad Safari 실기기 줄을 채우지 않는다 |
+| Playwright WebKit(자동 — 실기기 아님) | **실행함(8차)** — 시나리오 '통과' 0/7(`[FAV-1]` 건너뜀으로 모두 `pass-skip`), 최종 트리에서 실패 0 실행 3회 · 재현 안 되는 실패 2건 실행 1회(§3) | 리눅스 헤드리스 WebKit 26.6(`/opt/pw-webkit`). 첫 실행이 제품 결함 2종을 찾아 고쳤다(docs/QA.md §12.10.3). Linux·맥용 Playwright WebKit 은 iPadOS Safari 와 엔진 계열만 같고 판·플랫폼(터치·가상 키보드·주소창·회전 이벤트)이 달라, iPad Safari 실기기 줄을 채우지 않는다. 7차에는 설치 금지로 미실행(종료 코드 3) |
 | Android Chrome 크기·DPR·터치·UA (412×839·863×360·360×740) | 에뮬레이션 통과(5차: 가로 휴대폰 첫 행동 버튼 경고 해소) | S4 M-android-*, S7 M-phone-360 (엔진은 데스크톱 Chromium 158 이라 실제 Chrome 153 모바일과 다를 수 있음) |
 | iPad·iPhone 크기·DPR·터치·UA (810×1080·1080×810·390×844) | 에뮬레이션 통과 | S4 M-ipad-*, S7 M-phone-390 (엔진은 Chromium) |
 | 3장 관문 긴 버튼·도록 마지막 면 | 에뮬레이션 통과 | S7 (준비는 WS 봇, 관문·도록은 브라우저 조작). 1·2장을 화면으로 이어서 하는 3장 전체 화면 흐름은 S1(1·2장)과 S7(3장)로 나눠 본다 |
 | 회전 중 상태·초점 유지(이동 버튼·빠른 이동·작성 칸·확인 대화), 회전 뒤 초점 이동 버튼이 화면 안(6차 통합 `[D7-ROTATE-REVEAL]` — 배치가 바뀌는 Pixel 7 회전과 배치가 그대로인 iPad 회전), 회전 전 화면 밖이던 초점 조작으로 끌려가지 않음(7차 `[D7-NO-DRAG]`) | 에뮬레이션 통과 | `setViewportSize` 로 뷰포트만 바꿈. 실제 방향 전환 이벤트·주소창 높이 변화·Safari 의 회전 재배치는 미검증. 390×844↔844×390 은 Pixel 7 컨텍스트에서 크기만 바꾼 것(iPhone UA·DPR 아님) |
 | `/favicon.ico` 요청 | 전체 Chrome 헤드리스로 확인 | 실기기 브라우저(탭 아이콘·홈 화면 추가)는 미검증 |
 | 가상 키보드가 화면을 가릴 때 배치, 핀치 줌, 실제 손가락 크기·제스처 | 미검증 | 에뮬레이션으로 재현 불가 |
-| 실제 인쇄 미리보기·종이 쪽 나눔, 기기의 실제 파일 저장 | 미검증 | `window.print` 호출과 print 매체 CSS(도구 막대 숨김), Playwright 다운로드 이벤트의 파일 내용만 확인(7차 `[F6-*]`). 화면의 `… 파일로 저장했습니다.` 는 내려받기 요청이 예외 없이 끝났다는 뜻일 뿐이다 |
+| 실제 인쇄 미리보기·종이 쪽 나눔, 기기의 실제 파일 저장 | 미검증 | `window.print` 호출과 print 매체 CSS(도구 막대 숨김), Playwright 다운로드 이벤트의 파일 내용만 확인(`[F6-*]` — 8차에 Chromium·WebKit 모두). 앱은 파일이 생겼는지 확인하지 않으므로 8차부터 화면 안내는 `다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.`(7차까지 `… 파일로 저장했습니다.`) — 실제 파일은 사람이 브라우저 다운로드 목록에서 확인한다(docs/PLAYTEST.md §8.3 17) |
 | 한글 입력기 조합·자동 수정·가상 키보드 | 미검증 | E2E 는 `fill` 로 문장을 한 번에 넣어 입력기 조합을 거치지 않는다 |
 | 네트워크 끊김 → 자동 재연결·입장 재시도(RR-13) | 미검증(E2E) | 서버·클라이언트 단위 테스트 범위. E2E 는 `claimNonce` 형식·비공개와 페이지 닫기 → '이어하기'만 시험 |
 | 방이 사라진 뒤 안내(`✕ 방 사라짐`) | 미검증(E2E) | 서버 재시작이 필요해 이 E2E 에 넣지 않음. 클라이언트 테스트(session-errors)로 확인됨 |
@@ -417,21 +490,25 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 
 실기기 점검표는 [`PLAYTEST.md`](PLAYTEST.md) §8 하나로 관리한다(7차에 이 문서의 예전 9항목 목록 — 확인 대화·주소창·가상 키보드·입력 확대·회전·인쇄·터치·3장 긴 버튼·탭 아이콘 — 을 그쪽 1~17번(9-1~9-4 회전 나눔, 16 한글 입력, 17 도록 파일 저장)으로 합쳤다). 그 표는 Android Chrome·iPad Safari 실기기 칸과 Playwright WebKit(자동) 칸을 따로 두고, 각 항목에 비교용 자동 점검 이름을 적어 두었다. 실기기가 없으면 칸을 비워 미검증으로 남긴다.
 
-## 6. 알려진 문제 · 관찰 (5차 실행 기준 — 6차·7차 행 더함)
+## 6. 알려진 문제 · 관찰 (5차 실행 기준 — 6차·7차·8차 행 더함)
 
 | ID | 심각도 | 위치 | 재현 | 상태 |
 |---|---|---|---|---|
 | LAND-1 가로 화면 첫 행동 위치 | minor(관찰) | `apps/client/src/screens/past/layout.ts` `PAST_SLOT_ORDER.wideShort`, `past.css` `.past[data-layout='wideShort']`, `tutorial/guideLayout.ts` | 3차: Pixel 7 가로 2.29화면, iPad 가로 1.22화면. 4차: 1.11·0.90화면, Pixel 7 가로 버튼 아래 끝 443px > 360px(`warn` 1건) | **해결 확인(5차 결정 7 목표 달성)** — Pixel 7 가로 863×360 288~332px(0.80화면), 뷰포트만 844×390 288~332px(0.74화면): 두 크기 모두 버튼 전체가 첫 화면 안. S4 `[LAND-FIT]` `error` 2개·`[LAND-1]` `error` 2개 통과, 경고 0. iPad 가로 0.90화면 그대로 |
-| FAV-1 파비콘 404 | cosmetic | `apps/client/index.html` 등 `<head>` | 3차: 전체 Chrome 실행 파일로 첫 페이지가 `/favicon.ico` 를 요청해 404 + 콘솔 오류 1줄 | **해결 확인** — data: SVG 아이콘 링크(외부 파일 없음, 150×150 으로 그려짐). 전체 Chrome(`E2E_CHROMIUM_PATH`)으로 S1~S7 `[FAV-1]` 점검 모두 통과(404 0건). 같은 조건에서 3차 빌드는 S1 에서 404 1건으로 실패(§7). 헤드리스 셸은 원래 요청하지 않아 기본 실행에서는 `[FAV-1] 아이콘 링크` 점검이 실질 검사다 |
+| FAV-1 파비콘 404 | cosmetic | `apps/client/index.html` 등 `<head>` | 3차: 전체 Chrome 실행 파일로 첫 페이지가 `/favicon.ico` 를 요청해 404 + 콘솔 오류 1줄 | **해결 확인** — data: SVG 아이콘 링크(외부 파일 없음, 150×150 으로 그려짐). 전체 Chrome(`E2E_CHROMIUM_PATH`)으로 S1~S7 `[FAV-1]` 점검 모두 통과(404 0건). 같은 조건에서 3차 빌드는 S1 에서 404 1건으로 실패(§7). 헤드리스 셸은 원래 요청하지 않아 기본 실행에서는 `[FAV-1] 아이콘 링크` 점검이 실질 검사다. 8차: Playwright WebKit 도 아이콘 링크가 없어도 요청하지 않아 404 점검은 건너뜀(실행마다 10건 — 시나리오 `pass-skip`), 헤드리스 셸 Chromium 의 같은 10건은 늘 통과(판정 불가인데 통과로 셈 — review8 R8-FAV1-CHROMIUM-HOLLOW-PASS, 하네스는 그대로) |
 | E2E-ch3 3장 긴 버튼 미측정 | 검증 공백 | E2E 범위 | 3차: E2E 는 1·2장까지만 진행 — 3장 관문 선택지 줄바꿈·도록 마지막 면 미측정 | **해결(측정함)** — S7 신설. 360×740·390×844·1280 에서 두 라벨 모두 낱말 중간 줄바꿈 0·넘침 0·터치 ≥44, 휴대폰 라벨 2줄. 3차 클라이언트로 같은 S7 을 돌려도 통과 — 측정 공백이었을 뿐 결함은 아니었다 |
 | 3장 사건 시제 | cosmetic | `packages/game-cage/src/content/chapters.ts` `FINAL_SIGNAL_TEXT` | 3차: 도록 3장 사건 `청동판을 신호대에 매달아 울린다` / `청동판으로 노을빛을 던진다`(현재형) | **해결 확인** — `울렸다` / `던졌다`. S7 `[TENSE]` 점검 통과. 3차 서버·클라이언트로 S7 을 돌리면 이 두 점검만 실패(§7) |
 | R3-CLIENT-ROTATE-MOVE-FOCUS | minor(a11y) | `apps/client/src/ui/keepFocus.ts` | 3차: 휴대폰 세로에서 이동 버튼에 초점 → 가로 → 세로 뒤 초점이 body | **해결 확인** — S4 Pixel 7·iPad 세로에서 같은 `past-move-furnace`. 3차 빌드: Pixel 7 에서 body(§7) |
 | R4-CLIENT-JUMPNAV-ROTATE-FOCUS (빠른 이동 회전 초점) | minor(a11y) | `apps/client/src/ui/JumpNav.tsx`(`data-focus-fallback`)·`ui/keepFocus.ts` | 4차 후속 지적: 좁은 배치 전용 빠른 이동 링크에 초점을 둔 채 가로로 돌리면 링크가 사라져 초점이 body | **해결 확인(5차 E2E 회귀 점검 신설, 결정 9)** — S4 `[JUMP-ROTATE]` 4개(과거·미래 × 412×839↔863×360·390×844↔844×390): 가로에서 `#past-chapter-title`/`#fx-chapter-title`, 세로 복귀 뒤에도 같은 제목. 3차 빌드로 같은 S4 를 돌리면 4개 모두 가로·세로 복귀 body 로 실패(§7) |
 | D7-SAME-LAYOUT-ROTATE (6차 팀장 통합 — `[D7-ROTATE-REVEAL]` 첫 실행이 찾음) | minor(a11y) | `apps/client/src/ui/keepFocus.ts`(`FocusSight.shownBeforeResize`, `watchSight` 의 `settled`) | 첫 실행(`--ports 8901-8909`): M-ipad-portrait 810×1080 → 1080×810 은 두 방향 모두 넓은 배치(`is-wide`)라 배치 값이 바뀌지 않아 `useKeepFocusAcross` 의 D7 스크롤이 돌지 않았고, 초점 이동 버튼이 세로 877/939 ≤ 1080 → 가로 888/949 > 810 으로 화면 밖에 남음 — 6/7, 점검 274/275 | **해결 확인** — 창 크기 변화가 가라앉은 뒤(`SIGHT_SETTLE_MS` 500 + 50ms) 크기가 바뀌기 전 화면 안이던 초점 요소가 지금 화면 밖이면 보이게 스크롤. 재실행(`--ports 8911-8919`) iPad 가로 749/810 ≤ 810, 7/7·275/275. 회귀 테스트 `test/regression/wave6.final.test.ts` D7-SAME-LAYOUT-ROTATE 6개 |
-| WebKit 미실행 (7차) | 검증 공백 | 이 환경(설치 금지) | `--engine webkit` 다섯 번 모두 종료 코드 3·engine-missing | **미실행 — 환경 준비 실패**(제품 결함 아님). F1~F6 의 WebKit 결과 없음. 처음 돌릴 때 엔진 차이로 실패할 수 있는 곳: 맥 WebKit 의 Tab 키보드 탐색 설정(S5), 포인터로 연 대화의 초점(맥·iOS Safari), `[FAV-1]` 건너뜀 — 결함인지 따로 판정(§1 'WebKit 이 있는 기계에서') |
+| WebKit 미실행 (7차) → 실행 (8차) | 검증 공백 → 해소(실기기는 아님) | 7차: 이 환경(설치 금지) / 8차: `/opt/pw-webkit` 설치 | 7차 `--engine webkit` 다섯 번 모두 종료 코드 3·engine-missing | **8차 실행함** — §3 'Playwright WebKit 결과'. 7차에 '엔진 차이로 실패할 수 있는 곳'으로 적은 맥 WebKit Tab 키보드 탐색·포인터로 연 대화의 초점은 리눅스 WebKit 에서 실패하지 않았고(실기기는 미검증), `[FAV-1]` 은 계획대로 건너뜀. 실제로 난 실패는 아래 W8-* 행 |
 | R7-F3-FOCUS-NATIVE-MASK (7차 review7) | minor(점검 공백) | `e2e/scenarios/s1-two-player.mjs` | `ConfirmDialog.tsx` 의 초점 복귀 줄을 지운 빌드로도 S1 38/38 — Chromium `<dialog>` 가 닫힐 때 초점을 스스로 되돌림 | **해결(점검 보강, fix7)** — `[F3-RESET-FOCUS-APP]` 2개: 같은 변이 빌드 38/40 실패, 정상 빌드 40/40(§7). Chromium 에서 흉내 낸 것이라 WebKit·Safari 결과를 대신하지 않음 |
 | R7-SKIP-HIDDEN-IN-SCENARIO-PASS (7차 review7) | minor(집계) | `e2e/lib/helpers.mjs`·`e2e/run.mjs` | 핵심 흐름 점검이 건너뛰어져도 시나리오 '통과'·종료 코드 0 | **해결(fix7)** — `e2e/lib/summary.mjs`: `pass-skip`·`passedWithSkips`·요약 첫머리 태그·종료 코드 4. 회귀 `test/regression/wave7.e2e-harness.test.ts` 9개 |
-| E2E 하네스 nit (7차 review7, 미수정) | nit | `e2e/scenarios/s4-devices.mjs`·`e2e/run.mjs` | S4 '되감기 확인 대화 연 채 회전' 단계가 버튼이 없으면 건너뜀으로 세지 않고 성공 처리 · `--only` 에 없는 ID 면 '0/0 통과'·종료 코드 0 · 머리 주석의 엔진 문구 | 보고만(7차 실행에서는 해당 경로를 타지 않음) — docs/QA.md §12.9.5 |
+| E2E 하네스 nit (7차 review7) | nit | `e2e/scenarios/s4-devices.mjs`·`e2e/run.mjs` | S4 '되감기 확인 대화 연 채 회전' 단계가 버튼이 없으면 건너뜀으로 세지 않고 성공 처리 · `--only` 에 없는 ID 면 '0/0 통과'·종료 코드 0 · 머리 주석의 엔진 문구 | **해결(7차 팀장 통합)** — docs/QA.md §12.9.5 |
+| W8-S4-IPADL-FACE-TAP (8차 WebKit 첫 실행) | minor(제품, WebKit 한정 — 진행은 막지 않음) | `apps/client/src/styles/future.css` `.fx-stage` | S4 M-ipad-landscape(WebKit): 부위 조사 직후 '출토 맥락' 면 버튼 탭 — 돋보기 렌즈가 빠질 때 WebKit 스크롤 앵커링이 문서를 옮겨(scrollY 693 → 497) 클릭이 유물 그림에 떨어짐. 한 번 더 탭하면 진행 | **해결(client8)** — `.fx-stage { overflow-anchor: none }`(문서 전체 앵커링은 그대로). 실패 테스트 `apps/client/test/webkit-defects.test.ts`. 수정 뒤 WebKit S4 52/52 · 109/109. 실제 iPad Safari 는 미확인 |
+| W8-S4-RO-LOOP (8차 WebKit 첫 실행) | minor(제품 — 화면 영향 확인 못 함) | `apps/client/src/screens/past/PastMap.tsx`·`past.css` `.pm-measure` | S4 회전·뷰포트 변경 프로필 3개에서 `ResizeObserver loop completed with undelivered notifications.` pageerror(WebKit). 같은 window error 가 Chromium 에서도 나지만 Playwright pageerror 로 넘어오지 않아 Chromium 실행은 못 봄 | **해결(client8)** — 높이 0 측정 띠를 관찰. 탐침 window error 두 엔진 모두 0 |
+| W8-S4-D7-NO-DRAG-WEBKIT (8차) | 하네스 | `e2e/scenarios/s4-devices.mjs` | WebKit 은 초점 있음·없음 모두 회전 뒤 같은 scrollY(1363 → 884) — 버튼이 배치 변화로 화면에 들어와 '두 단계 모두 화면 밖' 대리 지표가 실패 | **해결(webkit8)** — 엄격 조건이 깨질 때만 초점 없는 대조 회전과 scrollY(±1px) 비교. 음성 대조 2엔진 ✕ 2/2(§7). 남은 지적: 비대칭(R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT — Chromium 앵커링으로 922px 이동이 strict 통과) — docs/QA.md §14, 결정 대기 |
+| WebKit flaky 2건 (8차 최종) | 재현 안 됨 | S4 `[JUMP-ROTATE]` · S5 초점 화면 안 스크롤 | 동시 실행 중 한 번(09:16), 부하 재현에서 S5 1/2 | 보고만 — 단언 그대로, 원인 미확정(docs/QA.md §12.10.3) |
 | R3-CLIENT-SPARSE-STATUS | minor | `apps/client/src/screens/future/statusText.ts` | 3차: 읽은 칸 부족 문장이 `? 사전에 없는 표현` 으로 보이고 메모는 '읽은 것은 ‘넣었다’…' 라 서로 어긋남 | **해결 확인** — `△ 읽은 뜻이 모자람`(`data-parse-kind="sparse"`), `사전에 없는 표현` 동시 표시 없음 |
 | R3-PARSER-NEG-CONTRACTION (화면) | minor | 파서 | 3차: `새장에 어둠을 담진 않았다` 가 후보 1개 | **해결 확인(화면)** — `≠ 부정문`, 후보 줄 없음 |
 | 데스크톱 3장 비활성 관문 버튼 높이 | 관찰 | `past.css` 넓은 배치 행동 열(257px) | 1280×800 에서 `◇ 청동판으로 빛을 던져 동쪽 기둥으로 …` 비활성 버튼이 라벨 3줄 + 이유 2줄 = 116px | 보고만(결함 아님 — 줄바꿈·넘침 없음). 휴대폰(298·328px)보다 데스크톱 행동 열이 좁다 |
@@ -488,6 +565,20 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 
 즉 `[D7-NO-DRAG]` 는 R6-D7-STALE 규칙이 빠진 클라이언트를, `[F3-RESET-FOCUS-APP]` 은 앱의 초점 복귀 코드가 빠진 클라이언트를 Chromium 에서 잡고, 핵심 흐름 점검이 건너뛰어지면 '통과'로 보이지 않는다.
 
+### 8차 — 새 점검·판정이 결함을 잡는가 (변이 사본·음성 대조)
+
+저장소 파일은 고치지 않고 스크래치 사본에서 한 곳만 바꿔 빌드한 뒤 `--dist` 로 돌렸다(보존 폴더가 있는 것은 이름을 적었다).
+
+| 실험 | 명령 · 시각(UTC) | 결과 |
+|---|---|---|
+| 옛 `CatalogScreen.tsx`(성공 문구 `… 파일로 저장했습니다.`) — save8 | Chromium `node e2e/run.mjs --only S2 --ports 8971-8979 --out <스크래치>`(사본, 08:24:25~08:24:31) | 종료 코드 1, S2 11/13 — 새 `[F6-SAVE-HTML]`·`[F6-SAVE-JSON]` 화면 안내 점검 2개 ✕(보이는 안내·낭독 영역 = 'cage-catalog-GL6QP.html 파일로 저장했습니다.' 등), 기존 다운로드 이벤트·파일 내용 점검은 ✓ |
+| JSON 저장 문구만 옛 문구로 바꾼 빌드 — review8 | Chromium `--only S2 --dist <변이 빌드>`(09:15:15~09:15:19) | 종료 코드 1, 12/13 — `[F6-SAVE-JSON]` 화면 안내만 ✕. JSON 쪽 점검도 헛돌지 않는다 |
+| 창 크기 변화가 가라앉으면 초점 요소 쪽으로 `window.scrollTo` 하는 변이 빌드(scrollIntoView 를 쓰지 않는 끌려감) — webkit8 | `--only S4 --dist <변이 빌드>` WebKit(08:46:07~08:47:35) · Chromium(08:47:35~08:48:32) — `e2e/runs/20261202T0846Z-webkit-s4-negctl-dragmutant/` · `e2e/runs/20261202T0847Z-chromium-s4-negctl-dragmutant/` | 두 엔진 모두 `[D7-NO-DRAG]` ✕ 2/2(WebKit Pixel 7 scrollY 610 대 대조 1363/884, iPad 490 대 871/671) — 대조 회전을 더한 판정도 끌려감을 잡는다 |
+| 클라이언트 수정 3파일(`PastMap.tsx`·`future.css`·`past.css`)만 `0933063` 으로 되돌린 빌드 — review8 | WebKit `--only S4`(09:19:10~09:20:33) | 종료 코드 1, 46/47 · 95/98 — ResizeObserver 루프 pageerror 3 · iPad 가로 면 탭 단계 실패 재현. 고친 빌드는 52/52 · 109/109 |
+| 대조 회전을 늘 돌게 바꾼 하네스 사본 — review8 | Chromium S4(09:24:39~09:25:46), 같은 사본 + html·body `overflow-anchor: none`(09:28:32~09:29:37) | 둘 다 113/113 통과. 기록값: Pixel 7 초점 회전 2212 → 986 → 1290, 초점 없는 대조 2212 → 1370 → 2212 — 초점만으로 922px 이동이 지금 판정에서는 strict 통과다. `overflow-anchor: none` 사본에서는 두 값이 같아짐(2212 → 1370 → 2070) → R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT(결정 대기, docs/QA.md §14) |
+
+즉 새 화면 안내 점검은 옛 저장 문구를, 대조 회전을 더한 `[D7-NO-DRAG]` 은 초점 쪽으로 문서를 끄는 빌드를 두 엔진에서 잡고, WebKit S4 는 고치기 전 클라이언트의 두 결함을 잡는다. 반대로 Chromium 스크롤 앵커링이 초점 때문에 문서를 움직이는 경우(두 단계 모두 화면 밖으로 남음)는 지금 판정이 잡지 못한다.
+
 ## 8. 다른 작업자가 화면을 바꿀 때
 
 - testid 가 바뀌어도 역할·글자 대체로 대부분 계속 돈다. 대체로도 못 찾으면 그 단계가 `찾지 못함: <무엇> (시도: testid, role…)` 로 실패하고 `e2e/out/screens/S?-FAIL-*.png` 가 남는다. report.json `selectors.fallbackCount` 가 0 이 아니면 testid 가 바뀐 곳이 있다는 뜻이다.
@@ -497,6 +588,9 @@ B) 빛새 경로 (방 2): 안쪽 그을음 → `화로 방으로` → 받침대 
 - `[D7-NO-DRAG]`(S4)은 `addInitScript` 로 `Element.prototype.scrollIntoView` 호출을 세고, 회전마다 1300ms 기다린 뒤 잰다. 전제(회전 전 초점 조작이 120px 넘게 화면 밖 — `NO_DRAG_MARGIN_PX`)를 못 만들면 건너뜀(핵심 흐름 → 종료 코드 4)이다 — 문서 높이가 줄어 전제가 깨지면 후보 조작(이동 버튼 → 지도 칸)을 바꾸고, 기준을 느슨하게 하지 않는다.
 - `[F3-RESET-FOCUS-APP]`(S1)은 `HTMLDialogElement.prototype.close` 를 감싸 close 직후 blur 한다 — 확인 대화를 `<dialog>` 가 아닌 것으로 바꾸면 이 점검이 '감싼 close 를 거치지 않음'으로 실패한다(판정 조건에 `neutralized` 가 들어 있음). 되감기 버튼 testid(`past-action-resetTrial`)·대화 testid(`confirm-cancel`)를 바꾸면 S1·S4 를 함께 고친다.
 - `[F2-TILES]`(S1 B)는 타일 글자(`새장`·`나르다·데리고 다니다`·`불의 혼`·`불이 죽으면` — `packages/game-cage/src/content/labels.ts`)와 `타일로 직접 조립` 라디오를 역할·글자로 찾는다 — 타일 라벨을 바꾸면 `e2e/scenarios/s1-two-player.mjs` 의 `TILES_B` 를 함께 고친다.
-- 같은 기계에서 여러 실행을 동시에 돌리면 `--ports` 와 `--out` 을 서로 다르게 준다(`--out` 없이 같은 엔진으로 두 번 돌리면 `e2e/out` 을 서로 덮는다).
+- 같은 기계에서 여러 실행을 동시에 돌리면 `--ports` 와 `--out` 을 서로 다르게 준다(`--out` 없이 같은 엔진으로 두 번 돌리면 `e2e/out` 을 서로 덮는다). 동시 실행은 CPU 경합으로 고정 대기 점검(`[JUMP-ROTATE]` 의 settle 400ms, S5 초점 스크롤)을 흔들 수 있다(8차 flaky 2건) — 결과를 적을 때 겹친 실행을 note.txt 에 남긴다.
+- 도록 저장 안내 문구(`apps/client/src/screens/catalog/download.ts` `DOWNLOAD_REQUESTED_TEXT`)를 바꾸면 S2 의 기대 문구(`e2e/scenarios/s2-practice-catalog.mjs` `SAVE_REQUESTED_MSG`)도 함께 고친다 — `apps/client/test/catalog-download.test.ts` 가 둘이 같은지 본다.
+- 미래 무대(`.fx-stage`)의 `overflow-anchor: none` 과 지도 측정 띠(`.pm-measure`, 높이 0)는 WebKit 결함 수정(8차)이다 — 지우면 WebKit S4 의 iPad 가로 면 탭·'(d) 콘솔·페이지 오류 0' 이 다시 실패한다(`apps/client/test/webkit-defects.test.ts` 가 소스로 본다).
+- 실행 결과를 남길 때는 `e2e/runs/` 규칙(새 폴더, 덮어쓰지 않음, report.json·console.log, 필요할 때 note.txt)을 따른다 — [`../e2e/runs/README.md`](../e2e/runs/README.md).
 - 로비 좌석 표 저장 키(`cage-scholars:tickets:v1`, `{gameId, roomId, roomCode, seatId, reconnectKey}` 배열)를 바꾸면 S7 의 이어받기가 깨진다 — `e2e/scenarios/s7-garden.mjs` 의 `TICKETS_KEY` 를 함께 고친다.
 - 3장 관문·마지막 신호 문구(`FINAL_SIGNAL_TEXT`)를 바꾸면 S7 의 `FINAL` 표(기호·choice·action·facility·diary)를 함께 고친다 — 일부러 상수를 가져오지 않고 글자를 적어 두어, 문구가 바뀌면 E2E 가 알린다.

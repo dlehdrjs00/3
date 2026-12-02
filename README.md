@@ -75,7 +75,7 @@ npm run dev        # 서버 :8787(tsx watch) + 클라이언트 :5173 (/ws 는 �
    - 물 옮기기(E): 과거가 `우물` 에서 `그릇 손잡이를 잡고 우물물을 떠 들고 있기` → `마른 연못` 의 `연못가 받침대에 물건 올려 두기`. 미래는 `손잡이`·`안쪽`·`출토 맥락` 을 조사하고 예: `광부들은 그릇으로 물을 날랐다`. 과거가 우물 `우물에서 물 뜨기` ↔ 마른 연못 `지금 칸에 물 붓기` 를 두 번 → 부표가 떠 문양이 드러남.
    - 물 거르기(F): 과거가 `막힌 수로` 에서 `수로의 흙탕물을 구멍 난 면으로 붓기` → `수로 옆 받침대에 물건 올려 두기`. 미래는 `구멍 난 면`·`안쪽`·`출토 맥락` 을 조사하고 예: `광부들은 그릇으로 흙탕물을 걸렀다`. 과거가 `그릇으로 물 거르기` 로 막힌 수로를 거름 → 문양.
    - 마지막 신호: `신호대` 에서 2장에서 고착한 청동판으로 — `◎ 청동판을 울려 {동쪽|서쪽|북쪽} 기둥으로 마지막 신호 내기`(공명) 또는 `◇ 청동판으로 빛을 던져 … 기둥으로 마지막 신호 내기`(반사). 드러난 문양과 같은 기둥을 고른다. 도록의 사건 문장은 과거형으로 남는다(`청동판을 신호대에 매달아 울렸다(…)` / `청동판으로 노을빛을 던졌다(…)`).
-7. **도록**이 열린다 → `⎙ 인쇄` · `⇩ HTML로 저장` · `⇩ JSON으로 저장`. 전시품마다 고정된 증거·승인 문장·사용 시설·아이의 일기 한 줄이 있고, 마지막 면에 실제로 쓴 경로(예: `어둠 담기 → 공명 → 물 옮기기`)가 실린다.
+7. **도록**이 열린다 → `⎙ 인쇄` · `⇩ HTML로 저장` · `⇩ JSON으로 저장`. 저장 단추는 브라우저에 다운로드를 요청하고 `다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.` 를 보인다 — 앱은 파일이 실제로 생겼는지 확인하지 않으므로, 파일(`cage-catalog-<방 코드>.html`·`.json`)은 브라우저의 다운로드 목록에서 확인한다. 전시품마다 고정된 증거·승인 문장·사용 시설·아이의 일기 한 줄이 있고, 마지막 면에 실제로 쓴 경로(예: `어둠 담기 → 공명 → 물 옮기기`)가 실린다.
 
 8개 경로 전체의 대본(문장·칸·실수·되감기)은 `scripts/lib/routes.ts` 에 있고 `npm run replay` 가 실제 서버로 재생한다(결과: [`docs/REPLAY.md`](docs/REPLAY.md)).
 
@@ -101,33 +101,36 @@ npm run replay -- --write-doc     # docs/REPLAY.md 다시 생성
 npm run replay -- --routes ADE --seed 3   # 한 경로만(경로 i 의 시드 = --seed + i)
 npm run -s replay -- --routes ACE --once  # 한 경로를 1회만 — 마지막 줄 '결과: 통과 (1/1 경로) — 전체 8개 중 ACE만 재생(--routes)'
 npm run e2e                       # 브라우저 E2E·모바일 에뮬레이션 S1~S7 (Playwright Chromium — 아래)
-npm run e2e:webkit                # 같은 S1~S7 을 Playwright WebKit 으로(= npm run e2e -- --engine webkit, 결과 e2e/out/webkit/)
+npm run e2e:webkit                # 같은 S1~S7 을 Playwright WebKit 으로(= npm run e2e -- --engine webkit, 결과 e2e/out/webkit/ — 준비는 아래)
 ```
 
-**검수 상태 — 7차 코드 커밋 `83972a1`** (정본: [`docs/QA.md`](docs/QA.md) '검수 상태 한눈 표'. 건너뛰거나 실행하지 못한 것은 통과로 세지 않는다):
+**검수 상태 — 8차 코드 커밋 `{{CODE8}}`** (정본: [`docs/QA.md`](docs/QA.md) '검수 상태 한눈 표'. 건너뛰거나 실행하지 못한 것은 통과로 세지 않는다):
 
-| 구분 | 상태 | 결과 · 실행 출처(2026-12-01 UTC) |
+| 구분 | 상태 | 결과 · 실행 출처(2026-12-02 UTC, 8차 최종 재검증 verify8) |
 |---|---|---|
-| C1~C5 자동 인수 검증 | ✓ 통과 | `npx vitest run test/acceptance` 5파일 29개 — 7차 하네스 작업자 단독 1회(02:26), 마지막 전체 실행(02:46) 안에서도 통과 |
-| 브라우저 E2E — Chromium 에뮬레이션 | ✓ 통과(에뮬레이션) | 7/7 시나리오, 단계 151/151, error 점검 292/292, 건너뜀 0, 종료 코드 0(03:12~03:14) |
-| 브라우저 E2E — Playwright WebKit | **환경 준비 실패 — 미실행** | 이 환경에 WebKit 실행 파일이 없고 설치 시도는 권한 정책으로 거부됨 → 종료 코드 3, 시나리오 7개 미실행(03:14). 하네스는 `--engine webkit` 으로 준비됨 |
-| 실기기 — Android Chrome · iPad Safari | ○ 미검증 | 기기 없음 — [`docs/PLAYTEST.md`](docs/PLAYTEST.md) §8 점검표(빈 칸) |
-| C6 사람 대상 재미·균형 | — 미실시 | 참가자 없음 — [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 절차·기록지(빈 칸) |
+| C1~C5 자동 인수 검증 | ✓ 통과 | `npx vitest run test/acceptance` 5파일 29개 — 단독 1회(09:13:43), 전체 실행(09:13:11) 안에서도 통과 |
+| 전체 자동 테스트 · 타입 검사 · 빌드 · 8경로 리플레이 | ✓ 통과 | vitest 53파일 2020개, tsc 오류 0, 빌드 87모듈, 리플레이 8/8 · 해시가 `docs/REPLAY.md` 와 같음(09:13~09:14) |
+| 브라우저 E2E — Chromium 에뮬레이션 | ✓ 통과(에뮬레이션) | 7/7 시나리오, 단계 151/151, error 점검 294/294, 건너뜀 0, 종료 코드 0(09:14~09:15) — `e2e/runs/20261202T0914Z-chromium-final/` |
+| 브라우저 E2E — Playwright WebKit | ◐ **실행함(8차 처음 — 실기기 아님)**, 시나리오 '통과' 0/7(건너뜀 `[FAV-1]` 때문에 모두 `pass-skip`) | 리눅스 헤드리스 WebKit 26.6. 최종 09:16 실행은 단계 151/151 · error 282/284 · 종료 코드 1(재현 안 되는 실패 2), 같은 트리 재실행 09:22 은 151/151 · 284/284 · 종료 코드 0. 첫 실행이 찾은 제품 결함 2종은 고침 — [`docs/QA.md`](docs/QA.md) §12.10 |
+| 실기기 — Android Chrome · iPad Safari | ○ 미검증 | 기기 없음 — 사전 점검 [`docs/PLAYTEST.md`](docs/PLAYTEST.md#14-참가자-받기-전-기기-사전-점검) §1.4, 점검표 §8(빈 칸). Playwright WebKit 결과로 iPad Safari 를 대신하지 않는다 |
+| C6 사람 대상 재미·균형 | — 미실시 | 참가자 없음 — 결과를 만들지 않았다. [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 절차·기록지(빈 칸) |
 
-7차 코드의 마지막 전체 재검증(팀장 통합 최종 재실행, 2026-12-01 03:11~03:14 UTC, Linux x64, Node v22.23.5 — 코드·테스트는 `83972a1` 과 같음. 그 전 7차 최종 수정 작업자 fix7 실행 02:46~02:49 도 같은 숫자)에서 위 명령을 실행한 결과. 7차는 규칙·파서·서버·클라이언트 소스를 바꾸지 않았다(E2E 하네스·회귀 테스트·문서만):
+남은 미검증 항목(실기기·실제 인쇄 미리보기·기기의 실제 파일 생성·실기기 한글 입력기·C6·WebKit 에서 건너뛴 `[FAV-1]`·WebKit flaky 2건·Chromium 앵커링 이동 결정 대기)은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목' 한곳에 모았다.
+
+8차 최종 재검증(verify8, 2026-12-02 09:12:43~09:32:39 UTC, Linux x64 · Node v22.23.5 — `{{CODE8}}` 로 커밋할 작업 트리, 바뀐 파일 10개의 sha256 이 시작·끝에 같음). 8차는 도록 저장 안내 문구, WebKit 에서 찾은 클라이언트 결함 2건, E2E 하네스 판정 1건, 단위 테스트 2파일, 실행 보고서 폴더 `e2e/runs/` 만 바꿨다 — 규칙·파서·사전·방 서버·리플레이 소스와 `package.json`·`package-lock.json` 은 그대로다:
 
 | 명령 | 결과 |
 |---|---|
-| `npm run typecheck`(`npx tsc --noEmit -p tsconfig.json`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`, node_modules 밖 168개 파일 |
-| `npm test` | 51파일 2004개 통과, 실패 0 (33.21초 — 6차 49파일 1941개에 `wave7.impact` 54개·`wave7.e2e-harness` 9개가 늘어남) |
-| `npx vitest run test/acceptance` | 5파일 29개 — C1 3 · C2 3 · C3 4 · C4 7 · C5 12(7차 하네스 작업자가 이 명령만 따로 1회 실행해 통과, 위 `npm test` 전체 실행에서도 통과) |
-| `npx vitest run test/regression` | 8파일 505개 — `wave3.ws` 2 · `wave4.review` 39 · `wave4.followup` 87 · `wave5.followup` 174 · `wave5.final` 72 · `wave6.final` 68 · `wave7.impact` 54 · `wave7.e2e-harness` 9(위 `npm test` 전체 실행에서 모두 통과 — 이 명령만 따로 돌리지는 않았다) |
-| `npm run replay` | 8/8 경로 통과, 단언 2202개(1회 1101), 도록 해시 2회 8/8 일치(`docs/REPLAY.md` 와 같음 — `--json` 해시 32개 대조), 정보 분리 위반 0, 종료 코드 0 |
-| `npm run build` | 성공 (87모듈, JS 211.09 kB / gzip 81.38 kB, CSS 60.08 kB) |
-| `npm run e2e -- --ports 8951-8959` | 7/7 시나리오 통과, 단계 151/151, error 점검 292/292, 건너뜀 0, 종료 코드 0(아래) |
-| `npm run e2e -- --ports 8951-8959 --engine webkit` | 환경 준비 실패 — 종료 코드 3, 시나리오 7개 미실행(통과 아님) |
+| `npm run typecheck`(`npx tsc --noEmit -p tsconfig.json`) | 오류 0. 검사 범위는 `tsconfig.json` `include` — `packages/*/src`·`packages/*/test`·`apps/*/src`·`apps/*/test`·`test`·`scripts/**/*.ts`·`apps/client/vite.config.ts`·`vitest.config.ts`·`e2e/**/*.ts`, node_modules 밖 170개 파일 |
+| `npm test` | 53파일 2020개 통과, 실패 0 (27.34초 — 7차 51파일 2004개에 `apps/client/test/catalog-download.test.ts` 9개·`apps/client/test/webkit-defects.test.ts` 7개가 늘어남) |
+| `npx vitest run test/acceptance` | 5파일 29개 — C1 3 · C2 3 · C3 4 · C4 7 · C5 12 |
+| `npx vitest run test/regression` | 8파일 505개(7차와 같은 파일·개수) — 위 `npm test` 전체 실행에서 모두 통과(이 명령만 따로 돌리지는 않았다) |
+| `npm run replay` | 8/8 경로 통과, 단언 2202개, 도록 해시 2회 8/8 일치(`docs/REPLAY.md` 와 같음 — `--json` 해시 32개 대조), 정보 분리 위반 0 |
+| `npm run build` | 성공 (87모듈, JS 211.12 kB / gzip 81.42 kB, CSS 60.14 kB) |
+| `npm run e2e -- --ports 9001-9009` | 7/7 시나리오 통과, 단계 151/151, error 점검 294/294, 건너뜀 0, 종료 코드 0(아래) |
+| `npm run e2e -- --ports 9001-9009 --engine webkit` | 09:16: 단계 151/151, error 282/284, 건너뜀 10, 종료 코드 1 / 09:22 재실행: 151/151, 284/284, 건너뜀 10, 종료 코드 0 — 시나리오 '통과' 0/7(`pass-skip`) |
 
-시드 9~400 스윕은 7차에 돌리지 않았다(소스 변경 0 — 6차 하네스·팀장 스윕에서 시드 1~400 전부 통과, 경로별 해시 392개가 세 번 모두 같음). `npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차~7차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. `npm run replay -- --write-doc` 은 4차 하네스 작업자가 실행해 `docs/REPLAY.md` 를 다시 썼고, 그 뒤에는 해시·단언·감사가 같아 다시 쓰지 않았다. 6차까지의 숫자와 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
+시드 9~400 스윕은 8차에도 돌리지 않았다(`packages` 변경 0 — 6차 하네스·팀장 스윕에서 시드 1~400 전부 통과). `npm start`·`npm run dev` 는 3차 문서 작업 때 확인했다(`/healthz` 200 `ok`, `/` 200 HTML, `/ws` 426, 보안 헤더 3종, Vite 프록시 `/ws` 로 방 만들기·입장) — 4차~8차에는 서버 코드가 바뀌지 않아 다시 돌리지 않았다. 7차 코드 커밋 `83972a1`(이전 기준)의 숫자는 vitest 51파일 2004개, Chromium E2E 151/151 · 292/292, WebKit 환경 준비 실패(종료 코드 3)였다. 7차까지의 숫자와 검수 ID별 기록은 [`docs/QA.md`](docs/QA.md) §3.
 
 ### 브라우저 E2E (`npm run e2e`)
 
@@ -140,28 +143,34 @@ npm i -D playwright@1.63.0 && npx playwright install chromium   # 저장소에 �
 NODE_PATH="$(npm root -g)" npm run e2e                          # 전역에 이미 설치된 playwright 를 쓸 때
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e           # 브라우저가 이미 다른 폴더에 있을 때(내려받지 않음)
 E2E_CHROMIUM_PATH=/경로/chrome npm run e2e                      # chrome 실행 파일을 직접 지정
-npx playwright@1.63.0 install webkit && npm run e2e:webkit      # WebKit 으로(받을 수 있는 기계에서 — 이 스크립트는 설치하지 않는다)
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit node "$(npm root -g)/playwright/cli.js" install webkit   # WebKit — 하네스가 쓰는 같은 패키지의 cli.js 로
+NODE_PATH="$(npm root -g)" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit   # 받은 폴더와 같은 경로로 실행
 ```
 
 종료 코드: 0 모두 통과 · 1 시나리오 실패(또는 빌드·서버 실패·빈 포트 없음) · 2 환경 준비 안 됨(playwright·Chromium 없음, 알 수 없는 엔진) · 3 고른 엔진(예: webkit)의 실행 파일이 없거나 띄우지 못함 — 시나리오 모두 미실행, 통과 아님 · 4 실패는 없지만 핵심 흐름 점검(`[F1-…]`~`[F6-…]`·`[D7-…]`)이 건너뜀 — 통과 아님. 그 밖의 옵션(`--engine`, `--out <폴더>`, `--skip-build`, `--only S1,S7`, `--dist <폴더>`, `--ports 8831-8839`(또는 `E2E_PORTS`, 기본 8811-8819), `--quiet`, `--help`, 환경 변수 `E2E_ENGINE`·`E2E_WEBKIT_PATH`), WebKit 이 있는 기계에서 돌리는 절차와 결과 표는 [`docs/E2E.md`](docs/E2E.md) §1·§3.
 
-마지막 결과(7차 최종 수정 작업자 fix7 실행, 2026-12-01 02:47:37~02:49:10 UTC 헤드리스 셸, `--ports 8951-8959`, Playwright 1.63.0 · Chromium 158.0.8127.36): **7/7 시나리오 통과**, 단계 151/151, error 점검 292/292, warn 0건(관찰 5), 알려진 문제 0, 건너뜀 0, 셀렉터 대체 0번, 종료 코드 0. 7차에 7차 지시의 핵심 흐름(F1 분리된 두 컨텍스트로 방 생성·입장, F2 자유 문장·타일·심사·제출, F3 시험 되감기와 확인 대화 초점 복귀, F4 회전 중 입력값·인용·초점, F5 회전 전 보이던 조작의 화면 내 복귀와 화면 밖이던 조작으로 끌려가지 않음, F6 재접속과 도록 표시·인쇄·저장)을 덮는 error 점검 `[F1-CTX]`·`[F2-TILES]`·`[F3-RESET-FOCUS]`·`[F3-RESET]`·`[F3-RESET-FOCUS-APP]`·`[D7-NO-DRAG]`·`[F6-*]` 를 더했다(6차 142/275 → 151/292). 같은 명령에 `--engine webkit` 을 붙인 실행은 이 환경에 WebKit 이 없어 **환경 준비 실패(종료 코드 3), 시나리오 7개 미실행**이다. 나온 결과는 모두 Chromium **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이며 Playwright WebKit 은 미실행, 실기기는 미검증이다 — Playwright WebKit 결과가 나와도 iPad Safari 실기기 결과가 아니다. 6차 결과(142/142·275/275)와 그 전 기록은 [`docs/E2E.md`](docs/E2E.md)·[`docs/QA.md`](docs/QA.md) §11.
+WebKit 은 브라우저만 받아서는 안 된다 — 하네스가 불러올 **Playwright 패키지**(위 전역 설치 등)와 그 패키지의 `cli.js` 로 받은 **WebKit 브라우저**가 둘 다 있어야 하고, 실행할 때 `NODE_PATH`·`PLAYWRIGHT_BROWSERS_PATH` 를 설치 때와 같게 준다. 리눅스는 `node "$(npm root -g)/playwright/cli.js" install-deps webkit`(root)도 필요하다. 8차에 실제로 성공한 순서는 [`docs/E2E.md`](docs/E2E.md#webkit-이-있는-기계에서-돌리기-사람에게-넘기는-절차) §1.
+
+마지막 결과(8차 최종 재검증 verify8, 2026-12-02 UTC, Playwright 1.63.0): **Chromium**(158.0.8127.36 헤드리스 셸, 09:14:19~09:15:49, `--ports 9001-9009`) **7/7 시나리오 통과**, 단계 151/151, error 점검 294/294, warn 0건(관찰 5), 건너뜀 0, 셀렉터 대체 0번, 종료 코드 0 — 7차 292 에 S2 도록 저장 화면 안내 점검 2개가 더해졌다. **Playwright WebKit**(26.6, 리눅스 헤드리스 — 8차에 처음 실행): 09:16:03~09:19:32 실행은 단계 151/151 · error 282/284 · 종료 코드 1(동시 실행 중 난 실패 2건 — 혼자 돈 재실행에서는 재현 안 됨), 09:22:19~09:25:08 재실행은 151/151 · 284/284 · 종료 코드 0. WebKit 은 `[FAV-1]` 404 점검 10건을 판정할 방법이 없어 건너뛰므로 시나리오 '통과'는 0/7(`pass-skip`)로 센다. 실행별 보고서는 `e2e/runs/`(규칙 `e2e/runs/README.md`), 실패 분류는 [`docs/QA.md`](docs/QA.md) §12.10. Chromium 결과는 **에뮬레이션**(Pixel 7·iPad gen 7 세로/가로, Galaxy S8 360×740, iPhone 13 크기 390×844, 데스크톱)이고 Playwright WebKit 결과도 iPad Safari 실기기 결과가 아니다 — 실기기는 미검증이다. 7차까지의 결과는 [`docs/E2E.md`](docs/E2E.md)·[`docs/QA.md`](docs/QA.md) §11.
 
 검수 ID별 실행 환경·입력·관측 결과는 [`docs/QA.md`](docs/QA.md), 사람 대상 재미·균형 검증(C6)과 실기기 점검 인계는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md).
 
 ## 사람 인계
 
-자동화로 할 수 있는 검증은 끝났다. 7차 코드 커밋 `83972a1` 은 **자동 검증을 마친 C6 투입 후보**다 — 실기기(Android Chrome·iPad Safari)는 미검증, Playwright WebKit 은 미실행(이 환경에 없음), C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. 사람이 할 일과 문서:
+8차 코드 커밋 `{{CODE8}}` 이 **C6 투입 기준**이다 — 자동 검증(C1~C5·전체 테스트·리플레이·Chromium 에뮬레이션)은 통과, Playwright WebKit 은 실행했지만 실기기가 아니며(시나리오 '통과' 0/7 — 건너뜀 때문), 실기기(Android Chrome·iPad Safari)는 미검증, C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. WebKit 자동화와 별개로 아래 순서로 바로 시작할 수 있다. 자세한 내용은 모두 [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 에 있고, 여기서는 순서와 위치만 적는다.
 
-| 할 일 | 어디에 |
-|---|---|
-| 기준 커밋 맞추기 | 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet 83972a1 -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0(기준 코드와 같음)인지, `git status --short` 가 비었는지 확인한 뒤 `git log -1 --oneline` 한 줄을 기록지에 적는다 — [`docs/PLAYTEST.md`](docs/PLAYTEST.md#인계-상태) '인계 상태' |
-| 서버 실행 | 위 [실행](#실행) — `npm install && npm run build && npm start` |
-| 같은 네트워크로 접속 | `npm start` 가 출력하는 **같은 와이파이 주소**(`http://<이 컴퓨터 IP>:<포트>`)를 두 기기 브라우저로 연다 — 위 [실행](#실행), 방화벽·손님망 대처는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md#11-기준-빌드와-같은-네트워크-접속) §1.1 |
-| C6 두 사람 플레이(역할 교대 두 회차, 같은 무대화 조건) | [`docs/PLAYTEST.md`](docs/PLAYTEST.md) §2~§6 — 진행 표·진행자 지침·기록지·사후 질문·판정 원칙 |
-| 실기기 점검(Android Chrome·iPad Safari) | [`docs/PLAYTEST.md`](docs/PLAYTEST.md) §8 — 터치·한글 입력·가상 키보드·주소창·회전·재접속·도록 저장·인쇄 |
-| Playwright WebKit 실행(WebKit 을 받을 수 있는 기계에서) | [`docs/E2E.md`](docs/E2E.md#webkit-이-있는-기계에서-돌리기-사람에게-넘기는-절차) §1 'WebKit 이 있는 기계에서 돌리기' — 결과는 iPad Safari 실기기와 따로 적는다 |
-| 기록 위치 | C6: `docs/playtest/C6-<YYYYMMDD>-쌍<n>.md`, 실기기: `docs/playtest/device-<YYYYMMDD>-<기기>.md` — [`docs/PLAYTEST.md`](docs/PLAYTEST.md#13-기록-위치) §1.3 '기록 위치'. 녹화·사진·도록 파일은 저장소 밖 |
+| 순서 | 할 일 | 어디에 |
+|---|---|---|
+| 1 | 기준 커밋 맞추기 — 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet {{CODE8}} -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0(기준 코드와 같음)인지, `git status --short` 가 비었는지 확인한 뒤 `git log -1 --oneline` 한 줄을 기록지에 적는다. 7차 코드 커밋 `83972a1` 은 이전 기준이라 쓰지 않는다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#인계-상태) '인계 상태' · §1.1 |
+| 2 | 서버 실행과 같은 네트워크 접속 — `npm install && npm run build && npm start`, 출력되는 **같은 와이파이 주소**(`http://<이 컴퓨터 IP>:<포트>`)를 두 기기 브라우저로 연다 | 위 [실행](#실행), 방화벽·손님망 대처는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md#11-기준-빌드와-같은-네트워크-접속) §1.1 |
+| 3 | 기기 고르기 — 참가자마다 한 대(가능하면 Android Chrome 1 · iPad Safari 1). **Android·iPad 가 모두 없으면 Chrome 두 기기**로 첫 관찰을 해도 된다 — 실제로 쓴 기기 모델·OS 판·브라우저 판만 적고, Safari·쓰지 않은 실기기는 미검증으로 둔다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#12-사람과-기기) §1.2 |
+| 4 | **참가자 받기 전 실기기 사전 점검**(참가자 없이, 실제 쓸 두 기기로) — 방 입장 · 한글 입력·심사 · 두 좌석 진행 · 회전 · 재접속 · 도록 다운로드(P1~P6). 진행을 막는 문제는 재현 절차를 적어 개발에 넘기고, 고쳐진 커밋이 나올 때까지 그 기기로 C6 를 시작하지 않는다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#14-참가자-받기-전-기기-사전-점검) §1.4 · 자세한 점검 §8 |
+| 5 | C6 두 회차 — 실제 두 사람이 **같은 무대화 조건**(서로의 화면을 보지 않고 퍼즐 답을 말로 전하지 않음)에서 역할을 바꿔 두 회차. 로비 소개문의 '말로 맞춰 보는 것은 자유.'는 일반 플레이 조건이고 무대화는 이번 실험 조건이다(별도 게임 모드 없음 — 무대화 결과만으로 일반 플레이 경험 전체를 평가하지 않음). 진행자는 정답이나 다른 해석을 유도하지 않는다. 35분은 운영상 관찰 시간 상한일 뿐 적정 플레이 시간·합격 기준이 아니다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md) §2~§5(진행 표·진행자 지침·관찰 기록지·사후 질문) |
+| 6 | 첫 한 쌍 기록 — 종료 조건은 두 회차 관찰과 두 사람 각자의 사후 발언 확보. 이를 **'사례 1 — 재미·균형 판단 보류'**로 기록하고 역할 교대에 따른 학습 효과와 기기 차이를 함께 남긴다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#61-사례-기록-쌍마다-한-벌) §6.1 · §6 판정 원칙 |
+| 7 | 기록 위치 — C6: `docs/playtest/C6-<YYYYMMDD>-쌍<n>.md`, 실기기·사전 점검: `docs/playtest/device-<YYYYMMDD>-<기기>.md`. 녹화·사진·도록 파일은 저장소 밖. 참가자가 없으면 결과를 만들지 않고 빈 기록지 그대로 둔다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#13-기록-위치) §1.3 |
+| (선택) | Playwright WebKit 다시 돌리기(WebKit 을 받을 수 있는 기계에서) — 결과는 iPad Safari 실기기와 따로 적는다 | [`docs/E2E.md`](docs/E2E.md#webkit-이-있는-기계에서-돌리기-사람에게-넘기는-절차) §1 'WebKit 이 있는 기계에서 돌리기' |
+
+남은 미검증 항목은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목'. 운영 원칙(8차 지시): 8차 작업 뒤에는(지금부터) 실제 관찰 기록이나 재현된 결함이 들어올 때까지 표현 사전 확대와 추가 검수 차수를 시작하지 않는다.
 
 ## 구조
 
@@ -172,7 +181,7 @@ apps/server          Node HTTP + WebSocket 방 서버 (node:sqlite), 클라이�
 apps/client          Preact + TypeScript (Vite) 클라이언트 — 로비·과거·미래·도록 화면, 연습 안내(tutorial/), RoomClient(net/)
 scripts              개발 모드(dev.mjs), 8경로 리플레이(replay.ts, lib/)
 test                 인수 테스트(acceptance: C1~C5), 회귀(regression: 3~7차 적대 검토 결함·파서 사례 영향 불변식·E2E 집계), 리플레이 테스트(replay)
-e2e                  브라우저 E2E (Playwright, S1~S7)
+e2e                  브라우저 E2E (Playwright, S1~S7 — Chromium·WebKit), runs/ 실행별 보고서(8차부터, 덮어쓰지 않음)
 docs                 DESIGN(규칙·상태 명세) · QA(검수 기록) · REPLAY · E2E · PLAYTEST
 ```
 

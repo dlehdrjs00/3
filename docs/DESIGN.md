@@ -382,7 +382,7 @@ explore ──placeOnStand──▶ excavate ──첫 draftPaper──▶ revie
   "청동판을 신호대에 매달아 울렸다" / "청동판으로 노을빛을 던졌다"(3차까지 '울린다'·'던진다'), 흔적 사건은 버튼 라벨이 아니라 `TRACE_EVENT_TEXT`("등잔 심지를 새장 안쪽에 문질렀다" 등 6개 — 3차까지 '…문지르기 —'),
   그늘 칸 어둠 방출은 "…그 자리는 한낮에도 어두웠다"(도록 빚 문장과 같음), 연못 붓기 피드는 "부표가 조금 흔들렸다". 버튼 라벨(`choice`·`traceActions[].label`)은 연결형·명사형 그대로다.
   사람이 쓴 승인 문장과 맺음말 표제 "학계에서는 이것을 새장으로 본다." 는 화자 문장이라 이 규칙에서 뺀다. 리플레이 러너 결말 단언(`scripts/lib/runner.ts`·`check.ts` `endsInPastTense`)·`test/replay/tense.test.ts`·`wave4.rules.test.ts`·E2E S7 `[TENSE]` 가 고정한다.
-- 클라이언트는 로컬 저장(HTML/JSON 다운로드)·인쇄(print CSS) 제공.
+- 클라이언트는 로컬 저장(HTML/JSON 다운로드)·인쇄(print CSS) 제공. 저장 단추는 브라우저에 다운로드를 요청할 뿐 파일이 생겼는지 확인하지 않으므로, 8차부터 안내는 `다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.` 이다(실패하면 `이 브라우저에서는 파일로 저장할 수 없습니다.` — `apps/client/src/screens/catalog/download.ts`). 새 저장 방식은 없다.
 
 ## 14. 8개 경로 (C5 전수 리플레이)
 
