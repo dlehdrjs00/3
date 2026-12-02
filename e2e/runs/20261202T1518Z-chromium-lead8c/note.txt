@@ -1,0 +1,11 @@
+작업자 팀장(lead8c — 8c 결과 독립 재검증, 포트 9251-9259). Chromium 헤드리스 셸(Playwright 기본) 전체 S1~S7.
+대상: report.json target.head 1e8fdad(claude/claude-code-final-impl-p5clif) · target.dirty false — 커밋된 트리 그대로(1e8fdad = verify8c 가 돌린 작업 트리를 커밋한 것). 하네스가 이 트리에서 결과 폴더에 빌드(--dist 없음).
+명령: (저장소에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 9251-9259 --out <스크래치>/lead8c/runs/ch
+시각: report.json 2026-12-02T15:18:03.492Z ~ 2026-12-02T15:19:55.956Z · 종료 코드 0 · chromium 158.0.8127.36 · Playwright 1.63.0.
+숫자: 0/7 통과 · pass-skip ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'] · 실패 [] · summary.counts {"steps": {"ok": 151, "total": 151}, "error": {"pass": 284, "total": 284}, "warn": {"pass": 5, "fail": 0, "total": 5}, "known": {"pass": 0, "fail": 0, "total": 0}, "skip": {"total": 10, "core": 0}}.
+[FAV-1]: decidable false(basis probe) · 시작 탐침 서버 요청 0 · 감시 0 · 5136ms · 시간 초과 true. 판정 불가면 404 점검은 비핵심 건너뜀이고 통과로 세지 않는다.
+동시 실행 없음: 시작 직전 ps 로 run.mjs·chrome·WebKit·vite·tsx 0 확인, 세 실행(헤드리스 셸 → WebKit → 전체 Chrome)을 차례로 돌림. 끝난 뒤 남은 프로세스 0.
+분류: 실패 없음 · 종료 4 없음. [D7-NO-DRAG] 값은 verify8c(…-final8c*)와 같다. Playwright WebKit 은 컴퓨터에서 도는 WebKit 이다 — iPad Safari·실기기 결과가 아니다.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함). 개인 정보 grep 0건.
+
+옮김: 2026-12-02T15:25:56Z 팀장이 스크래치 <스크래치>/lead8c/runs/ch/report.json · <스크래치>/lead8c/ch.log 에서 옮겼다. 바이트 그대로 — sha256 report.json 9ac3ef03ac744f30dfd5e983610fe4178e886d2ff0475bc248b8794b3cb11abe · console.log 0d71912950363ae47f55e3fba0d5373142df5aa4f4f601ffcfe9ffb233071440.

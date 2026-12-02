@@ -13,3 +13,5 @@
 console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함, --quiet 아님). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
 
 옮김: 2026-12-02T14:43:14Z verify8c 가 스크래치 <스크래치>/v8c/runs/wk1(report.json)·<스크래치>/v8c/runs/wk1.meta/console.log 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 344a3892a02ec37ebd590cd0011ebfb4716e1532f03b93a22055a17e055ac793 · console.log d0c48737e1fd2762c0fb4be0749221ed298b82f00d1b4b024df307375e1969d8.
+
+덧붙임(2026-12-02T15:26:07Z, 팀장): 위 '명령' 줄의 '--engine --ports' 는 '--engine webkit --ports' 의 오기다 — report.json command 와 env.engine(webkit)이 근거.
