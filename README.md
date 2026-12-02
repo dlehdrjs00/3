@@ -20,16 +20,30 @@
 
 ## 설치
 
-이 게임은 저장소 `dlehdrjs00/3`의 **`ccr-9706bb52-fwwnw2` 브랜치**에 있습니다. 이 저장소의 기본 브랜치는 다른 프로젝트이므로, **받을 때 반드시 브랜치를 지정**하세요(지정하지 않으면 이 게임이 아닌 코드가 받아집니다).
+이 게임은 저장소 `dlehdrjs00/3`의 **`ccr-9706bb52-fwwnw2` 브랜치**에 있습니다. 이 저장소의 기본 브랜치는 **다른 프로젝트**(‘말의 질량 보존 메신저’)이므로, **받을 때 반드시 브랜치를 지정**하세요. 지정하지 않아도 설치·빌드·실행이 오류 없이 되고 같은 8787 포트에 **다른 게임**이 뜹니다.
 
 ```bash
 git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit
 cd devils-edit
-git checkout <플레이테스트 기준 SHA>   # 선택: 검증한 커밋에 정확히 고정 (SHA는 docs/build-verification.md 맨 위)
-npm ci             # 잠금 파일 그대로 설치 (또는 npm install)
+git checkout <플레이테스트 기준 SHA>   # 검증한 커밋에 고정 — 값은 docs/build-verification.md 맨 위 '플레이테스트 기준 SHA'
+git log -1 --format=%h                # 기준 SHA와 같아야 함 (고정 뒤에는 git branch --show-current가 빈 줄인 것이 정상)
+npm ci                                # 잠금 파일 그대로 설치 (또는 npm install)
 ```
 
-이미 받아 둔 폴더라면 `git fetch origin ccr-9706bb52-fwwnw2 && git checkout ccr-9706bb52-fwwnw2 && git pull` 로 이 브랜치로 옮긴 뒤 `npm ci` 하세요. `git branch --show-current` 가 `ccr-9706bb52-fwwnw2` 인지 확인합니다.
+**이 게임이 맞는지 확인**: `README.md` 첫 줄이 `# 《악마의 편집》`, `package.json`의 `"name"`이 `devils-edit-monorepo`, `npm start` 첫 안내가 `《악마의 편집》 방 서버가 시작되었어요.`
+
+- **이미 다른 브랜치로 받아 둔 폴더**(얕은 클론 `--depth 1`·단일 브랜치 클론 포함)에서 옮기기:
+  ```bash
+  git remote set-branches --add origin ccr-9706bb52-fwwnw2
+  git fetch origin ccr-9706bb52-fwwnw2
+  git checkout ccr-9706bb52-fwwnw2 && git pull
+  git checkout <플레이테스트 기준 SHA>   # 다시 고정
+  npm ci && npm run build               # 옮긴 뒤 다시 설치·빌드
+  ```
+- **git이 없으면** 압축 파일로 받습니다.
+  - 기준 SHA로 고정한 압축본: `https://github.com/dlehdrjs00/3/archive/<기준 SHA 전체>.zip` → 압축을 풀면 폴더 `3-<기준 SHA 전체>`
+  - 브랜치 최신 압축본: `https://github.com/dlehdrjs00/3/archive/refs/heads/ccr-9706bb52-fwwnw2.zip` → 폴더 `3-ccr-9706bb52-fwwnw2`
+  - 압축을 푼 폴더로 이동(`cd 3-…`)한 뒤 `npm ci`. 기록 양식에는 받은 압축본의 SHA를 적습니다.
 
 ## 실행
 
