@@ -108,6 +108,11 @@ export interface FakePlaytestOptions {
   randomSeed?: number;
   /** 판 수(기본 3, 최대 3 — 각본은 세 판까지) */
   rounds?: number;
+  /**
+   * 단계별 체크포인트(테스트용): r{k}:briefing · r{k}:debate · r{k}:cut-one-seal · r{k}:jury-ballot-{i} · r{k}:reveal · ended.
+   * 콜백 안에서 pt.state()·DB 파일을 읽어 그 순간의 보고서를 만들어 볼 수 있다(진행에는 영향 없음).
+   */
+  onCheckpoint?: (label: string, pt: FakePlaytest) => void;
 }
 
 /** 방을 만들고 3명이 입장한 상태까지 */
@@ -230,9 +235,15 @@ function expectStage(pt: FakePlaytest, stage: RoundStage): void {
   if (now !== stage) throw new Error(`[가짜 진행] 단계가 ${stage}가 아님: ${now}`);
 }
 
-/** 지금 브리핑 중인 판 k를 공개·사과표 변경까지 진행 */
-function playRound(pt: FakePlaytest, k: number): void {
+type CheckpointFn = (label: string, pt: FakePlaytest) => void;
+
+/**
+ * 지금 브리핑 중인 판 k를 공개·사과표 변경까지 진행.
+ * cp(체크포인트)는 단계마다 불린다: r{k}:briefing → r{k}:debate(턴 6 직전) → r{k}:cut-one-seal → r{k}:jury-ballot-{i} → r{k}:reveal
+ */
+function playRound(pt: FakePlaytest, k: number, cp: CheckpointFn = () => {}): void {
   let s = pt.state();
+  cp(`r${k}:briefing`, pt);
   const r = s.round!;
   const A = seatOf(pt, r.roles.A);
   const B = seatOf(pt, r.roles.B);
@@ -245,6 +256,7 @@ function playRound(pt: FakePlaytest, k: number): void {
   pt.clock.advanceTo(pt.clock.now + 3_000);
   pt.cmd(B, 'ready', { ready: true });
   for (let t = 0; t < 12; t++) {
+    if (t === 6) cp(`r${k}:debate`, pt);
     s = pt.state();
     const d = s.round!.debate!;
     const open = d.startedAt + t * d.turnMs;
@@ -267,15 +279,17 @@ function playRound(pt: FakePlaytest, k: number): void {
   const yStart = [starts[0]!, starts[Math.min(3, starts.length - 1)]!, starts[starts.length - 1]!][k % 3]!;
   pt.clock.advanceTo(pt.clock.now + 9_000);
   pt.cmd(xSeat, 'sealCut', { start: xStart });
+  cp(`r${k}:cut-one-seal`, pt);
   pt.clock.advanceTo(pt.clock.now + 6_000);
   pt.cmd(ySeat, 'sealCut', { start: yStart });
   s = pt.state();
   expectStage(pt, 'jury');
   const b = BALLOTS[k % 3]!;
-  for (const j of s.round!.jurors) {
+  s.round!.jurors.forEach((j, i) => {
     pt.clock.advanceTo(pt.clock.now + 17_000);
     pt.cmd(seatOf(pt, j), 'submitBallot', { issueA: b.issueA, issueB: b.issueB, apology: b.apology });
-  }
+    cp(`r${k}:jury-ballot-${i}`, pt);
+  });
   s = pt.state();
   expectStage(pt, 'reveal');
   if (b.revised) {
@@ -283,6 +297,7 @@ function playRound(pt: FakePlaytest, k: number): void {
     for (const j of s.round!.jurors) pt.cmd(seatOf(pt, j), 'reviseApology', { apology: b.revised });
   }
   pt.clock.advanceTo(pt.clock.now + 60_000);
+  cp(`r${k}:reveal`, pt);
 }
 
 /** 방 만들기 → 3명 입장 → 시작 → 판마다 각본 진행 → 다음 사건 … → 종료(ended). 방은 열린 채로 돌려준다. */
@@ -294,9 +309,10 @@ export function runFakePlaytest(opts: FakePlaytestOptions): FakePlaytest {
   pt.clock.advanceTo(pt.clock.now + 5_000);
   pt.cmd(host, 'start', {});
   for (let k = 0; k < rounds; k++) {
-    playRound(pt, k);
+    playRound(pt, k, opts.onCheckpoint);
     pt.cmd(host, 'nextRound', {});
   }
+  opts.onCheckpoint?.('ended', pt);
   if (pt.state().phase !== 'ended') throw new Error('[가짜 진행] 종료 상태가 아님');
   return pt;
 }

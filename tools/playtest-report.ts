@@ -13,8 +13,13 @@
  *  - 도구는 기록된 사실(원문·입력 시각·자동 확정·연타·합법 캡처 전체·실제 고른 캡처·배심표)만 보여 준다.
  *    참가자의 의도는 추정하거나 분류하지 않는다. 의도는 사람이 원문 공개 뒤 짧게 물어서 적고,
  *    설명이 없으면 '의도 미확인'으로 적는다.
- *  - 보고서에는 사실표·답변 연결·개별 사과표가 들어 있다. 플레이 중이거나 다음 판이 남아 있을 때 참가자에게 보여 주지 않는다.
- *  - 끝난 판 전체는 GameState.archive(서버 전용 보관)에서 읽는다. 보관이 없는 예전 DB면 현재 판과 history 요약만 낸다.
+ *  - **공개 경계**: 상세 보고서(판 목록·판 상세·사람별 비교, 표준 출력·파일 출력 모두)에는 서버가 원문 공개를 확정한 판
+ *    (stage 'reveal' + reveal 기록)만 넣는다. 아직 공개 전인 판(브리핑·공방·발췌·배심 중)의 사실표·원문·답변 연결·
+ *    봉인·배심표는 어떤 경로로도 출력하지 않고, 공개 정보(사건 제목·현재 단계)만 '상세 제외'로 알린다.
+ *    다음 판이 진행 중이어도 이전에 공개된 판은 그대로 출력한다. 보관(archive)이 없는 예전 DB에도 같은 제한을 적용한다.
+ *    경고 문구는 이 제한을 대신하지 않는다(덧붙일 뿐).
+ *  - 공개된 판의 보고서에도 개별 사과표가 들어 있다(게임 화면에서는 집계만). 다음 판이 남아 있을 때 참가자에게 보여 주지 않는다.
+ *  - 끝난 판 전체는 GameState.archive(서버 전용 보관)에서 읽는다. 보관이 없는 예전 DB면 공개된 현재 판과 history 요약만 낸다.
  */
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +37,7 @@ import type {
   Line,
   Player,
   Role,
+  RoundStage,
   RoundState,
   SeatId,
   Verdict,
@@ -303,17 +309,47 @@ function lineBrief(card: CaseCard | null, l: Line): string {
   return `${l.seq} ${roleName(card, l.speaker)} ${kind} 「${esc(visibleSpaces(l.text))}」${l.auto ? '(자동)' : ''}`;
 }
 
+/* ═════════════════════════ 공개 경계 ═════════════════════════ */
+
+/**
+ * 서버가 원문 공개를 확정한 판인가: 공개 단계(stage 'reveal')이고 공개 기록(reveal)이 있다.
+ * 엔진은 공개 단계에 들어갈 때(enterReveal) reveal을 기록하고 그 판을 보관하므로, 보관된 판은 모두 여기에 해당한다.
+ * 이 함수가 거짓인 판의 사실표·원문·답변 연결·봉인·배심표는 보고서에 넣지 않는다.
+ */
+export function isRevealed(round: RoundState | null | undefined): boolean {
+  return !!round && round.stage === 'reveal' && !!round.reveal && typeof round.reveal === 'object';
+}
+
+/** 공개 전이라 상세를 뺀 판: 게임 화면에서 모두에게 공개되는 정보(사건 제목·현재 단계)만 */
+export interface PendingRound {
+  match: number;
+  /** 0부터 */
+  index: number;
+  caseTitle: string;
+  stage: RoundStage;
+}
+
+const STAGE_LABEL: Record<RoundStage, string> = {
+  briefing: '브리핑',
+  debate: '공방',
+  cut: '발췌',
+  jury: '배심',
+  reveal: '공개',
+};
+
 /* ═════════════════════════ 판 렌더링 ═════════════════════════ */
 
 function renderRound(ctx: Ctx, e: RoundEntry, out: string[]): void {
   const r = e.round;
+  // 이중 방어: 상세 대상 목록(roundEntries)이 이미 걸렀더라도, 공개 확정 전인 판은 여기서도 절대 출력하지 않는다
+  if (!isRevealed(r)) throw new Error('공개 전 판은 상세 보고서에 넣지 않는다');
   const card = cardOf(r);
   const d = r.debate;
   const lines = d?.lines ?? [];
   const title = card ? card.title : `(알 수 없는 사건 ${r.caseId})`;
   out.push(`## 판 ${e.no} — ${esc(title)} (경기 ${e.match + 1} · ${r.index + 1}번째 판)`, '');
   if (e.source === 'current') {
-    out.push('> 이 판은 아직 보관(archive)에 없는 **현재 판**입니다(공개 전이거나 보관 기능 이전 상태). 아래 사실은 지금 시점까지의 기록입니다.', '');
+    out.push('> 이 판은 보관(archive)이 없는 방의 **공개된 현재 판**입니다(보관 기능 이전에 만든 방). 상태에서 직접 읽었습니다.', '');
   }
 
   /* 개요 */
@@ -667,18 +703,52 @@ export interface ReportInput {
   generatedAt?: number;
 }
 
-/** 보관 + 현재 판(보관에 없을 때)을 시간 순서로 */
+/**
+ * 상세 보고서에 넣을 판: 보관된 판 + 현재 판(보관에 없을 때)을 시간 순서로 — **공개 확정된 판만**.
+ * 판 목록·판 상세·사람별 비교·CLI 안내가 모두 이 목록 하나를 쓴다.
+ */
 export function roundEntries(state: GameState): RoundEntry[] {
   const out: RoundEntry[] = [];
   const archive: ArchivedRound[] = Array.isArray(state.archive) ? state.archive : [];
-  for (const a of archive) out.push({ no: 0, match: a.match, round: a.round, closedAt: a.closedAt, source: 'archive' });
+  for (const a of archive) {
+    if (!a || !isRevealed(a.round)) continue;
+    out.push({ no: 0, match: a.match, round: a.round, closedAt: a.closedAt, source: 'archive' });
+  }
   const cur = state.round;
-  if (cur && state.phase !== 'lobby') {
-    const dup = archive.some((a) => a.match === state.match && a.round.index === cur.index);
+  if (cur && state.phase !== 'lobby' && isRevealed(cur)) {
+    const dup = archive.some((a) => a && a.match === state.match && a.round?.index === cur.index);
     if (!dup) out.push({ no: 0, match: state.match, round: cur, closedAt: cur.reveal?.at ?? null, source: 'current' });
   }
   out.forEach((e, i) => (e.no = i + 1));
   return out;
+}
+
+/** 공개 전이라 상세를 뺀 판(공개 정보만). 보통은 진행 중인 현재 판 하나 */
+export function pendingRounds(state: GameState): PendingRound[] {
+  const out: PendingRound[] = [];
+  const title = (r: RoundState): string => (hasCase(r.caseId) ? caseOfRound(r).title : r.caseId);
+  const archive: ArchivedRound[] = Array.isArray(state.archive) ? state.archive : [];
+  for (const a of archive) {
+    if (a && a.round && !isRevealed(a.round)) out.push({ match: a.match, index: a.round.index, caseTitle: title(a.round), stage: a.round.stage });
+  }
+  const cur = state.round;
+  if (cur && state.phase !== 'lobby' && !isRevealed(cur)) {
+    out.push({ match: state.match, index: cur.index, caseTitle: title(cur), stage: cur.stage });
+  }
+  return out;
+}
+
+function renderPending(pending: PendingRound[], out: string[]): void {
+  if (pending.length === 0) return;
+  out.push('## 공개 전 판 — 상세 제외', '');
+  out.push(
+    '서버가 아직 원문 공개를 확정하지 않은 판입니다. 이 판의 사실표·원문·답변 연결·봉인·배심표는 보고서에 넣지 않습니다(관찰자용 보고서라도 마찬가지). 원문 공개 뒤 보고서를 다시 만들면 상세가 나옵니다.',
+    '',
+    '| 경기 | 판 | 사건 | 현재 단계 |',
+    '|---:|---:|---|---|',
+  );
+  for (const p of pending) out.push(`| ${p.match + 1} | ${p.index + 1}번째 | ${esc(p.caseTitle)} | ${STAGE_LABEL[p.stage] ?? esc(String(p.stage))} |`);
+  out.push('');
 }
 
 export function renderReport(input: ReportInput): string {
@@ -730,7 +800,7 @@ export function renderReport(input: ReportInput): string {
   const missing = (state.history ?? []).filter((h) => !archived.some((a) => a.match === state.match && a.round.index === h.index));
   if (!hasArchive) {
     out.push(
-      '> ℹ 이 방의 상태에는 끝난 판 보관(archive)이 없습니다(보관 기능 이전에 만든 방). 지난 판의 원문·캡처·배심표는 남아 있지 않으므로, **현재 판과 history 요약만** 출력합니다.',
+      '> ℹ 이 방의 상태에는 끝난 판 보관(archive)이 없습니다(보관 기능 이전에 만든 방). 지난 판의 원문·캡처·배심표는 남아 있지 않으므로, **공개된 현재 판과 history 요약만** 출력합니다(현재 판이 공개 전이면 상세 없음).',
       '',
     );
     renderHistory(ctx, state.history ?? [], out);
@@ -742,10 +812,14 @@ export function renderReport(input: ReportInput): string {
     renderHistory(ctx, missing, out);
   }
 
-  /* 판 목록 */
-  out.push('## 판 목록', '');
+  /* 공개 전 판(상세 제외) */
+  renderPending(pendingRounds(state), out);
+
+  /* 판 목록 — 공개 확정된 판만 */
+  out.push('## 판 목록 (원문 공개된 판)', '');
   if (entries.length === 0) {
-    out.push(state.phase === 'lobby' ? '아직 시작한 판이 없습니다(로비).' : '기록된 판이 없습니다.', '');
+    out.push(state.phase === 'lobby' ? '아직 시작한 판이 없습니다(로비).' : '아직 원문이 공개된 판이 없습니다.', '');
+    out.push('---', '', '이 보고서는 사람 관찰을 대신하지 않습니다. 소규모 플레이 기록만으로 게임 균형이 입증되었다고 판단하지 않습니다.', '');
     return out.join('\n') + '\n';
   }
   out.push('| 판 | 경기 | 사건 | A | B | 배심원 | 첫 발언 | 접근성 | 상태 | 점수 A / B | 출처 |', '|---:|---:|---|---|---|---|---|---|---|---|---|');
@@ -854,8 +928,13 @@ export function main(argv: string[]): number {
     mkdirSync(dirname(args.out), { recursive: true });
     writeFileSync(args.out, md, 'utf8');
     const n = room.state ? roundEntries(room.state).length : 0;
-    console.log(`보고서를 썼어요: ${args.out} (방 ${room.roomCode}, 판 ${n}개, DB ${read.mode === 'readonly' ? '읽기 전용' : '임시 복사본'}으로 읽음)`);
-    console.log('⚠ 관찰자 전용 — 사실표·개별 사과표가 들어 있으니 플레이 중 참가자에게 보여 주지 마세요.');
+    const m = room.state ? pendingRounds(room.state).length : 0;
+    console.log(
+      `보고서를 썼어요: ${args.out} (방 ${room.roomCode}, 원문 공개된 판 ${n}개${m ? `, 공개 전 판 ${m}개는 상세 제외` : ''}, DB ${
+        read.mode === 'readonly' ? '읽기 전용' : '임시 복사본'
+      }으로 읽음)`,
+    );
+    console.log('⚠ 관찰자 전용 — 공개된 판의 사실표·개별 사과표가 들어 있으니 다음 판이 남아 있을 때 참가자에게 보여 주지 마세요.');
   } else {
     process.stdout.write(md);
   }

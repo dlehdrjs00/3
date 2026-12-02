@@ -20,9 +20,16 @@
 
 ## 설치
 
+이 게임은 저장소 `dlehdrjs00/3`의 **`ccr-9706bb52-fwwnw2` 브랜치**에 있습니다. 이 저장소의 기본 브랜치는 다른 프로젝트이므로, **받을 때 반드시 브랜치를 지정**하세요(지정하지 않으면 이 게임이 아닌 코드가 받아집니다).
+
 ```bash
-npm install        # 또는 잠금 파일 그대로 설치: npm ci
+git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit
+cd devils-edit
+git checkout <플레이테스트 기준 SHA>   # 선택: 검증한 커밋에 정확히 고정 (SHA는 docs/build-verification.md 맨 위)
+npm ci             # 잠금 파일 그대로 설치 (또는 npm install)
 ```
+
+이미 받아 둔 폴더라면 `git fetch origin ccr-9706bb52-fwwnw2 && git checkout ccr-9706bb52-fwwnw2 && git pull` 로 이 브랜치로 옮긴 뒤 `npm ci` 하세요. `git branch --show-current` 가 `ccr-9706bb52-fwwnw2` 인지 확인합니다.
 
 ## 실행
 

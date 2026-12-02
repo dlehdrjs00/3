@@ -11,7 +11,7 @@
 | 서버로 쓸 컴퓨터 1대 | Windows·macOS·Linux. 노트북이면 전원을 연결한다. 게임 내내 켜 두고 절전되지 않게 한다(6절) |
 | Node.js 22.13 이상 | https://nodejs.org 의 LTS. 내장 `node:sqlite`를 쓰므로 22.13 이상이 필요하다(`package.json`의 `engines`) |
 | npm | Node.js에 함께 설치된다(10 이상) |
-| 이 저장소 | `package.json`이 있는 폴더째로 받는다(git clone 또는 압축 파일) |
+| 이 저장소 | `dlehdrjs00/3`의 **`ccr-9706bb52-fwwnw2` 브랜치**. 기본 브랜치는 다른 프로젝트이므로 받을 때 반드시 이 브랜치를 지정한다(2절). git이 없으면 GitHub에서 **이 브랜치를 고른 뒤** 압축 파일로 받는다 |
 | 같은 신뢰할 수 있는 Wi-Fi | 집·사무실처럼 아는 사람만 쓰는 일반 Wi-Fi. **게스트망, '단말 간 격리(AP·클라이언트 격리)'가 켜진 망, 카페·학교 등 공용 Wi-Fi는 쓰지 않는다**(기기끼리 접속이 막히거나, 평문 통신을 같은 망의 누군가가 엿볼 수 있다 — 9절) |
 | 휴대폰·태블릿 | 점검 기준 브라우저: Android는 **Chrome**, iPad는 **Safari**. 참가자는 3명 이상(3~8명) |
 
@@ -19,16 +19,23 @@
 
 자유 줄 글자 수는 `Intl.Segmenter`(사용자 인식 글자 단위)로 센다. 이를 지원하는 브라우저는 **Chrome 87 이상, Safari 14.1 이상(iPadOS 14.5 이상)**이다(데스크톱 Firefox는 125 이상). 이보다 오래된 브라우저에서는 화면의 글자 수 계산이 근사(코드 포인트 단위)로 떨어져 서버 판정과 다를 수 있다(특히 이모지·결합 문자가 든 줄). 그 밖에 오래된 브라우저에서의 동작은 확인하지 않았다. 버전 확인 방법은 `docs/device-matrix.md` 3절 R9.
 
-## 2. 설치와 빌드 (처음 한 번)
+## 2. 받기·설치·빌드 (처음 한 번)
 
-터미널(Windows는 PowerShell)을 열고 저장소 폴더로 이동해서:
+터미널(Windows는 PowerShell)을 열고:
 
 ```bash
 node -v          # v22.13.0 이상인지 확인
 npm -v           # 10 이상
+git clone -b ccr-9706bb52-fwwnw2 https://github.com/dlehdrjs00/3.git devils-edit   # 브랜치 지정 필수
+cd devils-edit
+git branch --show-current          # ccr-9706bb52-fwwnw2 가 나와야 한다
+git checkout <플레이테스트 기준 SHA>   # 선택: 검증한 커밋에 고정(SHA는 docs/build-verification.md 맨 위)
 npm ci           # 잠금 파일 그대로 설치 (또는 npm install)
 npm run build    # 화면 파일 만들기 → apps/client/dist
 ```
+
+- **브랜치를 지정하지 않고 받으면 이 게임이 아닌 기본 브랜치(다른 프로젝트)가 받아진다.** 이미 받아 둔 폴더라면 `git fetch origin ccr-9706bb52-fwwnw2 && git checkout ccr-9706bb52-fwwnw2 && git pull` 로 옮긴 뒤 `npm ci`.
+- 플레이테스트 전에 `git log -1 --format=%h` 로 지금 커밋을 확인해 `docs/human-playtest.md` 8-1 기록 양식에 적는다.
 
 - `npm ci`는 `package-lock.json` 그대로 설치하므로 더 안전하다. `npm install`도 된다(컨테이너의 깨끗한 클론에서 둘 다 종료 코드 0, 잠금 파일 변경 없음).
 - 처음 설치하는 컴퓨터는 인터넷 속도에 따라 수십 초~몇 분 걸릴 수 있다.
