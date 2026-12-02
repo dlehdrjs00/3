@@ -1,0 +1,372 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T10:37:46.162Z",
+  "command": "node e2e/run.mjs --only S3 --ports 9101-9102 --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/dist-fix --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix --quiet",
+  "target": {
+    "head": "2484973f848fbdad88a4e0b286b57fbe9cd44d89",
+    "short": "2484973",
+    "branch": "claude/claude-code-final-impl-p5clif",
+    "dirty": true,
+    "changedFiles": [
+      " M apps/client/src/screens/past/useMedia.ts",
+      " M docs/E2E.md",
+      " M docs/PLAYTEST.md",
+      " M docs/QA.md",
+      " M e2e/lib/helpers.mjs",
+      " M e2e/lib/summary.mjs",
+      " M e2e/run.mjs",
+      " M e2e/runs/20261202T0916Z-webkit-final/note.txt",
+      " M e2e/runs/README.md",
+      " M e2e/scenarios/s4-devices.mjs",
+      "?? apps/client/test/media-hub.test.ts",
+      "?? e2e/runs/20261202T0823Z-chromium-save8-s2s7/",
+      "?? e2e/runs/20261202T0824Z-chromium-save8-s2-negctl-oldtext/",
+      "?? e2e/runs/20261202T0824Z-webkit-save8-s2s7/",
+      "?? e2e/runs/20261202T0858Z-webkit-client8-before-s4/",
+      "?? e2e/runs/20261202T0904Z-webkit-client8-after-s4/",
+      "?? e2e/runs/20261202T0906Z-chromium-client8-after-full/",
+      "?? e2e/runs/20261202T0908Z-webkit-client8-after-full/",
+      "?? e2e/runs/20261202T0915Z-chromium-review8-s2-negctl-jsontext/",
+      "?? e2e/runs/20261202T0915Z-webkit-review8-full-overlap/",
+      "?? e2e/runs/20261202T0919Z-webkit-review8-s4-prefix-repro/",
+      "?? e2e/runs/20261202T0920Z-chromium-review8-full/",
+      "?? e2e/runs/20261202T0924Z-chromium-review8-s4-forcectl/",
+      "?? e2e/runs/20261202T0928Z-chromium-review8-s4-forcectl-noanchor/",
+      "?? test/regression/wave8.e2e-harness.test.ts"
+    ]
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-browsers",
+    "engine": "chromium",
+    "browserVersion": "158.0.8127.36",
+    "browserExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "chromium": "158.0.8127.36",
+    "webkit": "이 실행은 Chromium — WebKit 은 --engine webkit 으로 따로 돌린다(iPad Safari 실기기와 별개)",
+    "browserMode": "전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) /opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "ports": "9101-9102",
+    "faviconCheck": {
+      "decidable": true,
+      "why": "전체 Chrome 실행 파일(/opt/pw-browsers/chromium-1243/chrome-linux64/chrome) — 아이콘 링크가 없으면 /favicon.ico 를 요청하고 404 를 콘솔에 남긴다(8차 탐침)"
+    }
+  },
+  "build": {
+    "skipped": true,
+    "external": true,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/dist-fix"
+  },
+  "server": {
+    "ok": true,
+    "port": 9101,
+    "url": "http://127.0.0.1:9101",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/dist-fix",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S3",
+      "title": "재접속 — 이어하기로 같은 좌석 복귀, 최신 뷰",
+      "status": "pass",
+      "ms": 4017,
+      "steps": [
+        {
+          "name": "로비: 짧은 방 코드(AB) → 입력 칸 아래 한국어 형식 오류, 서버에 보내지 않음",
+          "ok": true,
+          "ms": 159,
+          "detail": "△ 방 코드 5자리를 모두 입력하세요."
+        },
+        {
+          "name": "로비: 없는 방 코드(ZZZZZ) → 한국어 오류 안내(lobby-error)",
+          "ok": true,
+          "ms": 185,
+          "detail": "✕ 그런 방 코드가 없습니다."
+        },
+        {
+          "name": "방 만들기(과거) · 코드 입장(미래)",
+          "ok": true,
+          "ms": 411,
+          "detail": "4UAYY"
+        },
+        {
+          "name": "과거: 흔적 → 갈림길 이동 → 받침대",
+          "ok": true,
+          "ms": 543
+        },
+        {
+          "name": "과거 페이지 닫기 → 그동안 미래가 빗장 조사",
+          "ok": true,
+          "ms": 199
+        },
+        {
+          "name": "방 코드만으로 과거 좌석을 가져올 수 없다(다른 기기)",
+          "ok": true,
+          "ms": 414,
+          "detail": "✕ 그 역할은 이미 다른 사람이 앉아 있습니다. 방 코드만으로는 좌석을 가져올 수 없습니다."
+        },
+        {
+          "name": "같은 기기 새 페이지 → 로비 \"이어하기\" → 과거 화면",
+          "ok": true,
+          "ms": 415
+        },
+        {
+          "name": "화면 글자로도 최신 상태 표시(지금 선 칸 · 어두운 갈림길)",
+          "ok": true,
+          "ms": 2
+        },
+        {
+          "name": "복귀 뒤에도 명령이 통한다(좁은 통로로 이동)",
+          "ok": true,
+          "ms": 137
+        }
+      ],
+      "checks": [
+        {
+          "name": "로비 형식 오류: 한국어 문장 \"△ 방 코드 5자리를 모두 입력하세요.\" · join 안 보냄",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "field": "△ 방 코드 5자리를 모두 입력하세요.",
+            "lobby": null,
+            "sentJoin": false
+          }
+        },
+        {
+          "name": "로비 형식 오류: 입력 칸 aria-invalid=\"true\" + 오류 문단(role=alert) 연결",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "inv": "true"
+          }
+        },
+        {
+          "name": "로비 없는 방: 한국어 문장 \"✕ 그런 방 코드가 없습니다.\" (서버 코드 room_not_found)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "r": {
+              "field": null,
+              "lobby": "✕ 그런 방 코드가 없습니다.",
+              "sentJoin": true
+            },
+            "code": "room_not_found"
+          }
+        },
+        {
+          "name": "로비 없는 방: 오류 안내가 role=alert 이고 첫 화면 안에 보임",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "top": 393,
+            "bottom": 446,
+            "vh": 839,
+            "role": "alert",
+            "scrollY": 169
+          }
+        },
+        {
+          "name": "로비 없는 방: 로비에 머무르고 좌석 표(이어하기)를 만들지 않음",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "still": 1
+          }
+        },
+        {
+          "name": "[E2E-6] 로비 '이어하기' 버튼이 첫 화면 안에 보임 (문서 위치 120px, 화면 높이 839px)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "top": 120,
+            "vh": 839
+          }
+        },
+        {
+          "name": "복귀는 resume(재접속 키)로 보냈다",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "sent": "resume"
+          }
+        },
+        {
+          "name": "같은 좌석(past)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "seat": "past"
+          }
+        },
+        {
+          "name": "최신 버전(닫힌 동안 미래 조사 반영)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": 4,
+            "after": 5
+          }
+        },
+        {
+          "name": "최신 위치: 어두운 갈림길",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "crossroads"
+          }
+        },
+        {
+          "name": "흔적 1개 유지",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traces": 1
+          }
+        },
+        {
+          "name": "단계: 발굴 이후(미래 조사 중)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "phase": "excavate"
+          }
+        },
+        {
+          "name": "콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/screens/S3-lobby-error-short.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/screens/S3-lobby-error-notfound.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/screens/S3-seat-taken.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/screens/S3-lobby-resume-list.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/screens/S3-past-resumed.png"
+      ],
+      "lobbyErrors": {
+        "short": {
+          "field": "△ 방 코드 5자리를 모두 입력하세요.",
+          "lobby": null,
+          "sentJoin": false
+        },
+        "notFound": {
+          "field": null,
+          "lobby": "✕ 그런 방 코드가 없습니다.",
+          "sentJoin": true
+        },
+        "notFoundBox": {
+          "top": 393,
+          "bottom": 446,
+          "vh": 839,
+          "role": "alert",
+          "scrollY": 169
+        },
+        "serverCode": "room_not_found"
+      },
+      "resumeButton": {
+        "top": 120,
+        "vh": 839,
+        "screens": 0.14
+      },
+      "counts": {
+        "steps": {
+          "ok": 9,
+          "total": 9
+        },
+        "error": {
+          "pass": 14,
+          "fail": 0,
+          "total": 14
+        },
+        "warn": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 0,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 26,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {
+      "lobby-role-past|testid": 2,
+      "lobby-code|testid": 4,
+      "lobby-join|testid": 4,
+      "lobby-role-future|testid": 2,
+      "lobby-create|testid": 1,
+      "past-screen|testid": 2,
+      "room-code|testid": 1,
+      "future-screen|testid": 1,
+      "past-action-makeTrace|testid": 1,
+      "past-move-tunnel|testid": 2,
+      "past-move-crossroads|testid": 1,
+      "past-action-placeOnStand|testid": 1,
+      "face|testid": 1,
+      "part|testid": 1,
+      "lobby-tickets|testid": 1,
+      "lobby-resume|testid": 1
+    }
+  },
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "passedWithSkips": [],
+    "failed": [],
+    "notRun": [],
+    "skipped": [],
+    "skippedTags": [],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 9,
+        "total": 9
+      },
+      "error": {
+        "pass": 14,
+        "total": 14
+      },
+      "warn": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 0,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T10:37:51.182Z",
+  "exitCode": 0
+}

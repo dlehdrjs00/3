@@ -1,0 +1,35 @@
+start 2026-12-02T09:20:45.098Z
+
+> cage-scholars@0.1.0 e2e
+> node e2e/run.mjs --ports 9011-9019 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-full --quiet
+
+[e2e] 엔진 chromium 158.0.8127.36 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-full · 대상 0933063(작업 트리 변경 있음)
+[e2e] 전용 빌드 → /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-full/dist
+[e2e] 방 서버 시작 :9011 (CAGE_DB=:memory:)
+
+[e2e] ── S1 ──
+[e2e] S1 통과 (13s) — 단계 36/36, 점검 40/40, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] ── S2 ──
+[e2e] S2 통과 (4s) — 단계 15/15, 점검 13/13, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] ── S3 ──
+[e2e] S3 통과 (4s) — 단계 9/9, 점검 14/14, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] ── S4 ──
+[e2e] S4 통과 (50s) — 단계 52/52, 점검 113/113, 경고 0건(관찰 3), 알려진 문제 0건(통과 0)
+
+[e2e] ── S5 ──
+[e2e] S5 통과 (4s) — 단계 12/12, 점검 27/27, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] ── S6 ──
+[e2e] S6 통과 (5s) — 단계 17/17, 점검 31/31, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] ── S7 ──
+[e2e] S7 통과 (6s) — 단계 10/10, 점검 56/56, 경고 0건(관찰 2), 알려진 문제 0건(통과 0)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-full/report.json — 7/7 통과 · 단계 151/151 · 점검 294/294 · 경고 0건 · 알려진 문제 0건
+exit 0
+end 2026-12-02T09:22:13.148Z

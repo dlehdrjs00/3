@@ -30,7 +30,7 @@
  *          · 3 고른 엔진(chromium 밖, 예: webkit)의 실행 파일이 없거나 띄우지 못함 — 시나리오는 모두 '미실행'(통과로 세지 않음)
  *          · 4 실패는 없지만 핵심 흐름 점검([F1-…]~[F6-…]·[D7-…])이 건너뜀(전제 불성립 등) — 핵심 흐름 미검증
  *  건너뜀(skip)이 하나라도 있는 시나리오의 상태는 'pass-skip' 이고 '통과'로 세지 않는다. 요약 첫머리에 건너뛴 점검의 태그를 나열한다
- *  (핵심 흐름이 아닌 건너뜀만 있으면 종료 코드는 0 — 예: WebKit 의 [FAV-1]). 집계 규칙: e2e/lib/summary.mjs
+ *  (핵심 흐름이 아닌 건너뜀만 있으면 종료 코드는 0 — 예: 전체 Chrome 이 아닌 실행(기본 헤드리스 셸·WebKit)의 [FAV-1]). 집계 규칙: e2e/lib/summary.mjs
  * 이 스크립트는 브라우저를 설치하지 않는다(설치 명령은 안내로 출력만 한다).
  * Playwright WebKit 결과는 iPad Safari 실기기 결과가 아니다(엔진 계열만 같고 판·플랫폼·iOS 전용 동작은 다름 — docs/E2E.md §5).
  */
@@ -41,7 +41,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { buildClient, guardChildren, pickPort, startServerProcess } from './lib/proc.mjs';
-import { selectorLog } from './lib/helpers.mjs';
+import { faviconCheckMode, selectorLog } from './lib/helpers.mjs';
 import { countChecks, exitCodeFor, statusLabel, sumCounts, summarize, summaryLine } from './lib/summary.mjs';
 
 const require = createRequire(import.meta.url);
@@ -324,6 +324,9 @@ async function main() {
   report.env.browserVersion = browser.version();
   report.env.browserExecutable = exe ?? safeExecutablePath(playwright, engine);
   report.env.ports = `${portRange[0]}-${portRange[1]}`;
+  // [FAV-1] 이 실행에서 '/favicon.ico 404 없음' 을 판정할 수 있는가(8차 d7anchor) — 없으면 시나리오마다 비핵심 건너뜀
+  const favicon = faviconCheckMode({ engine, executable: exe ?? null });
+  report.env.faviconCheck = favicon;
   console.log(`[e2e] 엔진 ${engine} ${browser.version()} · 결과 폴더 ${shown(outDir)} · 대상 ${report.target.short ?? '?'}${report.target.dirty ? '(작업 트리 변경 있음)' : ''}`);
 
   // 지난 실행의 스크린숏·다운로드는 지운다(빌드 산출물은 빌드가 비운다)
@@ -381,6 +384,8 @@ async function main() {
       engine,
       /** 화면 제목·기록에 쓰는 엔진 이름 */
       engineLabel: engine === 'chromium' ? 'Chromium' : engine === 'webkit' ? 'WebKit' : engine,
+      /** [FAV-1] 판정 가능 여부·사유(helpers.mjs faviconCheckMode) */
+      favicon,
       quiet,
       shared: {},
     };

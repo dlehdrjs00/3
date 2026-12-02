@@ -1,0 +1,1095 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T10:34:22.577Z",
+  "command": "node e2e/run.mjs --engine webkit --only S5 --ports 9101-9102 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1 --quiet",
+  "target": {
+    "head": "2484973f848fbdad88a4e0b286b57fbe9cd44d89",
+    "short": "2484973",
+    "branch": "claude/claude-code-final-impl-p5clif",
+    "dirty": true,
+    "changedFiles": [
+      " M apps/client/src/screens/past/useMedia.ts",
+      " M docs/E2E.md",
+      " M docs/PLAYTEST.md",
+      " M docs/QA.md",
+      " M e2e/lib/helpers.mjs",
+      " M e2e/lib/summary.mjs",
+      " M e2e/run.mjs",
+      " M e2e/runs/20261202T0916Z-webkit-final/note.txt",
+      " M e2e/runs/README.md",
+      " M e2e/scenarios/s4-devices.mjs",
+      "?? apps/client/test/media-hub.test.ts",
+      "?? e2e/runs/20261202T0823Z-chromium-save8-s2s7/",
+      "?? e2e/runs/20261202T0824Z-chromium-save8-s2-negctl-oldtext/",
+      "?? e2e/runs/20261202T0824Z-webkit-save8-s2s7/",
+      "?? e2e/runs/20261202T0858Z-webkit-client8-before-s4/",
+      "?? e2e/runs/20261202T0904Z-webkit-client8-after-s4/",
+      "?? e2e/runs/20261202T0906Z-chromium-client8-after-full/",
+      "?? e2e/runs/20261202T0908Z-webkit-client8-after-full/",
+      "?? e2e/runs/20261202T0915Z-chromium-review8-s2-negctl-jsontext/",
+      "?? e2e/runs/20261202T0915Z-webkit-review8-full-overlap/",
+      "?? e2e/runs/20261202T0919Z-webkit-review8-s4-prefix-repro/",
+      "?? e2e/runs/20261202T0920Z-chromium-review8-full/",
+      "?? e2e/runs/20261202T0924Z-chromium-review8-s4-forcectl/",
+      "?? e2e/runs/20261202T0928Z-chromium-review8-s4-forcectl-noanchor/",
+      "?? test/regression/wave8.e2e-harness.test.ts"
+    ]
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-webkit",
+    "engine": "webkit",
+    "browserVersion": "26.6",
+    "browserExecutable": "/opt/pw-webkit/webkit-2359/pw_run.sh",
+    "chromiumExecutable": null,
+    "chromium": null,
+    "webkit": "26.6",
+    "browserMode": "Playwright webkit(헤드리스) · 실기기 Safari 아님",
+    "ports": "9101-9102",
+    "faviconCheck": {
+      "decidable": false,
+      "why": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음"
+    }
+  },
+  "build": {
+    "ok": true,
+    "ms": 769,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/build.log"
+  },
+  "server": {
+    "ok": true,
+    "port": 9101,
+    "url": "http://127.0.0.1:9101",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S5",
+      "title": "키보드 전용 조작(데스크톱 WebKit 1280×800, 포인터 없음)",
+      "status": "pass-skip",
+      "ms": 4780,
+      "steps": [
+        {
+          "name": "로비: Tab → 역할 radio, → 화살표로 미래 선택, ← 로 과거로 되돌림",
+          "ok": true,
+          "ms": 24
+        },
+        {
+          "name": "로비: Tab → \"1인 연습 시작\" → Enter",
+          "ok": true,
+          "ms": 572
+        },
+        {
+          "name": "과거: Tab → \"심지를 새장 안쪽에 문지르기\" → Space",
+          "ok": true,
+          "ms": 385
+        },
+        {
+          "name": "과거: Shift+Tab → 지도 칸(좁은 통로) → Enter",
+          "ok": true,
+          "ms": 330
+        },
+        {
+          "name": "과거: Tab → 지도 칸(어두운 갈림길) → Enter",
+          "ok": true,
+          "ms": 212
+        },
+        {
+          "name": "과거: Tab → \"갈림길 옆 받침대에 물건 올려 두기\" → Enter",
+          "ok": true,
+          "ms": 248
+        },
+        {
+          "name": "좌석 교대: Shift+Tab → \"⌕ 미래\" → Enter",
+          "ok": true,
+          "ms": 221
+        },
+        {
+          "name": "미래: 무대에서 화살표로 면 돌리기 → 부위 Enter 조사(빗장·안쪽 바닥·출토 맥락)",
+          "ok": true,
+          "ms": 1014,
+          "detail": "앞면 / 안쪽 들여다보기 / 출토 맥락"
+        },
+        {
+          "name": "미래: Tab → 증거 체크박스마다 Space(인용 3개)",
+          "ok": true,
+          "ms": 41
+        },
+        {
+          "name": "미래: Tab → 과거형 문장 입력(키보드 타자)",
+          "ok": true,
+          "ms": 136
+        },
+        {
+          "name": "미래: Tab → \"초안 저장(새 논문)\" → Enter → 논문 목록에 1편",
+          "ok": true,
+          "ms": 197
+        },
+        {
+          "name": "미래: Tab → \"심사 받기\" → Enter → 심사서 승인",
+          "ok": true,
+          "ms": 231
+        }
+      ],
+      "checks": [
+        {
+          "name": "초점 링 보임: 역할 radio",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "input",
+            "name": "⌂ 과거 · 광부 ● 선택됨 등잔 하나로 현장을 다닌다. 유물에 흔적을 남기고, 승인된 기능을 실제로 써서 ",
+            "role": null,
+            "type": "radio",
+            "testid": "lobby-role-past",
+            "node": null,
+            "payload": null,
+            "checked": true,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": true,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 1인 연습 시작",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "⇄ 1인 연습 시작",
+            "role": null,
+            "type": "button",
+            "testid": "lobby-practice",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 흔적 버튼",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "등잔 심지를 새장 안쪽에 문지르기",
+            "role": null,
+            "type": "button",
+            "testid": "past-action-makeTrace",
+            "node": null,
+            "payload": "{\"actionId\":\"rubWickInner\"}",
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(255, 224, 138)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 지도 칸 좁은 통로",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "g",
+            "name": "좁은 통로로 이동. 어두운 칸. 어둠 1단위, 고인 어둠 — 바닥에 아무것도 없다",
+            "role": "button",
+            "type": null,
+            "testid": "past-node-tunnel",
+            "node": "tunnel",
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": null,
+            "boxShadow": null,
+            "svgRing": true,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 지도 칸 어두운 갈림길",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "g",
+            "name": "어두운 갈림길로 이동. 어두운 칸. 어둠 1단위, 받침대(갈림길 옆 받침대), 바닥 표식 — 어둠에 묻혀 읽",
+            "role": "button",
+            "type": null,
+            "testid": "past-node-crossroads",
+            "node": "crossroads",
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": null,
+            "boxShadow": null,
+            "svgRing": true,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "[E2E-5] 1280×800 과거 화면 버튼 11개 낱말 중간 줄바꿈 0곳 (이동 버튼 4개)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "breaks": [],
+            "moves": [
+              {
+                "text": "→ 좁은 통로로 이동☾ 어두운 칸 · ◼",
+                "w": 216,
+                "h": 61
+              },
+              {
+                "text": "→ 세모 발판으로 이동☾ 어두운 칸 · ▲",
+                "w": 216,
+                "h": 61
+              },
+              {
+                "text": "→ 동그라미 발판으로 이동☾ 어두운 칸 · ●",
+                "w": 216,
+                "h": 61
+              },
+              {
+                "text": "→ 네모 발판으로 이동☾ 어두운 칸 · ■",
+                "w": 216,
+                "h": 61
+              }
+            ]
+          }
+        },
+        {
+          "name": "[E2E-3] 1280×800 상단 막대 sticky·높이 61px, scroll-padding-top 76px",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "sticky",
+            "height": 61,
+            "viewportH": 800,
+            "ratio": 0.08,
+            "scrolledBy": 400,
+            "visibleAfterScroll": true,
+            "scrollPaddingTop": "76px"
+          }
+        },
+        {
+          "name": "초점 링 보임: 받침대 버튼",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "갈림길 옆 받침대에 물건 올려 두기",
+            "role": null,
+            "type": "button",
+            "testid": "past-action-placeOnStand",
+            "node": null,
+            "payload": "{}",
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(255, 224, 138)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 좌석 교대(미래)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "⌕ 미래",
+            "role": null,
+            "type": "button",
+            "testid": "seat-switch-future",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(255, 224, 138)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 유물 돌리기 무대",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "div",
+            "name": "이름 모를 쇠살 물건 — 앞면. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+            "role": "group",
+            "type": null,
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": "rgba(20, 32, 42, 0.18) 0px 2px 12px 0px inset",
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 부위 빗장",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "빗장 돋보기로 조사 — 미조사",
+            "role": null,
+            "type": "button",
+            "testid": "future-part-빗장",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 유물 돌리기 무대(뒤로)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "div",
+            "name": "이름 모를 쇠살 물건 — 앞면. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+            "role": "group",
+            "type": null,
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": "rgba(20, 32, 42, 0.18) 0px 2px 12px 0px inset",
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 부위 안쪽 바닥",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "안쪽 바닥 돋보기로 조사 — 미조사",
+            "role": null,
+            "type": "button",
+            "testid": "future-part-안쪽 바닥",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 유물 돌리기 무대(뒤로)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "div",
+            "name": "이름 모를 쇠살 물건 — 안쪽 들여다보기. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+            "role": "group",
+            "type": null,
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": "rgba(20, 32, 42, 0.18) 0px 2px 12px 0px inset",
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 부위 출토 맥락",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "출토 맥락 돋보기로 조사 — 미조사",
+            "role": null,
+            "type": "button",
+            "testid": "future-part-출토 맥락",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 인용 체크박스 1",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "input",
+            "name": "▣ 형태 부위 빗장 cage.latch.form 형태: 빗장 있는 속 빈 새장 — 빗장은 바깥에서 걸고, 속",
+            "role": null,
+            "type": "checkbox",
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": false,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 인용 체크박스 2",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "input",
+            "name": "≋ 흔적 부위 안쪽 바닥 위치 안 tr.1 안쪽 살과 바닥에 번진 검은 그을음 — 심지로 문지른 결 생성 시",
+            "role": null,
+            "type": "checkbox",
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": false,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 인용 체크박스 3",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "input",
+            "name": "⌖ 맥락 부위 출토 맥락 ctx.1 출토 맥락: 어두운 갈림길 옆 받침대 — 갈림길 바닥 흙층에서 출토 생성",
+            "role": null,
+            "type": "checkbox",
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": false,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 과거형 문장 textarea",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "textarea",
+            "name": "예: 광부들은 이 새장에 어둠을 잡아두었다",
+            "role": null,
+            "type": null,
+            "testid": "future-raw",
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "[E2E-4] 미래 화면(증거 보드)에 영문 'tick' 없음, '시각 N' 10곳",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "hits": [],
+            "tickCount": 0,
+            "sigak": 10
+          }
+        },
+        {
+          "name": "초점 링 보임: 초안 저장",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "초안 저장(새 논문)",
+            "role": null,
+            "type": "button",
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "초점 링 보임: 심사 받기",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "obscuredBy": null,
+            "tag": "button",
+            "name": "심사 받기",
+            "role": null,
+            "type": "button",
+            "testid": null,
+            "node": null,
+            "payload": null,
+            "checked": null,
+            "focusVisible": true,
+            "outline": "solid 3px rgb(31, 111, 235)",
+            "boxShadow": null,
+            "svgRing": false,
+            "labelRing": false,
+            "inViewport": true,
+            "ring": true
+          }
+        },
+        {
+          "name": "[E2E-2] 명령 뒤 초점 유지(body 로 빠지지 않음) — 명령 9개 중 유실 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "초점이 간 요소가 화면 안으로 스크롤됨 (초점 정지 19곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[E2E-3] 초점 요소가 고정 상단 막대 등에 가려지지 않음(WCAG 2.4.11, 19곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+          "core": false
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        }
+      ],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-lobby-radio-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-lobby-practice-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-past-trace-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-past-map-node-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-past-moves-1280.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-future-part-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-future-textarea-focus.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun1/screens/S5-future-reviewed.png"
+      ],
+      "focusStops": [
+        {
+          "what": "역할 radio",
+          "presses": 1,
+          "shift": false,
+          "tag": "input",
+          "name": "⌂ 과거 · 광부 ● 선택됨 등잔 하나로 현장을 다닌다. 유물에 흔적을 남기고, 승인된 기능을 실제로 써서 ",
+          "ring": true,
+          "how": "label 고리",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "1인 연습 시작",
+          "presses": 4,
+          "shift": false,
+          "tag": "button",
+          "name": "⇄ 1인 연습 시작",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "흔적 버튼",
+          "presses": 8,
+          "shift": false,
+          "tag": "button",
+          "name": "등잔 심지를 새장 안쪽에 문지르기",
+          "ring": true,
+          "how": "solid 3px rgb(255, 224, 138)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "지도 칸 좁은 통로",
+          "presses": 4,
+          "shift": true,
+          "tag": "g",
+          "name": "좁은 통로로 이동. 어두운 칸. 어둠 1단위, 고인 어둠 — 바닥에 아무것도 없다",
+          "ring": true,
+          "how": "svg 고리",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "지도 칸 어두운 갈림길",
+          "presses": 1,
+          "shift": false,
+          "tag": "g",
+          "name": "어두운 갈림길로 이동. 어두운 칸. 어둠 1단위, 받침대(갈림길 옆 받침대), 바닥 표식 — 어둠에 묻혀 읽",
+          "ring": true,
+          "how": "svg 고리",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "받침대 버튼",
+          "presses": 9,
+          "shift": false,
+          "tag": "button",
+          "name": "갈림길 옆 받침대에 물건 올려 두기",
+          "ring": true,
+          "how": "solid 3px rgb(255, 224, 138)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "좌석 교대(미래)",
+          "presses": 14,
+          "shift": true,
+          "tag": "button",
+          "name": "⌕ 미래",
+          "ring": true,
+          "how": "solid 3px rgb(255, 224, 138)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "유물 돌리기 무대",
+          "presses": 7,
+          "shift": false,
+          "tag": "div",
+          "name": "이름 모를 쇠살 물건 — 앞면. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "부위 빗장",
+          "presses": 6,
+          "shift": false,
+          "tag": "button",
+          "name": "빗장 돋보기로 조사 — 미조사",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "유물 돌리기 무대(뒤로)",
+          "presses": 6,
+          "shift": true,
+          "tag": "div",
+          "name": "이름 모를 쇠살 물건 — 앞면. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "부위 안쪽 바닥",
+          "presses": 6,
+          "shift": false,
+          "tag": "button",
+          "name": "안쪽 바닥 돋보기로 조사 — 미조사",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "유물 돌리기 무대(뒤로)",
+          "presses": 6,
+          "shift": true,
+          "tag": "div",
+          "name": "이름 모를 쇠살 물건 — 안쪽 들여다보기. 왼쪽·오른쪽 화살표 키로 돌립니다.",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "부위 출토 맥락",
+          "presses": 6,
+          "shift": false,
+          "tag": "button",
+          "name": "출토 맥락 돋보기로 조사 — 미조사",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "인용 체크박스 1",
+          "presses": 1,
+          "shift": false,
+          "tag": "input",
+          "name": "▣ 형태 부위 빗장 cage.latch.form 형태: 빗장 있는 속 빈 새장 — 빗장은 바깥에서 걸고, 속",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "인용 체크박스 2",
+          "presses": 1,
+          "shift": false,
+          "tag": "input",
+          "name": "≋ 흔적 부위 안쪽 바닥 위치 안 tr.1 안쪽 살과 바닥에 번진 검은 그을음 — 심지로 문지른 결 생성 시",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "인용 체크박스 3",
+          "presses": 1,
+          "shift": false,
+          "tag": "input",
+          "name": "⌖ 맥락 부위 출토 맥락 ctx.1 출토 맥락: 어두운 갈림길 옆 받침대 — 갈림길 바닥 흙층에서 출토 생성",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "과거형 문장 textarea",
+          "presses": 3,
+          "shift": false,
+          "tag": "textarea",
+          "name": "예: 광부들은 이 새장에 어둠을 잡아두었다",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "초안 저장",
+          "presses": 3,
+          "shift": false,
+          "tag": "button",
+          "name": "초안 저장(새 논문)",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        },
+        {
+          "what": "심사 받기",
+          "presses": 2,
+          "shift": false,
+          "tag": "button",
+          "name": "심사 받기",
+          "ring": true,
+          "how": "solid 3px rgb(31, 111, 235)",
+          "focusVisible": true,
+          "inViewport": true,
+          "obscuredBy": null
+        }
+      ],
+      "focusLoss": [],
+      "tabPresses": 89,
+      "commands": 9,
+      "focusAfter": [
+        {
+          "what": "흔적",
+          "tag": "button",
+          "name": "등잔 심지를 새장 안쪽에 문지르기",
+          "ring": true
+        },
+        {
+          "what": "지도 이동(통로)",
+          "tag": "g",
+          "name": "지금 위치: 좁은 통로. 어두운 칸. 지금 위치, 어둠 1단위, 고인 어",
+          "ring": true
+        },
+        {
+          "what": "지도 이동(갈림길)",
+          "tag": "g",
+          "name": "지금 위치: 어두운 갈림길. 어두운 칸. 지금 위치, 어둠 1단위, 받침",
+          "ring": true
+        },
+        {
+          "what": "받침대",
+          "tag": "section",
+          "name": "행동",
+          "ring": true
+        },
+        {
+          "what": "조사 빗장",
+          "tag": "button",
+          "name": "빗장 돋보기로 조사 — 조사함",
+          "ring": true
+        },
+        {
+          "what": "조사 안쪽 바닥",
+          "tag": "button",
+          "name": "안쪽 바닥 돋보기로 조사 — 조사함",
+          "ring": true
+        },
+        {
+          "what": "조사 출토 맥락",
+          "tag": "button",
+          "name": "출토 맥락 돋보기로 조사 — 조사함",
+          "ring": true
+        },
+        {
+          "what": "초안 저장",
+          "tag": "button",
+          "name": "고쳐 저장",
+          "ring": true
+        },
+        {
+          "what": "심사",
+          "tag": "button",
+          "name": "다시 심사 받기",
+          "ring": true
+        }
+      ],
+      "midWordPast": {
+        "checked": 11,
+        "breaks": [],
+        "count": 0,
+        "moves": [
+          {
+            "text": "→ 좁은 통로로 이동☾ 어두운 칸 · ◼",
+            "w": 216,
+            "h": 61
+          },
+          {
+            "text": "→ 세모 발판으로 이동☾ 어두운 칸 · ▲",
+            "w": 216,
+            "h": 61
+          },
+          {
+            "text": "→ 동그라미 발판으로 이동☾ 어두운 칸 · ●",
+            "w": 216,
+            "h": 61
+          },
+          {
+            "text": "→ 네모 발판으로 이동☾ 어두운 칸 · ■",
+            "w": 216,
+            "h": 61
+          }
+        ]
+      },
+      "topbar": {
+        "position": "sticky",
+        "height": 61,
+        "viewportH": 800,
+        "ratio": 0.08,
+        "scrolledBy": 400,
+        "visibleAfterScroll": true,
+        "scrollPaddingTop": "76px"
+      },
+      "counts": {
+        "steps": {
+          "ok": 12,
+          "total": 12
+        },
+        "error": {
+          "pass": 26,
+          "fail": 0,
+          "total": 26
+        },
+        "warn": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 1,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 0,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {}
+  },
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "passedWithSkips": [
+      "S5"
+    ],
+    "failed": [],
+    "notRun": [],
+    "skipped": [
+      {
+        "scenario": "S5",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      }
+    ],
+    "skippedTags": [
+      "[FAV-1]"
+    ],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 12,
+        "total": 12
+      },
+      "error": {
+        "pass": 26,
+        "total": 26
+      },
+      "warn": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 1,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T10:34:28.701Z",
+  "exitCode": 0
+}

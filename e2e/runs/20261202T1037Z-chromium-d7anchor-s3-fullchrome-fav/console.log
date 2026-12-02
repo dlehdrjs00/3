@@ -1,0 +1,14 @@
+
+> cage-scholars@0.1.0 e2e
+> node e2e/run.mjs --only S3 --ports 9101-9102 --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/dist-fix --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix --quiet
+
+[e2e] 엔진 chromium 158.0.8127.36 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix · 대상 2484973(작업 트리 변경 있음)
+[e2e] 빌드 건너뜀 — 주어진 빌드 사용: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/dist-fix
+[e2e] 방 서버 시작 :9101 (CAGE_DB=:memory:)
+
+[e2e] ── S3 ──
+[e2e] S3 통과 (4s) — 단계 9/9, 점검 14/14, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/chfull-s3-fix/report.json — 1/1 통과 · 단계 9/9 · 점검 14/14 · 경고 0건 · 알려진 문제 0건

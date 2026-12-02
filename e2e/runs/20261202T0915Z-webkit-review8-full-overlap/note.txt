@@ -1,0 +1,9 @@
+review8 의 WebKit 전체 S1~S7 — verify8 의 20261202T0916Z-webkit-final 과 시간이 겹친 실행.
+대상(report.json target): 0933063 + 작업 트리 변경(PastMap.tsx·future.css·past.css·s4-devices.mjs 수정, webkit-defects.test.ts·e2e/runs/ 새 파일) — verify8 가 09:12:43Z·09:32:02Z 에 잰 바뀐 파일 10개 sha256 이 코드 커밋 7077621 과 같다(runsdocs 대조). 변이 사본 아님. 전용 빌드 번들 index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0 · index-D4Y0svhQ.css md5 3d1cf25359709662ff2f30d2fe9a6c74(verify8 최종 번들과 같음 — 20261202T0914Z-chromium-final/note.txt).
+명령: node e2e/run.mjs --engine webkit --ports 9011-9019 --out <스크래치>/w8/review8/wk-full --quiet
+시각: 09:15:30Z~09:18:59Z · 종료 코드 0 · Playwright WebKit 26.6.
+숫자: 0/7 통과(모두 pass-skip) · 실패 0 · 단계 151/151 · error 점검 284/284 · 건너뜀 10([FAV-1], 핵심 0). S4 98.9s(같은 번들을 겹침 없이 돈 20261202T0908Z-webkit-client8-after-full 은 82.3s).
+겹친 실행(같은 기계): verify8 20261202T0916Z-webkit-final(09:16:03~09:19:32, 포트 9001-9009 — 겹친 구간 09:16:03~09:18:59), 20261202T0914Z-chromium-final(09:15:30~09:15:49).
+분류: 실패 0(pass-skip) — 부하 조건 실행. 함께 돈 20261202T0916Z-webkit-final 의 실패 2건은 flaky-unconfirmed(docs/QA.md §12.10.3).
+console.log 는 --quiet 출력이고, 맨 앞 start 줄과 맨 끝 exit·end 줄은 작업자 셸 래퍼가 붙인 것이다.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 review8/wk-full 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 1b6945242b1c4c9ef69e0cde3e81154f5d71ab0db082aa09394342642517a0c3 · console.log 22fe3e7ad2c43ccbd60c3784dcf402e2bdf71b3a7fa7120986aa7465f674a5c6.

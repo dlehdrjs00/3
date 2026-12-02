@@ -1,0 +1,12 @@
+작업자 d7anchor(8차). [FAV-1] 판정 가능한 실행 확인: 전체 Chrome(Chrome for Testing 158.0.8127.36, 이 기계의 /opt/pw-browsers/chromium-1243/chrome-linux64/chrome — 전체 Chromium 을 띄우는 셸 래퍼)으로 S3.
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — 7077621 과 apps·packages·e2e·test 차이 없음) · target.dirty true(changedFiles 25).
+d7anchor 코드 변경(HEAD 대비, 모두 10:23:14Z 이전에 끝남): apps/client/src/screens/past/useMedia.ts(MediaHub — 제품 수정), e2e/scenarios/s4-devices.mjs([D7-NO-DRAG] 대칭 판정·대조 늘 돎), e2e/lib/helpers.mjs·e2e/run.mjs([FAV-1] 판정 가능 실행에서만 — faviconCheckMode), e2e/lib/summary.mjs(주석), 새 테스트 apps/client/test/media-hub.test.ts·test/regression/wave8.e2e-harness.test.ts. 그 밖의 작업 트리 변경(docs/*.md·e2e/runs/*)은 다른 작업자(docs8·runsdocs)의 문서·보고서 보존이다.
+번들(--dist): 스크래치 w8b/d7anchor/dist-fix — index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f(수정 반영, 아이콘 링크 그대로).
+명령: NODE_PATH=/opt/node22/lib/node_modules E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --only S3 --ports 9101-9102 --dist <스크래치>/w8b/d7anchor/dist-fix --out <스크래치>/w8b/d7anchor/chfull-s3-fix --quiet
+시각: 10:37:46Z~10:37:51Z · 종료 코드 0 · chromium 158.0.8127.36 · 전체 Chrome 실행 파일(E2E_CHROMIUM_PATH, 헤드리스) /opt/pw-browsers/chromium-1243/chrome-linux64/chrome.
+숫자: 시나리오 통과 1 · 건너뜀 있는 통과 없음 · 실패 없음 · 단계 9/9 · error 점검 14/14 · 건너뜀 0(핵심 흐름 0).
+기록값: report.env.faviconCheck.decidable true · [FAV-1] error 점검 ✓ 0건. 1/1 통과(건너뜀 0).
+분류: 통과 — 판정 가능한 실행에서는 [FAV-1] 이 점검으로 남는다.
+겹친 실행: 혼자 돌렸다.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함) — --quiet 출력. 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 10:39Z d7anchor 가 스크래치 w8b/d7anchor/chfull-s3-fix 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 008f295395d403243f236fd95023eb722c5ae84b90cf7d4048e3a21f5b942b90 · console.log 4d7e5b2e73c9f6aa3c38a9bec708363f2926689ec7a3d6428b8927f9cef53fc0.

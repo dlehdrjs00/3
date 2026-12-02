@@ -1,0 +1,53 @@
+
+> cage-scholars@0.1.0 e2e
+> node e2e/run.mjs --engine webkit --only S5 --ports 9111-9112 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/runs/wk-negA-old --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-mutA
+
+[e2e] 엔진 webkit 26.6 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/runs/wk-negA-old · 대상 ?
+[e2e] 빌드 건너뜀 — 주어진 빌드 사용: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-mutA
+[e2e] 방 서버 시작 :9111 (CAGE_DB=:memory:)
+
+[e2e] ── S5 ──
+  [S5] ▸ 로비: Tab → 역할 radio, → 화살표로 미래 선택, ← 로 과거로 되돌림
+  [S5] ✓ 초점 링 보임: 역할 radio
+  [S5] ▸ 로비: Tab → "1인 연습 시작" → Enter
+  [S5] ✓ 초점 링 보임: 1인 연습 시작
+  [S5] ▸ 과거: Tab → "심지를 새장 안쪽에 문지르기" → Space
+  [S5] ✓ 초점 링 보임: 흔적 버튼
+  [S5] ▸ 과거: Shift+Tab → 지도 칸(좁은 통로) → Enter
+  [S5] ✓ 초점 링 보임: 지도 칸 좁은 통로
+  [S5] ▸ 과거: Tab → 지도 칸(어두운 갈림길) → Enter
+  [S5] ✓ 초점 링 보임: 지도 칸 어두운 갈림길
+  [S5] ✓ [E2E-5] 1280×800 과거 화면 버튼 11개 낱말 중간 줄바꿈 0곳 (이동 버튼 4개)
+  [S5] ✓ [E2E-3] 1280×800 상단 막대 sticky·높이 61px, scroll-padding-top 76px
+  [S5] ▸ 과거: Tab → "갈림길 옆 받침대에 물건 올려 두기" → Enter
+  [S5] ✓ 초점 링 보임: 받침대 버튼
+  [S5] ▸ 좌석 교대: Shift+Tab → "⌕ 미래" → Enter
+  [S5] ✓ 초점 링 보임: 좌석 교대(미래)
+  [S5] ▸ 미래: 무대에서 화살표로 면 돌리기 → 부위 Enter 조사(빗장·안쪽 바닥·출토 맥락)
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대
+  [S5] ✓ 초점 링 보임: 부위 빗장
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대(뒤로)
+  [S5] ✓ 초점 링 보임: 부위 안쪽 바닥
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대(뒤로)
+  [S5] ✓ 초점 링 보임: 부위 출토 맥락
+  [S5] ▸ 미래: Tab → 증거 체크박스마다 Space(인용 3개)
+  [S5] ✓ 초점 링 보임: 인용 체크박스 1
+  [S5] ✓ 초점 링 보임: 인용 체크박스 2
+  [S5] ✓ 초점 링 보임: 인용 체크박스 3
+  [S5] ▸ 미래: Tab → 과거형 문장 입력(키보드 타자)
+  [S5] ✓ 초점 링 보임: 과거형 문장 textarea
+  [S5] ✓ [E2E-4] 미래 화면(증거 보드)에 영문 'tick' 없음, '시각 N' 10곳
+  [S5] ▸ 미래: Tab → "초안 저장(새 논문)" → Enter → 논문 목록에 1편
+  [S5] ✓ 초점 링 보임: 초안 저장
+  [S5] ▸ 미래: Tab → "심사 받기" → Enter → 심사서 승인
+  [S5] ✓ 초점 링 보임: 심사 받기
+  [S5] ✓ [E2E-2] 명령 뒤 초점 유지(body 로 빠지지 않음) — 명령 9개 중 유실 0
+  [S5] ✕ 초점이 간 요소가 화면 안으로 스크롤됨 (초점 정지 19곳) — [{"what":"초안 저장","presses":3,"shift":false,"tag":"button","name":"초안 저장(새 논문)","ring":true,"how":"solid 3px rgb(31, 111, 235)","focusVisible":true,"inViewport":false,"obscuredBy":null},{"what":"심사 받기","presses":2,"shift":false,"tag":"button","name":"심사 받기","ring":true,"how":"solid 3px rgb(31, 111, 2
+  [S5] ✓ [E2E-3] 초점 요소가 고정 상단 막대 등에 가려지지 않음(WCAG 2.4.11, 19곳)
+  [S5] ✓ 콘솔·페이지 오류 0
+  [S5] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+[e2e] S5 실패 (5s) — 단계 12/12, 점검 25/26, 경고 0건(관찰 0), 알려진 문제 0건(통과 0), 건너뜀 1건(통과로 세지 않음)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/runs/wk-negA-old/report.json — 건너뜀 1건(통과로 세지 않음: [FAV-1] — S5) · 0/1 통과 · 실패 S5 · 단계 12/12 · 점검 25/26 · 경고 0건 · 알려진 문제 0건 · 엔진 webkit

@@ -1,0 +1,11 @@
+review8 의 재현 실행 — 클라이언트 수정 3파일만 0933063 으로 되돌린 빌드로 WebKit S4. 일부러 수정 전으로 되돌린 빌드라 제품 결과가 아니다.
+대상: 하네스·서버 = 저장소 작업 트리(report.json target: 0933063 + 작업 트리 변경(PastMap.tsx·future.css·past.css·s4-devices.mjs 수정, webkit-defects.test.ts·e2e/runs/ 새 파일) — verify8 가 09:12:43Z·09:32:02Z 에 잰 바뀐 파일 10개 sha256 이 코드 커밋 7077621 과 같다(runsdocs 대조)).
+  앱 = --dist 변이 빌드(스크래치 review8/prefix-dist). 사본 review8/prefix 는 7077621 과 apps/client/src/screens/past/PastMap.tsx·styles/future.css·styles/past.css 3파일만 다르고, 그 3파일은 0933063 과 바이트가 같다(runsdocs diff·cmp). 번들 index-D6IM0g-V.js md5 bbb70412c4635a17200817ac2b13c3fe · index-BorlfPmf.css md5 133fde3e530a7f8fac21b5d14901b212(0933063 빌드 20261202T0831Z-webkit-s4-repro1 과 같음).
+명령: node e2e/run.mjs --engine webkit --only S4 --ports 9011-9019 --dist <스크래치>/w8/review8/prefix-dist --out <스크래치>/w8/review8/wk-s4-prefix --quiet
+시각: 09:19:10Z~09:20:33Z · 종료 코드 1 · Playwright WebKit 26.6.
+숫자: 0/1 통과 · 실패 S4 · 단계 46/47 · error 점검 95/98 · 건너뜀 4([FAV-1], 핵심 0) — 20261202T0858Z-webkit-client8-before-s4 와 같은 숫자.
+실패: M-ipad-landscape '1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사'(찾지 못함: part 출토 맥락), '(d) 콘솔·페이지 오류 0' ✕ 3(ResizeObserver loop — M-android-portrait·M-android-landscape·M-ipad-portrait).
+분류: 제품 결함 2종 재현(W8-S4-IPADL-FACE-TAP · W8-S4-RO-LOOP) — 수정 3파일이 두 결함을 고친다는 대조.
+겹친 실행: verify8 20261202T0916Z-webkit-final 끝부분(09:19:10~09:19:32).
+console.log 는 --quiet 출력이고, 맨 앞 start 줄과 맨 끝 exit·end 줄은 작업자 셸 래퍼가 붙인 것이다.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 review8/wk-s4-prefix 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 9c11bb631010bbc2c332c52133eecc9bf0caeeb256c78bc439d85dc969c78308 · console.log 56b33c4ea1120b344c25ee09dbf7aa16c9725c6de864df8b0fe3666ca22f221a.

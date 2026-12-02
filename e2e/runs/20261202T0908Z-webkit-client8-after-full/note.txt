@@ -1,0 +1,8 @@
+client8 의 수정 뒤 WebKit 전체 S1~S7.
+대상: 20261202T0904Z-webkit-client8-after-s4 와 같음. 변이 사본 아님.
+명령: node e2e/run.mjs --engine webkit --ports 8991-8999 --out <스크래치>/w8/client8/wk-after-full
+시각: 09:08:11Z~09:11:00Z · 종료 코드 0 · Playwright WebKit 26.6.
+숫자: 0/7 통과(모두 pass-skip) · 실패 0 · 단계 151/151 · error 점검 284/284 · 건너뜀 10([FAV-1], 핵심 0). S4 82.3s.
+분류: 실패 0 — 시나리오 '통과'는 [FAV-1] 건너뜀 때문에 0/7.
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 client8/wk-after-full 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json ff8f98445729d747bd3b86774fb750b208fb8d6cfdb17e2bee37939cab53a8c2 · console.log 092df971ed78cc1b09a37a863d8187abd4b561b5dc6c82d7087726b22e65e4b4.

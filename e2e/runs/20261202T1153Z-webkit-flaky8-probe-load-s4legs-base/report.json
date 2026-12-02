@@ -1,0 +1,6094 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T11:53:13.891Z",
+  "command": "node e2e/run.mjs --engine webkit --only S4 --ports 9111-9112 --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-base --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3 --quiet",
+  "target": {
+    "error": "Command failed: git status --porcelain"
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-webkit",
+    "engine": "webkit",
+    "browserVersion": "26.6",
+    "browserExecutable": "/opt/pw-webkit/webkit-2359/pw_run.sh",
+    "chromiumExecutable": null,
+    "chromium": null,
+    "webkit": "26.6",
+    "browserMode": "Playwright webkit(헤드리스) · 실기기 Safari 아님",
+    "ports": "9111-9112",
+    "faviconCheck": {
+      "decidable": false,
+      "why": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음"
+    }
+  },
+  "build": {
+    "skipped": true,
+    "external": true,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-base"
+  },
+  "server": {
+    "ok": true,
+    "port": 9111,
+    "url": "http://127.0.0.1:9111",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-base",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S4",
+      "title": "기기 매트릭스 (WebKit 에뮬레이션: Pixel 7·iPad gen 7 × 세로·가로)",
+      "status": "fail",
+      "ms": 73787,
+      "steps": [
+        {
+          "name": "M-android-portrait 로비 열기",
+          "ok": true,
+          "ms": 670
+        },
+        {
+          "name": "M-android-portrait (c) tap: 1인 연습 시작",
+          "ok": true,
+          "ms": 897
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)",
+          "ok": true,
+          "ms": 3308,
+          "detail": "past-move-furnace: past-move-furnace → past-move-furnace → past-move-furnace"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 4361,
+          "detail": "빠른 이동 a → #past-chapter-title → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 4555,
+          "detail": "빠른 이동 a → #past-chapter-title → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE] (탐침 반복 2)",
+          "ok": true,
+          "ms": 4626,
+          "detail": "빠른 이동 a → #past-chapter-title → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE] (탐침 반복 2)",
+          "ok": true,
+          "ms": 4308,
+          "detail": "빠른 이동 a → 빠른 이동 a → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → 863×360 → 412×839, 끌려가지 않음 [D7-NO-DRAG]",
+          "ok": true,
+          "ms": 7498,
+          "detail": "past-move-furnace: 가로 밖·0회, 세로 안·0회 — 판정 control (초점 1363/884 · 대조 1363/884, 유효 true)"
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 379
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 1317
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 7056
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 165,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로",
+          "ok": true,
+          "ms": 2765,
+          "detail": "가로 863×360 왕복"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 4405,
+          "detail": "빠른 이동 a → #fx-chapter-title → #fx-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 4446,
+          "detail": "빠른 이동 a → 빠른 이동 a → #fx-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE] (탐침 반복 2)",
+          "ok": true,
+          "ms": 4314,
+          "detail": "빠른 이동 a → #fx-chapter-title → #fx-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE] (탐침 반복 2)",
+          "ok": true,
+          "ms": 4333,
+          "detail": "빠른 이동 a → #fx-chapter-title → #fx-chapter-title"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 2476,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 1331
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 1230,
+          "detail": "드러난 표식: 세모"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소",
+          "ok": true,
+          "ms": 1738,
+          "detail": "대화 유지 확인"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 1077
+        }
+      ],
+      "checks": [
+        {
+          "name": "M-android-portrait lobby: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          }
+        },
+        {
+          "name": "M-android-portrait past-explore: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-explore: (b) 터치 목표 ≥44×44 (17개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-portrait [E2E-7] 상단 막대 static(기대 static) 높이 57px=0.07화면, 400px 내린 뒤 사라짐, scroll-padding-top auto",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "static",
+            "height": 57,
+            "viewportH": 839,
+            "ratio": 0.07,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          }
+        },
+        {
+          "name": "M-android-portrait 바로 가기 '지도' tap → 지도 패널이 화면 안(top 0px)·초점 이동",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "exists": true,
+            "top": 0,
+            "vh": 839,
+            "focused": true,
+            "scrollY": 1098
+          }
+        },
+        {
+          "name": "M-android-portrait [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 680px·bottom 724px ≤ 화면 839px (0.81화면, 칸 순서 actions→intro→field→signals→rest)",
+          "ok": true,
+          "level": "warn",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 680,
+            "bottom": 724,
+            "vh": 839,
+            "vw": 412,
+            "screens": 0.81,
+            "slots": [
+              "actions",
+              "intro",
+              "field",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 1144,
+            "actionsBeforeMap": true
+          }
+        },
+        {
+          "name": "M-android-portrait [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 past-move-furnace (가로 past-move-furnace · 세로 복귀 past-move-furnace; 배치 narrow → is-wide is-short → narrow)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "mid": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "after": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 389/450 ≤ 839 → 가로 125/185 ≤ 360 → 세로 복귀 389/450 ≤ 839)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "s0": {
+              "found": true,
+              "top": 389,
+              "bottom": 450,
+              "vh": 839,
+              "scrollY": 566,
+              "inView": true
+            },
+            "s1": {
+              "found": true,
+              "top": 125,
+              "bottom": 185,
+              "vh": 360,
+              "scrollY": 566,
+              "inView": true
+            },
+            "s2": {
+              "found": true,
+              "top": 389,
+              "bottom": 450,
+              "vh": 839,
+              "scrollY": 566,
+              "inView": true
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 863×360: #past-chapter-title(빠른 이동 없음) → 412×839: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 844×390: #past-chapter-title(빠른 이동 없음) → 390×844: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 863×360: #past-chapter-title(빠른 이동 없음) → 412×839: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 844×390: 빠른 이동 a(빠른 이동 있음) → 390×844: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (412×839 → 863×360 → 412×839): past-move-furnace 전 -1246/-1185 밖(아래 끝, 배치 narrow) → 863×360: -672/-612·화면 360 밖·scrollY 1363·대조 scrollY 1363(차 +0)·scrollIntoView 0회·배치 is-wide is-short → 412×839: 71/132·화면 839 안·scrollY 884·대조 scrollY 884(차 +0)·scrollIntoView 0회·배치 narrow — 두 단계 모두 초점 없는 대조와 같은 scrollY(±1px, 초점이 문서를 움직이지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "attempts": [
+              {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "down",
+                "maxScroll": 2201,
+                "vh": 839,
+                "scrollY": 2201,
+                "top": -1246,
+                "bottom": -1185,
+                "focused": true,
+                "off": true,
+                "farOff": true,
+                "after": {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "top": -1246,
+                  "bottom": -1185,
+                  "scrollY": 2201,
+                  "off": true
+                }
+              }
+            ],
+            "pre": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "dir": "down",
+              "top": -1246,
+              "bottom": -1185,
+              "scrollY": 2201,
+              "vh": 839,
+              "layout": "narrow"
+            },
+            "mid": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "tag": "button",
+              "top": -672,
+              "bottom": -612,
+              "vh": 360,
+              "vw": 863,
+              "scrollY": 1363,
+              "docH": 1723,
+              "off": true,
+              "siv": [],
+              "layout": "is-wide is-short"
+            },
+            "after": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "tag": "button",
+              "top": 71,
+              "bottom": 132,
+              "vh": 839,
+              "vw": 412,
+              "scrollY": 884,
+              "docH": 3040,
+              "off": false,
+              "siv": [],
+              "layout": "narrow"
+            },
+            "control": {
+              "valid": true,
+              "start": {
+                "scrollY": 2201,
+                "docH": 3040,
+                "vh": 839,
+                "vw": 412,
+                "focus": "body",
+                "siv": 0,
+                "layout": "narrow"
+              },
+              "mid": {
+                "scrollY": 1363,
+                "docH": 1723,
+                "vh": 360,
+                "vw": 863,
+                "focus": "body",
+                "siv": 0,
+                "layout": "is-wide is-short"
+              },
+              "after": {
+                "scrollY": 884,
+                "docH": 3040,
+                "vh": 839,
+                "vw": 412,
+                "focus": "body",
+                "siv": 0,
+                "layout": "narrow"
+              }
+            },
+            "verdict": {
+              "ok": true,
+              "verdict": "control",
+              "phases": {
+                "mid": "same-as-control",
+                "after": "same-as-control"
+              },
+              "base": true,
+              "diffs": {
+                "mid": 0,
+                "after": 0
+              },
+              "controlValid": true
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 원문·제목·인용(1개) 보존 (가로 863px wide=true · 세로 복귀 412px)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": false,
+              "vw": 412
+            },
+            "mid": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": true,
+              "vw": 863
+            },
+            "after": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": false,
+              "vw": 412
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            },
+            "after": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 863×360: #fx-chapter-title(빠른 이동 없음) → 412×839: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 844×390: 빠른 이동 a(빠른 이동 있음) → 390×844: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 863×360: #fx-chapter-title(빠른 이동 없음) → 412×839: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 844×390: #fx-chapter-title(빠른 이동 없음) → 390×844: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait future-review: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait future-review: (b) 터치 목표 ≥44×44 (46개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (b) 터치 목표 ≥44×44 (29개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 412
+            },
+            "mid": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 863
+            },
+            "after": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 412
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": true,
+            "after": true
+          }
+        },
+        {
+          "name": "M-android-portrait 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "closed": true,
+            "resetsBefore": 0,
+            "resetsAfter": 0
+          }
+        },
+        {
+          "name": "M-android-portrait (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traceCmds": 1
+          }
+        },
+        {
+          "name": "M-android-portrait catalog: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-portrait (d) 콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+          "core": false
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        }
+      ],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-lobby.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-past-explore.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-rotated-future.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-future-review.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-past-trial.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-rotated-past-dialog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-catalog.png"
+      ],
+      "profiles": [
+        {
+          "qa": "M-android-portrait",
+          "device": "Pixel 7",
+          "label": "Android Chrome 세로",
+          "viewport": {
+            "width": 412,
+            "height": 839
+          },
+          "dpr": 2.625,
+          "isMobile": true,
+          "hasTouch": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+          "profileDefaultEngine": "chromium",
+          "engineUsed": "webkit",
+          "screens": [
+            {
+              "screen": "lobby",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 6,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-lobby.png"
+            },
+            {
+              "screen": "past-explore",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 17,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 8,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-past-explore.png"
+            },
+            {
+              "screen": "future-review",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 46,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 31,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 2828,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-future-review.png"
+            },
+            {
+              "screen": "past-trial",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 29,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 16,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-past-trial.png"
+            },
+            {
+              "screen": "catalog",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 8,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 7,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/pB-base-load/s4pixA-3/screens/S4-M-android-portrait-catalog.png"
+            }
+          ],
+          "tap": [
+            {
+              "what": "1인 연습 시작",
+              "sentCreate": 1
+            },
+            {
+              "what": "흔적·이동·받침대(tap)",
+              "commands": 4
+            },
+            {
+              "what": "1장 전체(tap)",
+              "commandsSent": 13,
+              "committed": 13
+            }
+          ],
+          "errors": [],
+          "warnings": [],
+          "faviconLink": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          },
+          "topbar": {
+            "position": "static",
+            "height": 57,
+            "viewportH": 839,
+            "ratio": 0.07,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          },
+          "jumpNav": {
+            "exists": true,
+            "top": 0,
+            "vh": 839,
+            "focused": true,
+            "scrollY": 1098
+          },
+          "firstAction": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 680,
+            "bottom": 724,
+            "vh": 839,
+            "vw": 412,
+            "screens": 0.81,
+            "slots": [
+              "actions",
+              "intro",
+              "field",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 1144,
+            "actionsBeforeMap": true
+          },
+          "rotation": {
+            "moveFocus": {
+              "testid": "past-move-furnace",
+              "before": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "mid": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "after": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "layouts": [
+                "narrow",
+                "is-wide is-short",
+                "narrow"
+              ],
+              "sight": [
+                {
+                  "found": true,
+                  "top": 389,
+                  "bottom": 450,
+                  "vh": 839,
+                  "scrollY": 566,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 125,
+                  "bottom": 185,
+                  "vh": 360,
+                  "scrollY": 566,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 389,
+                  "bottom": 450,
+                  "vh": 839,
+                  "scrollY": 566,
+                  "inView": true
+                }
+              ]
+            },
+            "jump-past": [
+              {
+                "screen": "past",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "past",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                }
+              },
+              {
+                "screen": "past",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "past",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                }
+              }
+            ],
+            "noDrag": {
+              "attempts": [
+                {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "dir": "down",
+                  "maxScroll": 2201,
+                  "vh": 839,
+                  "scrollY": 2201,
+                  "top": -1246,
+                  "bottom": -1185,
+                  "focused": true,
+                  "off": true,
+                  "farOff": true,
+                  "after": {
+                    "testid": "past-move-furnace",
+                    "payload": null,
+                    "top": -1246,
+                    "bottom": -1185,
+                    "scrollY": 2201,
+                    "off": true
+                  }
+                }
+              ],
+              "pre": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "down",
+                "top": -1246,
+                "bottom": -1185,
+                "scrollY": 2201,
+                "vh": 839,
+                "layout": "narrow"
+              },
+              "mid": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "tag": "button",
+                "top": -672,
+                "bottom": -612,
+                "vh": 360,
+                "vw": 863,
+                "scrollY": 1363,
+                "docH": 1723,
+                "off": true,
+                "siv": [],
+                "layout": "is-wide is-short"
+              },
+              "after": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "tag": "button",
+                "top": 71,
+                "bottom": 132,
+                "vh": 839,
+                "vw": 412,
+                "scrollY": 884,
+                "docH": 3040,
+                "off": false,
+                "siv": [],
+                "layout": "narrow"
+              },
+              "control": {
+                "valid": true,
+                "start": {
+                  "scrollY": 2201,
+                  "docH": 3040,
+                  "vh": 839,
+                  "vw": 412,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "narrow"
+                },
+                "mid": {
+                  "scrollY": 1363,
+                  "docH": 1723,
+                  "vh": 360,
+                  "vw": 863,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "is-wide is-short"
+                },
+                "after": {
+                  "scrollY": 884,
+                  "docH": 3040,
+                  "vh": 839,
+                  "vw": 412,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "narrow"
+                }
+              },
+              "verdict": {
+                "ok": true,
+                "verdict": "control",
+                "phases": {
+                  "mid": "same-as-control",
+                  "after": "same-as-control"
+                },
+                "base": true,
+                "diffs": {
+                  "mid": 0,
+                  "after": 0
+                },
+                "controlValid": true
+              }
+            },
+            "future": {
+              "before": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": false,
+                "vw": 412
+              },
+              "mid": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": true,
+                "vw": 863
+              },
+              "after": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": false,
+                "vw": 412
+              }
+            },
+            "jump-future": [
+              {
+                "screen": "future",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "future",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 390,
+                  "vh": 844
+                }
+              },
+              {
+                "screen": "future",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "future",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 390,
+                  "vh": 844
+                }
+              }
+            ],
+            "pastDialog": {
+              "before": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 412
+              },
+              "mid": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 863
+              },
+              "after": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 412
+              }
+            }
+          },
+          "catalogScrollY": 0,
+          "faviconRequests": 0
+        }
+      ],
+      "probeLeg": [
+        {
+          "screen": "past",
+          "leg": "start",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 7808,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 7824,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 7841,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 7908,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 8108,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 8812,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "BUTTON"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 7389,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "BUTTON"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "mid",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 863,
+            "vh": 360
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 9309,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 9318,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 9347,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 9409,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 9640,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 10309,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 8868,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 8952,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 8954,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 8968,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 8970,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 8970,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 8970,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "after",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": true,
+          "after": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": true,
+            "fallback": "past-chapter-title",
+            "vw": 412,
+            "vh": 839
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 10744,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 10755,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 10769,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 10845,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 11045,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 11745,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 10313,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 10443,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 10445,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 10447,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 10448,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 10448,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "start",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 12205,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 12305,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 12505,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 12517,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 12726,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 13205,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 11750,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 12517,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "mid",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 844,
+            "vh": 390
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 13820,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 13921,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 13943,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 14041,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 14128,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 14821,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 13222,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 13541,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 13543,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 13666,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 13685,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 13686,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 13686,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "after",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": true,
+          "after": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": true,
+            "fallback": "past-chapter-title",
+            "vw": 390,
+            "vh": 844
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 15300,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 15301,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 15318,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 15401,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 15600,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 16300,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 14830,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 14942,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 14945,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 14947,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 14948,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 14948,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "start",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 16751,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 16851,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 16916,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 17037,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 17061,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 17751,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 16304,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 16916,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "mid",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 863,
+            "vh": 360
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 18466,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 18537,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 18567,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 18592,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 18767,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 19492,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 17877,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 18387,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 18389,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 18404,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 18405,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 18406,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 18406,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "after",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": true,
+          "after": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": true,
+            "fallback": "past-chapter-title",
+            "vw": 412,
+            "vh": 839
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 19924,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 19936,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 19952,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 20024,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 20224,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 20924,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 19495,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 19616,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 19617,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 19619,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 19620,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 19620,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "start",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 21359,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 21461,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 21572,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 21661,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 21693,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 22361,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 20931,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 21572,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "mid",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": false,
+          "mid": {
+            "tag": "a",
+            "id": null,
+            "inNav": true,
+            "text": "▸행동",
+            "navPresent": true,
+            "fallback": "past-chapter-title",
+            "vw": 844,
+            "vh": 390
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 22805,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": true,
+              "active": "A"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 22905,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": true,
+              "active": "A"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 22987,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 23105,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 23115,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 23805,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 22378,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 22959,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 22964,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 22985,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 22986,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 22987,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 22987,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "leg": "after",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": true,
+          "after": {
+            "tag": "h1",
+            "id": "past-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": true,
+            "fallback": "past-chapter-title",
+            "vw": 390,
+            "vh": 844
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 24231,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 24241,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 24286,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 24331,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 24531,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 25232,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 23812,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 23905,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 23906,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 23908,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 23909,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 23909,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "start",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 45672,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 45683,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 45700,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 45773,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 45973,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 46674,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-raw"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 45253,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-raw"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "mid",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 863,
+            "vh": 360
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 47130,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 47233,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 47300,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 47388,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 47431,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 48131,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 46695,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 46894,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 46896,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 46900,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 46901,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 46901,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "after",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "ok": false,
+          "after": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 412,
+            "vh": 839
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 48654,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 48754,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 48880,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 48958,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 49240,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 49654,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 48137,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 48867,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 48869,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 48871,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 48872,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 48880,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "start",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 50227,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 50240,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 50327,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 50544,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 50697,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 51228,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 49658,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 50240,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "mid",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": false,
+          "mid": {
+            "tag": "a",
+            "id": null,
+            "inNav": true,
+            "text": "⌕유물 뷰어",
+            "navPresent": true,
+            "fallback": "fx-chapter-title",
+            "vw": 844,
+            "vh": 390
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 51670,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": true,
+              "active": "A"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 51698,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 51771,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 51971,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 52089,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 52671,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 51244,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 51691,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 51693,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 51697,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 51698,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 51698,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "after",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "ok": false,
+          "after": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 390,
+            "vh": 844
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 53100,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 53200,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 53356,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 53404,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 53720,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 54101,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 52675,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 53352,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 53353,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 53355,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 53356,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 53356,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "start",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 54534,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 54629,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 54663,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 54835,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 55084,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 55535,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 54105,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 54629,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "mid",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 863,
+            "vh": 360
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 55970,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 56021,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 56041,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 56071,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 56271,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 56972,
+              "vw": 863,
+              "vh": 360,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 55549,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 55766,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 55767,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 55774,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 55775,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 55776,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "after",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "ok": false,
+          "after": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 412,
+            "vh": 839
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 57415,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 57516,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 57565,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 57716,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 57889,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 58416,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 56981,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 57558,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 57559,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 57564,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 57565,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 57565,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "start",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": true,
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 58860,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 58963,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 58990,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 59168,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 59376,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 59861,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:start",
+                "t": 58418,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 58990,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "mid",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": true,
+          "mid": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 844,
+            "vh": 390
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 60314,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 60414,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 60617,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 60619,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 60707,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 61314,
+              "vw": 844,
+              "vh": 390,
+              "wide": true,
+              "short": true,
+              "nav": false,
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install:mid",
+                "t": 59874,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "resize",
+                "t": 60250,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 60252,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": true,
+                "active": "A"
+              },
+              {
+                "ev": "mutation",
+                "t": 60264,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 60265,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 60265,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "leg": "after",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "ok": false,
+          "after": {
+            "tag": "h1",
+            "id": "fx-chapter-title",
+            "inNav": false,
+            "text": "1장 · 갱도",
+            "navPresent": false,
+            "fallback": null,
+            "vw": 390,
+            "vh": 844
+          },
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 61748,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 61849,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 61998,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 62048,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 62337,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 62748,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 61317,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 61988,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 61989,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 61995,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 61998,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 61998,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        }
+      ],
+      "probeJR": [
+        {
+          "screen": "past",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "setViewportMs": 17,
+          "settleToMeasureMs": 412,
+          "afterNav": true,
+          "afterId": "past-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 10744,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 10755,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 10769,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 10845,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 11045,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 11745,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 10313,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 10443,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 10445,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 10447,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 10448,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 10448,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "setViewportMs": 57,
+          "settleToMeasureMs": 405,
+          "afterNav": true,
+          "afterId": "past-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 15300,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 15301,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 15318,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 15401,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 15600,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 16300,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 14830,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 14942,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 14945,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 14947,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 14948,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 14948,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "setViewportMs": 17,
+          "settleToMeasureMs": 410,
+          "afterNav": true,
+          "afterId": "past-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 19924,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 19936,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 19952,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 20024,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 20224,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 20924,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 19495,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 19616,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 19617,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 19619,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 19620,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 19620,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "past",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "setViewportMs": 14,
+          "settleToMeasureMs": 403,
+          "afterNav": true,
+          "afterId": "past-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 24231,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 24241,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 24286,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 24331,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 24531,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 25232,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-past past",
+              "active": "past-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 23812,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 23905,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 23906,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 23908,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 23909,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 23909,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-past past",
+                "active": "past-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "pair": "863×360→412×839",
+          "rep": 0,
+          "setViewportMs": 29,
+          "settleToMeasureMs": 472,
+          "afterNav": false,
+          "afterId": "fx-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 48654,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 48754,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 48880,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 48958,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 49240,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 49654,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 48137,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 48867,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 48869,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 48871,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 48872,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 48880,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "pair": "844×390→390×844",
+          "rep": 0,
+          "setViewportMs": 11,
+          "settleToMeasureMs": 406,
+          "afterNav": false,
+          "afterId": "fx-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 53100,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 53200,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 53356,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 53404,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 53720,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 54101,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 52675,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 53352,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 53353,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 53355,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 53356,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 53356,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "pair": "863×360→412×839",
+          "rep": 1,
+          "setViewportMs": 18,
+          "settleToMeasureMs": 413,
+          "afterNav": false,
+          "afterId": "fx-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 57415,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 57516,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 57565,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 57716,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 57889,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 58416,
+              "vw": 412,
+              "vh": 839,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 56981,
+                "vw": 863,
+                "vh": 360,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 57558,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 57559,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 57564,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 57565,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 57565,
+                "vw": 412,
+                "vh": 839,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "future",
+          "pair": "844×390→390×844",
+          "rep": 1,
+          "setViewportMs": 25,
+          "settleToMeasureMs": 404,
+          "afterNav": false,
+          "afterId": "fx-chapter-title",
+          "tl": {
+            "at": {
+              "ev": "measure+0",
+              "t": 61748,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t100": {
+              "ev": "t100",
+              "t": 61849,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": false,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf1": {
+              "ev": "raf1",
+              "t": 61998,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t300": {
+              "ev": "t300",
+              "t": 62048,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "raf2": {
+              "ev": "raf2",
+              "t": 62337,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "t1000": {
+              "ev": "t1000",
+              "t": 62748,
+              "vw": 390,
+              "vh": 844,
+              "wide": false,
+              "short": false,
+              "nav": true,
+              "main": "theme-future fx-screen",
+              "active": "fx-chapter-title"
+            },
+            "log": [
+              {
+                "ev": "install",
+                "t": 61317,
+                "vw": 844,
+                "vh": 390,
+                "wide": true,
+                "short": true,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "resize",
+                "t": 61988,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 61989,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": false,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mutation",
+                "t": 61995,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-wide-change",
+                "t": 61998,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              },
+              {
+                "ev": "mq-short-change",
+                "t": 61998,
+                "vw": 390,
+                "vh": 844,
+                "wide": false,
+                "short": false,
+                "nav": true,
+                "main": "theme-future fx-screen",
+                "active": "fx-chapter-title"
+              }
+            ]
+          }
+        }
+      ],
+      "counts": {
+        "steps": {
+          "ok": 22,
+          "total": 22
+        },
+        "error": {
+          "pass": 33,
+          "fail": 5,
+          "total": 38
+        },
+        "warn": {
+          "pass": 1,
+          "fail": 0,
+          "total": 1
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 1,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 30,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {
+      "lobby-practice|testid": 1,
+      "past-screen|testid": 3,
+      "seat-switch-past|testid": 2,
+      "past-action-makeTrace|testid": 1,
+      "past-move-tunnel|testid": 1,
+      "past-move-crossroads|testid": 1,
+      "past-action-placeOnStand|testid": 1,
+      "seat-switch-future|testid": 1,
+      "future-screen|testid": 1,
+      "face|testid": 3,
+      "part|testid": 3,
+      "fx-raw|testid": 1,
+      "fx-title|testid": 1,
+      "fx-parse|role": 1,
+      "evidence-board|role": 1,
+      "save+review|testid": 1,
+      "verdict|testid": 1,
+      "submit|testid": 1,
+      "past-action-useFunction|testid": 1,
+      "past-revealed|testid": 1,
+      "past-move-plat_tri|testid": 1,
+      "past-action-pressGate|testid": 1,
+      "past-gate|catalog|testid": 1
+    }
+  },
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "passedWithSkips": [],
+    "failed": [
+      "S4"
+    ],
+    "notRun": [],
+    "skipped": [
+      {
+        "scenario": "S4",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      }
+    ],
+    "skippedTags": [
+      "[FAV-1]"
+    ],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 22,
+        "total": 22
+      },
+      "error": {
+        "pass": 33,
+        "total": 38
+      },
+      "warn": {
+        "pass": 1,
+        "fail": 0,
+        "total": 1
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 1,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T11:54:29.278Z",
+  "exitCode": 1
+}

@@ -1,0 +1,1903 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T08:23:45.596Z",
+  "command": "node e2e/run.mjs --only S2,S7 --ports 8971-8979 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch",
+  "target": {
+    "head": "905156c9437036ee614b0ea154399d9fb87e28f7",
+    "short": "905156c",
+    "branch": "claude/claude-code-final-impl-p5clif",
+    "dirty": true,
+    "changedFiles": [
+      " M apps/client/src/screens/CatalogScreen.tsx",
+      " M apps/client/src/screens/catalog/download.ts",
+      " M docs/PLAYTEST.md",
+      " M e2e/scenarios/s2-practice-catalog.mjs",
+      "?? apps/client/test/catalog-download.test.ts"
+    ]
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-browsers",
+    "engine": "chromium",
+    "browserVersion": "158.0.8127.36",
+    "browserExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)",
+    "chromium": "158.0.8127.36",
+    "webkit": "이 실행은 Chromium — WebKit 은 --engine webkit 으로 따로 돌린다(iPad Safari 실기기와 별개)",
+    "browserMode": "Playwright 기본 헤드리스 셸(chromium_headless_shell)",
+    "ports": "8971-8979"
+  },
+  "build": {
+    "ok": true,
+    "ms": 803,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/build.log"
+  },
+  "server": {
+    "ok": true,
+    "port": 8971,
+    "url": "http://127.0.0.1:8971",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S2",
+      "title": "1인 연습 → 1장 관문 → 도록(인쇄·HTML/JSON 저장)",
+      "status": "pass",
+      "ms": 4376,
+      "steps": [
+        {
+          "name": "로비: 1인 연습 시작 → 과거 좌석 화면",
+          "ok": true,
+          "ms": 276
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 138
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 396
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 688
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 78,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 530,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 132
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 324,
+          "detail": "드러난 표식: 네모"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 275
+        },
+        {
+          "name": "연습 관문 → 도록 화면(표지·도판·마지막 면)",
+          "ok": true,
+          "ms": 8,
+          "detail": "일기: 아빠가 갱도에서 밤 한 줌을 새장에 담아 왔다."
+        },
+        {
+          "name": "도록: 인쇄 버튼 존재 → 누르면 window.print 호출",
+          "ok": true,
+          "ms": 42
+        },
+        {
+          "name": "도록: HTML 저장 → 다운로드 이벤트·내용",
+          "ok": true,
+          "ms": 44,
+          "detail": "cage-catalog-K7FXP.html (4635자)"
+        },
+        {
+          "name": "도록: JSON 저장 → 다운로드 이벤트·내용",
+          "ok": true,
+          "ms": 44,
+          "detail": "cage-catalog-K7FXP.json (1831자)"
+        },
+        {
+          "name": "도록: 인쇄 CSS(print 매체)에서 도구 막대 숨김",
+          "ok": true,
+          "ms": 8
+        },
+        {
+          "name": "도록 → 게임 화면으로 돌아가기 → 도록 다시 보기",
+          "ok": true,
+          "ms": 127
+        }
+      ],
+      "checks": [
+        {
+          "name": "연습은 좌석 두 개를 소켓 두 개로 잡는다",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "sockets": 2
+          }
+        },
+        {
+          "name": "연습 안내: 시작 단계 data-step=\"trace\"(흔적 남기기)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "step": "trace",
+            "now": "⌂ 과거 · 광부 차례 흔적 남기기 ✓ 지금 이 좌석에서 한다 할 일 과거 화면 ‘행동’의 ‘흔적 남기기’에서 ‘등잔 심지를 새장 안쪽에 문지르기’를 누른다."
+          }
+        },
+        {
+          "name": "연습 안내의 좌석 바꾸기 버튼(tut-switch)으로 교대 2회 (위쪽 막대 0회, 단계 investigate·use)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "guide": 2,
+            "topbar": 0,
+            "guideSteps": [
+              "investigate",
+              "use"
+            ]
+          }
+        },
+        {
+          "name": "연습 안내: 도록에서 \"연습 완료\"(data-step=complete)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "step": "complete",
+            "done": "✓ 연습 완료 — 1장 관문을 넘어 도록이 열렸다. 도록에서 인쇄하거나 HTML·JSON으로 저장할 수 있다. 본편 두 사람이 각자 기기로 한 좌석씩 맡는다. 서로의 화면은 보이지 않고, 오가는 것은 유물의 흔적과 "
+          }
+        },
+        {
+          "name": "[F6-CATALOG] 도록 표시: 도판 1 · 마지막 면 · '연습 도록' · 아이의 일기",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "plate1": true,
+            "lastFace": true,
+            "practice": true,
+            "diary": true
+          }
+        },
+        {
+          "name": "[F6-PRINT] 도록 '인쇄' 버튼 → window.print 호출 1회(기대 1)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "printed": 1
+          }
+        },
+        {
+          "name": "[F6-SAVE-HTML] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          }
+        },
+        {
+          "name": "[F6-SAVE-HTML] 'HTML로 저장' → 다운로드 cage-catalog-K7FXP.html(4635자): <html>·게임 제목·도판 1 있음, script 없음",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "doc": true,
+            "title": true,
+            "plate": true,
+            "noScript": true,
+            "ext": true
+          }
+        },
+        {
+          "name": "[F6-SAVE-JSON] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          }
+        },
+        {
+          "name": "[F6-SAVE-JSON] 'JSON으로 저장' → 다운로드 cage-catalog-K7FXP.json(1831자) · 엔트리 1개(기대 1)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "file": "cage-catalog-K7FXP.json",
+            "bytes": 1831
+          }
+        },
+        {
+          "name": "[F6-PRINT] 인쇄용 스타일(print 매체): 도록 도구 막대 숨김 (true)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "hidden": true
+          }
+        },
+        {
+          "name": "콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-practice-past-start.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-ch1A-past-placed.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-ch1A-future-approved.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-ch1A-past-revealed.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-catalog-top.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S2-catalog-full.png"
+      ],
+      "catalog": {
+        "diary": "아빠가 갱도에서 밤 한 줌을 새장에 담아 왔다.",
+        "saveMsg": {
+          "HTML": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          },
+          "JSON": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          }
+        },
+        "html": {
+          "file": "cage-catalog-K7FXP.html",
+          "bytes": 4635,
+          "doc": true,
+          "title": true,
+          "plate": true,
+          "noScript": true,
+          "ext": true
+        },
+        "json": {
+          "file": "cage-catalog-K7FXP.json",
+          "bytes": 1831,
+          "keys": [
+            "format",
+            "schema",
+            "roomCode",
+            "catalog",
+            "savedAt"
+          ]
+        }
+      },
+      "tutorial": {
+        "startStep": "trace",
+        "startNow": "⌂ 과거 · 광부 차례 흔적 남기기 ✓ 지금 이 좌석에서 한다 할 일 과거 화면 ‘행동’의 ‘흔적 남기기’에서 ‘등잔 심지를 새장 안쪽에 문지르기’를 누른다.",
+        "endStep": "complete"
+      },
+      "seatSwitches": {
+        "guide": 2,
+        "topbar": 0,
+        "guideSteps": [
+          "investigate",
+          "use"
+        ]
+      },
+      "counts": {
+        "steps": {
+          "ok": 15,
+          "total": 15
+        },
+        "error": {
+          "pass": 13,
+          "fail": 0,
+          "total": 13
+        },
+        "warn": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 0,
+          "core": 0
+        }
+      }
+    },
+    {
+      "id": "S7",
+      "title": "3장(정원) 관문 긴 버튼 · 도록 마지막 면 (WS 봇 준비 → 브라우저 이어하기)",
+      "status": "pass",
+      "ms": 6364,
+      "steps": [
+        {
+          "name": "ACE 준비: WS 봇 두 좌석이 1·2장을 마치고 3장 관문 직전까지(신호대·문양 드러남)",
+          "ok": true,
+          "ms": 451,
+          "detail": "방 QUFDD, 명령 과거 39·미래 26, 147ms, 맞는 기둥 west"
+        },
+        {
+          "name": "ACE M-phone-390: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 334,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ACE M-phone-360: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 310,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ACE desktop-1280: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 259,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ACE desktop-1280: 맞는 기둥(west) 관문 버튼 click → 영수증 committed → 도록",
+          "ok": true,
+          "ms": 125,
+          "detail": "관문 통과(click) → 도록"
+        },
+        {
+          "name": "ADF 준비: WS 봇 두 좌석이 1·2장을 마치고 3장 관문 직전까지(신호대·문양 드러남)",
+          "ok": true,
+          "ms": 390,
+          "detail": "방 DTUMY, 명령 과거 25·미래 26, 115ms, 맞는 기둥 east"
+        },
+        {
+          "name": "ADF desktop-1280: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 233,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ADF M-phone-390: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 255,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ADF M-phone-360: 로비 '이어하기'(저장된 좌석 표) → 3장 과거 화면",
+          "ok": true,
+          "ms": 247,
+          "detail": "resume → 3장 trial, 위치 tower"
+        },
+        {
+          "name": "ADF M-phone-360: 맞는 기둥(east) 관문 버튼 tap → 영수증 committed → 도록",
+          "ok": true,
+          "ms": 155,
+          "detail": "관문 통과(tap) → 도록"
+        }
+      ],
+      "checks": [
+        {
+          "name": "ACE 준비: 관문 선택지 3개 모두 '◎ 청동판을 울려 … 기둥으로 마지막 신호 내기', 활성 1개",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "label": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "east"
+              },
+              "enabled": false,
+              "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+            },
+            {
+              "label": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "west"
+              },
+              "enabled": true,
+              "reason": null
+            },
+            {
+              "label": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "north"
+              },
+              "enabled": false,
+              "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+            }
+          ]
+        },
+        {
+          "name": "ACE 3장 시험 사건(관문 전, 5개) 과거형 — 현재형 마디 0",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "events": [
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "부표가 일어서며 깃발 문양이 드러났다 (◆ 마름모)"
+            ],
+            "present": []
+          }
+        },
+        {
+          "name": "ACE M-phone-390: 관문 버튼 3개 보임, 라벨 '◎ 청동판을 울려 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ACE M-phone-390: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-390: 화면 버튼 11개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-390: [E2E-ch3] 가로 넘침 0 (scrollWidth 390 ≤ 390, 관문 버튼 right ≤ 390)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-390: [E2E-ch3] 관문 버튼 터치 ≥44×44 (328×78, 328×61, 328×78)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 328,
+              "h": 78
+            },
+            {
+              "w": 328,
+              "h": 61
+            },
+            {
+              "w": 328,
+              "h": 78
+            }
+          ]
+        },
+        {
+          "name": "ACE M-phone-390: 화면 조작 요소 21개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-360: 관문 버튼 3개 보임, 라벨 '◎ 청동판을 울려 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ACE M-phone-360: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-360: 화면 버튼 11개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-360: [E2E-ch3] 가로 넘침 0 (scrollWidth 360 ≤ 360, 관문 버튼 right ≤ 360)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE M-phone-360: [E2E-ch3] 관문 버튼 터치 ≥44×44 (298×78, 298×61, 298×78)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 298,
+              "h": 78
+            },
+            {
+              "w": 298,
+              "h": 61
+            },
+            {
+              "w": 298,
+              "h": 78
+            }
+          ]
+        },
+        {
+          "name": "ACE M-phone-360: 화면 조작 요소 21개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE desktop-1280: 관문 버튼 3개 보임, 라벨 '◎ 청동판을 울려 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+            "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ACE desktop-1280: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE desktop-1280: 화면 버튼 11개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE desktop-1280: [E2E-ch3] 가로 넘침 0 (scrollWidth 1280 ≤ 1280, 관문 버튼 right ≤ 1280)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE desktop-1280: [E2E-ch3] 관문 버튼 터치 ≥44×44 (257×94, 257×61, 257×94)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 257,
+              "h": 94
+            },
+            {
+              "w": 257,
+              "h": 61
+            },
+            {
+              "w": 257,
+              "h": 94
+            }
+          ]
+        },
+        {
+          "name": "ACE desktop-1280: 화면 조작 요소 16개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ACE 도록: 엔트리 3개(도판 1~3), 3장 도판 '정원'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "도판 1 · 1장 · 갱도",
+            "도판 2 · 2장 · 종루",
+            "도판 3 · 3장 · 정원"
+          ]
+        },
+        {
+          "name": "ACE 도록: [TENSE] 3장 사건 6개 과거형(마디 7개 중 현재형 0) · 마지막 신호 '청동판을 신호대에 매달아 울렸다' 있음 · '울린다' 없음",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "events": [
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "부표가 일어서며 깃발 문양이 드러났다 (◆ 마름모)",
+              "청동판을 신호대에 매달아 울렸다(종루에서 고착된 ◎ 공명) — 같은 문양의 기둥으로 마지막 신호가 닿았다 (◆ 마름모)"
+            ],
+            "present": []
+          }
+        },
+        {
+          "name": "ACE 도록: 1·2장 사건도 과거형(현재형 마디 0)",
+          "ok": true,
+          "level": "warn",
+          "detail": []
+        },
+        {
+          "name": "ACE 도록: 3장 사용 시설에 '청동판(공명)'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "우물",
+            "부표",
+            "청동판(공명)",
+            "신호 기둥"
+          ]
+        },
+        {
+          "name": "ACE 도록 마지막 면: 3장 경로 줄에 시설 '청동판(공명)' (\"3장 · 정원 · 물 옮기기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 우물 · 부표 · 청동판(공명) · 신호 기둥\")",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "1장 · 갱도 · 어둠 담기 · 빗장 있는 속 빈 새장 — 시설: 갈림길 바닥 표식 · 발판 관문",
+            "2장 · 종루 · 공명 · 고리 달린 청동판 — 시설: 종틀과 추 · 걸쇠 레버",
+            "3장 · 정원 · 물 옮기기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 우물 · 부표 · 청동판(공명) · 신호 기둥"
+          ]
+        },
+        {
+          "name": "ACE 도록 마지막 면: 맺음말 = '저녁 무렵 청동판 소리가 정원 끝까지 갔다.' … '학계에서는 이것을 새장으로 본다.'",
+          "ok": true,
+          "level": "error",
+          "detail": "저녁 무렵 청동판 소리가 정원 끝까지 갔다. 학계에서는 이것을 새장으로 본다."
+        },
+        {
+          "name": "ACE 도록: 관문 → 도록이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "ACE desktop-1280 도록: 가로 넘침 0·터치 미달 0·낱말 중간 줄바꿈 0 (조작 5개, 버튼 5개)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "ov": [],
+            "small": [],
+            "breaks": []
+          }
+        },
+        {
+          "name": "ADF 준비: 관문 선택지 3개 모두 '◇ 청동판으로 빛을 던져 … 기둥으로 마지막 신호 내기', 활성 1개",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "label": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "east"
+              },
+              "enabled": true,
+              "reason": null
+            },
+            {
+              "label": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "west"
+              },
+              "enabled": false,
+              "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+            },
+            {
+              "label": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+              "payload": {
+                "choice": "north"
+              },
+              "enabled": false,
+              "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+            }
+          ]
+        },
+        {
+          "name": "ADF 3장 시험 사건(관문 전, 1개) 과거형 — 현재형 마디 0",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "events": [
+              "거름판의 흙을 걸러 내자 수차가 돌며 문양이 드러났다 (✚ 십자)"
+            ],
+            "present": []
+          }
+        },
+        {
+          "name": "ADF desktop-1280: 관문 버튼 3개 보임, 라벨 '◇ 청동판으로 빛을 던져 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ADF desktop-1280: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF desktop-1280: 화면 버튼 12개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF desktop-1280: [E2E-ch3] 가로 넘침 0 (scrollWidth 1280 ≤ 1280, 관문 버튼 right ≤ 1280)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF desktop-1280: [E2E-ch3] 관문 버튼 터치 ≥44×44 (257×61, 257×116, 257×116)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 257,
+              "h": 61
+            },
+            {
+              "w": 257,
+              "h": 116
+            },
+            {
+              "w": 257,
+              "h": 116
+            }
+          ]
+        },
+        {
+          "name": "ADF desktop-1280: 화면 조작 요소 17개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-390: 관문 버튼 3개 보임, 라벨 '◇ 청동판으로 빛을 던져 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ADF M-phone-390: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-390: 화면 버튼 12개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-390: [E2E-ch3] 가로 넘침 0 (scrollWidth 390 ≤ 390, 관문 버튼 right ≤ 390)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-390: [E2E-ch3] 관문 버튼 터치 ≥44×44 (328×61, 328×78, 328×78)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 328,
+              "h": 61
+            },
+            {
+              "w": 328,
+              "h": 78
+            },
+            {
+              "w": 328,
+              "h": 78
+            }
+          ]
+        },
+        {
+          "name": "ADF M-phone-390: 화면 조작 요소 22개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-360: 관문 버튼 3개 보임, 라벨 '◇ 청동판으로 빛을 던져 …'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+            "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기"
+          ]
+        },
+        {
+          "name": "ADF M-phone-360: [E2E-ch3] 관문 버튼 낱말 중간 줄바꿈 0 (버튼 3개, 0곳)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-360: 화면 버튼 12개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-360: [E2E-ch3] 가로 넘침 0 (scrollWidth 360 ≤ 360, 관문 버튼 right ≤ 360)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF M-phone-360: [E2E-ch3] 관문 버튼 터치 ≥44×44 (298×61, 298×78, 298×78)",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            {
+              "w": 298,
+              "h": 61
+            },
+            {
+              "w": 298,
+              "h": 78
+            },
+            {
+              "w": 298,
+              "h": 78
+            }
+          ]
+        },
+        {
+          "name": "ADF M-phone-360: 화면 조작 요소 22개 터치 ≥44×44 (미달 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "ADF 도록: 엔트리 3개(도판 1~3), 3장 도판 '정원'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "도판 1 · 1장 · 갱도",
+            "도판 2 · 2장 · 종루",
+            "도판 3 · 3장 · 정원"
+          ]
+        },
+        {
+          "name": "ADF 도록: [TENSE] 3장 사건 2개 과거형(마디 3개 중 현재형 0) · 마지막 신호 '청동판으로 노을빛을 던졌다' 있음 · '던진다' 없음",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "events": [
+              "거름판의 흙을 걸러 내자 수차가 돌며 문양이 드러났다 (✚ 십자)",
+              "청동판으로 노을빛을 던졌다(종루에서 고착된 ◇ 반사) — 같은 문양의 기둥으로 마지막 신호가 닿았다 (✚ 십자)"
+            ],
+            "present": []
+          }
+        },
+        {
+          "name": "ADF 도록: 1·2장 사건도 과거형(현재형 마디 0)",
+          "ok": true,
+          "level": "warn",
+          "detail": []
+        },
+        {
+          "name": "ADF 도록: 3장 사용 시설에 '청동판(반사)'",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "거름판",
+            "수차",
+            "청동판(반사)",
+            "신호 기둥"
+          ]
+        },
+        {
+          "name": "ADF 도록 마지막 면: 3장 경로 줄에 시설 '청동판(반사)' (\"3장 · 정원 · 물 거르기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 거름판 · 수차 · 청동판(반사) · 신호 기둥\")",
+          "ok": true,
+          "level": "error",
+          "detail": [
+            "1장 · 갱도 · 어둠 담기 · 빗장 있는 속 빈 새장 — 시설: 갈림길 바닥 표식 · 발판 관문",
+            "2장 · 종루 · 반사 · 고리 달린 청동판 — 시설: 창턱 햇빛 · 관측 틈 · 걸쇠 레버",
+            "3장 · 정원 · 물 거르기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 거름판 · 수차 · 청동판(반사) · 신호 기둥"
+          ]
+        },
+        {
+          "name": "ADF 도록 마지막 면: 맺음말 = '저녁 무렵 청동판 빛이 먼 망루에 닿았다.' … '학계에서는 이것을 새장으로 본다.'",
+          "ok": true,
+          "level": "error",
+          "detail": "저녁 무렵 청동판 빛이 먼 망루에 닿았다. 학계에서는 이것을 새장으로 본다."
+        },
+        {
+          "name": "ADF 도록: 관문 → 도록이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "ADF M-phone-360 도록: 가로 넘침 0·터치 미달 0·낱말 중간 줄바꿈 0 (조작 5개, 버튼 5개)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "ov": [],
+            "small": [],
+            "breaks": []
+          }
+        },
+        {
+          "name": "콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        }
+      ],
+      "notes": [
+        "ACE M-phone-390: 관문 버튼 라벨 줄 수 2·2·2, 높이 78·61·78px, 폭 328px, 글꼴 16px",
+        "ACE M-phone-360: 관문 버튼 라벨 줄 수 2·2·2, 높이 78·61·78px, 폭 298px, 글꼴 16px",
+        "ACE desktop-1280: 관문 버튼 라벨 줄 수 2·2·2, 높이 94·61·94px, 폭 257px, 글꼴 16px",
+        "ADF desktop-1280: 관문 버튼 라벨 줄 수 2·3·3, 높이 61·116·116px, 폭 257px, 글꼴 16px",
+        "ADF M-phone-390: 관문 버튼 라벨 줄 수 2·2·2, 높이 61·78·78px, 폭 328px, 글꼴 16px",
+        "ADF M-phone-360: 관문 버튼 라벨 줄 수 2·2·2, 높이 61·78·78px, 폭 298px, 글꼴 16px"
+      ],
+      "knownIssues": [],
+      "skipped": [],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-M-phone-390-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-M-phone-360-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-desktop-1280-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-desktop-1280-catalog-top.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-desktop-1280-catalog-last.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-desktop-1280-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-390-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-360-gate.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-360-catalog-top.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-360-catalog-last.png"
+      ],
+      "rooms": [
+        {
+          "route": "ACE",
+          "finalFunction": "resonate",
+          "prep": {
+            "roomCode": "QUFDD",
+            "choice": "west",
+            "pattern": {
+              "symbol": "◆",
+              "valueLabel": "마름모"
+            },
+            "position": "tower",
+            "gate": [
+              {
+                "label": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "east"
+                },
+                "enabled": false,
+                "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+              },
+              {
+                "label": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "west"
+                },
+                "enabled": true,
+                "reason": null
+              },
+              {
+                "label": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "north"
+                },
+                "enabled": false,
+                "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+              }
+            ],
+            "trialEvents": [
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "우물물 한 그릇을 떴다",
+              "연못에 물을 부었다",
+              "부표가 일어서며 깃발 문양이 드러났다 (◆ 마름모)"
+            ],
+            "commands": {
+              "past": 39,
+              "future": 26
+            },
+            "ms": 147
+          },
+          "measures": [
+            {
+              "profile": "M-phone-390",
+              "label": "휴대폰 세로 390×844",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "dpr": 3,
+              "isMobile": true,
+              "hasTouch": true,
+              "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+              "profileDefaultEngine": "webkit",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": false,
+                  "w": 328,
+                  "h": 78,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 390
+                },
+                {
+                  "label": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": true,
+                  "w": 328,
+                  "h": 61,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 390
+                },
+                {
+                  "label": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 328,
+                  "h": 78,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 390
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 11,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 390,
+                "innerWidth": 390,
+                "offenders": []
+              },
+              "touch": {
+                "total": 21,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-M-phone-390-gate.png"
+            },
+            {
+              "profile": "M-phone-360",
+              "label": "휴대폰 세로 360×740",
+              "viewport": {
+                "width": 360,
+                "height": 740
+              },
+              "dpr": 3,
+              "isMobile": true,
+              "hasTouch": true,
+              "userAgent": "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+              "profileDefaultEngine": "chromium",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": false,
+                  "w": 298,
+                  "h": 78,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 360
+                },
+                {
+                  "label": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": true,
+                  "w": 298,
+                  "h": 61,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 360
+                },
+                {
+                  "label": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 298,
+                  "h": 78,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 360
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 11,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 360,
+                "innerWidth": 360,
+                "offenders": []
+              },
+              "touch": {
+                "total": 21,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-M-phone-360-gate.png"
+            },
+            {
+              "profile": "desktop-1280",
+              "label": "데스크톱 1280×800",
+              "viewport": {
+                "width": 1280,
+                "height": 800
+              },
+              "dpr": 1,
+              "isMobile": false,
+              "hasTouch": false,
+              "userAgent": "(Chromium 기본)",
+              "profileDefaultEngine": "chromium",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": false,
+                  "w": 257,
+                  "h": 94,
+                  "left": 730,
+                  "right": 986,
+                  "labelLines": 2,
+                  "reasonLines": 2,
+                  "fontPx": 16,
+                  "vw": 1280
+                },
+                {
+                  "label": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": true,
+                  "w": 257,
+                  "h": 61,
+                  "left": 992,
+                  "right": 1249,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 1280
+                },
+                {
+                  "label": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◎ 청동판을 울려 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 257,
+                  "h": 94,
+                  "left": 730,
+                  "right": 986,
+                  "labelLines": 2,
+                  "reasonLines": 2,
+                  "fontPx": 16,
+                  "vw": 1280
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 11,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 1280,
+                "innerWidth": 1280,
+                "offenders": []
+              },
+              "touch": {
+                "total": 16,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ACE-desktop-1280-gate.png"
+            }
+          ],
+          "gate": {
+            "by": "desktop-1280",
+            "how": "click",
+            "choice": "west",
+            "version": 66
+          },
+          "catalog": {
+            "entries": [
+              {
+                "plate": "도판 1 · 1장 · 갱도",
+                "title": "무명 유물 1",
+                "sentence": "광부들은 이 새장에 어둠을 잡아두었다",
+                "facilities": [
+                  "갈림길 바닥 표식",
+                  "발판 관문"
+                ],
+                "events": [
+                  "새장을 열어 갈림길에 고인 어둠을 담았다",
+                  "어둠이 걷힌 갈림길 바닥에서 표식이 드러났다 (▲ 세모)",
+                  "표식과 같은 무늬의 발판을 밟자 관문이 열렸다 (▲ 세모)"
+                ],
+                "diary": "정오에 잠깐 밤이 왔다."
+              },
+              {
+                "plate": "도판 2 · 2장 · 종루",
+                "title": "울리는 판",
+                "sentence": "광부들은 청동판을 치면 소리를 울렸다.",
+                "facilities": [
+                  "종틀과 추",
+                  "걸쇠 레버"
+                ],
+                "events": [
+                  "지난 지층의 새장 어둠을 종루 마당에서 풀었다 — 햇빛 속에서 잠깐 어둑했다가 흩어졌다",
+                  "종틀에 매단 청동판을 추로 치자 이어진 걸쇠 하나가 같은 음으로 떨렸다 (Ⅰ 첫째 걸쇠)",
+                  "떨린 걸쇠의 레버를 당기자 관문이 열렸다 (Ⅰ 첫째 걸쇠)"
+                ],
+                "diary": "종이 울리자 걸쇠 하나가 덜컥 대답했다."
+              },
+              {
+                "plate": "도판 3 · 3장 · 정원",
+                "title": "물 나르던 그릇",
+                "sentence": "광부들은 그릇으로 물을 날랐다",
+                "facilities": [
+                  "우물",
+                  "부표",
+                  "청동판(공명)",
+                  "신호 기둥"
+                ],
+                "events": [
+                  "우물물 한 그릇을 떴다",
+                  "연못에 물을 부었다",
+                  "우물물 한 그릇을 떴다",
+                  "연못에 물을 부었다",
+                  "부표가 일어서며 깃발 문양이 드러났다 (◆ 마름모)",
+                  "청동판을 신호대에 매달아 울렸다(종루에서 고착된 ◎ 공명) — 같은 문양의 기둥으로 마지막 신호가 닿았다 (◆ 마름모)"
+                ],
+                "diary": "그릇으로 물을 두 번 날라 부표를 띄웠다."
+              }
+            ],
+            "route": [
+              "1장 · 갱도 · 어둠 담기 · 빗장 있는 속 빈 새장 — 시설: 갈림길 바닥 표식 · 발판 관문",
+              "2장 · 종루 · 공명 · 고리 달린 청동판 — 시설: 종틀과 추 · 걸쇠 레버",
+              "3장 · 정원 · 물 옮기기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 우물 · 부표 · 청동판(공명) · 신호 기둥"
+            ],
+            "closing": "저녁 무렵 청동판 소리가 정원 끝까지 갔다. 학계에서는 이것을 새장으로 본다.",
+            "lastHeading": "마지막 면 — 실제로 쓴 경로와 유물",
+            "scrollYOnArrive": 0,
+            "audit": {
+              "overflow": {
+                "scrollWidth": 1280,
+                "offenders": []
+              },
+              "touch": {
+                "total": 5,
+                "small": []
+              },
+              "midWord": {
+                "checked": 5,
+                "count": 0
+              }
+            }
+          }
+        },
+        {
+          "route": "ADF",
+          "finalFunction": "reflect",
+          "prep": {
+            "roomCode": "DTUMY",
+            "choice": "east",
+            "pattern": {
+              "symbol": "✚",
+              "valueLabel": "십자"
+            },
+            "position": "tower",
+            "gate": [
+              {
+                "label": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "east"
+                },
+                "enabled": true,
+                "reason": null
+              },
+              {
+                "label": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "west"
+                },
+                "enabled": false,
+                "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+              },
+              {
+                "label": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                "payload": {
+                  "choice": "north"
+                },
+                "enabled": false,
+                "reason": "기둥 문양이 맞지 않아 신호가 닿지 않는다."
+              }
+            ],
+            "trialEvents": [
+              "거름판의 흙을 걸러 내자 수차가 돌며 문양이 드러났다 (✚ 십자)"
+            ],
+            "commands": {
+              "past": 25,
+              "future": 26
+            },
+            "ms": 115
+          },
+          "measures": [
+            {
+              "profile": "desktop-1280",
+              "label": "데스크톱 1280×800",
+              "viewport": {
+                "width": 1280,
+                "height": 800
+              },
+              "dpr": 1,
+              "isMobile": false,
+              "hasTouch": false,
+              "userAgent": "(Chromium 기본)",
+              "profileDefaultEngine": "chromium",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": true,
+                  "w": 257,
+                  "h": 61,
+                  "left": 730,
+                  "right": 986,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 1280
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": false,
+                  "w": 257,
+                  "h": 116,
+                  "left": 992,
+                  "right": 1249,
+                  "labelLines": 3,
+                  "reasonLines": 2,
+                  "fontPx": 16,
+                  "vw": 1280
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 257,
+                  "h": 116,
+                  "left": 730,
+                  "right": 986,
+                  "labelLines": 3,
+                  "reasonLines": 2,
+                  "fontPx": 16,
+                  "vw": 1280
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 12,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 1280,
+                "innerWidth": 1280,
+                "offenders": []
+              },
+              "touch": {
+                "total": 17,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-desktop-1280-gate.png"
+            },
+            {
+              "profile": "M-phone-390",
+              "label": "휴대폰 세로 390×844",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "dpr": 3,
+              "isMobile": true,
+              "hasTouch": true,
+              "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+              "profileDefaultEngine": "webkit",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": true,
+                  "w": 328,
+                  "h": 61,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 390
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": false,
+                  "w": 328,
+                  "h": 78,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 390
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 328,
+                  "h": 78,
+                  "left": 31,
+                  "right": 359,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 390
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 12,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 390,
+                "innerWidth": 390,
+                "offenders": []
+              },
+              "touch": {
+                "total": 22,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-390-gate.png"
+            },
+            {
+              "profile": "M-phone-360",
+              "label": "휴대폰 세로 360×740",
+              "viewport": {
+                "width": 360,
+                "height": 740
+              },
+              "dpr": 3,
+              "isMobile": true,
+              "hasTouch": true,
+              "userAgent": "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+              "profileDefaultEngine": "chromium",
+              "engineUsed": "chromium",
+              "resume": {
+                "sent": "resume",
+                "seat": "past",
+                "chapter": "garden",
+                "phase": "trial",
+                "position": "tower"
+              },
+              "gateButtons": [
+                {
+                  "label": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 동쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"east\"}",
+                  "enabled": true,
+                  "w": 298,
+                  "h": 61,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 0,
+                  "fontPx": 16,
+                  "vw": 360
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 서쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"west\"}",
+                  "enabled": false,
+                  "w": 298,
+                  "h": 78,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 360
+                },
+                {
+                  "label": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "text": "◇ 청동판으로 빛을 던져 북쪽 기둥으로 마지막 신호 내기",
+                  "payload": "{\"choice\":\"north\"}",
+                  "enabled": false,
+                  "w": 298,
+                  "h": 78,
+                  "left": 31,
+                  "right": 329,
+                  "labelLines": 2,
+                  "reasonLines": 1,
+                  "fontPx": 16,
+                  "vw": 360
+                }
+              ],
+              "midWordGate": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "midWordAllButtons": {
+                "checked": 12,
+                "count": 0,
+                "breaks": []
+              },
+              "overflow": {
+                "scrollWidth": 360,
+                "innerWidth": 360,
+                "offenders": []
+              },
+              "touch": {
+                "total": 22,
+                "small": []
+              },
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/ch/screens/S7-ADF-M-phone-360-gate.png"
+            }
+          ],
+          "gate": {
+            "by": "M-phone-360",
+            "how": "tap",
+            "choice": "east",
+            "version": 52
+          },
+          "catalog": {
+            "entries": [
+              {
+                "plate": "도판 1 · 1장 · 갱도",
+                "title": "무명 유물 1",
+                "sentence": "광부들은 이 새장에 어둠을 잡아두었다",
+                "facilities": [
+                  "갈림길 바닥 표식",
+                  "발판 관문"
+                ],
+                "events": [
+                  "새장을 열어 갈림길에 고인 어둠을 담았다",
+                  "어둠이 걷힌 갈림길 바닥에서 표식이 드러났다 (▲ 세모)",
+                  "표식과 같은 무늬의 발판을 밟자 관문이 열렸다 (▲ 세모)"
+                ],
+                "diary": "관측 틈 안쪽이 한낮에도 밤 같았다."
+              },
+              {
+                "plate": "도판 2 · 2장 · 종루",
+                "title": "수로의 노래를 부르던 판",
+                "sentence": "광부들은 해가 비치면 청동판으로 빛을 비추었다.",
+                "facilities": [
+                  "창턱 햇빛",
+                  "관측 틈",
+                  "걸쇠 레버"
+                ],
+                "events": [
+                  "지난 지층의 새장 어둠을 관측 틈에서 풀었다 — 그 자리는 한낮에도 어두웠다",
+                  "창턱 햇빛을 관측 틈으로 반사하자 안쪽 새김이 드러났다 (Ⅱ 둘째 걸쇠)",
+                  "떨린 걸쇠의 레버를 당기자 관문이 열렸다 (Ⅱ 둘째 걸쇠)"
+                ],
+                "diary": "청동판이 해를 한 조각 잘라 틈에 넣었다."
+              },
+              {
+                "plate": "도판 3 · 3장 · 정원",
+                "title": "거르는 그릇",
+                "sentence": "광부들은 수로 그릇에 부으면 흙탕물을 걸렀다.",
+                "facilities": [
+                  "거름판",
+                  "수차",
+                  "청동판(반사)",
+                  "신호 기둥"
+                ],
+                "events": [
+                  "거름판의 흙을 걸러 내자 수차가 돌며 문양이 드러났다 (✚ 십자)",
+                  "청동판으로 노을빛을 던졌다(종루에서 고착된 ◇ 반사) — 같은 문양의 기둥으로 마지막 신호가 닿았다 (✚ 십자)"
+                ],
+                "diary": "구멍 난 그릇이 수로의 흙을 걸러 물길을 열었다."
+              }
+            ],
+            "route": [
+              "1장 · 갱도 · 어둠 담기 · 빗장 있는 속 빈 새장 — 시설: 갈림길 바닥 표식 · 발판 관문",
+              "2장 · 종루 · 반사 · 고리 달린 청동판 — 시설: 창턱 햇빛 · 관측 틈 · 걸쇠 레버",
+              "3장 · 정원 · 물 거르기 · 손잡이와 구멍 난 면이 있는 수로 그릇 — 시설: 거름판 · 수차 · 청동판(반사) · 신호 기둥"
+            ],
+            "closing": "저녁 무렵 청동판 빛이 먼 망루에 닿았다. 학계에서는 이것을 새장으로 본다.",
+            "lastHeading": "마지막 면 — 실제로 쓴 경로와 유물",
+            "scrollYOnArrive": 0,
+            "audit": {
+              "overflow": {
+                "scrollWidth": 360,
+                "offenders": []
+              },
+              "touch": {
+                "total": 5,
+                "small": []
+              },
+              "midWord": {
+                "checked": 5,
+                "count": 0
+              }
+            }
+          }
+        }
+      ],
+      "profiles": {
+        "P360": {
+          "qa": "M-phone-360",
+          "label": "휴대폰 세로 360×740",
+          "device": "Galaxy S8",
+          "viewport": {
+            "width": 360,
+            "height": 740
+          }
+        },
+        "P390": {
+          "qa": "M-phone-390",
+          "label": "휴대폰 세로 390×844",
+          "device": "iPhone 13",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          }
+        },
+        "D1280": {
+          "qa": "desktop-1280",
+          "label": "데스크톱 1280×800",
+          "device": null,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          }
+        }
+      },
+      "counts": {
+        "steps": {
+          "ok": 10,
+          "total": 10
+        },
+        "error": {
+          "pass": 56,
+          "fail": 0,
+          "total": 56
+        },
+        "warn": {
+          "pass": 2,
+          "fail": 0,
+          "total": 2
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 0,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 55,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {
+      "lobby-practice|testid": 1,
+      "past-screen|testid": 8,
+      "past-action-makeTrace|testid": 1,
+      "past-move-tunnel|testid": 1,
+      "past-move-crossroads|testid": 1,
+      "past-action-placeOnStand|testid": 1,
+      "seat-switch-future|testid": 1,
+      "future-screen|testid": 1,
+      "face|testid": 3,
+      "part|testid": 3,
+      "fx-raw|testid": 1,
+      "fx-title|testid": 1,
+      "fx-parse|role": 1,
+      "evidence-board|role": 1,
+      "save+review|testid": 1,
+      "verdict|testid": 1,
+      "submit|testid": 1,
+      "seat-switch-past|testid": 1,
+      "past-action-useFunction|testid": 1,
+      "past-revealed|testid": 1,
+      "past-move-plat_sq|testid": 1,
+      "past-action-pressGate|testid": 1,
+      "past-gate|catalog|testid": 1,
+      "catalog|testid": 4,
+      "print|testid": 1,
+      "save-HTML|testid": 1,
+      "save-JSON|testid": 1,
+      "catalog-back|testid": 1,
+      "catalog-reopen|testid": 1,
+      "lobby-tickets|testid": 6,
+      "lobby-resume|testid": 6
+    }
+  },
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "passedWithSkips": [],
+    "failed": [],
+    "notRun": [],
+    "skipped": [],
+    "skippedTags": [],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 25,
+        "total": 25
+      },
+      "error": {
+        "pass": 69,
+        "total": 69
+      },
+      "warn": {
+        "pass": 2,
+        "fail": 0,
+        "total": 2
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 0,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T08:23:58.088Z",
+  "exitCode": 0
+}

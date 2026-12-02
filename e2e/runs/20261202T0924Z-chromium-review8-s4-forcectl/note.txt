@@ -1,0 +1,11 @@
+하네스 변이 실험(review8) — [D7-NO-DRAG] 의 대조 회전을 늘 돌게 바꾼 하네스 사본으로 Chromium S4. 제품 결과가 아니고, '통과'는 지금 판정 기준에서의 통과일 뿐이다.
+대상: report.json target = {"error":"Command failed: git status --porcelain"} — git 밖 사본(스크래치 review8/forcectl)에서 돌렸다.
+  사본은 7077621 과 e2e/scenarios/s4-devices.mjs 만 다르다(runsdocs diff — 대조 회전 조건을 `if (true)` 로, 초점 회전 전에 대조 회전 controlBefore 를 한 번 더). 사본 s4-devices.mjs 수정 시각 09:24:39.59Z 는 실행 시작 09:24:39.62Z 직전. 앱은 바꾸지 않았다 — 번들 index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0 · index-D4Y0svhQ.css md5 3d1cf25359709662ff2f30d2fe9a6c74(verify8 최종 번들과 같음 — 20261202T0914Z-chromium-final/note.txt).
+명령: node e2e/run.mjs --only S4 --ports 9011-9019 --out <스크래치>/w8/review8/ch-s4-forcectl2 --quiet (사본 폴더에서, console.log 에 npm 머리말 줄 없음)
+시각: 09:24:39Z~09:25:46Z · 종료 코드 0 · Chromium 158.0.8127.36.
+숫자: 1/1 통과 · 단계 52/52 · error 점검 113/113 · 건너뜀 0.
+기록값(M-android-portrait past-move-furnace): 초점 회전 scrollY 2212 → 986 → 1290(버튼 top -1252 → -291 → -330, scrollIntoView 0회), 초점 없는 대조 2212 → 1370 → 2212. 판정 strict 통과.
+분류: 실험 — R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT 의 근거(docs/QA.md §12.10.5·§14). 같은 사본의 앞선 실행(스크래치 review8/ch-s4-forcectl, 09:22:22~09:23:22)은 그 뒤 사본 하네스가 바뀌어(그 report.json 에는 controlBefore 기록이 없다) 대상 하네스를 확인할 수 없으므로 옮기지 않았다.
+겹친 실행: verify8 20261202T0922Z-webkit-final-rerun1(09:24:39~09:25:08), 20261202T0925Z-webkit-s4s5-rerun2(09:25:19~09:25:46).
+console.log 는 --quiet 출력이고, 맨 앞 start 줄과 맨 끝 exit·end 줄은 작업자 셸 래퍼가 붙인 것이다.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 review8/ch-s4-forcectl2 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 537c966f96496169aefda368b37664ac7829ef8171ab2cf65a4e215d87b11801 · console.log 196fc79d34b8c201a9a2299b54a712c70421931cb548a22787c337406f6ef032.

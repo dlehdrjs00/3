@@ -1,0 +1,9 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 음성 대조 B2 — 수정 전(예전 측정: 키 직후·settle 직후) 하네스로 일부러 망가뜨린 빌드를 돌림. 제품 결과가 아님.
+대상: git 밖 사본 <스크래치>/w8b/flaky8/before-repo — 11:06Z 의 작업 트리를 flaky8 하네스 수정 직전에 복사(= 수정 전, d7anchor 상태). 그래서 target 은 {"error":"Command failed: git status --porcelain"}. 사본의 e2e/lib/helpers.mjs·e2e/scenarios/s4-devices.mjs·e2e/scenarios/s5-keyboard.mjs·e2e/run.mjs sha256 df3d754b…·4e7647b8…·42a406ab…·8e655eec…(실행 뒤 sha256sum -c 로 그대로임을 확인).
+번들(변이): --dist <스크래치>/w8b/flaky8/dist-mutB2 — FutureScreen.tsx 에서 빠른 이동 안에 초점이 있는 채 넓은 배치가 되면 그 뒤 계속 넓은 배치(useRef 걸쇠) — 세로로 되돌려도 빠른 이동이 다시 그려지지 않는 변이, 원래 실패와 같은 증상을 프레임 뒤에도 남긴다(index-I9wtCMXe.js md5 3e1352e3fd76f9724cffece481da4aa9).
+명령: (before-repo에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --only S4 --ports 9113-9114 --dist <변이 빌드> --out <스크래치>/w8b/flaky8/runs/wk-negB2-old
+조건: 혼자 돌림(다른 E2E 없음).
+기대 ✕: [JUMP-ROTATE] 미래 — 결과 ✕ '… → 412×839: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title'(원래 증상) + 다음 쌍 단계 ✕ '390×844 에 빠른 이동(future-jump) 링크가 없다'.
+시각: 11:13:33Z~11:14:54Z · 종료 코드 1 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 ["S4"] · 건너뜀 있는 통과 [] · 단계 46/47 · error 점검 93/94 · 건너뜀 4(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/runs/wk-negB2-old 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 43b78100db47a1cb457d0a4ce80567d155ecc75cbd5267e70989a77ba937db42 · console.log d8142c2f0cc7dc67d66e9d0cdc5c1ce6ae2a286be5ff8c4d0a74360b5b55ffb8.

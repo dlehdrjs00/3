@@ -1,0 +1,9 @@
+client8(WebKit 제품 결함 수정 작업자)의 수정 전 재현 실행 — WebKit S4 만.
+대상(report.json target): 0933063 + 작업 트리 변경 ` M e2e/scenarios/s4-devices.mjs`(webkit8 하네스 수정)·`?? e2e/runs/` — 클라이언트 수정 전. 변이 사본 아님. 전용 빌드 번들 index-D6IM0g-V.js md5 bbb70412c4635a17200817ac2b13c3fe · index-BorlfPmf.css md5 133fde3e530a7f8fac21b5d14901b212(0933063 빌드 20261202T0831Z-webkit-s4-repro1 과 같음).
+명령(report.json command): node e2e/run.mjs --engine webkit --only S4 --ports 8991-8999 --out <스크래치>/w8/client8/wk-before
+시각: 08:58:24Z~08:59:48Z · 종료 코드 1 · Playwright WebKit 26.6(/opt/pw-webkit).
+숫자: 0/1 통과 · 실패 S4 · 단계 46/47 · error 점검 95/98 · 건너뜀 4([FAV-1], 핵심 0).
+실패: M-ipad-landscape '1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사' — 찾지 못함: part 출토 맥락. '(d) 콘솔·페이지 오류 0' ✕ 3(M-android-portrait·M-android-landscape·M-ipad-portrait — ResizeObserver loop completed with undelivered notifications.).
+분류: 제품 결함 재현(수정 전 기준) — W8-S4-IPADL-FACE-TAP · W8-S4-RO-LOOP(docs/QA.md §12.10). 수정 뒤: 20261202T0904Z-webkit-client8-after-s4.
+겹친 실행: 없음(e2e/runs·스크래치 report.json 의 시각 대조).
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 client8/wk-before 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 4e43c8cd50ce840359d11067f1e67ffe011f73bfceda2542c460692c9ab2937c · console.log c558281d5c53a8d9a6dc0de97ee6b3ab41fb0b615620f31c7ed9800e4ba82d32.

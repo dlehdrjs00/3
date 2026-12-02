@@ -1,0 +1,12 @@
+작업자 d7anchor(8차). 음성 대조: 수정을 뺀 빌드를 WebKit 에서 — WebKit 은 이 결함이 없다(탐침: 초점 유무 무관 1363 → 884).
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — 7077621 과 apps·packages·e2e·test 차이 없음) · target.dirty true(changedFiles 25).
+d7anchor 코드 변경(HEAD 대비, 모두 10:23:14Z 이전에 끝남): apps/client/src/screens/past/useMedia.ts(MediaHub — 제품 수정), e2e/scenarios/s4-devices.mjs([D7-NO-DRAG] 대칭 판정·대조 늘 돎), e2e/lib/helpers.mjs·e2e/run.mjs([FAV-1] 판정 가능 실행에서만 — faviconCheckMode), e2e/lib/summary.mjs(주석), 새 테스트 apps/client/test/media-hub.test.ts·test/regression/wave8.e2e-harness.test.ts. 그 밖의 작업 트리 변경(docs/*.md·e2e/runs/*)은 다른 작업자(docs8·runsdocs)의 문서·보고서 보존이다.
+번들(--dist, 수정 전): 스크래치 w8b/d7anchor/dist-base — 10:01Z 에 수정 전 트리(7077621 의 apps/client 그대로)로 만든 빌드, index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0(8차 최종 번들과 같은 md5). 하네스는 이 실행의 작업 트리(새 대칭 판정).
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --only S4 --ports 9103-9104 --dist <스크래치>/w8b/d7anchor/dist-base --out <스크래치>/w8b/d7anchor/wk-s4-nofix --quiet
+시각: 10:25:23Z~10:27:21Z · 종료 코드 0 · webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님.
+숫자: 시나리오 통과 0 · 건너뜀 있는 통과 S4 · 실패 없음 · 단계 52/52 · error 점검 109/109 · 건너뜀 4(핵심 흐름 0).
+기록값: [D7-NO-DRAG] Pixel 7 ✓ 초점 2201 → 1363 → 884 = 대조 · iPad ✓ 871 → 871 → 671 = 대조.
+분류: ✓(✕ 아님) — WebKit 26.6 에는 초점 유무 비대칭이 없어 수정 전 빌드도 통과한다. 이 결함은 Chromium 한정(탐침·이 실행으로 확인). 음성 대조로서 WebKit 판정은 아래 변이 빌드 실행이 맡는다.
+겹친 실행: Chromium nofix·두 엔진 변이 S4 와 4개 동시 실행.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함) — --quiet 출력. 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 10:39Z d7anchor 가 스크래치 w8b/d7anchor/wk-s4-nofix 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 16ce9e2b630c930b853d67e8c31b1c79abeb8ac405379f13a4e4fb791c7e934d · console.log a0705a3dd916f3020ef7b8da1cac58b31899a1fef94d55e9e1048e08b1d720dd.

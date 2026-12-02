@@ -1,0 +1,10 @@
+음성 대조(review8, 읽기 전용 적대 검토) — JSON 저장 안내만 옛 문구로 바꾼 빌드에서 [F6-SAVE-JSON] 이 헛돌지 않는지 본 실행. 제품 결과가 아니다.
+대상: 하네스·서버 = 저장소 작업 트리(report.json target: 0933063 + 작업 트리 변경(PastMap.tsx·future.css·past.css·s4-devices.mjs 수정, webkit-defects.test.ts·e2e/runs/ 새 파일) — verify8 가 09:12:43Z·09:32:02Z 에 잰 바뀐 파일 10개 sha256 이 코드 커밋 7077621 과 같다(runsdocs 대조)).
+  앱 = --dist 변이 빌드(스크래치 review8/mut-json-dist). 사본 review8/mut-json 은 7077621 과 apps/client/src/screens/CatalogScreen.tsx 108행만 다르다(saveJson 안내를 `${catalogFileName(props.roomCode, 'json')} 파일로 저장했습니다.` 로 — runsdocs diff, node_modules·dist 제외). 번들 index-BmpWYS-l.js md5 8fba1c491153f020b926e3e49c5b7a78 — '파일로 저장했습니다' 1곳·'다운로드를 요청했습니다' 1곳.
+명령: node e2e/run.mjs --only S2 --ports 9011-9019 --dist <스크래치>/w8/review8/mut-json-dist --out <스크래치>/w8/review8/ch-s2-mutjson --quiet
+시각: 09:15:15Z~09:15:19Z · 종료 코드 1 · Chromium 158.0.8127.36.
+숫자: 0/1 통과 · 실패 S2 · 단계 15/15 · error 점검 12/13 · 건너뜀 0.
+실패: [F6-SAVE-JSON] 화면 안내만 ✕(shown·live = 'cage-catalog-U6CRG.json 파일로 저장했습니다.'). [F6-SAVE-HTML] 화면 안내는 ✓.
+분류: 음성 대조 — 기대한 실패.
+겹친 실행: verify8 20261202T0914Z-chromium-final(이 실행 전체 09:15:15~09:15:19). console.log 는 --quiet 출력.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 review8/ch-s2-mutjson 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 5507915f2b981abfec16e8d6b24182067fd990b4d3df64d1a01131ffa04735ae · console.log e1ae3430908953be08cf19b4941067156a6d8136b060591f03e3b11ff67cd870.

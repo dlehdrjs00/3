@@ -1,0 +1,414 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T09:15:15.128Z",
+  "command": "node e2e/run.mjs --only S2 --ports 9011-9019 --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/mut-json-dist --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson --quiet",
+  "target": {
+    "head": "0933063734b7bead6a8b0e794792a648bc11c908",
+    "short": "0933063",
+    "branch": "claude/claude-code-final-impl-p5clif",
+    "dirty": true,
+    "changedFiles": [
+      " M apps/client/src/screens/past/PastMap.tsx",
+      " M apps/client/src/styles/future.css",
+      " M apps/client/src/styles/past.css",
+      " M e2e/scenarios/s4-devices.mjs",
+      "?? apps/client/test/webkit-defects.test.ts",
+      "?? e2e/runs/"
+    ]
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-browsers",
+    "engine": "chromium",
+    "browserVersion": "158.0.8127.36",
+    "browserExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)",
+    "chromium": "158.0.8127.36",
+    "webkit": "이 실행은 Chromium — WebKit 은 --engine webkit 으로 따로 돌린다(iPad Safari 실기기와 별개)",
+    "browserMode": "Playwright 기본 헤드리스 셸(chromium_headless_shell)",
+    "ports": "9011-9019"
+  },
+  "build": {
+    "skipped": true,
+    "external": true,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/mut-json-dist"
+  },
+  "server": {
+    "ok": true,
+    "port": 9011,
+    "url": "http://127.0.0.1:9011",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/mut-json-dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S2",
+      "title": "1인 연습 → 1장 관문 → 도록(인쇄·HTML/JSON 저장)",
+      "status": "fail",
+      "ms": 4074,
+      "steps": [
+        {
+          "name": "로비: 1인 연습 시작 → 과거 좌석 화면",
+          "ok": true,
+          "ms": 220
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 141
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 380
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 669
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 72,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 537,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 133
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 321,
+          "detail": "드러난 표식: 동그라미"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 277
+        },
+        {
+          "name": "연습 관문 → 도록 화면(표지·도판·마지막 면)",
+          "ok": true,
+          "ms": 7,
+          "detail": "일기: 아빠가 갱도에서 밤 한 줌을 새장에 담아 왔다."
+        },
+        {
+          "name": "도록: 인쇄 버튼 존재 → 누르면 window.print 호출",
+          "ok": true,
+          "ms": 33
+        },
+        {
+          "name": "도록: HTML 저장 → 다운로드 이벤트·내용",
+          "ok": true,
+          "ms": 43,
+          "detail": "cage-catalog-U6CRG.html (4639자)"
+        },
+        {
+          "name": "도록: JSON 저장 → 다운로드 이벤트·내용",
+          "ok": true,
+          "ms": 47,
+          "detail": "cage-catalog-U6CRG.json (1835자)"
+        },
+        {
+          "name": "도록: 인쇄 CSS(print 매체)에서 도구 막대 숨김",
+          "ok": true,
+          "ms": 6
+        },
+        {
+          "name": "도록 → 게임 화면으로 돌아가기 → 도록 다시 보기",
+          "ok": true,
+          "ms": 94
+        }
+      ],
+      "checks": [
+        {
+          "name": "연습은 좌석 두 개를 소켓 두 개로 잡는다",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "sockets": 2
+          }
+        },
+        {
+          "name": "연습 안내: 시작 단계 data-step=\"trace\"(흔적 남기기)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "step": "trace",
+            "now": "⌂ 과거 · 광부 차례 흔적 남기기 ✓ 지금 이 좌석에서 한다 할 일 과거 화면 ‘행동’의 ‘흔적 남기기’에서 ‘등잔 심지를 새장 안쪽에 문지르기’를 누른다."
+          }
+        },
+        {
+          "name": "연습 안내의 좌석 바꾸기 버튼(tut-switch)으로 교대 2회 (위쪽 막대 0회, 단계 investigate·use)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "guide": 2,
+            "topbar": 0,
+            "guideSteps": [
+              "investigate",
+              "use"
+            ]
+          }
+        },
+        {
+          "name": "연습 안내: 도록에서 \"연습 완료\"(data-step=complete)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "step": "complete",
+            "done": "✓ 연습 완료 — 1장 관문을 넘어 도록이 열렸다. 도록에서 인쇄하거나 HTML·JSON으로 저장할 수 있다. 본편 두 사람이 각자 기기로 한 좌석씩 맡는다. 서로의 화면은 보이지 않고, 오가는 것은 유물의 흔적과 "
+          }
+        },
+        {
+          "name": "[F6-CATALOG] 도록 표시: 도판 1 · 마지막 면 · '연습 도록' · 아이의 일기",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "plate1": true,
+            "lastFace": true,
+            "practice": true,
+            "diary": true
+          }
+        },
+        {
+          "name": "[F6-PRINT] 도록 '인쇄' 버튼 → window.print 호출 1회(기대 1)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "printed": 1
+          }
+        },
+        {
+          "name": "[F6-SAVE-HTML] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          }
+        },
+        {
+          "name": "[F6-SAVE-HTML] 'HTML로 저장' → 다운로드 cage-catalog-U6CRG.html(4639자): <html>·게임 제목·도판 1 있음, script 없음",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "doc": true,
+            "title": true,
+            "plate": true,
+            "noScript": true,
+            "ext": true
+          }
+        },
+        {
+          "name": "[F6-SAVE-JSON] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님)",
+          "ok": false,
+          "level": "error",
+          "detail": {
+            "shown": "cage-catalog-U6CRG.json 파일로 저장했습니다.",
+            "live": "cage-catalog-U6CRG.json 파일로 저장했습니다."
+          }
+        },
+        {
+          "name": "[F6-SAVE-JSON] 'JSON으로 저장' → 다운로드 cage-catalog-U6CRG.json(1835자) · 엔트리 1개(기대 1)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "file": "cage-catalog-U6CRG.json",
+            "bytes": 1835
+          }
+        },
+        {
+          "name": "[F6-PRINT] 인쇄용 스타일(print 매체): 도록 도구 막대 숨김 (true)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "hidden": true
+          }
+        },
+        {
+          "name": "콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-practice-past-start.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-ch1A-past-placed.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-ch1A-future-approved.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-ch1A-past-revealed.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-catalog-top.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/review8/ch-s2-mutjson/screens/S2-catalog-full.png"
+      ],
+      "catalog": {
+        "diary": "아빠가 갱도에서 밤 한 줌을 새장에 담아 왔다.",
+        "saveMsg": {
+          "HTML": {
+            "shown": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.",
+            "live": "다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요."
+          },
+          "JSON": {
+            "shown": "cage-catalog-U6CRG.json 파일로 저장했습니다.",
+            "live": "cage-catalog-U6CRG.json 파일로 저장했습니다."
+          }
+        },
+        "html": {
+          "file": "cage-catalog-U6CRG.html",
+          "bytes": 4639,
+          "doc": true,
+          "title": true,
+          "plate": true,
+          "noScript": true,
+          "ext": true
+        },
+        "json": {
+          "file": "cage-catalog-U6CRG.json",
+          "bytes": 1835,
+          "keys": [
+            "format",
+            "schema",
+            "roomCode",
+            "catalog",
+            "savedAt"
+          ]
+        }
+      },
+      "tutorial": {
+        "startStep": "trace",
+        "startNow": "⌂ 과거 · 광부 차례 흔적 남기기 ✓ 지금 이 좌석에서 한다 할 일 과거 화면 ‘행동’의 ‘흔적 남기기’에서 ‘등잔 심지를 새장 안쪽에 문지르기’를 누른다.",
+        "endStep": "complete"
+      },
+      "seatSwitches": {
+        "guide": 2,
+        "topbar": 0,
+        "guideSteps": [
+          "investigate",
+          "use"
+        ]
+      },
+      "counts": {
+        "steps": {
+          "ok": 15,
+          "total": 15
+        },
+        "error": {
+          "pass": 12,
+          "fail": 1,
+          "total": 13
+        },
+        "warn": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 0,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 35,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {
+      "lobby-practice|testid": 1,
+      "past-screen|testid": 2,
+      "past-action-makeTrace|testid": 1,
+      "past-move-tunnel|testid": 1,
+      "past-move-crossroads|testid": 1,
+      "past-action-placeOnStand|testid": 1,
+      "seat-switch-future|testid": 1,
+      "future-screen|testid": 1,
+      "face|testid": 3,
+      "part|testid": 3,
+      "fx-raw|testid": 1,
+      "fx-title|testid": 1,
+      "fx-parse|role": 1,
+      "evidence-board|role": 1,
+      "save+review|testid": 1,
+      "verdict|testid": 1,
+      "submit|testid": 1,
+      "seat-switch-past|testid": 1,
+      "past-action-useFunction|testid": 1,
+      "past-revealed|testid": 1,
+      "past-move-plat_cir|testid": 1,
+      "past-action-pressGate|testid": 1,
+      "past-gate|catalog|testid": 1,
+      "catalog|testid": 2,
+      "print|testid": 1,
+      "save-HTML|testid": 1,
+      "save-JSON|testid": 1,
+      "catalog-back|testid": 1,
+      "catalog-reopen|testid": 1
+    }
+  },
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "passedWithSkips": [],
+    "failed": [
+      "S2"
+    ],
+    "notRun": [],
+    "skipped": [],
+    "skippedTags": [],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 15,
+        "total": 15
+      },
+      "error": {
+        "pass": 12,
+        "total": 13
+      },
+      "warn": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 0,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T09:15:19.978Z",
+  "exitCode": 1
+}

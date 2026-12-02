@@ -1,0 +1,10 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 탐침 부하 재현(A — 순환 표본).
+대상: git 밖 탐침 사본 <스크래치>/w8b/flaky8/probe-repo(10:44Z 작업 트리 복사 — flaky8 수정 전) — target 은 오류. 판정 코드·측정 시점은 수정 전과 같고, 측정 뒤 상태를 더 적는 탐침 코드만 넣었다: v3 — v2 에 더해 PROBE_S5_CYCLES=N: '초안 저장' 정지에서 N번 [맨 위로 스크롤 → 프레임 2개 → Shift+Tab(앞 요소, 화면 밖) 측정 → 맨 위로 → Tab('초안 저장', 화면 밖) 측정] (S5.probe.all 의 kind cycle-*).
+번들: --dist <스크래치>/w8b/flaky8/dist-cur(10:44Z 작업 트리로 만든 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f — 하네스 전용 빌드와 같은 md5).
+명령: (탐침 사본에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit PROBE_S5_CYCLES=20 node e2e/run.mjs --engine webkit --only S5 --ports 9115-9116 --dist <스크래치>/w8b/flaky8/dist-cur --out <스크래치>/w8b/flaky8/pA-load4/s5a-1 --quiet
+조건: 일부러 만든 부하 — 탐침 WebKit S4,S5 2개(9111-9112·9113-9114) + 탐침 S5 반복 2줄(9115-9116·9121-9122, 순환 20) + CPU 부하 node 1개(11:02:08~11:06:11Z, 1분 부하 평균 9.24~14.29).
+기록값: S5 ✕ '초점이 간 요소가 화면 안으로 스크롤됨' — '초안 저장' 정지(seq 105): t0 top 934·scrollY 608(밖) → rAF1(+143ms) top 416·scrollY 1126(안, 아직 초점) → rAF2·100·300ms 안. 같은 부하의 순환 표본 320개(pA-load4 S5 10실행) 중 키 직후 밖 4 — 4개 모두 rAF1·rAF2·100ms 에 안(아직 초점). (1000ms 값이 밖인 것은 다음 순환의 '맨 위로 스크롤' 때문 — 탐침이 만든 것.) 조용한 조건 순환 30개(11:01Z 1실행)는 키 직후 밖 0.
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S5-FOCUS-INVIEW): 하네스 측정 시점 — 키 직후 화면 밖이던 초점 정지·순환 표본은 모두 그려진 첫 프레임에서 화면 안.
+시각: 11:02:08Z~11:03:08Z · 종료 코드 1 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 ["S5"] · 건너뜀 있는 통과 [] · 단계 12/12 · error 점검 25/26 · 건너뜀 1(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/pA-load4/s5a-1 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 5c79fac47fd8864c7aa03204fe0cd5f8e58a598fdce96cf27f2f7765e16347ee · console.log 42afbd2afc49b41a254cb35f22930e43bf9f3c300590d0be97d5e4d7a3d2c465.

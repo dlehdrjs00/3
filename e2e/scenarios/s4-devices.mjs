@@ -16,14 +16,21 @@
  *   (전제: 회전 전에 정말 화면 밖(NO_DRAG_MARGIN_PX 이상)·초점 그대로인지 먼저 단언. 이동 버튼으로 못 만들면 행동 버튼 → 지도 칸 →
  *   그 밖의 testid 조작 순으로 바꿔 보고,
  *   그래도 못 만들면 건너뜀으로 사유 기록) → 가로 → 세로. 각 회전이 가라앉은 뒤 scrollIntoView 호출 0(addInitScript 로
- *   Element.prototype.scrollIntoView 호출을 센다)·초점이 같은 조작(testid+payload)·그 조작이 여전히 화면 밖.
+ *   Element.prototype.scrollIntoView 호출을 센다)·초점이 같은 조작(testid+payload)·scrollY 가 초점 없는 대조 회전과 같음
+ *   (대조 무효면 그 조작이 여전히 화면 밖 — 아래 8차 d7anchor).
  *   배치가 바뀌는 회전(Pixel 7 412×839 ↔ 863×360)과 배치가 그대로인 회전(iPad 810×1080 ↔ 1080×810) 둘 다.
- *   8차(webkit8, 엔진 차이 처리): '여전히 화면 밖'은 '초점 때문에 끌려가지 않았다'의 대리 지표다. Chromium 은 회전 뒤 스크롤 위치를
- *   그 조작과 떨어진 곳에 두므로 그대로 맞지만, Playwright WebKit 26.6 은 초점이 있든 없든 회전 뒤 같은 scrollY 로 가서(탐침: 초점 있음·없음
- *   모두 863×360 1363 → 412×839 884) 그 조작이 배치 때문에 화면에 들어온다. 그래서 어느 단계에서 조작이 화면 안이면, 같은 출발점(같은
- *   scrollY·문서 높이)에서 초점 없이 같은 회전을 한 번 더 해(대조 회전) 그 단계의 scrollY 가 같을 때만(±1px — 초점이 문서를 움직이지
- *   않았다) 통과로 본다. scrollIntoView 0·같은 조작 초점 조건은 그대로이고, 대조가 출발점을 못 맞추면 예전처럼 실패다.
- *   대조 회전은 엄격한 조건(두 단계 모두 화면 밖)이 깨졌을 때만 돈다 — 그 조건을 지키는 실행(Chromium)의 판정·순서는 예전과 같다.
+ *   8차(webkit8): '여전히 화면 밖'은 '초점 때문에 끌려가지 않았다'의 대리 지표일 뿐이다. Playwright WebKit 26.6 은 초점이 있든 없든
+ *   회전 뒤 같은 scrollY 로 가서(탐침: 초점 있음·없음 모두 863×360 1363 → 412×839 884) 그 조작이 배치 때문에 화면에 들어온다.
+ *   8차 d7anchor(R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT): 거꾸로 Chromium 158 은 '화면 밖'인데도 끌려갔다 — Pixel 7 과거 탐색
+ *   past-move-furnace 초점, 문서 끝 scrollY 2212·버튼 top -1252 에서 초점 회전 2212 → 986 → 1290(scrollIntoView 0회·문서 높이 같음),
+ *   초점 없는 대조 2212 → 1370 → 2212. 읽던 자리가 922px 버튼 쪽으로 옮겨졌지만 버튼 top -330(아직 밖)이라 엄격 조건이 놓쳤다.
+ *   원인: 회전 한 번에 넓은·낮은 미디어 쿼리 change 가 따로 와 사건 사이에 중간 배치(넓지만 낮지 않음) 렌더가 끼었고, 그 렌더에서
+ *   keepFocus 가 다시 만든 버튼에 focus() 를 불러 Chromium 이 레이아웃을 강제로 계산 → 스크롤 앵커링이 중간 배치 기준으로 옮김
+ *   (초점이 없으면 이 강제 계산이 없다. 초점 없이도 DOM 변경 직후 강제 레이아웃을 넣으면 똑같이 986 → 1296 으로 옮겨진다).
+ *   앱 수정(apps/client/src/screens/past/useMedia.ts MediaHub: 어느 쿼리가 바뀌든 모두 다시 읽어 한 렌더로) 뒤 두 엔진 모두 초점·대조가 같다.
+ *   그래서 판정은 대칭이다: 초점 회전마다 같은 출발점(같은 scrollY·문서 높이·뷰포트)에서 초점 없이 같은 회전을 한 번 더 해(대조 회전)
+ *   **모든 단계**의 scrollY 가 대조와 ±1px 안일 때만 통과(noDragVerdict). scrollIntoView 0·같은 조작 초점 조건은 그대로 필수.
+ *   대조가 출발점을 못 맞추거나 초점이 남거나 scrollIntoView 가 불리면(무효) 예전 엄격 조건(두 단계 모두 화면 밖)으로만 닫는다.
  *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
  *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
  *   뷰포트만 바꾼 390×844 ↔ 844×390).
@@ -42,6 +49,7 @@ import {
   faviconLinkInfo,
   firstActionInfo,
   monitor,
+  nextFrames,
   scrollTop,
   sentCommands,
   topbarInfo,
@@ -159,9 +167,10 @@ async function noDragState(page) {
 }
 
 /**
- * [D7-NO-DRAG] 대조 회전(8차, 엔진 차이 처리): 초점 회전과 같은 출발점(같은 뷰포트·scrollY·문서 높이)에서 초점을 뺀 채 같은 회전을 하고
- * 단계마다 scrollY 를 잰다. 초점 회전의 scrollY 가 이것과 같으면 그 단계의 스크롤 위치는 초점과 상관없다(끌려가지 않았다).
- * valid 가 false(출발점을 못 맞춤·초점이 남음)면 비교에 쓰지 않는다 — 판정은 엄격한 조건(화면 밖)으로 돌아간다.
+ * [D7-NO-DRAG] 대조 회전(8차 엔진 차이 처리, 8차 d7anchor 부터 늘 돈다): 초점 회전과 같은 출발점(같은 뷰포트·scrollY·문서 높이)에서
+ * 초점을 뺀 채 같은 회전을 하고 단계마다 scrollY 를 잰다. 초점 회전의 scrollY 가 이것과 같으면 그 단계의 스크롤 위치는 초점과
+ * 상관없다(끌려가지 않았다). valid 가 false(출발점을 못 맞춤·초점이 남음·scrollIntoView 호출)면 비교에 쓰지 않는다 —
+ * 판정은 엄격한 조건(두 단계 모두 화면 밖)으로 돌아간다.
  */
 async function noDragControl(page, pre, baseViewport, rotated) {
   await page.setViewportSize(baseViewport);
@@ -182,7 +191,15 @@ async function noDragControl(page, pre, baseViewport, rotated) {
   await page.waitForTimeout(NO_DRAG_SETTLE_MS);
   const after = await noDragState(page);
   const pick = (st) => ({ scrollY: st.scrollY, docH: st.docH, vh: st.vh, vw: st.vw, focus: st.tag, siv: st.siv.length, layout: st.layout });
-  const valid = s0.tag === 'body' && mid.tag === 'body' && after.tag === 'body' && s0.scrollY === pre.state.scrollY && s0.docH === pre.state.docH && s0.vh === pre.state.vh;
+  const valid =
+    s0.tag === 'body' &&
+    mid.tag === 'body' &&
+    after.tag === 'body' &&
+    s0.scrollY === pre.state.scrollY &&
+    s0.docH === pre.state.docH &&
+    s0.vh === pre.state.vh &&
+    mid.siv.length === 0 &&
+    after.siv.length === 0;
   return { valid, start: pick(s0), mid: pick(mid), after: pick(after) };
 }
 
@@ -190,21 +207,28 @@ async function noDragControl(page, pre, baseViewport, rotated) {
 export const NO_DRAG_CONTROL_TOLERANCE_PX = 1;
 
 /**
- * [D7-NO-DRAG] 판정(8차). 엄격한 조건: scrollIntoView 0회(두 단계)·초점이 같은 조작·두 단계 모두 화면 밖.
- * 엔진 차이 처리: 어느 단계에서 화면 안이면, 유효한 대조 회전의 같은 단계 scrollY 와 같을 때만(초점이 문서를 움직이지 않음) 그 단계를 인정한다.
- * 반환: { ok, verdict: 'strict' | 'control' | 'fail', phases }
+ * [D7-NO-DRAG] 판정(8차 d7anchor — 대칭). 필수: scrollIntoView 0회(두 단계)·초점이 같은 조작(base).
+ *  - 대조 회전이 유효하면(valid): **모든 단계**에서 초점 회전 scrollY 가 대조의 같은 단계와 ±NO_DRAG_CONTROL_TOLERANCE_PX 안이어야 한다.
+ *    그 조작이 화면 밖이어도 대조와 다르면 실패다 — 초점 때문에 읽던 자리가 그 조작 쪽으로 옮겨졌는데 아직 화면에 닿지 않은 경우
+ *    (R8-D7-NODRAG-ASYMMETRIC-CHROMIUM-SHIFT: Chromium 초점 2212→986→1290, 대조 2212→1370→2212, 버튼 top -330 '밖'이라 예전 판정이 놓쳤다).
+ *    verdict 'control'.
+ *  - 대조가 없거나 무효면: 예전 엄격 조건(두 단계 모두 화면 밖)으로만 닫는다. verdict 'strict'.
+ * 단계 값: 'same-as-control' · 'differs-from-control' · 'off'(대조 없이 화면 밖) · 'on-screen-no-control'(대조 없이 화면 안 — 가를 수 없음).
+ * 반환: { ok, verdict: 'control' | 'strict' | 'fail', phases, base, diffs: { mid, after } | null, controlValid }
  */
 export function noDragVerdict({ mid, after, same, control }) {
   const base = mid.siv.length === 0 && after.siv.length === 0 && same(mid) && same(after);
+  const controlValid = !!(control?.valid && control.mid && control.after);
   const phase = (st, ctl) => {
-    if (st.off) return 'off';
-    if (control?.valid && ctl && Math.abs(st.scrollY - ctl.scrollY) <= NO_DRAG_CONTROL_TOLERANCE_PX) return 'same-as-control';
-    return 'dragged-or-unknown';
+    if (controlValid) return Math.abs(st.scrollY - ctl.scrollY) <= NO_DRAG_CONTROL_TOLERANCE_PX ? 'same-as-control' : 'differs-from-control';
+    return st.off ? 'off' : 'on-screen-no-control';
   };
   const phases = { mid: phase(mid, control?.mid), after: phase(after, control?.after) };
   const vals = Object.values(phases);
-  const ok = base && vals.every((v) => v !== 'dragged-or-unknown');
-  return { ok, verdict: !ok ? 'fail' : vals.every((v) => v === 'off') ? 'strict' : 'control', phases, base };
+  const good = controlValid ? 'same-as-control' : 'off';
+  const ok = base && vals.every((v) => v === good);
+  const diffs = controlValid ? { mid: mid.scrollY - control.mid.scrollY, after: after.scrollY - control.after.scrollY } : null;
+  return { ok, verdict: !ok ? 'fail' : controlValid ? 'control' : 'strict', phases, base, diffs, controlValid };
 }
 
 /**
@@ -312,21 +336,25 @@ async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
       out.mid = mid;
       out.after = after;
       const same = (st) => st.testid === pre.testid && st.payload === pre.payload;
-      // 8차: 엄격한 조건(두 단계 모두 화면 밖)이 깨졌을 때만 초점 없는 대조 회전을 돌려 엔진의 스크롤 위치 처리와 '끌려감'을 가른다
-      let v = noDragVerdict({ mid, after, same, control: null });
-      if (!v.ok && v.base) {
-        out.control = await noDragControl(page, pre, baseViewport, rotated);
-        v = noDragVerdict({ mid, after, same, control: out.control });
-      }
+      // 8차 d7anchor: 초점 없는 대조 회전을 늘 돌리고(대칭), 모든 단계에서 초점 회전 scrollY 와 대조의 차이를 판정에 쓴다
+      out.control = await noDragControl(page, pre, baseViewport, rotated);
+      const v = noDragVerdict({ mid, after, same, control: out.control });
       out.verdict = v;
-      const ctlNote = (st, ctl) => (!st.off && out.control ? `(초점 없는 대조 회전 scrollY ${ctl.scrollY}${out.control.valid ? '' : ' — 대조 출발점 불일치'})` : '');
+      const ctlNote = (st, ctl) =>
+        out.control.valid ? `·대조 scrollY ${ctl.scrollY}(차 ${st.scrollY - ctl.scrollY >= 0 ? '+' : ''}${st.scrollY - ctl.scrollY})` : `·대조 무효(scrollY ${ctl.scrollY})`;
       const where = (st, ctl) => `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}${ctlNote(st, ctl)}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
+      const how =
+        v.verdict === 'control'
+          ? ` — 두 단계 모두 초점 없는 대조와 같은 scrollY(±${NO_DRAG_CONTROL_TOLERANCE_PX}px, 초점이 문서를 움직이지 않음)`
+          : v.verdict === 'strict'
+            ? ' — 대조 무효: 엄격 조건(두 단계 모두 화면 밖)으로 판정'
+            : '';
       sc.check(
-        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid, out.control?.mid)} → ${ps}: ${where(after, out.control?.after)}${v.verdict === 'control' ? ' — 화면 안 단계는 초점 없이도 같은 scrollY(초점이 문서를 움직이지 않음)' : ''}`,
+        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid, out.control.mid)} → ${ps}: ${where(after, out.control.after)}${how}`,
         v.ok,
         out,
       );
-      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회 — 판정 ${v.verdict}${out.control ? ` (대조 ${out.control.mid.scrollY}/${out.control.after.scrollY}, 유효 ${out.control.valid})` : ''}`;
+      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회 — 판정 ${v.verdict} (초점 ${mid.scrollY}/${after.scrollY} · 대조 ${out.control.mid.scrollY}/${out.control.after.scrollY}, 유효 ${out.control.valid})`;
     }, { pages });
   } finally {
     await page.setViewportSize(baseViewport);
@@ -386,6 +414,10 @@ async function jumpFocusState(page, nav) {
  * [JUMP-ROTATE] 빠른 이동 첫 링크에 초점 → 가로 → 세로. 쌍마다 단계 하나·점검 하나. 끝나면 프로필 뷰포트로 되돌린다.
  * 기대: 가로에서 빠른 이동이 사라지고 초점이 화면 제목(id)으로, 세로로 되돌리면 빠른 이동은 다시 그려지되 초점은 그 제목에 남는다
  * (빠른 이동 링크로 되돌아가지 않는다 — keepFocus 의 정의된 복귀 대상). body 로 빠지면 실패.
+ * 8차 flaky8(R8-WK-MEASURE-BEFORE-FRAME): 세 측정(시작 링크·가로·세로 복귀) 모두 settle(400ms) 뒤 nextFrames(rAF 2회) 다음에 잰다.
+ * Playwright WebKit 26.6 은 setViewportSize 뒤 resize·미디어 쿼리 change 를 다음 렌더링 갱신에서 낸다 — 부하로 그 갱신이 400ms 보다
+ * 늦으면 innerWidth 만 바뀌고 배치는 그 전 그대로인 DOM(아직 그려진 적 없는 상태)을 쟀다(부하 탐침 flaky8: 실패한 측정 65건 모두 resize 사건 전,
+ * 65건 모두 첫 rAF 에서 기대 상태, 1초 뒤까지 유지 — docs/QA.md §12.10.3). 기대 조건은 그대로다. 각 단계의 프레임 대기 시간은 기록값 frameMs 에 남긴다.
  */
 async function jumpRotate(sc, page, rec, prof, which, baseViewport, pages) {
   const pairs = JUMP_ROTATE[prof.qa];
@@ -397,19 +429,24 @@ async function jumpRotate(sc, page, rec, prof, which, baseViewport, pages) {
       const ps = `${portrait.width}×${portrait.height}`;
       const ls = `${landscape.width}×${landscape.height}`;
       await sc.step(`${prof.qa} 회전: ${label} 빠른 이동 첫 링크에 초점 → ${ls} → ${ps} [JUMP-ROTATE]`, async () => {
+        // 8차 flaky8(R8-WK-MEASURE-BEFORE-FRAME): 창 크기를 바꾼 뒤 settle(400ms, 그대로) 다음에 사용자가 보는 프레임(nextFrames)까지 기다려 잰다.
+        const frameMs = [];
         await page.setViewportSize(portrait);
         await settle(page);
+        frameMs.push((await nextFrames(page)).ms);
         const link = page.locator(`[data-testid="${nav}"] a`).first();
         if (!(await link.count())) throw new Error(`${ps} 에 빠른 이동(${nav}) 링크가 없다`);
         await link.focus();
         const before = await jumpFocusState(page, nav);
         await page.setViewportSize(landscape);
         await settle(page);
+        frameMs.push((await nextFrames(page)).ms);
         const mid = await jumpFocusState(page, nav);
         await page.setViewportSize(portrait);
         await settle(page);
+        frameMs.push((await nextFrames(page)).ms);
         const after = await jumpFocusState(page, nav);
-        const r = { screen: which, portrait: ps, landscape: ls, expect: title, before, mid, after };
+        const r = { screen: which, portrait: ps, landscape: ls, expect: title, before, mid, after, frameMs };
         out.push(r);
         const desc = (s) => (s.id ? `#${s.id}` : s.inNav ? `빠른 이동 ${s.tag}` : s.tag);
         sc.check(

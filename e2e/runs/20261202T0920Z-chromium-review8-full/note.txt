@@ -1,0 +1,9 @@
+review8 의 Chromium 전체 S1~S7(client8 수정의 회귀 확인).
+대상: 20261202T0915Z-webkit-review8-full-overlap 과 같음(같은 target.changedFiles, 같은 번들 md5). 변이 사본 아님.
+명령: node e2e/run.mjs --ports 9011-9019 --out <스크래치>/w8/review8/ch-full --quiet
+시각: 09:20:45Z~09:22:13Z · 종료 코드 0 · Chromium 158.0.8127.36(Playwright 헤드리스 셸).
+숫자: 7/7 통과 · 단계 151/151 · error 점검 294/294 · 건너뜀 0. 294 안의 [FAV-1] 404 점검 10개는 헤드리스 셸이 /favicon.ico 를 요청하지 않아 실질 판정이 아니다(R8-FAV1-CHROMIUM-HOLLOW-PASS).
+분류: 통과(에뮬레이션).
+겹친 실행: 없음.
+console.log 는 --quiet 출력이고, 맨 앞 start 줄과 맨 끝 exit·end 줄은 작업자 셸 래퍼가 붙인 것이다.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 review8/ch-full 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json e2a5baa6ac6b8d2f3d17d29f38ca2b932a2cc31155d8e93cd4c29fa26d3e5508 · console.log 01473ef018ffbc97cd4593be9affc4247d2cb53622aa11f61c9f3a01ee7ad053.

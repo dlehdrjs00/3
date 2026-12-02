@@ -1,0 +1,12 @@
+작업자 verify8b(8차 최종 재검증). WebKit 전체 S1~S7 2회째(2회 중).
+대상: 코드 기준 7077621 + 작업 트리 변경. report.json target.head 는 2484973(docs8 문서 스냅숏 커밋 — 7077621 과 apps·e2e·packages·test·scripts·package.json·package-lock.json 차이 0, `git diff --name-only 7077621 2484973` 는 README.md·docs/*.md 5개뿐) · target.dirty true.
+7077621 대비 바뀐 코드·테스트·하네스 9파일(실행 전 11:59Z 와 실행 뒤 12:10:43Z 에 sha256 같음): apps/client/src/screens/past/useMedia.ts · apps/client/test/media-hub.test.ts(새) · e2e/lib/helpers.mjs · e2e/lib/summary.mjs · e2e/run.mjs · e2e/scenarios/s4-devices.mjs · e2e/scenarios/s5-keyboard.mjs · test/regression/wave8.e2e-frames.test.ts(새) · test/regression/wave8.e2e-harness.test.ts(새). 그 밖의 변경은 문서(README.md·docs/*.md·e2e/runs/README.md)와 e2e/runs 보고서 폴더뿐. package.json·package-lock.json·packages/** 변경 0.
+번들: 하네스 전용 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f · index-D4Y0svhQ.css md5 3d1cf25359709662ff2f30d2fe9a6c74(앞 두 실행과 같은 md5).
+명령: (저장소에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --ports 9131-9139 --out <스크래치>/verify8b/runs/wk2
+시각: 12:07:01Z~12:10:08Z(report.json 12:07:01.745Z~12:10:08.730Z) · 종료 코드 0 · webkit 26.6 · Playwright 1.63.0 WebKit(헤드리스) · 실기기 iPad Safari 아님.
+동시 실행 없음: 시작 직전(12:07:01Z)·실행 중(12:07:04Z)·끝난 뒤(12:10:08Z) ps 로 확인 — 실행 중에는 이 실행의 run.mjs·pw_run.sh(WebKit)·방 서버(tsx)만 있었고, 다른 vite·run.mjs·WebKit·chrome 프로세스 0. 앞 WebKit 1회째는 12:06:53Z 에 끝났다. 시작 전 부하 평균(1분) 2.96(앞 WebKit 실행의 잔여 — 다른 프로세스는 없었다).
+숫자: 통과 0/7 · 건너뜀 있는 통과(pass-skip) S1~S7 7개(통과로 세지 않음) · 실패 없음 · 단계 151/151 · error 점검 284/284 · warn 실패 0(관찰 5) · known 0 · 건너뜀 10(모두 [FAV-1], 핵심 흐름 0 — S1·S2·S3·S5·S6·S7 각 1, S4 4) · 셀렉터 대체 0.
+기록값: S4 [D7-NO-DRAG] Pixel 1363/884 = 대조(차 +0/+0) · iPad 871/671 = 대조(차 +0/+0). S5 inViewportAtKey 0건.
+분류: 실패 없음. [FAV-1] 은 WebKit 에서 판정 불가(비핵심 건너뜀).
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함). 시작·끝·종료 코드는 작업자 셸이 따로 적었다.
+옮김: 2026-12-02T12:10:48Z verify8b 가 스크래치 <스크래치>/verify8b/runs/wk2 에서 옮겼다. report.json·console.log 는 바이트 그대로(cmp 같음) — sha256 report.json 15030f17da5f6425e3d335a662cfc7323f2216d9cc83f40ffa9037806e239bd4 · console.log f0c57a0e5730989780c77019af8e50423a53ba730882e81678cd587f1b65abba.

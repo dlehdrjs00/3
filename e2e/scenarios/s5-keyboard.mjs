@@ -6,7 +6,7 @@
  * 명령 뒤 초점이 body 로 빠지는지(초점 유실, 2차 E2E-2), 초점 요소가 고정 상단 막대에 가리는지(2차 E2E-3)를
  * 3차에서 해결 확인 점검(error)으로 올렸다. 데스크톱 이동 버튼 낱말 중간 줄바꿈(E2E-5), 미래 'tick' 표기(E2E-4)도 본다.
  */
-import { Scenario, auditMidWordBreaks, consoleErrorsCheck, focusInfo, monitor, sleep, tickAudit, topbarInfo, waitReceipt } from '../lib/helpers.mjs';
+import { Scenario, auditMidWordBreaks, consoleErrorsCheck, focusInfo, monitor, nextFrames, sleep, tickAudit, topbarInfo, waitReceipt } from '../lib/helpers.mjs';
 
 const MAX_TABS = 120;
 
@@ -20,13 +20,23 @@ export async function run(env) {
   let err = null;
   const pages = [['keyboard', page]];
 
-  /** pred(info) 가 참인 요소까지 Tab(또는 Shift+Tab) */
+  /**
+   * pred(info) 가 참인 요소까지 Tab(또는 Shift+Tab).
+   * 8차 flaky8(R8-WK-MEASURE-BEFORE-FRAME): 목표 요소에 닿으면 사용자가 보는 프레임(nextFrames — rAF 2회)까지 기다린 뒤 다시 재서
+   * 그 값으로 점검한다(초점 링·화면 안·가림). WebKit 은 Tab 초점 뒤 '보이게 스크롤'을 레이아웃 뒤로 미뤄, 키 직후에 재면 부하 때
+   * 아직 스크롤 전 위치가 잡혔다(부하 탐침: 키 직후 화면 밖 6건 모두 첫 프레임이 그려지기 전에 화면 안 — docs/QA.md §12.10.3).
+   * 조건(화면 안·링 보임·가리지 않음)은 그대로다. 기다리는 동안 초점이 다른 요소로 가면 오류로 실패한다.
+   */
   const tabTo = async (what, pred, { shift = false, max = MAX_TABS } = {}) => {
     for (let i = 0; i < max; i++) {
       await kb.press(shift ? 'Shift+Tab' : 'Tab');
       sc.extra.tabPresses++;
-      const f = await focusInfo(page);
-      if (pred(f)) {
+      const f0 = await focusInfo(page);
+      if (pred(f0)) {
+        const fr = await nextFrames(page);
+        const f = await focusInfo(page);
+        if (!pred(f)) throw new Error(`${what}: 프레임을 기다리는 동안 초점이 옮겨 갔다(${f0.name} → ${f.tag} ${f.name})`);
+        if (f0.inViewport !== f.inViewport) (sc.extra.inViewportAtKey ??= []).push({ what, atKey: f0.inViewport, atFrame: f.inViewport, frameMs: fr.ms });
         const ringOk = f.type === 'radio' || f.type === 'checkbox' ? f.labelRing || f.ring : f.ring;
         sc.extra.focusStops.push({ what, presses: i + 1, shift, tag: f.tag, name: f.name, ring: ringOk, how: f.svgRing ? 'svg 고리' : f.labelRing ? 'label 고리' : f.outline ?? f.boxShadow, focusVisible: f.focusVisible, inViewport: f.inViewport, obscuredBy: f.obscuredBy });
         sc.check(`초점 링 보임: ${what}`, ringOk, f);

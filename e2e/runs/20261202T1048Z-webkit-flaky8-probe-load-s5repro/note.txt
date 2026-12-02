@@ -1,0 +1,12 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 탐침 부하 재현(A·B 둘 다 남).
+대상: git 밖 탐침 사본 <스크래치>/w8b/flaky8/probe-repo(10:44Z 작업 트리 복사 — flaky8 수정 전) — target 은 오류. 판정 코드·측정 시점은 수정 전과 같고, 측정 뒤 상태를 더 적는 탐침 코드만 넣었다: v1 — focusInfo 가 같은 요소의 rect·scrollY 를 키 직후(t0)·rAF 1회·rAF 2회·100·300·1000ms 뒤에 기다리지 않고 기록(report S5.probe), S4 jumpRotate 세로 복귀 다리에 resize·미디어 쿼리 change·DOM 변경 기록기와 측정 뒤 3초 시간축(S4.probeJR).
+번들: --dist <스크래치>/w8b/flaky8/dist-cur(10:44Z 작업 트리로 만든 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f — 하네스 전용 빌드와 같은 md5).
+명령: (탐침 사본에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit node e2e/run.mjs --engine webkit --only S4,S5 --ports 9113-9114 --dist <스크래치>/w8b/flaky8/dist-cur --out <스크래치>/w8b/flaky8/pAB-load2/r1-p1 --quiet
+조건: 일부러 만든 부하 — 같은 기계(4 CPU)에서 탐침 WebKit S4,S5 3개 동시(포트 9111-9112·9113-9114·9115-9116) + CPU 부하 node 1개(for(;;){}), 2라운드(10:48:38~10:54:11Z, 1분 부하 평균 라운드 끝 12.54·10.69). 보통 실행 결과가 아님.
+기록값: S5 ✕ '초점이 간 요소가 화면 안으로 스크롤됨' — '초안 저장' 정지. 탐침 시간축(S5.probe, seq 105): 키 직후 t0 top 934/bottom 978·화면 800·scrollY 608(밖) → 100ms 뒤 top 544·scrollY 1126(안, 아직 초점) → 300ms 뒤 안. 첫 rAF 는 +542ms(그때는 하네스가 Enter 를 눌러 초점이 떠남) — 화면 밖 상태는 그려진 적이 없다.
+  S4 ✕ M-android-portrait [JUMP-ROTATE] 미래 863×360 단계에서 빠른 이동이 아직 있음(가로 렌더링 갱신 전 측정 — 이 실행은 가로 다리 시간축이 없다, v2 에서 기록).
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S5-FOCUS-INVIEW): 하네스 측정 시점 — 키 직후 화면 밖이던 초점 정지·순환 표본은 모두 그려진 첫 프레임에서 화면 안.
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S4-JUMP-ROTATE-FUTURE): 하네스 측정 시점 — settle 400ms 직후 측정이 렌더링 갱신(resize·미디어 쿼리 change) 전이었고 첫 rAF 에서 기대 상태.
+시각: 10:48:38Z~10:51:28Z · 종료 코드 1 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 ["S4","S5"] · 건너뜀 있는 통과 [] · 단계 64/64 · error 점검 133/135 · 건너뜀 5(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/pAB-load2/r1-p1 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 62a47f2c0a6701da202c27c6f0221510a5d1448b8ad96781afa39d0d5e68ddf9 · console.log 898a8b31a8eceacc1d725268f185d8fbe96a4a11979a3272c902968ec01f0066.

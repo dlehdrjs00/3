@@ -1,0 +1,14 @@
+
+> cage-scholars@0.1.0 e2e
+> node e2e/run.mjs --engine webkit --only S5 --ports 9101-9102 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun2 --quiet
+
+[e2e] 엔진 webkit 26.6 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun2 · 대상 2484973(작업 트리 변경 있음)
+[e2e] 전용 빌드 → /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun2/dist
+[e2e] 방 서버 시작 :9101 (CAGE_DB=:memory:)
+
+[e2e] ── S5 ──
+[e2e] S5 통과 아님(건너뜀 1건 [FAV-1] — 나머지 점검은 통과) (5s) — 단계 12/12, 점검 26/26, 경고 0건(관찰 0), 알려진 문제 0건(통과 0), 건너뜀 1건(통과로 세지 않음)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/wk-s5-rerun2/report.json — 건너뜀 1건(통과로 세지 않음: [FAV-1] — S5) · 0/1 통과(건너뜀 있는 시나리오 S5 — 통과로 세지 않음) · 단계 12/12 · 점검 26/26 · 경고 0건 · 알려진 문제 0건 · 엔진 webkit

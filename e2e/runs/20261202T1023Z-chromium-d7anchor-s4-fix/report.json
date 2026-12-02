@@ -1,0 +1,3760 @@
+{
+  "tool": "e2e/run.mjs",
+  "startedAt": "2026-12-02T10:23:28.821Z",
+  "command": "node e2e/run.mjs --only S4 --ports 9101-9102 --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix --quiet",
+  "target": {
+    "head": "2484973f848fbdad88a4e0b286b57fbe9cd44d89",
+    "short": "2484973",
+    "branch": "claude/claude-code-final-impl-p5clif",
+    "dirty": true,
+    "changedFiles": [
+      " M apps/client/src/screens/past/useMedia.ts",
+      " M docs/E2E.md",
+      " M docs/PLAYTEST.md",
+      " M docs/QA.md",
+      " M e2e/lib/helpers.mjs",
+      " M e2e/lib/summary.mjs",
+      " M e2e/run.mjs",
+      " M e2e/runs/20261202T0916Z-webkit-final/note.txt",
+      " M e2e/runs/README.md",
+      " M e2e/scenarios/s4-devices.mjs",
+      "?? apps/client/test/media-hub.test.ts",
+      "?? e2e/runs/20261202T0823Z-chromium-save8-s2s7/",
+      "?? e2e/runs/20261202T0824Z-chromium-save8-s2-negctl-oldtext/",
+      "?? e2e/runs/20261202T0824Z-webkit-save8-s2s7/",
+      "?? e2e/runs/20261202T0858Z-webkit-client8-before-s4/",
+      "?? e2e/runs/20261202T0904Z-webkit-client8-after-s4/",
+      "?? e2e/runs/20261202T0906Z-chromium-client8-after-full/",
+      "?? e2e/runs/20261202T0908Z-webkit-client8-after-full/",
+      "?? e2e/runs/20261202T0915Z-chromium-review8-s2-negctl-jsontext/",
+      "?? e2e/runs/20261202T0915Z-webkit-review8-full-overlap/",
+      "?? e2e/runs/20261202T0919Z-webkit-review8-s4-prefix-repro/",
+      "?? e2e/runs/20261202T0920Z-chromium-review8-full/",
+      "?? e2e/runs/20261202T0924Z-chromium-review8-s4-forcectl/",
+      "?? e2e/runs/20261202T0928Z-chromium-review8-s4-forcectl-noanchor/",
+      "?? test/regression/wave8.e2e-harness.test.ts"
+    ]
+  },
+  "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix",
+  "env": {
+    "os": "Linux 6.18.44-fc-v1098 (linux/x64)",
+    "node": "v22.23.5",
+    "playwright": "1.63.0",
+    "playwrightModule": "playwright (/opt/node-tools/node_modules/playwright/index.js)",
+    "browsersPath": "/opt/pw-browsers",
+    "engine": "chromium",
+    "browserVersion": "158.0.8127.36",
+    "browserExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome (headless 는 같은 폴더의 headless shell 을 쓸 수 있음)",
+    "chromium": "158.0.8127.36",
+    "webkit": "이 실행은 Chromium — WebKit 은 --engine webkit 으로 따로 돌린다(iPad Safari 실기기와 별개)",
+    "browserMode": "Playwright 기본 헤드리스 셸(chromium_headless_shell)",
+    "ports": "9101-9102",
+    "faviconCheck": {
+      "decidable": false,
+      "why": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)"
+    }
+  },
+  "build": {
+    "ok": true,
+    "ms": 1072,
+    "outDir": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/build.log"
+  },
+  "server": {
+    "ok": true,
+    "port": 9101,
+    "url": "http://127.0.0.1:9101",
+    "db": ":memory:",
+    "static": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/dist",
+    "log": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/server.log"
+  },
+  "scenarios": [
+    {
+      "id": "S4",
+      "title": "기기 매트릭스 (Chromium 에뮬레이션: Pixel 7·iPad gen 7 × 세로·가로)",
+      "status": "pass-skip",
+      "ms": 57270,
+      "steps": [
+        {
+          "name": "M-android-portrait 로비 열기",
+          "ok": true,
+          "ms": 555
+        },
+        {
+          "name": "M-android-portrait (c) tap: 1인 연습 시작",
+          "ok": true,
+          "ms": 218
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)",
+          "ok": true,
+          "ms": 2824,
+          "detail": "past-move-furnace: past-move-furnace → past-move-furnace → past-move-furnace"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 1233,
+          "detail": "빠른 이동 a → #past-chapter-title → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 1280,
+          "detail": "빠른 이동 a → #past-chapter-title → #past-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → 863×360 → 412×839, 끌려가지 않음 [D7-NO-DRAG]",
+          "ok": true,
+          "ms": 7307,
+          "detail": "past-move-furnace: 가로 밖·0회, 세로 밖·0회 — 판정 control (초점 1370/2212 · 대조 1370/2212, 유효 true)"
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 144
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 521
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 817
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 89,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로",
+          "ok": true,
+          "ms": 1419,
+          "detail": "가로 863×360 왕복"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 1250,
+          "detail": "빠른 이동 a → #fx-chapter-title → #fx-chapter-title"
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]",
+          "ok": true,
+          "ms": 1282,
+          "detail": "빠른 이동 a → #fx-chapter-title → #fx-chapter-title"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 415,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 161
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 284,
+          "detail": "드러난 표식: 세모"
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소",
+          "ok": true,
+          "ms": 1539,
+          "detail": "대화 유지 확인"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 316
+        },
+        {
+          "name": "M-android-landscape 로비 열기",
+          "ok": true,
+          "ms": 553
+        },
+        {
+          "name": "M-android-landscape (c) tap: 1인 연습 시작",
+          "ok": true,
+          "ms": 197
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 175
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 510
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 752
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 78,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 547,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 133
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 372,
+          "detail": "드러난 표식: 세모"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 331
+        },
+        {
+          "name": "M-ipad-portrait 로비 열기",
+          "ok": true,
+          "ms": 540
+        },
+        {
+          "name": "M-ipad-portrait (c) tap: 1인 연습 시작",
+          "ok": true,
+          "ms": 190
+        },
+        {
+          "name": "M-ipad-portrait 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)",
+          "ok": true,
+          "ms": 2805,
+          "detail": "past-move-furnace: past-move-furnace → past-move-furnace → past-move-furnace"
+        },
+        {
+          "name": "M-ipad-portrait 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → 1080×810 → 810×1080, 끌려가지 않음 [D7-NO-DRAG]",
+          "ok": true,
+          "ms": 7324,
+          "detail": "past-node-entrance: 가로 밖·0회, 세로 밖·0회 — 판정 control (초점 795/851 · 대조 795/851, 유효 true)"
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 165
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 485
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 798
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 66,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "M-ipad-portrait 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로",
+          "ok": true,
+          "ms": 1110,
+          "detail": "가로 1080×810 왕복"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 373,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 140
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 391,
+          "detail": "드러난 표식: 네모"
+        },
+        {
+          "name": "M-ipad-portrait 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소",
+          "ok": true,
+          "ms": 1419,
+          "detail": "대화 유지 확인"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 314
+        },
+        {
+          "name": "M-ipad-landscape 로비 열기",
+          "ok": true,
+          "ms": 525
+        },
+        {
+          "name": "M-ipad-landscape (c) tap: 1인 연습 시작",
+          "ok": true,
+          "ms": 186
+        },
+        {
+          "name": "1장(A) 과거: 심지를 새장 안쪽에 문지르기",
+          "ok": true,
+          "ms": 152
+        },
+        {
+          "name": "1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기",
+          "ok": true,
+          "ms": 480
+        },
+        {
+          "name": "1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사",
+          "ok": true,
+          "ms": 920
+        },
+        {
+          "name": "1장(A) 미래: 기준 문장 입력 → 해석 후보",
+          "ok": true,
+          "ms": 78,
+          "detail": "해석: 실시간 해석 ◇ 해석 후보 1개 발동 조건이 문장에 없어 근거 사전에 따라 ‘열면’으로 추정했습니다. 해석 후보 1개"
+        },
+        {
+          "name": "1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인",
+          "ok": true,
+          "ms": 530,
+          "detail": "판정 승인"
+        },
+        {
+          "name": "1장(A) 미래: 제출 — 과거에게 기능 부여",
+          "ok": true,
+          "ms": 139
+        },
+        {
+          "name": "1장(A) 과거: 기능 사용 → 표식 읽기",
+          "ok": true,
+          "ms": 341,
+          "detail": "드러난 표식: 세모"
+        },
+        {
+          "name": "1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과",
+          "ok": true,
+          "ms": 303
+        }
+      ],
+      "checks": [
+        {
+          "name": "M-android-portrait lobby: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          }
+        },
+        {
+          "name": "M-android-portrait past-explore: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-explore: (b) 터치 목표 ≥44×44 (17개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-portrait [E2E-7] 상단 막대 static(기대 static) 높이 57px=0.07화면, 400px 내린 뒤 사라짐, scroll-padding-top auto",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "static",
+            "height": 57,
+            "viewportH": 839,
+            "ratio": 0.07,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          }
+        },
+        {
+          "name": "M-android-portrait 바로 가기 '지도' tap → 지도 패널이 화면 안(top 0px)·초점 이동",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "exists": true,
+            "top": 0,
+            "vh": 839,
+            "focused": true,
+            "scrollY": 1104
+          }
+        },
+        {
+          "name": "M-android-portrait [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 683px·bottom 727px ≤ 화면 839px (0.81화면, 칸 순서 actions→intro→field→signals→rest)",
+          "ok": true,
+          "level": "warn",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 683,
+            "bottom": 727,
+            "vh": 839,
+            "vw": 412,
+            "screens": 0.81,
+            "slots": [
+              "actions",
+              "intro",
+              "field",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 1151,
+            "actionsBeforeMap": true
+          }
+        },
+        {
+          "name": "M-android-portrait [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 past-move-furnace (가로 past-move-furnace · 세로 복귀 past-move-furnace; 배치 narrow → is-wide is-short → narrow)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "mid": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "after": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 389/450 ≤ 839 → 가로 299/360 ≤ 360 → 세로 복귀 328/389 ≤ 839)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "s0": {
+              "found": true,
+              "top": 389,
+              "bottom": 450,
+              "vh": 839,
+              "scrollY": 571,
+              "inView": true
+            },
+            "s1": {
+              "found": true,
+              "top": 299,
+              "bottom": 360,
+              "vh": 360,
+              "scrollY": 396,
+              "inView": true
+            },
+            "s2": {
+              "found": true,
+              "top": 328,
+              "bottom": 389,
+              "vh": 839,
+              "scrollY": 632,
+              "inView": true
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 863×360: #past-chapter-title(빠른 이동 없음) → 412×839: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 844×390: #past-chapter-title(빠른 이동 없음) → 390×844: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "past",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "past-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "▸행동",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "past-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "past-chapter-title",
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (412×839 → 863×360 → 412×839): past-move-furnace 전 -1252/-1191 밖(아래 끝, 배치 narrow) → 863×360: -675/-614·화면 360 밖·scrollY 1370·대조 scrollY 1370(차 +0)·scrollIntoView 0회·배치 is-wide is-short → 412×839: -1252/-1191·화면 839 밖·scrollY 2212·대조 scrollY 2212(차 +0)·scrollIntoView 0회·배치 narrow — 두 단계 모두 초점 없는 대조와 같은 scrollY(±1px, 초점이 문서를 움직이지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "attempts": [
+              {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "down",
+                "maxScroll": 2212,
+                "vh": 839,
+                "scrollY": 2212,
+                "top": -1252,
+                "bottom": -1191,
+                "focused": true,
+                "off": true,
+                "farOff": true,
+                "after": {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "top": -1252,
+                  "bottom": -1191,
+                  "scrollY": 2212,
+                  "off": true
+                }
+              }
+            ],
+            "pre": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "dir": "down",
+              "top": -1252,
+              "bottom": -1191,
+              "scrollY": 2212,
+              "vh": 839,
+              "layout": "narrow"
+            },
+            "mid": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "tag": "button",
+              "top": -675,
+              "bottom": -614,
+              "vh": 360,
+              "vw": 863,
+              "scrollY": 1370,
+              "docH": 1730,
+              "off": true,
+              "siv": [],
+              "layout": "is-wide is-short"
+            },
+            "after": {
+              "testid": "past-move-furnace",
+              "payload": null,
+              "tag": "button",
+              "top": -1252,
+              "bottom": -1191,
+              "vh": 839,
+              "vw": 412,
+              "scrollY": 2212,
+              "docH": 3051,
+              "off": true,
+              "siv": [],
+              "layout": "narrow"
+            },
+            "control": {
+              "valid": true,
+              "start": {
+                "scrollY": 2212,
+                "docH": 3051,
+                "vh": 839,
+                "vw": 412,
+                "focus": "body",
+                "siv": 0,
+                "layout": "narrow"
+              },
+              "mid": {
+                "scrollY": 1370,
+                "docH": 1730,
+                "vh": 360,
+                "vw": 863,
+                "focus": "body",
+                "siv": 0,
+                "layout": "is-wide is-short"
+              },
+              "after": {
+                "scrollY": 2212,
+                "docH": 3051,
+                "vh": 839,
+                "vw": 412,
+                "focus": "body",
+                "siv": 0,
+                "layout": "narrow"
+              }
+            },
+            "verdict": {
+              "ok": true,
+              "verdict": "control",
+              "phases": {
+                "mid": "same-as-control",
+                "after": "same-as-control"
+              },
+              "base": true,
+              "diffs": {
+                "mid": 0,
+                "after": 0
+              },
+              "controlValid": true
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 미래 원문·제목·인용(1개) 보존 (가로 863px wide=true · 세로 복귀 412px)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": false,
+              "vw": 412
+            },
+            "mid": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": true,
+              "vw": 863
+            },
+            "after": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": false,
+              "vw": 412
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            },
+            "after": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 863×360: #fx-chapter-title(빠른 이동 없음) → 412×839: #fx-chapter-title(빠른 이동 다시 그려짐), 기대 #fx-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "412×839",
+            "landscape": "863×360",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 412,
+              "vh": 839
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 863,
+              "vh": 360
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 412,
+              "vh": 839
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 844×390: #fx-chapter-title(빠른 이동 없음) → 390×844: #fx-chapter-title(빠른 이동 다시 그려짐), 기대 #fx-chapter-title",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "screen": "future",
+            "portrait": "390×844",
+            "landscape": "844×390",
+            "expect": "fx-chapter-title",
+            "before": {
+              "tag": "a",
+              "id": null,
+              "inNav": true,
+              "text": "⌕유물 뷰어",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 390,
+              "vh": 844
+            },
+            "mid": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": false,
+              "fallback": null,
+              "vw": 844,
+              "vh": 390
+            },
+            "after": {
+              "tag": "h1",
+              "id": "fx-chapter-title",
+              "inNav": false,
+              "text": "1장 · 갱도",
+              "navPresent": true,
+              "fallback": "fx-chapter-title",
+              "vw": 390,
+              "vh": 844
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait future-review: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait future-review: (b) 터치 목표 ≥44×44 (46개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (b) 터치 목표 ≥44×44 (29개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 412
+            },
+            "mid": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 863
+            },
+            "after": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 412
+            }
+          }
+        },
+        {
+          "name": "M-android-portrait 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": true,
+            "after": true
+          }
+        },
+        {
+          "name": "M-android-portrait 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "closed": true,
+            "resetsBefore": 0,
+            "resetsAfter": 0
+          }
+        },
+        {
+          "name": "M-android-portrait (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traceCmds": 1
+          }
+        },
+        {
+          "name": "M-android-portrait catalog: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-portrait [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-portrait (d) 콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false
+        },
+        {
+          "name": "M-android-landscape lobby: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          }
+        },
+        {
+          "name": "M-android-landscape past-explore: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-landscape [E2E-7] 상단 막대 static(기대 static) 높이 53px=0.15화면, 400px 내린 뒤 사라짐, scroll-padding-top auto",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "static",
+            "height": 53,
+            "viewportH": 360,
+            "ratio": 0.15,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          }
+        },
+        {
+          "name": "M-android-landscape [LAND-FIT] 연습 과거 탐색: 첫 행동 버튼 top 288px·bottom 332px ≤ 화면 360px (0.8화면, 칸 순서 intro→field→actions→signals→rest)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 288,
+            "bottom": 332,
+            "vh": 360,
+            "vw": 863,
+            "screens": 0.8,
+            "slots": [
+              "intro",
+              "field",
+              "actions",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 406,
+            "actionsBeforeMap": true
+          }
+        },
+        {
+          "name": "M-android-landscape [LAND-FIT] 뷰포트만 844×390: 첫 행동 버튼 top 288px·bottom 332px ≤ 화면 390px (0.74화면, 가로 넘침 없음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 288,
+            "bottom": 332,
+            "vh": 390,
+            "vw": 844,
+            "screens": 0.74,
+            "slots": [
+              "intro",
+              "field",
+              "actions",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 406,
+            "actionsBeforeMap": true,
+            "overflow": {
+              "scrollWidth": 844,
+              "offenders": []
+            }
+          }
+        },
+        {
+          "name": "M-android-landscape [LAND-1] 연습 첫 행동 버튼 ≤1.2화면 (top 288px / 360px = 0.8화면, 3차 2.29)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 288,
+            "bottom": 332,
+            "vh": 360,
+            "vw": 863,
+            "screens": 0.8,
+            "slots": [
+              "intro",
+              "field",
+              "actions",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 406,
+            "actionsBeforeMap": true
+          }
+        },
+        {
+          "name": "M-android-landscape future-review: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape past-trial: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traceCmds": 1
+          }
+        },
+        {
+          "name": "M-android-landscape catalog: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-android-landscape [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-android-landscape (d) 콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false
+        },
+        {
+          "name": "M-ipad-portrait lobby: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          }
+        },
+        {
+          "name": "M-ipad-portrait past-explore: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-ipad-portrait [E2E-7] 상단 막대 sticky(기대 sticky) 높이 61px=0.06화면, 400px 내린 뒤 보임, scroll-padding-top 76px",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "sticky",
+            "height": 61,
+            "viewportH": 1080,
+            "ratio": 0.06,
+            "scrolledBy": 400,
+            "visibleAfterScroll": true,
+            "scrollPaddingTop": "76px"
+          }
+        },
+        {
+          "name": "M-ipad-portrait [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 821px·bottom 865px ≤ 화면 1080px (0.76화면, 칸 순서 intro→field→signals→actions→rest)",
+          "ok": true,
+          "level": "warn",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 821,
+            "bottom": 865,
+            "vh": 1080,
+            "vw": 810,
+            "screens": 0.76,
+            "slots": [
+              "intro",
+              "field",
+              "signals",
+              "actions",
+              "rest"
+            ],
+            "mapTop": 455,
+            "actionsBeforeMap": false
+          }
+        },
+        {
+          "name": "M-ipad-portrait [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 past-move-furnace (가로 past-move-furnace · 세로 복귀 past-move-furnace; 배치 is-wide → is-wide → is-wide)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "mid": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            },
+            "after": {
+              "tag": "button",
+              "testid": "past-move-furnace",
+              "id": null,
+              "payload": null,
+              "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 877/939 ≤ 1080 → 가로 749/810 ≤ 810 → 세로 복귀 738/800 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "s0": {
+              "found": true,
+              "top": 877,
+              "bottom": 939,
+              "vh": 1080,
+              "scrollY": 0,
+              "inView": true
+            },
+            "s1": {
+              "found": true,
+              "top": 749,
+              "bottom": 810,
+              "vh": 810,
+              "scrollY": 139,
+              "inView": true
+            },
+            "s2": {
+              "found": true,
+              "top": 738,
+              "bottom": 800,
+              "vh": 1080,
+              "scrollY": 139,
+              "inView": true
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (810×1080 → 1080×810 → 810×1080): past-node-entrance 전 -278/-205 밖(아래 끝, 배치 is-wide) → 1080×810: -224/-141·화면 810 밖·scrollY 795·대조 scrollY 795(차 +0)·scrollIntoView 0회·배치 is-wide → 810×1080: -257/-184·화면 1080 밖·scrollY 851·대조 scrollY 851(차 +0)·scrollIntoView 0회·배치 is-wide — 두 단계 모두 초점 없는 대조와 같은 scrollY(±1px, 초점이 문서를 움직이지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "attempts": [
+              {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": 5,
+                "bottom": 67,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "up",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 0,
+                "top": 877,
+                "bottom": 939,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-move-tunnel",
+                "payload": null,
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": 73,
+                "bottom": 134,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-move-tunnel",
+                "payload": null,
+                "dir": "up",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 0,
+                "top": 945,
+                "bottom": 1006,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-makeTrace",
+                "payload": "{\"actionId\":\"rubWickInner\"}",
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": -51,
+                "bottom": -7,
+                "focused": true,
+                "off": true,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-makeTrace",
+                "payload": "{\"actionId\":\"rubWickInner\"}",
+                "dir": "up",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 0,
+                "top": 821,
+                "bottom": 865,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-makeTrace",
+                "payload": "{\"actionId\":\"rubWickOuter\"}",
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": -1,
+                "bottom": 43,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-makeTrace",
+                "payload": "{\"actionId\":\"rubWickOuter\"}",
+                "dir": "up",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 0,
+                "top": 871,
+                "bottom": 915,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-pressGate",
+                "payload": "{}",
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": 93,
+                "bottom": 166,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-action-pressGate",
+                "payload": "{}",
+                "dir": "up",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 0,
+                "top": 965,
+                "bottom": 1038,
+                "focused": true,
+                "off": false,
+                "farOff": false
+              },
+              {
+                "testid": "past-node-entrance",
+                "payload": null,
+                "dir": "down",
+                "maxScroll": 872,
+                "vh": 1080,
+                "scrollY": 872,
+                "top": -278,
+                "bottom": -205,
+                "focused": true,
+                "off": true,
+                "farOff": true,
+                "after": {
+                  "testid": "past-node-entrance",
+                  "payload": null,
+                  "top": -278,
+                  "bottom": -205,
+                  "scrollY": 872,
+                  "off": true
+                }
+              }
+            ],
+            "pre": {
+              "testid": "past-node-entrance",
+              "payload": null,
+              "dir": "down",
+              "top": -278,
+              "bottom": -205,
+              "scrollY": 872,
+              "vh": 1080,
+              "layout": "is-wide"
+            },
+            "mid": {
+              "testid": "past-node-entrance",
+              "payload": null,
+              "tag": "g",
+              "top": -224,
+              "bottom": -141,
+              "vh": 810,
+              "vw": 1080,
+              "scrollY": 795,
+              "docH": 1751,
+              "off": true,
+              "siv": [],
+              "layout": "is-wide"
+            },
+            "after": {
+              "testid": "past-node-entrance",
+              "payload": null,
+              "tag": "g",
+              "top": -257,
+              "bottom": -184,
+              "vh": 1080,
+              "vw": 810,
+              "scrollY": 851,
+              "docH": 1952,
+              "off": true,
+              "siv": [],
+              "layout": "is-wide"
+            },
+            "control": {
+              "valid": true,
+              "start": {
+                "scrollY": 872,
+                "docH": 1952,
+                "vh": 1080,
+                "vw": 810,
+                "focus": "body",
+                "siv": 0,
+                "layout": "is-wide"
+              },
+              "mid": {
+                "scrollY": 795,
+                "docH": 1751,
+                "vh": 810,
+                "vw": 1080,
+                "focus": "body",
+                "siv": 0,
+                "layout": "is-wide"
+              },
+              "after": {
+                "scrollY": 851,
+                "docH": 1952,
+                "vh": 1080,
+                "vw": 810,
+                "focus": "body",
+                "siv": 0,
+                "layout": "is-wide"
+              }
+            },
+            "verdict": {
+              "ok": true,
+              "verdict": "control",
+              "phases": {
+                "mid": "same-as-control",
+                "after": "same-as-control"
+              },
+              "base": true,
+              "diffs": {
+                "mid": 0,
+                "after": 0
+              },
+              "controlValid": true
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait 회전: 미래 원문·제목·인용(1개) 보존 (가로 1080px wide=true · 세로 복귀 810px)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": true,
+              "vw": 810
+            },
+            "mid": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": true,
+              "vw": 1080
+            },
+            "after": {
+              "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+              "title": "어둠을 가두던 새장",
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5,
+              "cited": [
+                true,
+                false,
+                false
+              ],
+              "wide": true,
+              "vw": 810
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            },
+            "after": {
+              "sameNode": true,
+              "focused": true,
+              "selStart": 5
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait future-review: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait past-trial: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "before": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 810
+            },
+            "mid": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 1080
+            },
+            "after": {
+              "open": true,
+              "title": "시험을 되감을까?",
+              "focusInside": true,
+              "panelSameNode": true,
+              "vw": 810
+            }
+          }
+        },
+        {
+          "name": "M-ipad-portrait 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "mid": true,
+            "after": true
+          }
+        },
+        {
+          "name": "M-ipad-portrait 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "closed": true,
+            "resetsBefore": 0,
+            "resetsAfter": 0
+          }
+        },
+        {
+          "name": "M-ipad-portrait (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traceCmds": 1
+          }
+        },
+        {
+          "name": "M-ipad-portrait catalog: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-portrait [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-ipad-portrait (d) 콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false
+        },
+        {
+          "name": "M-ipad-landscape lobby: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          }
+        },
+        {
+          "name": "M-ipad-landscape past-explore: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-ipad-landscape [E2E-7] 상단 막대 sticky(기대 sticky) 높이 61px=0.08화면, 400px 내린 뒤 보임, scroll-padding-top 76px",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "position": "sticky",
+            "height": 61,
+            "viewportH": 810,
+            "ratio": 0.08,
+            "scrolledBy": 400,
+            "visibleAfterScroll": true,
+            "scrollPaddingTop": "76px"
+          }
+        },
+        {
+          "name": "M-ipad-landscape [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 733px·bottom 777px ≤ 화면 810px (0.9화면, 칸 순서 intro→field→signals→actions→rest)",
+          "ok": true,
+          "level": "warn",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 733,
+            "bottom": 777,
+            "vh": 810,
+            "vw": 1080,
+            "screens": 0.9,
+            "slots": [
+              "intro",
+              "field",
+              "signals",
+              "actions",
+              "rest"
+            ],
+            "mapTop": 409,
+            "actionsBeforeMap": false
+          }
+        },
+        {
+          "name": "M-ipad-landscape [LAND-1] 연습 첫 행동 버튼 ≤1화면 (top 733px / 810px = 0.9화면, 3차 1.22)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 733,
+            "bottom": 777,
+            "vh": 810,
+            "vw": 1080,
+            "screens": 0.9,
+            "slots": [
+              "intro",
+              "field",
+              "signals",
+              "actions",
+              "rest"
+            ],
+            "mapTop": 409,
+            "actionsBeforeMap": false
+          }
+        },
+        {
+          "name": "M-ipad-landscape future-review: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape past-trial: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "traceCmds": 1
+          }
+        },
+        {
+          "name": "M-ipad-landscape catalog: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "M-ipad-landscape [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)",
+          "ok": true,
+          "level": "error",
+          "detail": {
+            "scrollY": 0
+          }
+        },
+        {
+          "name": "M-ipad-landscape (d) 콘솔·페이지 오류 0",
+          "ok": true,
+          "level": "error",
+          "detail": []
+        },
+        {
+          "name": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "ok": false,
+          "level": "skip",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false
+        }
+      ],
+      "notes": [],
+      "knownIssues": [],
+      "skipped": [
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        },
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        },
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        },
+        {
+          "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+          "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+          "core": false,
+          "tags": [
+            "[FAV-1]"
+          ]
+        }
+      ],
+      "screenshots": [
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-lobby.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-past-explore.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-rotated-future.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-future-review.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-past-trial.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-rotated-past-dialog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-catalog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-lobby.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-past-explore.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-future-review.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-past-trial.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-catalog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-lobby.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-past-explore.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-rotated-future.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-future-review.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-past-trial.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-rotated-past-dialog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-catalog.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-lobby.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-past-explore.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-future-review.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-past-trial.png",
+        "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-catalog.png"
+      ],
+      "profiles": [
+        {
+          "qa": "M-android-portrait",
+          "device": "Pixel 7",
+          "label": "Android Chrome 세로",
+          "viewport": {
+            "width": 412,
+            "height": 839
+          },
+          "dpr": 2.625,
+          "isMobile": true,
+          "hasTouch": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+          "profileDefaultEngine": "chromium",
+          "engineUsed": "chromium",
+          "screens": [
+            {
+              "screen": "lobby",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 6,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-lobby.png"
+            },
+            {
+              "screen": "past-explore",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 17,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 8,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-past-explore.png"
+            },
+            {
+              "screen": "future-review",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 46,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 31,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 2998,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-future-review.png"
+            },
+            {
+              "screen": "past-trial",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 29,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 16,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-past-trial.png"
+            },
+            {
+              "screen": "catalog",
+              "overflow": {
+                "innerWidth": 412,
+                "scrollWidth": 412,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 8,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 7,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-portrait-catalog.png"
+            }
+          ],
+          "tap": [
+            {
+              "what": "1인 연습 시작",
+              "sentCreate": 1
+            },
+            {
+              "what": "흔적·이동·받침대(tap)",
+              "commands": 4
+            },
+            {
+              "what": "1장 전체(tap)",
+              "commandsSent": 13,
+              "committed": 13
+            }
+          ],
+          "errors": [],
+          "warnings": [],
+          "faviconLink": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          },
+          "topbar": {
+            "position": "static",
+            "height": 57,
+            "viewportH": 839,
+            "ratio": 0.07,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          },
+          "jumpNav": {
+            "exists": true,
+            "top": 0,
+            "vh": 839,
+            "focused": true,
+            "scrollY": 1104
+          },
+          "firstAction": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 683,
+            "bottom": 727,
+            "vh": 839,
+            "vw": 412,
+            "screens": 0.81,
+            "slots": [
+              "actions",
+              "intro",
+              "field",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 1151,
+            "actionsBeforeMap": true
+          },
+          "rotation": {
+            "moveFocus": {
+              "testid": "past-move-furnace",
+              "before": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "mid": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "after": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "layouts": [
+                "narrow",
+                "is-wide is-short",
+                "narrow"
+              ],
+              "sight": [
+                {
+                  "found": true,
+                  "top": 389,
+                  "bottom": 450,
+                  "vh": 839,
+                  "scrollY": 571,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 299,
+                  "bottom": 360,
+                  "vh": 360,
+                  "scrollY": 396,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 328,
+                  "bottom": 389,
+                  "vh": 839,
+                  "scrollY": 632,
+                  "inView": true
+                }
+              ]
+            },
+            "jump-past": [
+              {
+                "screen": "past",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "past",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "past-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "▸행동",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "past-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "past-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                }
+              }
+            ],
+            "noDrag": {
+              "attempts": [
+                {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "dir": "down",
+                  "maxScroll": 2212,
+                  "vh": 839,
+                  "scrollY": 2212,
+                  "top": -1252,
+                  "bottom": -1191,
+                  "focused": true,
+                  "off": true,
+                  "farOff": true,
+                  "after": {
+                    "testid": "past-move-furnace",
+                    "payload": null,
+                    "top": -1252,
+                    "bottom": -1191,
+                    "scrollY": 2212,
+                    "off": true
+                  }
+                }
+              ],
+              "pre": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "dir": "down",
+                "top": -1252,
+                "bottom": -1191,
+                "scrollY": 2212,
+                "vh": 839,
+                "layout": "narrow"
+              },
+              "mid": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "tag": "button",
+                "top": -675,
+                "bottom": -614,
+                "vh": 360,
+                "vw": 863,
+                "scrollY": 1370,
+                "docH": 1730,
+                "off": true,
+                "siv": [],
+                "layout": "is-wide is-short"
+              },
+              "after": {
+                "testid": "past-move-furnace",
+                "payload": null,
+                "tag": "button",
+                "top": -1252,
+                "bottom": -1191,
+                "vh": 839,
+                "vw": 412,
+                "scrollY": 2212,
+                "docH": 3051,
+                "off": true,
+                "siv": [],
+                "layout": "narrow"
+              },
+              "control": {
+                "valid": true,
+                "start": {
+                  "scrollY": 2212,
+                  "docH": 3051,
+                  "vh": 839,
+                  "vw": 412,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "narrow"
+                },
+                "mid": {
+                  "scrollY": 1370,
+                  "docH": 1730,
+                  "vh": 360,
+                  "vw": 863,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "is-wide is-short"
+                },
+                "after": {
+                  "scrollY": 2212,
+                  "docH": 3051,
+                  "vh": 839,
+                  "vw": 412,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "narrow"
+                }
+              },
+              "verdict": {
+                "ok": true,
+                "verdict": "control",
+                "phases": {
+                  "mid": "same-as-control",
+                  "after": "same-as-control"
+                },
+                "base": true,
+                "diffs": {
+                  "mid": 0,
+                  "after": 0
+                },
+                "controlValid": true
+              }
+            },
+            "future": {
+              "before": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": false,
+                "vw": 412
+              },
+              "mid": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": true,
+                "vw": 863
+              },
+              "after": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": false,
+                "vw": 412
+              }
+            },
+            "jump-future": [
+              {
+                "screen": "future",
+                "portrait": "412×839",
+                "landscape": "863×360",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 863,
+                  "vh": 360
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 412,
+                  "vh": 839
+                }
+              },
+              {
+                "screen": "future",
+                "portrait": "390×844",
+                "landscape": "844×390",
+                "expect": "fx-chapter-title",
+                "before": {
+                  "tag": "a",
+                  "id": null,
+                  "inNav": true,
+                  "text": "⌕유물 뷰어",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                },
+                "mid": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": false,
+                  "fallback": null,
+                  "vw": 844,
+                  "vh": 390
+                },
+                "after": {
+                  "tag": "h1",
+                  "id": "fx-chapter-title",
+                  "inNav": false,
+                  "text": "1장 · 갱도",
+                  "navPresent": true,
+                  "fallback": "fx-chapter-title",
+                  "vw": 390,
+                  "vh": 844
+                }
+              }
+            ],
+            "pastDialog": {
+              "before": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 412
+              },
+              "mid": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 863
+              },
+              "after": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 412
+              }
+            }
+          },
+          "catalogScrollY": 0,
+          "faviconRequests": 0
+        },
+        {
+          "qa": "M-android-landscape",
+          "device": "Pixel 7 landscape",
+          "label": "Android Chrome 가로",
+          "viewport": {
+            "width": 863,
+            "height": 360
+          },
+          "dpr": 2.625,
+          "isMobile": true,
+          "hasTouch": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+          "profileDefaultEngine": "chromium",
+          "engineUsed": "chromium",
+          "screens": [
+            {
+              "screen": "lobby",
+              "overflow": {
+                "innerWidth": 863,
+                "scrollWidth": 863,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 6,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-lobby.png"
+            },
+            {
+              "screen": "past-explore",
+              "overflow": {
+                "innerWidth": 863,
+                "scrollWidth": 863,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 13,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 8,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-past-explore.png"
+            },
+            {
+              "screen": "future-review",
+              "overflow": {
+                "innerWidth": 863,
+                "scrollWidth": 863,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 41,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 31,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 1391,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-future-review.png"
+            },
+            {
+              "screen": "past-trial",
+              "overflow": {
+                "innerWidth": 863,
+                "scrollWidth": 863,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 24,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 16,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 206,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-past-trial.png"
+            },
+            {
+              "screen": "catalog",
+              "overflow": {
+                "innerWidth": 863,
+                "scrollWidth": 863,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 8,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 7,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-android-landscape-catalog.png"
+            }
+          ],
+          "tap": [
+            {
+              "what": "1인 연습 시작",
+              "sentCreate": 1
+            },
+            {
+              "what": "흔적·이동·받침대(tap)",
+              "commands": 4
+            },
+            {
+              "what": "1장 전체(tap)",
+              "commandsSent": 13,
+              "committed": 13
+            }
+          ],
+          "errors": [],
+          "warnings": [],
+          "faviconLink": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          },
+          "topbar": {
+            "position": "static",
+            "height": 53,
+            "viewportH": 360,
+            "ratio": 0.15,
+            "scrolledBy": 400,
+            "visibleAfterScroll": false,
+            "scrollPaddingTop": "auto"
+          },
+          "firstAction": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 288,
+            "bottom": 332,
+            "vh": 360,
+            "vw": 863,
+            "screens": 0.8,
+            "slots": [
+              "intro",
+              "field",
+              "actions",
+              "signals",
+              "rest"
+            ],
+            "mapTop": 406,
+            "actionsBeforeMap": true
+          },
+          "landFit": [
+            {
+              "viewport": "863×360",
+              "top": 288,
+              "bottom": 332,
+              "vh": 360,
+              "screens": 0.8,
+              "label": "등잔 심지를 새장 안쪽에 문지르기"
+            },
+            {
+              "viewport": "844×390",
+              "top": 288,
+              "bottom": 332,
+              "vh": 390,
+              "screens": 0.74,
+              "label": "등잔 심지를 새장 안쪽에 문지르기"
+            }
+          ],
+          "catalogScrollY": 0,
+          "faviconRequests": 0
+        },
+        {
+          "qa": "M-ipad-portrait",
+          "device": "iPad (gen 7)",
+          "label": "iPad 세로",
+          "viewport": {
+            "width": 810,
+            "height": 1080
+          },
+          "dpr": 2,
+          "isMobile": true,
+          "hasTouch": true,
+          "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+          "profileDefaultEngine": "webkit",
+          "engineUsed": "chromium",
+          "screens": [
+            {
+              "screen": "lobby",
+              "overflow": {
+                "innerWidth": 810,
+                "scrollWidth": 810,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 6,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-lobby.png"
+            },
+            {
+              "screen": "past-explore",
+              "overflow": {
+                "innerWidth": 810,
+                "scrollWidth": 810,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 13,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 8,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-past-explore.png"
+            },
+            {
+              "screen": "future-review",
+              "overflow": {
+                "innerWidth": 810,
+                "scrollWidth": 810,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 41,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 31,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 1124,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-future-review.png"
+            },
+            {
+              "screen": "past-trial",
+              "overflow": {
+                "innerWidth": 810,
+                "scrollWidth": 810,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 24,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 16,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-past-trial.png"
+            },
+            {
+              "screen": "catalog",
+              "overflow": {
+                "innerWidth": 810,
+                "scrollWidth": 810,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 8,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 7,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-portrait-catalog.png"
+            }
+          ],
+          "tap": [
+            {
+              "what": "1인 연습 시작",
+              "sentCreate": 1
+            },
+            {
+              "what": "흔적·이동·받침대(tap)",
+              "commands": 4
+            },
+            {
+              "what": "1장 전체(tap)",
+              "commandsSent": 13,
+              "committed": 13
+            }
+          ],
+          "errors": [],
+          "warnings": [],
+          "faviconLink": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          },
+          "topbar": {
+            "position": "sticky",
+            "height": 61,
+            "viewportH": 1080,
+            "ratio": 0.06,
+            "scrolledBy": 400,
+            "visibleAfterScroll": true,
+            "scrollPaddingTop": "76px"
+          },
+          "firstAction": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 821,
+            "bottom": 865,
+            "vh": 1080,
+            "vw": 810,
+            "screens": 0.76,
+            "slots": [
+              "intro",
+              "field",
+              "signals",
+              "actions",
+              "rest"
+            ],
+            "mapTop": 455,
+            "actionsBeforeMap": false
+          },
+          "rotation": {
+            "moveFocus": {
+              "testid": "past-move-furnace",
+              "before": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "mid": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "after": {
+                "tag": "button",
+                "testid": "past-move-furnace",
+                "id": null,
+                "payload": null,
+                "text": "→ 화로 방으로 이동✺ 등잔 불빛 칸 · ⊓ · ✦"
+              },
+              "layouts": [
+                "is-wide",
+                "is-wide",
+                "is-wide"
+              ],
+              "sight": [
+                {
+                  "found": true,
+                  "top": 877,
+                  "bottom": 939,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 749,
+                  "bottom": 810,
+                  "vh": 810,
+                  "scrollY": 139,
+                  "inView": true
+                },
+                {
+                  "found": true,
+                  "top": 738,
+                  "bottom": 800,
+                  "vh": 1080,
+                  "scrollY": 139,
+                  "inView": true
+                }
+              ]
+            },
+            "noDrag": {
+              "attempts": [
+                {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": 5,
+                  "bottom": 67,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-move-furnace",
+                  "payload": null,
+                  "dir": "up",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "top": 877,
+                  "bottom": 939,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-move-tunnel",
+                  "payload": null,
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": 73,
+                  "bottom": 134,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-move-tunnel",
+                  "payload": null,
+                  "dir": "up",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "top": 945,
+                  "bottom": 1006,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-makeTrace",
+                  "payload": "{\"actionId\":\"rubWickInner\"}",
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": -51,
+                  "bottom": -7,
+                  "focused": true,
+                  "off": true,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-makeTrace",
+                  "payload": "{\"actionId\":\"rubWickInner\"}",
+                  "dir": "up",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "top": 821,
+                  "bottom": 865,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-makeTrace",
+                  "payload": "{\"actionId\":\"rubWickOuter\"}",
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": -1,
+                  "bottom": 43,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-makeTrace",
+                  "payload": "{\"actionId\":\"rubWickOuter\"}",
+                  "dir": "up",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "top": 871,
+                  "bottom": 915,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-pressGate",
+                  "payload": "{}",
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": 93,
+                  "bottom": 166,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-action-pressGate",
+                  "payload": "{}",
+                  "dir": "up",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 0,
+                  "top": 965,
+                  "bottom": 1038,
+                  "focused": true,
+                  "off": false,
+                  "farOff": false
+                },
+                {
+                  "testid": "past-node-entrance",
+                  "payload": null,
+                  "dir": "down",
+                  "maxScroll": 872,
+                  "vh": 1080,
+                  "scrollY": 872,
+                  "top": -278,
+                  "bottom": -205,
+                  "focused": true,
+                  "off": true,
+                  "farOff": true,
+                  "after": {
+                    "testid": "past-node-entrance",
+                    "payload": null,
+                    "top": -278,
+                    "bottom": -205,
+                    "scrollY": 872,
+                    "off": true
+                  }
+                }
+              ],
+              "pre": {
+                "testid": "past-node-entrance",
+                "payload": null,
+                "dir": "down",
+                "top": -278,
+                "bottom": -205,
+                "scrollY": 872,
+                "vh": 1080,
+                "layout": "is-wide"
+              },
+              "mid": {
+                "testid": "past-node-entrance",
+                "payload": null,
+                "tag": "g",
+                "top": -224,
+                "bottom": -141,
+                "vh": 810,
+                "vw": 1080,
+                "scrollY": 795,
+                "docH": 1751,
+                "off": true,
+                "siv": [],
+                "layout": "is-wide"
+              },
+              "after": {
+                "testid": "past-node-entrance",
+                "payload": null,
+                "tag": "g",
+                "top": -257,
+                "bottom": -184,
+                "vh": 1080,
+                "vw": 810,
+                "scrollY": 851,
+                "docH": 1952,
+                "off": true,
+                "siv": [],
+                "layout": "is-wide"
+              },
+              "control": {
+                "valid": true,
+                "start": {
+                  "scrollY": 872,
+                  "docH": 1952,
+                  "vh": 1080,
+                  "vw": 810,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "is-wide"
+                },
+                "mid": {
+                  "scrollY": 795,
+                  "docH": 1751,
+                  "vh": 810,
+                  "vw": 1080,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "is-wide"
+                },
+                "after": {
+                  "scrollY": 851,
+                  "docH": 1952,
+                  "vh": 1080,
+                  "vw": 810,
+                  "focus": "body",
+                  "siv": 0,
+                  "layout": "is-wide"
+                }
+              },
+              "verdict": {
+                "ok": true,
+                "verdict": "control",
+                "phases": {
+                  "mid": "same-as-control",
+                  "after": "same-as-control"
+                },
+                "base": true,
+                "diffs": {
+                  "mid": 0,
+                  "after": 0
+                },
+                "controlValid": true
+              }
+            },
+            "future": {
+              "before": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": true,
+                "vw": 810
+              },
+              "mid": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": true,
+                "vw": 1080
+              },
+              "after": {
+                "raw": "광부들은 이 새장에 어둠을 잡아두었다",
+                "title": "어둠을 가두던 새장",
+                "sameNode": true,
+                "focused": true,
+                "selStart": 5,
+                "cited": [
+                  true,
+                  false,
+                  false
+                ],
+                "wide": true,
+                "vw": 810
+              }
+            },
+            "pastDialog": {
+              "before": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 810
+              },
+              "mid": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 1080
+              },
+              "after": {
+                "open": true,
+                "title": "시험을 되감을까?",
+                "focusInside": true,
+                "panelSameNode": true,
+                "vw": 810
+              }
+            }
+          },
+          "catalogScrollY": 0,
+          "faviconRequests": 0
+        },
+        {
+          "qa": "M-ipad-landscape",
+          "device": "iPad (gen 7) landscape",
+          "label": "iPad 가로",
+          "viewport": {
+            "width": 1080,
+            "height": 810
+          },
+          "dpr": 2,
+          "isMobile": true,
+          "hasTouch": true,
+          "userAgent": "Mozilla/5.0 (iPad; CPU OS 12_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1",
+          "profileDefaultEngine": "webkit",
+          "engineUsed": "chromium",
+          "screens": [
+            {
+              "screen": "lobby",
+              "overflow": {
+                "innerWidth": 1080,
+                "scrollWidth": 1080,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 6,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 3,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-lobby.png"
+            },
+            {
+              "screen": "past-explore",
+              "overflow": {
+                "innerWidth": 1080,
+                "scrollWidth": 1080,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 13,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 8,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-past-explore.png"
+            },
+            {
+              "screen": "future-review",
+              "overflow": {
+                "innerWidth": 1080,
+                "scrollWidth": 1080,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 41,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 31,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 991,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-future-review.png"
+            },
+            {
+              "screen": "past-trial",
+              "overflow": {
+                "innerWidth": 1080,
+                "scrollWidth": 1080,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 24,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 16,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 42,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-past-trial.png"
+            },
+            {
+              "screen": "catalog",
+              "overflow": {
+                "innerWidth": 1080,
+                "scrollWidth": 1080,
+                "docOverflow": false,
+                "offenders": [],
+                "offenderCount": 0
+              },
+              "touch": {
+                "total": 8,
+                "smallCount": 0,
+                "small": [],
+                "exceptions": []
+              },
+              "midWord": {
+                "checked": 7,
+                "breaks": [],
+                "count": 0
+              },
+              "scrollYOnArrive": 0,
+              "smallInputFonts": [],
+              "screenshot": "/tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/d7anchor/ch-s4-fix/screens/S4-M-ipad-landscape-catalog.png"
+            }
+          ],
+          "tap": [
+            {
+              "what": "1인 연습 시작",
+              "sentCreate": 1
+            },
+            {
+              "what": "흔적·이동·받침대(tap)",
+              "commands": 4
+            },
+            {
+              "what": "1장 전체(tap)",
+              "commandsSent": 13,
+              "committed": 13
+            }
+          ],
+          "errors": [],
+          "warnings": [],
+          "faviconLink": {
+            "count": 1,
+            "type": "image/svg+xml",
+            "scheme": "data:image/svg+xml,",
+            "external": false,
+            "w": 150,
+            "h": 150
+          },
+          "topbar": {
+            "position": "sticky",
+            "height": 61,
+            "viewportH": 810,
+            "ratio": 0.08,
+            "scrolledBy": 400,
+            "visibleAfterScroll": true,
+            "scrollPaddingTop": "76px"
+          },
+          "firstAction": {
+            "found": true,
+            "label": "등잔 심지를 새장 안쪽에 문지르기",
+            "enabled": true,
+            "top": 733,
+            "bottom": 777,
+            "vh": 810,
+            "vw": 1080,
+            "screens": 0.9,
+            "slots": [
+              "intro",
+              "field",
+              "signals",
+              "actions",
+              "rest"
+            ],
+            "mapTop": 409,
+            "actionsBeforeMap": false
+          },
+          "catalogScrollY": 0,
+          "faviconRequests": 0
+        }
+      ],
+      "counts": {
+        "steps": {
+          "ok": 52,
+          "total": 52
+        },
+        "error": {
+          "pass": 109,
+          "fail": 0,
+          "total": 109
+        },
+        "warn": {
+          "pass": 3,
+          "fail": 0,
+          "total": 3
+        },
+        "known": {
+          "pass": 0,
+          "fail": 0,
+          "total": 0
+        },
+        "skip": {
+          "total": 4,
+          "core": 0
+        }
+      }
+    }
+  ],
+  "selectors": {
+    "lookups": 120,
+    "fallbackCount": 0,
+    "racedRechecks": 0,
+    "byStrategy": {
+      "lobby-practice|testid": 4,
+      "past-screen|testid": 12,
+      "seat-switch-past|testid": 8,
+      "past-action-makeTrace|testid": 4,
+      "past-move-tunnel|testid": 4,
+      "past-move-crossroads|testid": 4,
+      "past-action-placeOnStand|testid": 4,
+      "seat-switch-future|testid": 4,
+      "future-screen|testid": 4,
+      "face|testid": 12,
+      "part|testid": 12,
+      "fx-raw|testid": 4,
+      "fx-title|testid": 4,
+      "fx-parse|role": 4,
+      "evidence-board|role": 4,
+      "save+review|testid": 4,
+      "verdict|testid": 4,
+      "submit|testid": 4,
+      "past-action-useFunction|testid": 4,
+      "past-revealed|testid": 4,
+      "past-move-plat_tri|testid": 3,
+      "past-action-pressGate|testid": 4,
+      "past-gate|catalog|testid": 4,
+      "past-move-plat_sq|testid": 1
+    }
+  },
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "passedWithSkips": [
+      "S4"
+    ],
+    "failed": [],
+    "notRun": [],
+    "skipped": [
+      {
+        "scenario": "S4",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      },
+      {
+        "scenario": "S4",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      },
+      {
+        "scenario": "S4",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      },
+      {
+        "scenario": "S4",
+        "check": "[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)",
+        "reason": "chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)",
+        "tags": [
+          "[FAV-1]"
+        ],
+        "core": false
+      }
+    ],
+    "skippedTags": [
+      "[FAV-1]"
+    ],
+    "coreSkipped": [],
+    "counts": {
+      "steps": {
+        "ok": 52,
+        "total": 52
+      },
+      "error": {
+        "pass": 109,
+        "total": 109
+      },
+      "warn": {
+        "pass": 3,
+        "fail": 0,
+        "total": 3
+      },
+      "known": {
+        "pass": 0,
+        "fail": 0,
+        "total": 0
+      },
+      "skip": {
+        "total": 4,
+        "core": 0
+      }
+    }
+  },
+  "finishedAt": "2026-12-02T10:24:28.128Z",
+  "exitCode": 0
+}

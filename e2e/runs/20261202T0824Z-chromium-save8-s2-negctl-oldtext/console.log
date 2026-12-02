@@ -1,0 +1,38 @@
+[e2e] 엔진 chromium 158.0.8127.36 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/neg-ch · 대상 ?
+[e2e] 전용 빌드 → /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/neg-ch/dist
+[e2e] 방 서버 시작 :8971 (CAGE_DB=:memory:)
+
+[e2e] ── S2 ──
+  [S2] ▸ 로비: 1인 연습 시작 → 과거 좌석 화면
+  [S2] ✓ 연습은 좌석 두 개를 소켓 두 개로 잡는다
+  [S2] ✓ 연습 안내: 시작 단계 data-step="trace"(흔적 남기기)
+  [S2] ▸ 1장(A) 과거: 심지를 새장 안쪽에 문지르기
+  [S2] ▸ 1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기
+  [S2] ▸ 1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사
+  [S2] ▸ 1장(A) 미래: 기준 문장 입력 → 해석 후보
+  [S2] ▸ 1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인
+  [S2] ▸ 1장(A) 미래: 제출 — 과거에게 기능 부여
+  [S2] ▸ 1장(A) 과거: 기능 사용 → 표식 읽기
+  [S2] ▸ 1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과
+  [S2] ✓ 연습 안내의 좌석 바꾸기 버튼(tut-switch)으로 교대 2회 (위쪽 막대 0회, 단계 investigate·use)
+  [S2] ▸ 연습 관문 → 도록 화면(표지·도판·마지막 면)
+  [S2] ✓ 연습 안내: 도록에서 "연습 완료"(data-step=complete)
+  [S2] ✓ [F6-CATALOG] 도록 표시: 도판 1 · 마지막 면 · '연습 도록' · 아이의 일기
+  [S2] ▸ 도록: 인쇄 버튼 존재 → 누르면 window.print 호출
+  [S2] ✓ [F6-PRINT] 도록 '인쇄' 버튼 → window.print 호출 1회(기대 1)
+  [S2] ▸ 도록: HTML 저장 → 다운로드 이벤트·내용
+  [S2] ✕ [F6-SAVE-HTML] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님) — {"shown":"cage-catalog-GL6QP.html 파일로 저장했습니다.","live":"cage-catalog-GL6QP.html 파일로 저장했습니다."}
+  [S2] ✓ [F6-SAVE-HTML] 'HTML로 저장' → 다운로드 cage-catalog-GL6QP.html(4635자): <html>·게임 제목·도판 1 있음, script 없음
+  [S2] ▸ 도록: JSON 저장 → 다운로드 이벤트·내용
+  [S2] ✕ [F6-SAVE-JSON] 화면 안내(.cat-msg·role=status) = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.' ('저장했습니다' 아님) — {"shown":"cage-catalog-GL6QP.json 파일로 저장했습니다.","live":"cage-catalog-GL6QP.json 파일로 저장했습니다."}
+  [S2] ✓ [F6-SAVE-JSON] 'JSON으로 저장' → 다운로드 cage-catalog-GL6QP.json(1831자) · 엔트리 1개(기대 1)
+  [S2] ▸ 도록: 인쇄 CSS(print 매체)에서 도구 막대 숨김
+  [S2] ✓ [F6-PRINT] 인쇄용 스타일(print 매체): 도록 도구 막대 숨김 (true)
+  [S2] ▸ 도록 → 게임 화면으로 돌아가기 → 도록 다시 보기
+  [S2] ✓ 콘솔·페이지 오류 0
+  [S2] ✓ [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건)
+[e2e] S2 실패 (4s) — 단계 15/15, 점검 11/13, 경고 0건(관찰 0), 알려진 문제 0건(통과 0)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8/save8/neg-ch/report.json — 0/1 통과 · 실패 S2 · 단계 15/15 · 점검 11/13 · 경고 0건 · 알려진 문제 0건

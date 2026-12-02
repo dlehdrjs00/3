@@ -1,0 +1,8 @@
+client8 의 수정 뒤 Chromium 회귀 확인 — 전체 S1~S7.
+대상: 20261202T0904Z-webkit-client8-after-s4 와 같음(같은 target.changedFiles, 같은 번들 md5). 변이 사본 아님.
+명령: node e2e/run.mjs --ports 8991-8999 --out <스크래치>/w8/client8/ch
+시각: 09:06:28Z~09:07:57Z · 종료 코드 0 · Chromium 158.0.8127.36(Playwright 헤드리스 셸).
+숫자: 7/7 통과 · 단계 151/151 · error 점검 294/294 · 건너뜀 0. 294 안의 [FAV-1] 404 점검 10개는 헤드리스 셸이 /favicon.ico 를 요청하지 않아 실질 판정이 아니다(R8-FAV1-CHROMIUM-HOLLOW-PASS).
+분류: 통과(에뮬레이션) — client8 수정의 Chromium 회귀 없음.
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 client8/ch 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 5d2ee70de96ff1ca7101c39054c9da792b8e82588496b2296841e6423f87fe78 · console.log 53fcc532e2744d01f5d47a9309d5efe45b395ec8f2fa28a08359af74afbf877f.

@@ -1,0 +1,13 @@
+작업자 d7anchor(8차). 마지막 WebKit 전체(S1~S7) 1회째.
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — 7077621 과 apps·packages·e2e·test 차이 없음) · target.dirty true(changedFiles 25).
+d7anchor 코드 변경(HEAD 대비, 모두 10:23:14Z 이전에 끝남): apps/client/src/screens/past/useMedia.ts(MediaHub — 제품 수정), e2e/scenarios/s4-devices.mjs([D7-NO-DRAG] 대칭 판정·대조 늘 돎), e2e/lib/helpers.mjs·e2e/run.mjs([FAV-1] 판정 가능 실행에서만 — faviconCheckMode), e2e/lib/summary.mjs(주석), 새 테스트 apps/client/test/media-hub.test.ts·test/regression/wave8.e2e-harness.test.ts. 그 밖의 작업 트리 변경(docs/*.md·e2e/runs/*)은 다른 작업자(docs8·runsdocs)의 문서·보고서 보존이다.
+번들: 하네스 전용 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f(수정 반영 — 같은 트리로 만든 스크래치 dist-fix 와 같은 md5).
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --ports 9101-9109 --out <스크래치>/w8b/d7anchor/wk-full
+시각: 10:31:14Z~10:34:01Z · 종료 코드 1 · webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님.
+숫자: 시나리오 통과 0 · 건너뜀 있는 통과 S1,S2,S3,S4,S6,S7 · 실패 S5 · 단계 151/151 · error 점검 283/284 · 건너뜀 10(핵심 흐름 0).
+기록값: S5 ✕ 1건: '초점이 간 요소가 화면 안으로 스크롤됨 (초점 정지 19곳)' — '심사 받기' 버튼 Tab 2회 뒤 inViewport false(초점 고리는 보임). 그 밖 283/284 ✓, S4 [D7-NO-DRAG] 1363/884 = 대조 · 871/671 = 대조.
+분류: flaky — 재현 안 됨: 같은 트리 WebKit S5 단독 3회(20261202T1034Z-webkit-d7anchor-s5-rerun1~3) 모두 통과, WebKit 전체 2회째(20261202T1034Z-webkit-d7anchor-full-run2) 284/284. 8차 docs/QA.md §12.10.3 의 같은 점검 flaky-unconfirmed(다른 요소 '인용 체크박스 1'·'초안 저장')와 같은 증상. S5(데스크톱 1280×800)는 창 크기를 바꾸지 않아 이번 수정(미디어 쿼리 change 처리)이 닿지 않는다.
+겹친 실행: d7anchor 의 다른 E2E 와 겹치지 않음(Chromium 전체 10:31:09Z 끝 → 10:31:14Z 시작). 다른 작업자 부하는 확인할 수 없다.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 10:39Z d7anchor 가 스크래치 w8b/d7anchor/wk-full 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 6c99836dab554148cad245b5d181b23b0583b697b3095e21970852fc690c8bf6 · console.log 51b1810ad9821133629a440738bd0ec0fa0f95835487e1b527a99f2804a44f73.
+flaky8 덧붙임(2026-12-02T11:50Z): 이 실행의 S5 실패('심사 받기' 화면 밖)도 같은 점검·같은 증상이라 하네스 측정 시점으로 본다(R8-WK-MEASURE-BEFORE-FRAME, 정본 docs/QA.md §12.10.3) — 이 실행 자체의 시간축은 없다(탐침 전). 근거·처리는 20261202T0916Z-webkit-final/note.txt 의 flaky8 덧붙임.

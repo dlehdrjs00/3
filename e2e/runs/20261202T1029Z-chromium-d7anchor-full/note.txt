@@ -1,0 +1,12 @@
+작업자 d7anchor(8차). 마지막 Chromium 전체(S1~S7) — 수정·대칭 판정·[FAV-1] 변경 뒤.
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — 7077621 과 apps·packages·e2e·test 차이 없음) · target.dirty true(changedFiles 25).
+d7anchor 코드 변경(HEAD 대비, 모두 10:23:14Z 이전에 끝남): apps/client/src/screens/past/useMedia.ts(MediaHub — 제품 수정), e2e/scenarios/s4-devices.mjs([D7-NO-DRAG] 대칭 판정·대조 늘 돎), e2e/lib/helpers.mjs·e2e/run.mjs([FAV-1] 판정 가능 실행에서만 — faviconCheckMode), e2e/lib/summary.mjs(주석), 새 테스트 apps/client/test/media-hub.test.ts·test/regression/wave8.e2e-harness.test.ts. 그 밖의 작업 트리 변경(docs/*.md·e2e/runs/*)은 다른 작업자(docs8·runsdocs)의 문서·보고서 보존이다.
+번들: 하네스 전용 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f(수정 반영 — 같은 트리로 만든 스크래치 dist-fix 와 같은 md5).
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --ports 9101-9109 --out <스크래치>/w8b/d7anchor/ch-full
+시각: 10:29:34Z~10:31:09Z · 종료 코드 0 · chromium 158.0.8127.36 · Playwright 기본 헤드리스 셸(chromium_headless_shell).
+숫자: 시나리오 통과 0 · 건너뜀 있는 통과 S1,S2,S3,S4,S5,S6,S7 · 실패 없음 · 단계 151/151 · error 점검 284/284 · 건너뜀 10(핵심 흐름 0).
+기록값: S4 [D7-NO-DRAG] Pixel 7 1370/2212 = 대조 · iPad 795/851 = 대조. 모든 시나리오 상태 pass-skip — 건너뜀 10건이 모두 [FAV-1](기본 헤드리스 셸 판정 불가, 비핵심): 예전에는 이 10건을 통과로 셌다(헛통과).
+분류: 실패 0. 0/7 통과·7 건너뜀 있는 통과는 [FAV-1] 변경에 따른 정직한 집계다.
+겹친 실행: 혼자 돌렸다(다른 E2E 없음).
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함). 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 10:39Z d7anchor 가 스크래치 w8b/d7anchor/ch-full 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 468b8d7044a99b6716a281373d9b89507d5661ab9b729bfbf90562df177e6f71 · console.log dc33f253dd4eb95d02aac74e5ce48f7915e1679d8aa5611c5d5aafbb9a75a77c.

@@ -407,6 +407,49 @@ export async function auditTouchTargets(page, min = 44) {
 }
 
 /** 지금 초점 요소의 초점 링 여부(:focus-visible + outline/box-shadow, SVG 노드는 .pm-focus 고리) */
+/** [nextFrames] 기본 상한(ms) — 이 안에 렌더링 프레임이 오지 않으면 그대로 실패한다(재시도 없음) */
+export const NEXT_FRAMES_CAP_MS = 5000;
+
+/**
+ * 사용자가 보는 프레임까지 기다린다(8차 flaky8 — R8-WK-MEASURE-BEFORE-FRAME). requestAnimationFrame 콜백을 frames 번(기본 2) 받는다.
+ * 첫 콜백은 다음 렌더링 갱신 안에서 돈다 — 그 갱신은 resize·미디어 쿼리 change 사건을 먼저 내고(그 처리 렌더가 마이크로태스크로 끝난 뒤)
+ * rAF 를 부른다. 둘째 콜백은 그 다음 갱신이라, 첫 갱신의 레이아웃·그리기(사용자가 보는 화면)가 끝난 뒤다.
+ * 왜: Playwright WebKit 26.6 은 (1) setViewportSize 뒤 resize·미디어 쿼리 change 를 다음 렌더링 갱신에서야 내고,
+ * (2) Tab 초점 뒤 '초점 요소를 보이게 스크롤'을 레이아웃 뒤로 미룬다. 부하로 렌더링 갱신이 늦으면 그 전에 잰 DOM 은 아직 화면에
+ * 그려진 적 없는 상태다(부하 탐침: 회전 뒤 400ms 측정 실패 65건 모두 resize 사건 전, 65건 모두 첫 rAF 에서 기대 상태 / Tab 직후 화면 밖
+ * 6건 모두 첫 프레임이 그려지기 전에 화면 안 — docs/QA.md §12.10.3). 그래서 측정을 이 함수 뒤로 옮긴다 — 판정 조건은 그대로, 시간만 렌더링에 맞춘다.
+ * 고정 대기가 아니라 조건 대기다: capMs 안에 frames 개가 오지 않으면 오류를 던진다(그 단계 실패).
+ * @returns {Promise<{ frames: number, ms: number }>}
+ */
+export async function nextFrames(page, { frames = 2, capMs = NEXT_FRAMES_CAP_MS } = {}) {
+  const r = await page.evaluate(
+    ([frames, capMs]) =>
+      new Promise((resolve) => {
+        const t0 = performance.now();
+        let got = 0;
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          resolve({ ok, frames: got, ms: Math.round(performance.now() - t0) });
+        };
+        const timer = setTimeout(() => finish(false), capMs);
+        const tick = () => {
+          if (done) return;
+          got++;
+          if (got >= frames) {
+            clearTimeout(timer);
+            finish(true);
+          } else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    [frames, capMs],
+  );
+  if (!r.ok) throw new Error(`렌더링 프레임 ${frames}개를 ${capMs}ms 안에 받지 못했다(${r.frames}개) — 측정하지 않고 실패로 둔다`);
+  return { frames: r.frames, ms: r.ms };
+}
+
 export async function focusInfo(page) {
   return page.evaluate(() => {
     const el = document.activeElement;
@@ -510,12 +553,34 @@ export async function newMonitoredPage(context, label, baseUrl, store) {
 // ─────────────────────────────────────────────────────────────
 
 /**
+ * [FAV-1] '/favicon.ico 404 없음' 을 이 실행에서 판정할 수 있는가(8차 d7anchor — R8-FAV1-CHROMIUM-HOLLOW-PASS).
+ * 0건이 '404 없음'의 증거가 되려면, 아이콘 링크가 없을 때 그 브라우저가 /favicon.ico 를 실제로 요청하고 그 404 를 우리가 볼 수
+ * 있어야 한다. 탐침(아이콘 링크 없는 페이지·data: SVG 아이콘 페이지를 내주는 작은 서버, Playwright 1.63.0):
+ *  - 전체 Chrome(Chrome for Testing 158, executablePath 로 띄운 헤드리스): 아이콘 링크 없는 페이지에서 서버가 /favicon.ico 를 받고
+ *    콘솔에 'Failed to load resource … 404 … /favicon.ico' 가 남는다. data: SVG 아이콘 페이지에서는 요청하지 않는다 → 판정 가능.
+ *  - Playwright 기본 헤드리스 셸(chromium_headless_shell 158)·Playwright WebKit 26.6: 아이콘 링크가 없어도 요청하지 않는다
+ *    → 0건은 '요청 없음'일 뿐이라 판정할 수 없다(예전에는 Chromium 에서 이것을 통과로 셌다 — 헛통과).
+ * 엔진 이름이 아니라 이 능력으로 가른다. executable 은 E2E_CHROMIUM_PATH·PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH 로 준 실행 파일(없으면 null).
+ */
+export function faviconCheckMode({ engine = 'chromium', executable = null } = {}) {
+  if (engine !== 'chromium')
+    return { decidable: false, why: `${engine}: Playwright ${engine} 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음` };
+  if (!executable)
+    return { decidable: false, why: 'chromium 기본 헤드리스 셸: 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음(E2E_CHROMIUM_PATH 로 전체 Chrome 을 주면 점검)' };
+  if (/headless[_-]?shell/i.test(executable))
+    return { decidable: false, why: `E2E_CHROMIUM_PATH 가 헤드리스 셸(${executable})을 가리킴 — /favicon.ico 를 요청하지 않아 판정 불가, 통과로 세지 않음` };
+  return { decidable: true, why: `전체 Chrome 실행 파일(${executable}) — 아이콘 링크가 없으면 /favicon.ico 를 요청하고 404 를 콘솔에 남긴다(8차 탐침)` };
+}
+
+/**
  * 콘솔·페이지 오류 점검. 파비콘(/favicon.ico) 요청·404 는 따로 떼어 [FAV-1] 점검으로 남긴다.
  * 3차: index.html 에 아이콘 링크가 없어 전체 Chrome(헤드리스 셸이 아닌 판)·실기기 브라우저가 /favicon.ico 를 요청해 404(경고).
  * 4차: <head> 에 data: SVG 아이콘 링크가 생겨 회귀 점검(error)으로 올렸다. 헤드리스 셸(기본)은 원래 /favicon.ico 를 요청하지
  * 않으므로 이 점검은 E2E_CHROMIUM_PATH(전체 Chrome)로 돌릴 때만 뜻이 있다. 파비콘 요청은 Playwright 의 page 'request'
  * 이벤트로 잡히지 않아(브라우저가 따로 보냄) 콘솔의 404 문장(주소 포함)과 HTTP 응답으로만 판정한다.
  * 같은 브라우저 안에서는 처음 연 페이지 한 번만 요청하는 일이 많다(파비콘 캐시) — 그래서 보통 S1 에서만 걸린다.
+ * 8차 d7anchor: 판정 가능한 실행(faviconCheckMode — run.mjs 가 env.favicon 으로 넘김)에서만 점검하고, 그 밖에는 비핵심 건너뜀(사유 명시).
+ * 판정할 수 없는 실행이라도 404 를 실제로 잡으면 실패로 남긴다.
  */
 export function consoleErrorsCheck(sc, mons, label = '콘솔·페이지 오류 0') {
   const all = mons.flatMap((m) => [...m.consoleErrors.map((e) => `${m.label} console: ${e}`), ...m.pageErrors.map((e) => `${m.label} page: ${e}`)]);
@@ -525,13 +590,13 @@ export function consoleErrorsCheck(sc, mons, label = '콘솔·페이지 오류 0
   const fav = [...all.filter(isFavicon), ...favBadResponses];
   const bad = mons.flatMap((m) => m.badResponses.filter((r) => !/\/favicon\.ico(\?|$)/.test(r.url)).map((r) => `${m.label} HTTP ${r.status} ${r.url}`));
   sc.check(label, errs.length === 0 && bad.length === 0, [...errs, ...bad].slice(0, 10));
-  // 7차: 감지 방법(콘솔의 'Failed to load resource' 문장 + 브라우저가 따로 보내는 요청의 HTTP 응답)은 Chromium 에서만 확인했다.
-  // 다른 엔진에서 0건은 '요청 없음'인지 '못 잡음'인지 가를 수 없어 헛통과가 될 수 있으므로 건너뛴다 — 404 를 실제로 잡으면 실패로 남긴다.
-  const eng = sc.ctx?.engine ?? 'chromium';
+  // 8차 d7anchor: 0건이 '404 없음'의 증거가 되는 실행(전체 Chrome)에서만 점검한다. 헤드리스 셸·WebKit 은 아이콘 링크가 없어도
+  // /favicon.ico 를 요청하지 않아 0건이 늘 나온다(헛통과) — 비핵심 건너뜀으로 사유를 남긴다. 404 를 실제로 잡으면 어느 실행이든 실패.
+  const mode = sc.ctx?.favicon ?? faviconCheckMode({ engine: sc.ctx?.engine ?? 'chromium', executable: null });
   const favName = `[FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 ${fav.length}건)`;
-  if (eng === 'chromium' || fav.length > 0) sc.check(favName, fav.length === 0, fav.slice(0, 3));
-  else sc.skip(favName, `${eng}: 파비콘 404 감지 방법이 Chromium 에서만 확인됨 — 0건을 통과로 세지 않음`);
-  return { errs, fav, bad };
+  if (mode.decidable || fav.length > 0) sc.check(favName, fav.length === 0, fav.slice(0, 3));
+  else sc.skip(favName, mode.why);
+  return { errs, fav, bad, favDecidable: !!mode.decidable };
 }
 
 /** [FAV-1] <head> 아이콘 링크: rel~=icon, data:image/svg+xml, 이미지로 그려지는가(naturalWidth > 0) */

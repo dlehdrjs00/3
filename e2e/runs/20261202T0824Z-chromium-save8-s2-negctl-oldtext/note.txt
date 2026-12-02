@@ -1,0 +1,10 @@
+음성 대조(save8) — 옛 저장 안내 문구 빌드에서 새 S2 화면 안내 점검이 실패하는지 본 실행. 제품 결과가 아니다.
+대상: report.json target = {"error":"Command failed: git status --porcelain"} — git 저장소 밖 사본에서 돌렸다(콘솔 '대상 ?'). 문서 기록(docs/QA.md §12.10.4 W8-SAVE-NEG)으로는 옛 CatalogScreen.tsx 를 넣은 사본이지만, 사본 폴더는 지금 스크래치에 없어 파일로는 확인하지 못했다.
+  확인한 것: 이 실행 전용 빌드 번들 index-WbJE8dl-.js(md5 a501703dac09bcb0f6a2ac480870bf76)에 '파일로 저장했습니다' 2곳·'다운로드를 요청했습니다' 0곳, index-BorlfPmf.css 는 0933063 빌드와 md5 같음.
+명령: node e2e/run.mjs --only S2 --ports 8971-8979 --out <스크래치>/w8/save8/neg-ch (console.log 에 npm 머리말 줄 없음)
+시각: 08:24:25Z~08:24:31Z · 종료 코드 1 · Chromium 158.0.8127.36.
+숫자: 0/1 통과 · 실패 S2 · 단계 15/15 · error 점검 11/13 · 건너뜀 0.
+실패: [F6-SAVE-HTML]·[F6-SAVE-JSON] 화면 안내 점검 2개(shown·live = 'cage-catalog-GL6QP.html 파일로 저장했습니다.' / 'cage-catalog-GL6QP.json 파일로 저장했습니다.'). 다운로드 이벤트·파일 내용 점검은 ✓.
+분류: 음성 대조 — 기대한 실패(새 점검이 헛돌지 않음).
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 save8/neg-ch 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 079cdd3172242c793df521531be09e315b013c7abacc2b7bc80f939bbbca064f · console.log 22a9dba82566a2b569a1860de0996b36158ddff0e12108dacf46d3daa6f040aa.

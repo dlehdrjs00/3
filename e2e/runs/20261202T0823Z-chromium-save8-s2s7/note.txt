@@ -1,0 +1,8 @@
+save8(도록 저장 안내 문구 작업자)의 확인 실행 — Chromium S2·S7.
+대상(report.json target): 905156c + 작업 트리 변경(CatalogScreen.tsx·catalog/download.ts·docs/PLAYTEST.md·s2-practice-catalog.mjs 수정, catalog-download.test.ts 새 파일) — 이 5파일은 08:28:58Z 커밋 0933063 으로 들어갔다. 변이 사본 아님. 전용 빌드 번들 index-D6IM0g-V.js md5 bbb70412c4635a17200817ac2b13c3fe · index-BorlfPmf.css md5 133fde3e530a7f8fac21b5d14901b212(0933063 빌드 20261202T0831Z-webkit-s4-repro1 과 같음).
+명령: node e2e/run.mjs --only S2,S7 --ports 8971-8979 --out <스크래치>/w8/save8/ch
+시각: 08:23:45Z~08:23:58Z · 종료 코드 0 · Chromium 158.0.8127.36(Playwright 헤드리스 셸).
+숫자: 2/2 통과 · 단계 25/25 · error 점검 69/69 · 건너뜀 0. 이 중 [FAV-1] 404 점검 2개는 헤드리스 셸 헛통과(R8-FAV1-CHROMIUM-HOLLOW-PASS).
+분류: 통과(에뮬레이션) — 새 [F6-SAVE-HTML]·[F6-SAVE-JSON] 화면 안내 점검 포함.
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 save8/ch 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 0bc415381303722bed6f3c00fcc44d3cc6ef32ef969b428518d85b262cc376cc · console.log 1f35e5583b18b448741106066204f9cc7aa329b9dfc917bc9177c27d808e56f7.

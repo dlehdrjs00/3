@@ -1,0 +1,12 @@
+작업자 d7anchor(8차). WebKit S5 재현 확인(단독 2/3).
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — 7077621 과 apps·packages·e2e·test 차이 없음) · target.dirty true(changedFiles 25).
+d7anchor 코드 변경(HEAD 대비, 모두 10:23:14Z 이전에 끝남): apps/client/src/screens/past/useMedia.ts(MediaHub — 제품 수정), e2e/scenarios/s4-devices.mjs([D7-NO-DRAG] 대칭 판정·대조 늘 돎), e2e/lib/helpers.mjs·e2e/run.mjs([FAV-1] 판정 가능 실행에서만 — faviconCheckMode), e2e/lib/summary.mjs(주석), 새 테스트 apps/client/test/media-hub.test.ts·test/regression/wave8.e2e-harness.test.ts. 그 밖의 작업 트리 변경(docs/*.md·e2e/runs/*)은 다른 작업자(docs8·runsdocs)의 문서·보고서 보존이다.
+번들: 하네스 전용 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f(수정 반영 — 같은 트리로 만든 스크래치 dist-fix 와 같은 md5).
+명령: NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --only S5 --ports 9101-9102 --out <스크래치>/w8b/d7anchor/wk-s5-rerun2 --quiet
+시각: 10:34:28Z~10:34:35Z · 종료 코드 0 · webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님.
+숫자: 시나리오 통과 0 · 건너뜀 있는 통과 S5 · 실패 없음 · 단계 12/12 · error 점검 26/26 · 건너뜀 1(핵심 흐름 0).
+기록값: S5 26/26 ✓, 건너뜀 1건 [FAV-1].
+분류: 재현 안 됨.
+겹친 실행: 혼자 돌렸다.
+console.log 는 그 실행의 표준 출력+표준 오류 그대로(npm 머리말 포함) — --quiet 출력. 시작·끝·종료 코드는 작업자 셸이 따로 적었다(로그에 덧붙이지 않음).
+옮김: 2026-12-02 10:39Z d7anchor 가 스크래치 w8b/d7anchor/wk-s5-rerun2 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 26c2dc2b2d2e4d9c39f0b7c5a515b39bf4cb23965d7dab49f2b7945f9c46fd53 · console.log 16ac9f2fbd2691046b7f8c159265d38ae825c45e3051e02ef05697198a3068ed.

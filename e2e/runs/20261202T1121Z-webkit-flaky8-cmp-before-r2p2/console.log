@@ -1,0 +1,224 @@
+
+> cage-scholars@0.1.0 e2e
+> node e2e/run.mjs --engine webkit --only S4,S5 --ports 9117-9119 --dist /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-cur --out /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/cmp-load/before-r2-p2
+
+[e2e] 엔진 webkit 26.6 · 결과 폴더 /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/cmp-load/before-r2-p2 · 대상 ?
+[e2e] 빌드 건너뜀 — 주어진 빌드 사용: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/dist-cur
+[e2e] 방 서버 시작 :9117 (CAGE_DB=:memory:)
+
+[e2e] ── S4 ──
+  [S4] ▸ M-android-portrait 로비 열기
+  [S4] ✓ M-android-portrait lobby: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)
+  [S4] ✓ M-android-portrait lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-portrait lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-portrait [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)
+  [S4] ▸ M-android-portrait (c) tap: 1인 연습 시작
+  [S4] ✓ M-android-portrait past-explore: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)
+  [S4] ✓ M-android-portrait past-explore: (b) 터치 목표 ≥44×44 (17개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-portrait past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-portrait [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)
+  [S4] ✓ M-android-portrait [E2E-7] 상단 막대 static(기대 static) 높이 57px=0.07화면, 400px 내린 뒤 사라짐, scroll-padding-top auto
+  [S4] ✓ M-android-portrait 바로 가기 '지도' tap → 지도 패널이 화면 안(top 0px)·초점 이동
+  [S4] ✓ M-android-portrait [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 680px·bottom 724px ≤ 화면 839px (0.81화면, 칸 순서 actions→intro→field→signals→rest)
+  [S4] ▸ M-android-portrait 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)
+  [S4] ✓ M-android-portrait [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 past-move-furnace (가로 past-move-furnace · 세로 복귀 past-move-furnace; 배치 narrow → is-wide is-short → narrow)
+  [S4] ✓ M-android-portrait [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 389/450 ≤ 839 → 가로 125/185 ≤ 360 → 세로 복귀 389/450 ≤ 839)
+  [S4] ▸ M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]
+  [S4] ✓ M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 863×360: #past-chapter-title(빠른 이동 없음) → 412×839: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title
+  [S4] ▸ M-android-portrait 회전: 과거 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]
+  [S4] ✓ M-android-portrait [JUMP-ROTATE] 과거 빠른 이동 '▸행동' 초점 → 844×390: #past-chapter-title(빠른 이동 없음) → 390×844: #past-chapter-title(빠른 이동 다시 그려짐), 기대 #past-chapter-title
+  [S4] ▸ M-android-portrait 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → 863×360 → 412×839, 끌려가지 않음 [D7-NO-DRAG]
+  [S4] ✓ M-android-portrait [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (412×839 → 863×360 → 412×839): past-move-furnace 전 -1246/-1185 밖(아래 끝, 배치 narrow) → 863×360: -672/-612·화면 360 밖·scrollY 1363·대조 scrollY 1363(차 +0)·scrollIntoView 0회·배치 is-wide is-short → 412×839: 71/132·화면 839 안·scrollY 884·대조 scrollY 884(차 +0)·scrollIntoView 0회·배치 narrow — 두 단계 모두 초점 없는 대조와 같은 scrollY(±1px, 초점이 문서를 움직이지 않음)
+  [S4] ▸ 1장(A) 과거: 심지를 새장 안쪽에 문지르기
+  [S4] ▸ 1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기
+  [S4] ▸ 1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사
+  [S4] ▸ 1장(A) 미래: 기준 문장 입력 → 해석 후보
+  [S4] ▸ M-android-portrait 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로
+  [S4] ✓ M-android-portrait 회전: 미래 원문·제목·인용(1개) 보존 (가로 863px wide=true · 세로 복귀 412px)
+  [S4] ✓ M-android-portrait 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지
+  [S4] ▸ M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 863×360 → 412×839 [JUMP-ROTATE]
+  [S4] ✓ M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 863×360: #fx-chapter-title(빠른 이동 없음) → 412×839: #fx-chapter-title(빠른 이동 다시 그려짐), 기대 #fx-chapter-title
+  [S4] ▸ M-android-portrait 회전: 미래 빠른 이동 첫 링크에 초점 → 844×390 → 390×844 [JUMP-ROTATE]
+  [S4] ✕ M-android-portrait [JUMP-ROTATE] 미래 빠른 이동 '⌕유물 뷰어' 초점 → 844×390: #fx-chapter-title(빠른 이동 없음) → 390×844: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title — {"screen":"future","portrait":"390×844","landscape":"844×390","expect":"fx-chapter-title","before":{"tag":"a","id":null,"inNav":true,"text":"⌕유물 뷰어","navPresent":true,"fallback":"fx-chapter-title","vw":390,"vh":844},"mid":{"tag":"h1","id":"fx-chapter-title","inNav":false,"text":"1장 · 갱도","navPresent
+  [S4] ▸ 1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인
+  [S4] ✓ M-android-portrait future-review: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)
+  [S4] ✓ M-android-portrait future-review: (b) 터치 목표 ≥44×44 (46개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-portrait future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 미래: 제출 — 과거에게 기능 부여
+  [S4] ▸ 1장(A) 과거: 기능 사용 → 표식 읽기
+  [S4] ✓ M-android-portrait past-trial: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)
+  [S4] ✓ M-android-portrait past-trial: (b) 터치 목표 ≥44×44 (29개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-portrait past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ M-android-portrait 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소
+  [S4] ✓ M-android-portrait 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안
+  [S4] ✓ M-android-portrait 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)
+  [S4] ✓ M-android-portrait 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄
+  [S4] ▸ 1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과
+  [S4] ✓ M-android-portrait (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)
+  [S4] ✓ M-android-portrait catalog: (a) 가로 넘침 없음 (scrollWidth 412 ≤ 412)
+  [S4] ✓ M-android-portrait catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-portrait catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-portrait [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)
+  [S4] ✓ M-android-portrait (d) 콘솔·페이지 오류 0
+  [S4] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+  [S4] ▸ M-android-landscape 로비 열기
+  [S4] ✓ M-android-landscape lobby: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)
+  [S4] ✓ M-android-landscape lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-landscape lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-landscape [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)
+  [S4] ▸ M-android-landscape (c) tap: 1인 연습 시작
+  [S4] ✓ M-android-landscape past-explore: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)
+  [S4] ✓ M-android-landscape past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-landscape past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-landscape [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)
+  [S4] ✓ M-android-landscape [E2E-7] 상단 막대 static(기대 static) 높이 53px=0.15화면, 400px 내린 뒤 사라짐, scroll-padding-top auto
+  [S4] ✓ M-android-landscape [LAND-FIT] 연습 과거 탐색: 첫 행동 버튼 top 286px·bottom 330px ≤ 화면 360px (0.79화면, 칸 순서 intro→field→actions→signals→rest)
+  [S4] ✓ M-android-landscape [LAND-FIT] 뷰포트만 844×390: 첫 행동 버튼 top 286px·bottom 330px ≤ 화면 390px (0.73화면, 가로 넘침 없음)
+  [S4] ✓ M-android-landscape [LAND-1] 연습 첫 행동 버튼 ≤1.2화면 (top 286px / 360px = 0.79화면, 3차 2.29)
+  [S4] ▸ 1장(A) 과거: 심지를 새장 안쪽에 문지르기
+  [S4] ▸ 1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기
+  [S4] ▸ 1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사
+  [S4] ▸ 1장(A) 미래: 기준 문장 입력 → 해석 후보
+  [S4] ▸ 1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인
+  [S4] ✓ M-android-landscape future-review: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)
+  [S4] ✓ M-android-landscape future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-landscape future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 미래: 제출 — 과거에게 기능 부여
+  [S4] ▸ 1장(A) 과거: 기능 사용 → 표식 읽기
+  [S4] ✓ M-android-landscape past-trial: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)
+  [S4] ✓ M-android-landscape past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-landscape past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과
+  [S4] ✓ M-android-landscape (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)
+  [S4] ✓ M-android-landscape catalog: (a) 가로 넘침 없음 (scrollWidth 863 ≤ 863)
+  [S4] ✓ M-android-landscape catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)
+  [S4] ✓ M-android-landscape catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-android-landscape [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)
+  [S4] ✓ M-android-landscape (d) 콘솔·페이지 오류 0
+  [S4] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+  [S4] ▸ M-ipad-portrait 로비 열기
+  [S4] ✓ M-ipad-portrait lobby: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)
+  [S4] ✓ M-ipad-portrait lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-portrait lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-portrait [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)
+  [S4] ▸ M-ipad-portrait (c) tap: 1인 연습 시작
+  [S4] ✓ M-ipad-portrait past-explore: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)
+  [S4] ✓ M-ipad-portrait past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-portrait past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-portrait [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)
+  [S4] ✓ M-ipad-portrait [E2E-7] 상단 막대 sticky(기대 sticky) 높이 61px=0.06화면, 400px 내린 뒤 보임, scroll-padding-top 76px
+  [S4] ✓ M-ipad-portrait [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 821px·bottom 865px ≤ 화면 1080px (0.76화면, 칸 순서 intro→field→signals→actions→rest)
+  [S4] ▸ M-ipad-portrait 회전: 과거 이동 버튼에 초점 → 가로 → 세로 (R3-CLIENT-ROTATE-MOVE-FOCUS)
+  [S4] ✓ M-ipad-portrait [R3-CLIENT-ROTATE-MOVE-FOCUS] 회전 뒤 초점이 같은 이동 버튼 past-move-furnace (가로 past-move-furnace · 세로 복귀 past-move-furnace; 배치 is-wide → is-wide → is-wide)
+  [S4] ✓ M-ipad-portrait [D7-ROTATE-REVEAL] 회전 뒤 초점 이동 버튼이 화면 안 (세로 877/938 ≤ 1080 → 가로 749/810 ≤ 810 → 세로 복귀 739/800 ≤ 1080)
+  [S4] ▸ M-ipad-portrait 회전: 화면 밖으로 스크롤한 초점 이동 버튼 → 1080×810 → 810×1080, 끌려가지 않음 [D7-NO-DRAG]
+  [S4] ✓ M-ipad-portrait [D7-NO-DRAG] 회전 전 화면 밖이던 초점 조작 쪽으로 끌려가지 않음 (810×1080 → 1080×810 → 810×1080): past-node-entrance 전 -278/-204 밖(아래 끝, 배치 is-wide) → 1080×810: -300/-218·화면 810 밖·scrollY 871·대조 scrollY 871(차 +0)·scrollIntoView 0회·배치 is-wide → 810×1080: -78/-4·화면 1080 밖·scrollY 671·대조 scrollY 671(차 +0)·scrollIntoView 0회·배치 is-wide — 두 단계 모두 초점 없는 대조와 같은 scrollY(±1px, 초점이 문서를 움직이지 않음)
+  [S4] ▸ 1장(A) 과거: 심지를 새장 안쪽에 문지르기
+  [S4] ▸ 1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기
+  [S4] ▸ 1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사
+  [S4] ▸ 1장(A) 미래: 기준 문장 입력 → 해석 후보
+  [S4] ▸ M-ipad-portrait 회전: 미래 논문 작성(원문·제목·인용 1개·초점) → 가로 → 세로
+  [S4] ✓ M-ipad-portrait 회전: 미래 원문·제목·인용(1개) 보존 (가로 1080px wide=true · 세로 복귀 810px)
+  [S4] ✓ M-ipad-portrait 회전: 원문 칸이 같은 DOM(다시 만들어지지 않음)·초점 유지
+  [S4] ▸ 1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인
+  [S4] ✓ M-ipad-portrait future-review: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)
+  [S4] ✓ M-ipad-portrait future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-portrait future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 미래: 제출 — 과거에게 기능 부여
+  [S4] ▸ 1장(A) 과거: 기능 사용 → 표식 읽기
+  [S4] ✓ M-ipad-portrait past-trial: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)
+  [S4] ✓ M-ipad-portrait past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-portrait past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ M-ipad-portrait 회전: 과거 되감기 확인 대화(<dialog>) 연 채 가로 → 세로 → 취소
+  [S4] ✓ M-ipad-portrait 회전: 되감기 확인 대화가 열린 채 남고 초점이 대화 안
+  [S4] ✓ M-ipad-portrait 회전: 과거 행동 패널이 같은 DOM(다시 만들어지지 않음)
+  [S4] ✓ M-ipad-portrait 회전 뒤 '취소': 대화 닫힘·되감기 명령 안 보냄
+  [S4] ▸ 1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과
+  [S4] ✓ M-ipad-portrait (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)
+  [S4] ✓ M-ipad-portrait catalog: (a) 가로 넘침 없음 (scrollWidth 810 ≤ 810)
+  [S4] ✓ M-ipad-portrait catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-portrait catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-portrait [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)
+  [S4] ✓ M-ipad-portrait (d) 콘솔·페이지 오류 0
+  [S4] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+  [S4] ▸ M-ipad-landscape 로비 열기
+  [S4] ✓ M-ipad-landscape lobby: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)
+  [S4] ✓ M-ipad-landscape lobby: (b) 터치 목표 ≥44×44 (6개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-landscape lobby: (e) [E2E-5] 버튼 3개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-landscape [FAV-1] 로비 <head> 아이콘 링크 1개 (data:image/svg+xml,…, 외부 파일 없음, 그려진 크기 150×150)
+  [S4] ▸ M-ipad-landscape (c) tap: 1인 연습 시작
+  [S4] ✓ M-ipad-landscape past-explore: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)
+  [S4] ✓ M-ipad-landscape past-explore: (b) 터치 목표 ≥44×44 (13개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-landscape past-explore: (e) [E2E-5] 버튼 8개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-landscape [E2E-1] 로비 → 과거 화면이 맨 위에서 시작 (scrollY 0)
+  [S4] ✓ M-ipad-landscape [E2E-7] 상단 막대 sticky(기대 sticky) 높이 61px=0.08화면, 400px 내린 뒤 보임, scroll-padding-top 76px
+  [S4] ✓ M-ipad-landscape [새 배치] 연습 과거 탐색: 첫 행동 버튼 top 732px·bottom 776px ≤ 화면 810px (0.9화면, 칸 순서 intro→field→signals→actions→rest)
+  [S4] ✓ M-ipad-landscape [LAND-1] 연습 첫 행동 버튼 ≤1화면 (top 732px / 810px = 0.9화면, 3차 1.22)
+  [S4] ▸ 1장(A) 과거: 심지를 새장 안쪽에 문지르기
+  [S4] ▸ 1장(A) 과거: tunnel→crossroads 이동 후 받침대에 올려 두기
+  [S4] ▸ 1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사
+  [S4] ▸ 1장(A) 미래: 기준 문장 입력 → 해석 후보
+  [S4] ▸ 1장(A) 미래: 증거 3개 인용 → 저장·심사 → 승인
+  [S4] ✓ M-ipad-landscape future-review: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)
+  [S4] ✓ M-ipad-landscape future-review: (b) 터치 목표 ≥44×44 (41개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-landscape future-review: (e) [E2E-5] 버튼 31개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 미래: 제출 — 과거에게 기능 부여
+  [S4] ▸ 1장(A) 과거: 기능 사용 → 표식 읽기
+  [S4] ✓ M-ipad-landscape past-trial: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)
+  [S4] ✓ M-ipad-landscape past-trial: (b) 터치 목표 ≥44×44 (24개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-landscape past-trial: (e) [E2E-5] 버튼 16개 낱말 중간 줄바꿈 0곳
+  [S4] ▸ 1장(A) 과거: 같은 무늬 발판으로 이동 → 관문 통과
+  [S4] ✓ M-ipad-landscape (c) tap 으로 보낸 명령이 서버에서 커밋됨(흔적 1회 포함)
+  [S4] ✓ M-ipad-landscape catalog: (a) 가로 넘침 없음 (scrollWidth 1080 ≤ 1080)
+  [S4] ✓ M-ipad-landscape catalog: (b) 터치 목표 ≥44×44 (8개 중 미달 0, 예외 0)
+  [S4] ✓ M-ipad-landscape catalog: (e) [E2E-5] 버튼 7개 낱말 중간 줄바꿈 0곳
+  [S4] ✓ M-ipad-landscape [E2E-1] 관문 → 도록이 맨 위(표지)에서 시작 (scrollY 0)
+  [S4] ✓ M-ipad-landscape (d) 콘솔·페이지 오류 0
+  [S4] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+[e2e] S4 실패 (148s) — 단계 52/52, 점검 108/109, 경고 0건(관찰 3), 알려진 문제 0건(통과 0), 건너뜀 4건(통과로 세지 않음)
+
+[e2e] ── S5 ──
+  [S5] ▸ 로비: Tab → 역할 radio, → 화살표로 미래 선택, ← 로 과거로 되돌림
+  [S5] ✓ 초점 링 보임: 역할 radio
+  [S5] ▸ 로비: Tab → "1인 연습 시작" → Enter
+  [S5] ✓ 초점 링 보임: 1인 연습 시작
+  [S5] ▸ 과거: Tab → "심지를 새장 안쪽에 문지르기" → Space
+  [S5] ✓ 초점 링 보임: 흔적 버튼
+  [S5] ▸ 과거: Shift+Tab → 지도 칸(좁은 통로) → Enter
+  [S5] ✓ 초점 링 보임: 지도 칸 좁은 통로
+  [S5] ▸ 과거: Tab → 지도 칸(어두운 갈림길) → Enter
+  [S5] ✓ 초점 링 보임: 지도 칸 어두운 갈림길
+  [S5] ✓ [E2E-5] 1280×800 과거 화면 버튼 11개 낱말 중간 줄바꿈 0곳 (이동 버튼 4개)
+  [S5] ✓ [E2E-3] 1280×800 상단 막대 sticky·높이 61px, scroll-padding-top 76px
+  [S5] ▸ 과거: Tab → "갈림길 옆 받침대에 물건 올려 두기" → Enter
+  [S5] ✓ 초점 링 보임: 받침대 버튼
+  [S5] ▸ 좌석 교대: Shift+Tab → "⌕ 미래" → Enter
+  [S5] ✓ 초점 링 보임: 좌석 교대(미래)
+  [S5] ▸ 미래: 무대에서 화살표로 면 돌리기 → 부위 Enter 조사(빗장·안쪽 바닥·출토 맥락)
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대
+  [S5] ✓ 초점 링 보임: 부위 빗장
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대(뒤로)
+  [S5] ✓ 초점 링 보임: 부위 안쪽 바닥
+  [S5] ✓ 초점 링 보임: 유물 돌리기 무대(뒤로)
+  [S5] ✓ 초점 링 보임: 부위 출토 맥락
+  [S5] ▸ 미래: Tab → 증거 체크박스마다 Space(인용 3개)
+  [S5] ✓ 초점 링 보임: 인용 체크박스 1
+  [S5] ✓ 초점 링 보임: 인용 체크박스 2
+  [S5] ✓ 초점 링 보임: 인용 체크박스 3
+  [S5] ▸ 미래: Tab → 과거형 문장 입력(키보드 타자)
+  [S5] ✓ 초점 링 보임: 과거형 문장 textarea
+  [S5] ✓ [E2E-4] 미래 화면(증거 보드)에 영문 'tick' 없음, '시각 N' 10곳
+  [S5] ▸ 미래: Tab → "초안 저장(새 논문)" → Enter → 논문 목록에 1편
+  [S5] ✓ 초점 링 보임: 초안 저장
+  [S5] ▸ 미래: Tab → "심사 받기" → Enter → 심사서 승인
+  [S5] ✓ 초점 링 보임: 심사 받기
+  [S5] ✓ [E2E-2] 명령 뒤 초점 유지(body 로 빠지지 않음) — 명령 9개 중 유실 0
+  [S5] ✓ 초점이 간 요소가 화면 안으로 스크롤됨 (초점 정지 19곳)
+  [S5] ✓ [E2E-3] 초점 요소가 고정 상단 막대 등에 가려지지 않음(WCAG 2.4.11, 19곳)
+  [S5] ✓ 콘솔·페이지 오류 0
+  [S5] –(건너뜀) [FAV-1] /favicon.ico 404 없음 (콘솔·HTTP 404 0건) — webkit: Playwright webkit 헤드리스는 아이콘 링크가 없는 페이지에서도 /favicon.ico 를 요청하지 않는다(8차 탐침) — 0건으로 판정 불가, 통과로 세지 않음
+[e2e] S5 통과 아님(건너뜀 1건 [FAV-1] — 나머지 점검은 통과) (7s) — 단계 12/12, 점검 26/26, 경고 0건(관찰 0), 알려진 문제 0건(통과 0), 건너뜀 1건(통과로 세지 않음)
+
+[e2e] 방 서버 종료
+
+[e2e] 보고서: /tmp/claude-0/-home-user-3/d30f513c-c88b-5765-983c-890eaab7ba16/scratchpad/w8b/flaky8/cmp-load/before-r2-p2/report.json — 건너뜀 5건(통과로 세지 않음: [FAV-1] — S4,S5) · 0/2 통과(건너뜀 있는 시나리오 S5 — 통과로 세지 않음) · 실패 S4 · 단계 64/64 · 점검 134/135 · 경고 0건 · 알려진 문제 0건 · 엔진 webkit

@@ -1,0 +1,8 @@
+client8 의 수정 뒤 확인 실행 — WebKit S4 만.
+대상(report.json target): 0933063 + 작업 트리 변경(PastMap.tsx·future.css·past.css·s4-devices.mjs 수정, webkit-defects.test.ts·e2e/runs/ 새 파일) — verify8 가 09:12:43Z·09:32:02Z 에 잰 바뀐 파일 10개 sha256 이 코드 커밋 7077621 과 같다(runsdocs 대조). 변이 사본 아님. 전용 빌드 번들 index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0 · index-D4Y0svhQ.css md5 3d1cf25359709662ff2f30d2fe9a6c74(verify8 최종 번들과 같음 — 20261202T0914Z-chromium-final/note.txt).
+명령: node e2e/run.mjs --engine webkit --only S4 --ports 8991-8999 --out <스크래치>/w8/client8/wk-after
+시각: 09:04:59Z~09:06:28Z · 종료 코드 0 · Playwright WebKit 26.6.
+숫자: 0/1 통과(S4 pass-skip — 통과로 세지 않음) · 실패 0 · 단계 52/52 · error 점검 109/109 · 건너뜀 4([FAV-1], 핵심 0).
+분류: 수정 확인 — 실패 0. 건너뜀 4는 판정 불가(W8-FAV1-SKIP). 수정 전: 20261202T0858Z-webkit-client8-before-s4.
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 client8/wk-after 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 7cc43d4f470438c5b4481e2d9cfa4be7f4c78330603ec1cc26694ee372efd0ab · console.log 8e128c30550efe744d73f9bcc6f4b21cf0e628f990ada17b1ba6c590c26bc6f4.

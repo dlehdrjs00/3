@@ -1,0 +1,9 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 음성 대조 B2 — 수정 후(새 측정: 프레임 뒤) 하네스로 일부러 망가뜨린 빌드를 돌림. 제품 결과가 아님.
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — apps·packages·e2e 코드는 7077621 과 같음) · target.dirty true — 작업 트리에 d7anchor 변경과 flaky8 하네스 수정(e2e/lib/helpers.mjs nextFrames, e2e/scenarios/s4-devices.mjs jumpRotate, e2e/scenarios/s5-keyboard.mjs tabTo)이 들어 있다(= 수정 후).
+번들(변이): --dist <스크래치>/w8b/flaky8/dist-mutB2 — FutureScreen.tsx 에서 빠른 이동 안에 초점이 있는 채 넓은 배치가 되면 그 뒤 계속 넓은 배치(useRef 걸쇠) — 세로로 되돌려도 빠른 이동이 다시 그려지지 않는 변이, 원래 실패와 같은 증상을 프레임 뒤에도 남긴다(index-I9wtCMXe.js md5 3e1352e3fd76f9724cffece481da4aa9).
+명령: (저장소에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm run e2e -- --engine chromium --only S4 --ports 9115-9116 --dist <변이 빌드> --out <스크래치>/w8b/flaky8/runs/ch-negB2-new
+조건: 혼자 돌림(다른 E2E 없음).
+기대 ✕: [JUMP-ROTATE] 미래 — 결과 ✕ '… → 412×839: #fx-chapter-title(빠른 이동 없음), 기대 #fx-chapter-title'(원래 증상) + 다음 쌍 단계 ✕ '390×844 에 빠른 이동(future-jump) 링크가 없다'.
+시각: 11:14:54Z~11:15:48Z · 종료 코드 1 · 엔진 chromium 158.0.8127.36 · Playwright 기본 헤드리스 셸(chromium_headless_shell)
+숫자: 실패 ["S4"] · 건너뜀 있는 통과 [] · 단계 46/47 · error 점검 93/94 · 건너뜀 4(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/runs/ch-negB2-new 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 7a2d2fe63a16371a4ea27b17ad08789146fbbf9ddcf7dab4ef0c01553469c77e · console.log b122f5f95102174e4b8f73070f07b5018f7d2224d7b44fd757656f4e96b3f09d.

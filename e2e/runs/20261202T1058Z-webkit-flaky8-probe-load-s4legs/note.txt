@@ -1,0 +1,10 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 탐침 부하 재현(B — 다리별 시간축).
+대상: git 밖 탐침 사본 <스크래치>/w8b/flaky8/probe-repo(10:44Z 작업 트리 복사 — flaky8 수정 전) — target 은 오류. 판정 코드·측정 시점은 수정 전과 같고, 측정 뒤 상태를 더 적는 탐침 코드만 넣었다: v2 — v1 에 더해 S5 초점 정지마다 t0 를 잰 뒤 rAF 2회+300ms 쉼(다음 조작이 시간축에 섞이지 않게), S4 jumpRotate 세 다리(시작·가로·세로 복귀)마다 기록기와 측정 뒤 1초 시간축(S4.probeLeg), 환경 변수 PROBE_S4_PROFILES·PROBE_JR_REPEAT.
+번들: --dist <스크래치>/w8b/flaky8/dist-cur(10:44Z 작업 트리로 만든 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f — 하네스 전용 빌드와 같은 md5).
+명령: (탐침 사본에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit PROBE_S4_PROFILES=M-android-portrait PROBE_JR_REPEAT=2 node e2e/run.mjs --engine webkit --only S4 --ports 9115-9116 --dist <스크래치>/w8b/flaky8/dist-cur --out <스크래치>/w8b/flaky8/pAB-load3/s4pix-3 --quiet (이 S4 반복의 3번째 실행)
+조건: 일부러 만든 부하 — 탐침 WebKit S4,S5 2개(9111-9112·9113-9114) + 이 S4 반복(9115-9116) + 탐침 S5 반복(9121-9122) + CPU 부하 node 1개(10:56:34~11:00:41Z, 1분 부하 평균 9.24~14.67). Pixel 7 세로 프로필만, 빠른 이동 쌍을 2번씩.
+기록값: [JUMP-ROTATE] ✕ 6점검(과거 2·미래 4). 같은 부하의 탐침 S4 6실행(pAB-load3) 다리 93개 중 측정 실패 22(과거 가로 9/20, 미래 시작 3/13·가로 4/10·세로 복귀 6/10) — 22개 모두 측정 때 resize 사건 전(렌더링 갱신 전), 22개 모두 첫 rAF 에서 기대 상태, 1초 뒤 22개 모두 기대 상태. rAF2 가 기록된 다리 89개 중 상태가 틀린 것 0(4개는 1초 안에 rAF2 가 안 옴). 실패 22개의 시각(기록기 설치 = setViewportSize 직전 기준): 측정 +414~+546ms, resize 사건 +474~+1275ms(가운데 +722ms).
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S4-JUMP-ROTATE-FUTURE): 하네스 측정 시점 — settle 400ms 직후 측정이 렌더링 갱신(resize·미디어 쿼리 change) 전이었고 첫 rAF 에서 기대 상태.
+시각: 10:58:18Z~10:59:37Z · 종료 코드 1 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 ["S4"] · 건너뜀 있는 통과 [] · 단계 22/22 · error 점검 32/38 · 건너뜀 1(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/pAB-load3/s4pix-3 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json b6df34e9ae46fe9a1822702868488116133ff5c49b879a2d312ea23ea376e3d4 · console.log 09cbfa40852543288394b5a693215c4bc6b659940caddf7d2086f80a7c485ea7.

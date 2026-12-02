@@ -1,0 +1,10 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 전/후 부하 비교(B 중심, S5 도 함께) — 수정 후 하네스.
+대상: report.json target.head 2484973(docs8 스냅숏 커밋 — apps·packages·e2e 코드는 7077621 과 같음) · target.dirty true — 작업 트리에 d7anchor 변경과 flaky8 하네스 수정(e2e/lib/helpers.mjs nextFrames, e2e/scenarios/s4-devices.mjs jumpRotate, e2e/scenarios/s5-keyboard.mjs tabTo)이 들어 있다(= 수정 후).
+번들: --dist <스크래치>/w8b/flaky8/dist-cur(10:44Z 작업 트리로 만든 빌드 index-DO1LUmQM.js md5 5205cf4f3006121405612e318889224f — 하네스 전용 빌드와 같은 md5).
+명령: (저장소에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit npm run e2e -- --engine webkit --only S4,S5 --ports 9117-9119 --dist <스크래치>/w8b/flaky8/dist-cur --out <스크래치>/w8b/flaky8/cmp-load/after-r1-p2
+조건: 일부러 만든 부하 — 라운드마다 WebKit S4,S5 3개 동시(9111-9113·9114-9116·9117-9119) + CPU 부하 node 1개. 라운드는 전 r1 → 후 r1 → 전 r2 → 후 r2 순서로 번갈아(11:16:04~11:26:44Z, 1분 부하 평균 라운드 끝 10.89·13.12·13.39·12.63).
+같은 비교 전체(같은 횟수 6:6): 수정 전 실패 실행 4/6 — 모두 S4 [JUMP-ROTATE] 미래(시작 링크 없음 3 · 844×390→390×844 세로 복귀 빠른 이동 없음 1), S5 0/6. 수정 후 실패 0/6(S4·S5 모두).
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S4-JUMP-ROTATE-FUTURE): 하네스 측정 시점 — settle 400ms 직후 측정이 렌더링 갱신(resize·미디어 쿼리 change) 전이었고 첫 rAF 에서 기대 상태.
+시각: 11:18:33Z~11:21:19Z · 종료 코드 0 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 [] · 건너뜀 있는 통과 ["S4","S5"] · 단계 64/64 · error 점검 135/135 · 건너뜀 5(핵심 흐름 0)
+옮김: 2026-12-02T11:50Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/cmp-load/after-r1-p2 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 79531239157bd7e33d0bfe5ac164b81ef3f2a6373462cf63c73a253f01b73b0a · console.log 7b7d4556fcbb7000a5b528a534c77a8739a3c1d8bb67408f9ace8a31455b8a33.

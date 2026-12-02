@@ -1,0 +1,8 @@
+save8 의 확인 실행 — WebKit S2·S7.
+대상: 20261202T0823Z-chromium-save8-s2s7 과 같음(905156c + 같은 변경 5파일, 같은 번들 md5). 변이 사본 아님.
+명령: node e2e/run.mjs --engine webkit --only S2,S7 --ports 8971-8979 --out <스크래치>/w8/save8/wk
+시각: 08:24:35Z~08:25:09Z · 종료 코드 0 · Playwright WebKit 26.6.
+숫자: 0/2 통과(S2·S7 pass-skip) · 실패 0 · 단계 25/25 · error 점검 67/67 · 건너뜀 2([FAV-1], 핵심 0).
+분류: 실패 0 — 화면 안내 점검 2개 포함. 시나리오 '통과'는 건너뜀 때문에 0/2.
+겹친 실행: 없음.
+옮김: 2026-12-02 10:03Z runsdocs 가 스크래치 save8/wk 에서 옮겼다(8차 문서 작성 때는 스크래치에만 있었다). report.json·console.log 는 바이트 그대로 — sha256 report.json 7ac11a328e58c16cbd8f670ab5df3e5ed4866aea5bb496ca6f2402d79e229eb0 · console.log 1c9c84720c94221dd2a45f0a1559bfe97a1d450811a4cc6fb50ea35c813ca1dc.

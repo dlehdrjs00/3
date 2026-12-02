@@ -1,0 +1,10 @@
+작업자 flaky8(8차) — WebKit 간헐 실패 2건(S5 초점 화면 안 스크롤 · S4 [JUMP-ROTATE] 미래) 분류. 탐침 부하 재현(B — 원래 실패 번들).
+대상: git 밖 탐침 사본 <스크래치>/w8b/flaky8/probe-repo(10:44Z 작업 트리 복사 — flaky8 수정 전) — target 은 오류. 판정 코드·측정 시점은 수정 전과 같고, 측정 뒤 상태를 더 적는 탐침 코드만 넣었다: v3 — 키 직후(t0)·rAF 1회·rAF 2회·100·300·1000ms 시간축 기록(S5), S5 초점 정지 뒤 rAF 2회+300ms 쉼, S4 jumpRotate 세 다리(시작·가로·세로 복귀)마다 resize·미디어 쿼리 change·DOM 변경 기록기와 측정 뒤 1초 시간축(S4.probeLeg), 환경 변수 PROBE_S4_PROFILES·PROBE_JR_REPEAT·PROBE_S5_CYCLES.
+번들: --dist <스크래치>/w8b/flaky8/dist-base — 0916Z 실패 때와 같은 번들 index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0(d7anchor MediaHub 수정 전, d7anchor 스크래치 dist-base 를 복사).
+명령: (탐침 사본에서) NODE_PATH=/opt/node22/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-webkit PROBE_S4_PROFILES=M-android-portrait PROBE_JR_REPEAT=2 node e2e/run.mjs --engine webkit --only S4 --ports 9111-9112 --dist <스크래치>/w8b/flaky8/dist-base --out <스크래치>/w8b/flaky8/pB-base-load/s4pixA-3 --quiet (이 S4 반복의 3번째 실행)
+조건: 일부러 만든 부하 — 탐침 WebKit S4,S5 2개(9115-9116·9117-9119) + 탐침 S4 반복 2줄(9111-9112·9113-9114) + CPU 부하 node 1개(11:50:56~11:54:44Z, 1분 부하 평균 7.54~13.52).
+기록값: [JUMP-ROTATE] ✕ 여러 점검 — 미래 863×360 → 412×839 '#fx-chapter-title(빠른 이동 없음)' 이 0916Z 와 같은 증상. 같은 부하의 원래 번들 탐침 8실행(pB-base-load) 다리 152개 중 측정 실패 43(과거 가로 13/28, 미래 시작 2/24·가로 9/22·세로 복귀 19/22) — 43개 모두 측정 때 resize 사건 전(측정 +412~+660ms, resize +447~+1072ms, 기록기 설치 = setViewportSize 직전 기준), 43개 모두 첫 rAF 에서 기대 상태, 1초 뒤에도 그대로. rAF2 가 기록된 147개 중 틀린 것 0(5개는 1초 안에 rAF2 가 안 옴). 이 번들(MediaHub 전)에서도 DOM 변경은 모두 resize 사건 뒤에 왔다.
+분류(정본 docs/QA.md §12.10.3 W8V-WK-S4-JUMP-ROTATE-FUTURE): 하네스 측정 시점 — 원래 실패 번들에서도 같다.
+시각: 11:53:13Z~11:54:29Z · 종료 코드 1 · 엔진 webkit 26.6 · Playwright webkit(헤드리스) · 실기기 Safari 아님
+숫자: 실패 ["S4"] · 건너뜀 있는 통과 [] · 단계 22/22 · error 점검 33/38 · 건너뜀 1(핵심 흐름 0)
+옮김: 2026-12-02T11:55Z flaky8 이 스크래치 <스크래치>/w8b/flaky8/pB-base-load/s4pixA-3 에서 옮겼다. report.json·console.log 는 바이트 그대로 — sha256 report.json 39201e85486d8e813e645613fff327eb24a48080baad18716eccae3dc74534b0 · console.log a0bbdddea85a6c1a8b02b71b7cd7e308ed7277940a1053b64861db149da14ff5.
