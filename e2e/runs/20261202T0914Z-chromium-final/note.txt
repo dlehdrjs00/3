@@ -1,0 +1,5 @@
+8차 최종 재검증(verify8) — 커밋 전 작업 트리를 돌린 실행.
+대상: 0933063 + 작업 트리 변경(report.json target.changedFiles: PastMap.tsx · future.css · past.css · s4-devices.mjs 수정, webkit-defects.test.ts · e2e/runs/ 새 파일).
+같은 트리인지: 905156c 대비 바뀐 파일 10개(커밋 0933063 5개 + 작업 트리 5개)의 sha256 을 09:12:43Z 에 적고 09:32:02Z 에 다시 재어 모두 같았다.
+전용 빌드 번들: assets/index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0 · assets/index-D4Y0svhQ.css md5 3d1cf25359709662ff2f30d2fe9a6c74.
+같은 기계에서 다른 작업자의 E2E 실행이 겹쳤다: 09:15:15~09:15:19Z Chromium S2(변이 빌드), 09:15:30Z~ WebKit 전체(포트 9011-9019). 이 실행은 포트 9001-9009.

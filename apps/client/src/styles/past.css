@@ -343,6 +343,12 @@
   position: relative;
   min-width: 0;
 }
+/* W8-S4-RO-LOOP: 지도 폭 측정 띠 — 폭만 따르고 높이는 0. 지도 SVG·범례 크기가 바뀌어도 이 띠의 크기는 그대로라
+   ResizeObserver 가 같은 프레임에 다시 바뀐 관찰 대상을 만나지 않는다('ResizeObserver loop …' 오류 없음) */
+.pm-measure {
+  display: block;
+  height: 0;
+}
 .pm-svg {
   display: block;
   width: 100%;

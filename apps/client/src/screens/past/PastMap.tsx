@@ -20,7 +20,12 @@ function moveKey(a: ActionView): string {
   return `move:${String(a.payload.to)}`;
 }
 
-/** 지도 래퍼 폭 측정 (ResizeObserver, 없으면 창 크기) */
+/**
+ * 지도 폭 측정 (ResizeObserver, 없으면 창 크기).
+ * ref 는 SVG 를 담은 래퍼(.pm)가 아니라 그 안의 높이 0 측정 띠(.pm-measure)에 붙인다(W8-S4-RO-LOOP).
+ * 래퍼를 관찰하면 잰 폭으로 다시 그린 지도 높이가 같은 프레임에 래퍼 높이를 바꿔 'ResizeObserver loop completed with
+ * undelivered notifications.' 오류가 났다. 측정 띠는 폭만 따르므로 되먹임이 없고, 측정 시점(폭이 바뀐 그 프레임)은 예전과 같다.
+ */
 function useMeasure<T extends HTMLElement>(): [RefObject<T>, number, number] {
   const ref = useRef<T>(null);
   const [size, setSize] = useState<{ w: number; vh: number }>({ w: 340, vh: 740 });
@@ -54,7 +59,7 @@ function nodeClass(l: LaidNode, movable: boolean): string {
 }
 
 export function PastMap({ view, onMove, pendingKey }: Props) {
-  const [wrapRef, width, vh] = useMeasure<HTMLDivElement>();
+  const [measureRef, width, vh] = useMeasure<HTMLDivElement>();
   const { nodes, edges, position } = view.map;
   const height = mapHeight(width, vh);
   const layout = useMemo(() => layoutMap(nodes, edges, position, width, height), [nodes, edges, position, width, height]);
@@ -81,7 +86,8 @@ export function PastMap({ view, onMove, pendingKey }: Props) {
   };
 
   return (
-    <div class="pm" ref={wrapRef}>
+    <div class="pm">
+      <div class="pm-measure" ref={measureRef} aria-hidden="true" />
       <svg
         class="pm-svg"
         viewBox={`0 0 ${layout.width} ${layout.height}`}

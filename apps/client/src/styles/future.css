@@ -325,6 +325,9 @@
   background: #cfd9df;
   box-shadow: inset 0 2px 12px rgba(20, 32, 42, 0.18);
   outline-offset: 3px;
+  /* W8-S4-IPADL-FACE-TAP: 돋보기 렌즈(SVG 안)는 배치를 바꾸지 않는 장식이다. 무대를 스크롤 앵커 후보에서 빼야
+     탭 직후 호환 mouseout 으로 렌즈가 빠질 때 WebKit 이 문서를 옮겨(scrollY 693→497) 그 탭의 click 이 다른 곳에 떨어지지 않는다 */
+  overflow-anchor: none;
 }
 .fx-stage-svg {
   display: block;

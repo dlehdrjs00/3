@@ -18,6 +18,12 @@
  *   그래도 못 만들면 건너뜀으로 사유 기록) → 가로 → 세로. 각 회전이 가라앉은 뒤 scrollIntoView 호출 0(addInitScript 로
  *   Element.prototype.scrollIntoView 호출을 센다)·초점이 같은 조작(testid+payload)·그 조작이 여전히 화면 밖.
  *   배치가 바뀌는 회전(Pixel 7 412×839 ↔ 863×360)과 배치가 그대로인 회전(iPad 810×1080 ↔ 1080×810) 둘 다.
+ *   8차(webkit8, 엔진 차이 처리): '여전히 화면 밖'은 '초점 때문에 끌려가지 않았다'의 대리 지표다. Chromium 은 회전 뒤 스크롤 위치를
+ *   그 조작과 떨어진 곳에 두므로 그대로 맞지만, Playwright WebKit 26.6 은 초점이 있든 없든 회전 뒤 같은 scrollY 로 가서(탐침: 초점 있음·없음
+ *   모두 863×360 1363 → 412×839 884) 그 조작이 배치 때문에 화면에 들어온다. 그래서 어느 단계에서 조작이 화면 안이면, 같은 출발점(같은
+ *   scrollY·문서 높이)에서 초점 없이 같은 회전을 한 번 더 해(대조 회전) 그 단계의 scrollY 가 같을 때만(±1px — 초점이 문서를 움직이지
+ *   않았다) 통과로 본다. scrollIntoView 0·같은 조작 초점 조건은 그대로이고, 대조가 출발점을 못 맞추면 예전처럼 실패다.
+ *   대조 회전은 엄격한 조건(두 단계 모두 화면 밖)이 깨졌을 때만 돈다 — 그 조건을 지키는 실행(Chromium)의 판정·순서는 예전과 같다.
  *   [JUMP-ROTATE](5차, 결정 9 — R4-CLIENT-JUMPNAV-ROTATE-FOCUS 회귀 점검): 좁은 배치 전용 빠른 이동(JumpNav) 첫 링크에 초점 →
  *   가로(넓은 배치라 빠른 이동이 사라짐) → 세로. 과거·미래 화면 모두, Pixel 7 세로 프로필에서 두 쌍(412×839 ↔ 863×360,
  *   뷰포트만 바꾼 390×844 ↔ 844×390).
@@ -144,11 +150,61 @@ async function noDragState(page) {
       vh,
       vw: window.innerWidth,
       scrollY: Math.round(window.scrollY),
+      docH: document.documentElement.scrollHeight,
       off: !!r && (r.bottom <= 0 || r.top >= vh),
       siv: (window.__e2eSiv ?? []).slice(),
       layout: [...(document.querySelector('.past-grid')?.classList ?? [])].filter((c) => c.startsWith('is-')).join(' ') || 'narrow',
     };
   });
+}
+
+/**
+ * [D7-NO-DRAG] 대조 회전(8차, 엔진 차이 처리): 초점 회전과 같은 출발점(같은 뷰포트·scrollY·문서 높이)에서 초점을 뺀 채 같은 회전을 하고
+ * 단계마다 scrollY 를 잰다. 초점 회전의 scrollY 가 이것과 같으면 그 단계의 스크롤 위치는 초점과 상관없다(끌려가지 않았다).
+ * valid 가 false(출발점을 못 맞춤·초점이 남음)면 비교에 쓰지 않는다 — 판정은 엄격한 조건(화면 밖)으로 돌아간다.
+ */
+async function noDragControl(page, pre, baseViewport, rotated) {
+  await page.setViewportSize(baseViewport);
+  await settle(page);
+  await page.evaluate((top) => {
+    document.activeElement?.blur?.();
+    window.scrollTo({ top, behavior: 'instant' });
+  }, pre.state.scrollY);
+  await page.waitForTimeout(250);
+  const s0 = await noDragState(page);
+  await page.evaluate(() => {
+    window.__e2eSiv = [];
+  });
+  await page.setViewportSize(rotated);
+  await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+  const mid = await noDragState(page);
+  await page.setViewportSize(baseViewport);
+  await page.waitForTimeout(NO_DRAG_SETTLE_MS);
+  const after = await noDragState(page);
+  const pick = (st) => ({ scrollY: st.scrollY, docH: st.docH, vh: st.vh, vw: st.vw, focus: st.tag, siv: st.siv.length, layout: st.layout });
+  const valid = s0.tag === 'body' && mid.tag === 'body' && after.tag === 'body' && s0.scrollY === pre.state.scrollY && s0.docH === pre.state.docH && s0.vh === pre.state.vh;
+  return { valid, start: pick(s0), mid: pick(mid), after: pick(after) };
+}
+
+/** [D7-NO-DRAG] 대조와 같은 scrollY 로 볼 허용 차(px) — 반올림 차이만 */
+export const NO_DRAG_CONTROL_TOLERANCE_PX = 1;
+
+/**
+ * [D7-NO-DRAG] 판정(8차). 엄격한 조건: scrollIntoView 0회(두 단계)·초점이 같은 조작·두 단계 모두 화면 밖.
+ * 엔진 차이 처리: 어느 단계에서 화면 안이면, 유효한 대조 회전의 같은 단계 scrollY 와 같을 때만(초점이 문서를 움직이지 않음) 그 단계를 인정한다.
+ * 반환: { ok, verdict: 'strict' | 'control' | 'fail', phases }
+ */
+export function noDragVerdict({ mid, after, same, control }) {
+  const base = mid.siv.length === 0 && after.siv.length === 0 && same(mid) && same(after);
+  const phase = (st, ctl) => {
+    if (st.off) return 'off';
+    if (control?.valid && ctl && Math.abs(st.scrollY - ctl.scrollY) <= NO_DRAG_CONTROL_TOLERANCE_PX) return 'same-as-control';
+    return 'dragged-or-unknown';
+  };
+  const phases = { mid: phase(mid, control?.mid), after: phase(after, control?.after) };
+  const vals = Object.values(phases);
+  const ok = base && vals.every((v) => v !== 'dragged-or-unknown');
+  return { ok, verdict: !ok ? 'fail' : vals.every((v) => v === 'off') ? 'strict' : 'control', phases, base };
 }
 
 /**
@@ -255,14 +311,22 @@ async function noDragRotate(sc, page, rec, prof, baseViewport, rotated, pages) {
       const after = await noDragState(page);
       out.mid = mid;
       out.after = after;
-      const where = (st) => `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
       const same = (st) => st.testid === pre.testid && st.payload === pre.payload;
+      // 8차: 엄격한 조건(두 단계 모두 화면 밖)이 깨졌을 때만 초점 없는 대조 회전을 돌려 엔진의 스크롤 위치 처리와 '끌려감'을 가른다
+      let v = noDragVerdict({ mid, after, same, control: null });
+      if (!v.ok && v.base) {
+        out.control = await noDragControl(page, pre, baseViewport, rotated);
+        v = noDragVerdict({ mid, after, same, control: out.control });
+      }
+      out.verdict = v;
+      const ctlNote = (st, ctl) => (!st.off && out.control ? `(초점 없는 대조 회전 scrollY ${ctl.scrollY}${out.control.valid ? '' : ' — 대조 출발점 불일치'})` : '');
+      const where = (st, ctl) => `${st.top}/${st.bottom}·화면 ${st.vh}${st.off ? ' 밖' : ' 안'}·scrollY ${st.scrollY}${ctlNote(st, ctl)}·scrollIntoView ${st.siv.length}회·배치 ${st.layout}`;
       sc.check(
-        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid)} → ${ps}: ${where(after)}`,
-        mid.siv.length === 0 && after.siv.length === 0 && same(mid) && same(after) && mid.off && after.off,
+        `${name}: ${tag} 전 ${pre.state.top}/${pre.state.bottom} 밖(${pre.dir === 'down' ? '아래 끝' : '맨 위'}, 배치 ${pre.state.layout}) → ${ls}: ${where(mid, out.control?.mid)} → ${ps}: ${where(after, out.control?.after)}${v.verdict === 'control' ? ' — 화면 안 단계는 초점 없이도 같은 scrollY(초점이 문서를 움직이지 않음)' : ''}`,
+        v.ok,
         out,
       );
-      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회`;
+      return `${tag}: 가로 ${mid.off ? '밖' : '안'}·${mid.siv.length}회, 세로 ${after.off ? '밖' : '안'}·${after.siv.length}회 — 판정 ${v.verdict}${out.control ? ` (대조 ${out.control.mid.scrollY}/${out.control.after.scrollY}, 유효 ${out.control.valid})` : ''}`;
     }, { pages });
   } finally {
     await page.setViewportSize(baseViewport);

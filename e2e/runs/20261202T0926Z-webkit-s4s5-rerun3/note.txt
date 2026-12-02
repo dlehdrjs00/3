@@ -1,0 +1,2 @@
+재현 확인 실행(verify8): 20261202T0916Z-webkit-final 의 실패 2건(S4 [JUMP-ROTATE] 미래 863×360→412×839, S5 초점 화면 안 스크롤)이 다시 나는지 보려고 같은 트리·같은 번들(index-DSxKxR9o.js md5 78cd69170f4074f5243b33e89d28cad0)로 다시 돌렸다.
+결과 폴더는 저장소 밖 스크래치(--out). 실행 중 다른 작업자의 Chromium S4 실행(포트 9011-9019)이 일부 겹쳤을 수 있다 — 시각은 report.json startedAt·finishedAt.

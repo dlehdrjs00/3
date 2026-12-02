@@ -1,0 +1,3 @@
+# 실패 단계 스크린숏 파일 목록 — 파일은 저장소에 넣지 않았다(원본: 실행 결과 폴더 screens/)
+S4-FAIL-future.png  (S4 M-ipad-landscape '1장(A) 미래: 빗장·안쪽 바닥·출토 맥락 조사' — 미래 화면)
+S4-FAIL-past.png    (같은 단계 — 과거 화면)
