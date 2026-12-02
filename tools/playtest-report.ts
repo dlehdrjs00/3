@@ -312,12 +312,38 @@ function lineBrief(card: CaseCard | null, l: Line): string {
 /* ═════════════════════════ 공개 경계 ═════════════════════════ */
 
 /**
- * 서버가 원문 공개를 확정한 판인가: 공개 단계(stage 'reveal')이고 공개 기록(reveal)이 있다.
- * 엔진은 공개 단계에 들어갈 때(enterReveal) reveal을 기록하고 그 판을 보관하므로, 보관된 판은 모두 여기에 해당한다.
+ * 서버가 원문 공개를 확정한 판인가: 공개 단계(stage 'reveal')이고, 공개 기록(reveal)이 있고, 판 상태가 확정(live가 아님)됐다.
+ * 엔진은 공개 단계에 들어갈 때(enterReveal) 이 셋을 함께 정하고 그 판을 보관하므로, 보관된 판은 모두 여기에 해당한다.
+ * 셋 중 하나라도 어긋난(손상된) 판은 안전한 쪽으로 공개 전으로 본다.
  * 이 함수가 거짓인 판의 사실표·원문·답변 연결·봉인·배심표는 보고서에 넣지 않는다.
  */
 export function isRevealed(round: RoundState | null | undefined): boolean {
-  return !!round && round.stage === 'reveal' && !!round.reveal && typeof round.reveal === 'object';
+  return (
+    !!round &&
+    typeof round === 'object' &&
+    round.stage === 'reveal' &&
+    !!round.reveal &&
+    typeof round.reveal === 'object' &&
+    round.status !== 'live'
+  );
+}
+
+/** 보관 항목 가운데 형태가 온전한 것만 (null·round 없는 항목 등 손상 항목은 건너뜀) */
+function validArchive(state: GameState): ArchivedRound[] {
+  return Array.isArray(state.archive)
+    ? state.archive.filter((a): a is ArchivedRound => !!a && typeof a === 'object' && !!a.round && typeof a.round === 'object')
+    : [];
+}
+
+/** 현재 판이 공개 전이면 그 (경기, 판) — 보관본이 무엇이든 현재 상태를 판정 기준으로 삼는다 */
+function currentPendingKey(state: GameState): { match: number; index: number } | null {
+  const cur = state.round;
+  return cur && state.phase !== 'lobby' && !isRevealed(cur) ? { match: state.match, index: cur.index } : null;
+}
+
+/** history 항목 가운데 형태가 온전한 것만 */
+function validHistory(state: GameState): GameState['history'] {
+  return Array.isArray(state.history) ? state.history.filter((h) => !!h && typeof h === 'object') : [];
 }
 
 /** 공개 전이라 상세를 뺀 판: 게임 화면에서 모두에게 공개되는 정보(사건 제목·현재 단계)만 */
@@ -709,14 +735,17 @@ export interface ReportInput {
  */
 export function roundEntries(state: GameState): RoundEntry[] {
   const out: RoundEntry[] = [];
-  const archive: ArchivedRound[] = Array.isArray(state.archive) ? state.archive : [];
+  const archive = validArchive(state);
+  const pendingKey = currentPendingKey(state);
   for (const a of archive) {
-    if (!a || !isRevealed(a.round)) continue;
+    if (!isRevealed(a.round)) continue;
+    // 손상 방어: 현재 상태가 공개 전이라고 말하는 (경기, 판)이면 보관본이 공개본이어도 상세에서 뺀다
+    if (pendingKey && a.match === pendingKey.match && a.round.index === pendingKey.index) continue;
     out.push({ no: 0, match: a.match, round: a.round, closedAt: a.closedAt, source: 'archive' });
   }
   const cur = state.round;
   if (cur && state.phase !== 'lobby' && isRevealed(cur)) {
-    const dup = archive.some((a) => a && a.match === state.match && a.round?.index === cur.index);
+    const dup = archive.some((a) => a.match === state.match && a.round.index === cur.index);
     if (!dup) out.push({ no: 0, match: state.match, round: cur, closedAt: cur.reveal?.at ?? null, source: 'current' });
   }
   out.forEach((e, i) => (e.no = i + 1));
@@ -726,15 +755,14 @@ export function roundEntries(state: GameState): RoundEntry[] {
 /** 공개 전이라 상세를 뺀 판(공개 정보만). 보통은 진행 중인 현재 판 하나 */
 export function pendingRounds(state: GameState): PendingRound[] {
   const out: PendingRound[] = [];
-  const title = (r: RoundState): string => (hasCase(r.caseId) ? caseOfRound(r).title : r.caseId);
-  const archive: ArchivedRound[] = Array.isArray(state.archive) ? state.archive : [];
-  for (const a of archive) {
-    if (a && a.round && !isRevealed(a.round)) out.push({ match: a.match, index: a.round.index, caseTitle: title(a.round), stage: a.round.stage });
+  const title = (r: RoundState): string => (hasCase(r.caseId) ? caseOfRound(r).title : String(r.caseId));
+  const pendingKey = currentPendingKey(state);
+  for (const a of validArchive(state)) {
+    if (isRevealed(a.round)) continue;
+    if (pendingKey && a.match === pendingKey.match && a.round.index === pendingKey.index) continue; // 현재 판으로 한 번만
+    out.push({ match: a.match, index: a.round.index, caseTitle: title(a.round), stage: a.round.stage });
   }
-  const cur = state.round;
-  if (cur && state.phase !== 'lobby' && !isRevealed(cur)) {
-    out.push({ match: state.match, index: cur.index, caseTitle: title(cur), stage: cur.stage });
-  }
+  if (pendingKey) out.push({ match: pendingKey.match, index: pendingKey.index, caseTitle: title(state.round!), stage: state.round!.stage });
   return out;
 }
 
@@ -796,14 +824,15 @@ export function renderReport(input: ReportInput): string {
 
   const hasArchive = Array.isArray(state.archive);
   const entries = roundEntries(state);
-  const archived = hasArchive ? state.archive! : [];
-  const missing = (state.history ?? []).filter((h) => !archived.some((a) => a.match === state.match && a.round.index === h.index));
+  const archived = validArchive(state);
+  const history = validHistory(state);
+  const missing = history.filter((h) => !archived.some((a) => a.match === state.match && a.round.index === h.index));
   if (!hasArchive) {
     out.push(
       '> ℹ 이 방의 상태에는 끝난 판 보관(archive)이 없습니다(보관 기능 이전에 만든 방). 지난 판의 원문·캡처·배심표는 남아 있지 않으므로, **공개된 현재 판과 history 요약만** 출력합니다(현재 판이 공개 전이면 상세 없음).',
       '',
     );
-    renderHistory(ctx, state.history ?? [], out);
+    renderHistory(ctx, history, out);
   } else if (missing.length > 0) {
     out.push(
       `> ℹ 현재 경기의 history에는 있지만 보관(archive)에 없는 판이 ${missing.length}개 있습니다(보관 기능 이전에 끝난 판). 그 판은 아래 요약만 남아 있습니다.`,
