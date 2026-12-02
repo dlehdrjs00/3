@@ -38,8 +38,13 @@ import {
   prefetchRaceDelay,
   prefetchStale,
   prefetchUse,
+  raceFirst,
+  raceLimitMs,
+  raceStart,
+  type RaceCanSend,
   waitRaceNext,
   waitRaceOwed,
+  workerTrustNext,
   type WaitRace,
   type WaitRaceAction,
   type WaitRaceEvent,
@@ -1052,7 +1057,8 @@ describe('12단계 L7 미리 진단(키 정규화·키 일치·대기 항목 목
 });
 
 describe('13단계 M3 미리 진단 기다림 경합(기한·상태 전이·먼저 온 결과 선택·늦은 결과 버림·같은 줄)', () => {
-  const ALL_STATES: WaitRace[] = ['wait', 'race', 'panel', 'done'];
+  /** 13단계 M3 의 네 상태(14단계 N3 이 miss·raceMiss·alt 를 더함 — 아래 N3 묶음) */
+  const ALL_STATES = ['wait', 'race', 'panel', 'done'] as const satisfies readonly WaitRace[];
   const ALL_EVENTS: WaitRaceEvent[] = ['due', 'prefetchOk', 'prefetchBad', 'panelOk', 'panelBad', 'deadline'];
   /** 사건 열을 차례로 — 각 단계의 할 일과 끝 상태 */
   const run = (evs: Array<WaitRaceEvent | [WaitRaceEvent, boolean]>, s0: WaitRace = 'wait') => {
@@ -1086,7 +1092,7 @@ describe('13단계 M3 미리 진단 기다림 경합(기한·상태 전이·먼�
   });
 
   it('상태 전이 표 전체(4 상태 × 6 사건 × 보낼 수 있음/없음)', () => {
-    const table: Record<WaitRace, Partial<Record<WaitRaceEvent, [string, string]>>> = {
+    const table: Record<(typeof ALL_STATES)[number], Partial<Record<WaitRaceEvent, [string, string]>>> = {
       wait: { due: ['race/send', 'done/sync'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['panel/send', 'done/sync'], panelOk: ['wait/drop', 'wait/drop'], panelBad: ['wait/drop', 'wait/drop'], deadline: ['done/timeout', 'done/timeout'] },
       race: { due: ['race/none', 'race/none'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['panel/none', 'panel/none'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['done/sync', 'done/sync'], deadline: ['done/timeout', 'done/timeout'] },
       panel: { due: ['panel/none', 'panel/none'], prefetchOk: ['panel/drop', 'panel/drop'], prefetchBad: ['panel/drop', 'panel/drop'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['done/sync', 'done/sync'], deadline: ['done/timeout', 'done/timeout'] },
@@ -1192,6 +1198,235 @@ describe('13단계 M3 미리 진단 기다림 경합(기한·상태 전이·먼�
         };
         expect(strL(pick('prefetch')), `${id} 예산 ${budget ?? 'd'}`).toBe(strL(pick('panel')));
         expect(pick('prefetch').some((ls) => ls.length > 0)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('14단계 N3 대칭 경합(miss 패널 → 미리 진단 Worker)·멈춤 판정 뒤 기한 0·먼저 온 결과·늦은 결과 버림·같은 줄', () => {
+  const N3_STATES = ['miss', 'raceMiss', 'alt'] as const satisfies readonly WaitRace[];
+  const ALL: WaitRace[] = ['wait', 'race', 'panel', 'miss', 'raceMiss', 'alt', 'done'];
+  const EVENTS: WaitRaceEvent[] = ['due', 'prefetchOk', 'prefetchBad', 'panelOk', 'panelBad', 'deadline'];
+  const CANS: RaceCanSend[] = [
+    { panel: true, prefetch: true },
+    { panel: true, prefetch: false },
+    { panel: false, prefetch: true },
+    { panel: false, prefetch: false },
+  ];
+  /** 거울: 미리 진단 ↔ 패널 Worker(상태·사건·할 일·보낼 수 있음) */
+  const MS: Record<WaitRace, WaitRace> = { wait: 'miss', race: 'raceMiss', panel: 'alt', miss: 'wait', raceMiss: 'race', alt: 'panel', done: 'done' };
+  const ME: Record<WaitRaceEvent, WaitRaceEvent> = { due: 'due', deadline: 'deadline', prefetchOk: 'panelOk', panelOk: 'prefetchOk', prefetchBad: 'panelBad', panelBad: 'prefetchBad' };
+  const MA: Record<WaitRaceAction, WaitRaceAction> = { none: 'none', send: 'sendAlt', sendAlt: 'send', sync: 'sync', applyPrefetch: 'applyPanel', applyPanel: 'applyPrefetch', drop: 'drop', timeout: 'timeout' };
+  const run = (evs: Array<WaitRaceEvent | [WaitRaceEvent, RaceCanSend]>, s0: WaitRace = 'miss') => {
+    let s = s0;
+    const acts: WaitRaceAction[] = [];
+    for (const e of evs) {
+      const [ev, can] = Array.isArray(e) ? e : [e, CANS[0]!];
+      const r = waitRaceNext(s, ev, can);
+      s = r.state;
+      acts.push(r.action);
+    }
+    return { state: s, acts };
+  };
+
+  it('전이 표(N3 세 상태 × 6 사건 × 보낼 수 있는 Worker 네 경우): miss 는 13단계 wait 의 거울 — 기한·기한 전 실패에 미리 진단 Worker 로(보낼 수 없으면 동기)', () => {
+    // [미리 진단 Worker 로 보낼 수 있음, 없음] — 패널 Worker 로 보낼 수 있는지는 N3 상태에 영향 없음
+    const table: Record<(typeof N3_STATES)[number], Record<WaitRaceEvent, [string, string]>> = {
+      miss: { due: ['raceMiss/sendAlt', 'done/sync'], prefetchOk: ['miss/drop', 'miss/drop'], prefetchBad: ['miss/drop', 'miss/drop'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['alt/sendAlt', 'done/sync'], deadline: ['done/timeout', 'done/timeout'] },
+      raceMiss: { due: ['raceMiss/none', 'raceMiss/none'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['done/sync', 'done/sync'], panelOk: ['done/applyPanel', 'done/applyPanel'], panelBad: ['alt/none', 'alt/none'], deadline: ['done/timeout', 'done/timeout'] },
+      alt: { due: ['alt/none', 'alt/none'], prefetchOk: ['done/applyPrefetch', 'done/applyPrefetch'], prefetchBad: ['done/sync', 'done/sync'], panelOk: ['alt/drop', 'alt/drop'], panelBad: ['alt/drop', 'alt/drop'], deadline: ['done/timeout', 'done/timeout'] },
+    };
+    for (const s of N3_STATES)
+      for (const ev of EVENTS)
+        for (const can of CANS) {
+          const r = waitRaceNext(s, ev, can);
+          expect(`${r.state}/${r.action}`, `${s} + ${ev} (${JSON.stringify(can)})`).toBe(table[s][ev][can.prefetch ? 0 : 1]);
+        }
+  });
+
+  it('대칭: 일곱 상태 × 6 사건 × 네 경우 모두 — 미리 진단 ↔ 패널 Worker 를 바꾼 거울 상태·사건·보낼 수 있음의 결과가 그 결과의 거울(13단계 M3 표를 그대로 넓힘)', () => {
+    let n = 0;
+    for (const s of ALL)
+      for (const ev of EVENTS)
+        for (const can of CANS) {
+          const r = waitRaceNext(s, ev, can);
+          const m = waitRaceNext(MS[s], ME[ev], { panel: can.prefetch, prefetch: can.panel });
+          expect(`${m.state}/${m.action}`, `${s} + ${ev} ${JSON.stringify(can)}`).toBe(`${MS[r.state]}/${MA[r.action]}`);
+          n++;
+        }
+    expect(n).toBe(7 * 6 * 4);
+    // 기다리는 쪽(기한 넘김 처리 대상)도 거울
+    for (const s of ALL) {
+      const o = waitRaceOwed(s);
+      expect(waitRaceOwed(MS[s]), s).toEqual({ prefetch: o.panel, panel: o.prefetch });
+    }
+    expect(waitRaceOwed('miss')).toEqual({ prefetch: false, panel: true });
+    expect(waitRaceOwed('raceMiss')).toEqual({ prefetch: true, panel: true });
+    expect(waitRaceOwed('alt')).toEqual({ prefetch: true, panel: false });
+  });
+
+  it('13단계 호출(canSend 가 boolean)은 그대로: M3 네 상태는 패널 Worker 로 보낼 수 있는지만 봄', () => {
+    for (const s of ['wait', 'race', 'panel', 'done'] as const)
+      for (const ev of EVENTS)
+        for (const b of [true, false]) {
+          const viaBool = waitRaceNext(s, ev, b);
+          expect(waitRaceNext(s, ev, { panel: b, prefetch: true }), `${s} ${ev} ${b}`).toEqual(viaBool);
+          expect(waitRaceNext(s, ev, { panel: b, prefetch: false }), `${s} ${ev} ${b}`).toEqual(viaBool);
+        }
+  });
+
+  it('흐름 (a): 패널 Worker 만 멈춤(검토관 X3 — miss 첫 패널 5158ms) — 기한에 미리 진단 Worker 로 보내 그 줄로 채우고, 늦게 온 패널 Worker 응답은 버림', () => {
+    // 정상 miss: 경합 없이 패널 Worker 응답
+    expect(run(['panelOk'])).toEqual({ state: 'done', acts: ['applyPanel'] });
+    // 패널 Worker 멈춤: 기한(1초) → 미리 진단 Worker 에도 → 그 응답으로 채움, 뒤에 온 패널 응답(있으면) 버림
+    expect(run(['due', 'prefetchOk', 'panelOk'])).toEqual({ state: 'done', acts: ['sendAlt', 'applyPrefetch', 'drop'] });
+    // 느린 패널 Worker(기한 뒤 먼저 옴): 그 줄, 늦게 온 경합 응답 버림
+    expect(run(['due', 'panelOk', 'prefetchOk'])).toEqual({ state: 'done', acts: ['sendAlt', 'applyPanel', 'drop'] });
+    // 경합 중 패널 Worker 멈춤 판정(빚진 답 — owe): 새로 보낸 미리 진단 Worker 요청을 기다림
+    expect(run(['due', 'panelBad', 'prefetchOk'])).toEqual({ state: 'done', acts: ['sendAlt', 'none', 'applyPrefetch'] });
+    // 경합 중 미리 진단 Worker 실패: 남은 것은 기한을 넘긴 패널 Worker 요청뿐 — 동기
+    expect(run(['due', 'prefetchBad', 'panelOk'])).toEqual({ state: 'done', acts: ['sendAlt', 'sync', 'drop'] });
+    // 기한에 미리 진단 Worker 를 쓸 수 없음(확인 중·멈춤·오류): 동기(13단계 wait 의 due 와 같음)
+    expect(run([['due', { panel: true, prefetch: false }], 'panelOk'])).toEqual({ state: 'done', acts: ['sync', 'drop'] });
+    // 기한 전 패널 Worker 실패: 미리 진단 Worker 로 옮김(12단계 rerouteFill 의 거울) — 그쪽도 실패하면 동기
+    expect(run(['panelBad', 'prefetchOk'])).toEqual({ state: 'done', acts: ['sendAlt', 'applyPrefetch'] });
+    expect(run(['panelBad', 'prefetchBad'])).toEqual({ state: 'done', acts: ['sendAlt', 'sync'] });
+    // 둘 다 무응답: 패널 기한에 기다리던 쪽 모두 복구하고 동기(12단계 L7 (b) 5초 복구 그대로)
+    expect(run(['due', 'deadline'])).toEqual({ state: 'done', acts: ['sendAlt', 'timeout'] });
+    expect(run(['due', 'panelBad', 'deadline']).acts.at(-1)).toBe('timeout');
+  });
+
+  it('먼저 온 결과: miss 경합에서 두 응답이 어느 순서로 와도 채움은 정확히 한 번(먼저 온 쪽), 다른 쪽은 버림', () => {
+    const oks: WaitRaceEvent[] = ['panelOk', 'prefetchOk'];
+    for (const order of [oks, [...oks].reverse()]) {
+      const r = run(['due', ...order]);
+      expect(r.acts.filter((a) => a === 'applyPrefetch' || a === 'applyPanel'), order.join('→')).toHaveLength(1);
+      expect(r.acts[1]).toBe(order[0] === 'prefetchOk' ? 'applyPrefetch' : 'applyPanel');
+      expect(r.acts[2]).toBe('drop');
+    }
+  });
+
+  it('어느 사건 열에서도(miss·wait 에서 시작, 길이 4, 보낼 수 있는 Worker 네 경우) 채움(apply·sync·timeout)은 최대 한 번, 채운 뒤 done, 보내기는 맞는 상태로만', () => {
+    const fills = new Set<WaitRaceAction>(['applyPrefetch', 'applyPanel', 'sync', 'timeout']);
+    let n = 0;
+    // 마디가 30만 개 넘어 expect 대신 어긴 것을 모아 끝에 한 번 단언(빠르게)
+    const bad: string[] = [];
+    const walk = (s: WaitRace, depth: number, filled: number, sends: number, path: string) => {
+      if (depth === 4 || bad.length > 5) return;
+      for (const ev of EVENTS)
+        for (const can of CANS) {
+          const r = waitRaceNext(s, ev, can);
+          const at = `${path} → ${s}+${ev}${can.panel ? 'P' : 'p'}${can.prefetch ? 'F' : 'f'}=${r.state}/${r.action}`;
+          const f = filled + (fills.has(r.action) ? 1 : 0);
+          if (f > 1) bad.push(`채움 두 번: ${at}`);
+          if (fills.has(r.action) && r.state !== 'done') bad.push(`채운 뒤 done 아님: ${at}`);
+          if (r.action === 'send' && (!can.panel || (r.state !== 'race' && r.state !== 'panel'))) bad.push(`send: ${at}`);
+          if (r.action === 'sendAlt' && (!can.prefetch || (r.state !== 'raceMiss' && r.state !== 'alt'))) bad.push(`sendAlt: ${at}`);
+          // 한 패널에서 다른 Worker 로 보내는 것은 최대 한 번(경합 또는 옮김)
+          const sn = sends + (r.action === 'send' || r.action === 'sendAlt' ? 1 : 0);
+          if (sn > 1) bad.push(`두 번 보냄: ${at}`);
+          // done 이면 무엇이 와도 drop·none(늦은 결과 버림)
+          if (s === 'done' && r.action !== 'drop' && r.action !== 'none') bad.push(`done 뒤 할 일: ${at}`);
+          n++;
+          walk(r.state, depth + 1, f, sn, at);
+        }
+    };
+    walk('miss', 0, 0, 0, 'miss');
+    walk('wait', 0, 0, 0, 'wait');
+    expect(bad).toEqual([]);
+    expect(n).toBeGreaterThan(100000);
+  });
+
+  it('시작 상태·처음 쪽: wait 패널은 미리 진단(13단계), miss 패널은 패널 Worker(14단계)', () => {
+    expect(raceStart('prefetch')).toBe('wait');
+    expect(raceStart('panel')).toBe('miss');
+    expect(['wait', 'race', 'panel'].map((s) => raceFirst(s as WaitRace))).toEqual(['prefetch', 'prefetch', 'prefetch']);
+    expect(['miss', 'raceMiss', 'alt'].map((s) => raceFirst(s as WaitRace))).toEqual(['panel', 'panel', 'panel']);
+    expect(raceFirst('done')).toBeNull();
+  });
+
+  it('(b) 기한 원리: 처음 기다리는 쪽 Worker 를 못 믿으면(멈춤 판정 뒤 제때 답한 적 없음) 기한 0 — 보낸 때와 무관하게 바로 경합, 믿으면 PREFETCH_RACE_MS', () => {
+    expect(raceLimitMs(false)).toBe(PREFETCH_RACE_MS);
+    expect(raceLimitMs(true)).toBe(0);
+    expect(raceLimitMs(false, 700)).toBe(700);
+    expect(raceLimitMs(true, 700)).toBe(0);
+    expect(raceLimitMs(false, Number.NaN)).toBe(PREFETCH_RACE_MS);
+    expect(raceLimitMs(false, -3)).toBe(0);
+    // 검토관 Y1 MM805: 복구한 미리 진단 Worker 에 미리 진단을 다시 보낸 지 24ms 에 연 패널 — 13단계 기한(보낸 때부터 1초)이면 976ms 뒤 경합, 이제 바로
+    expect(prefetchRaceDelay(24, raceLimitMs(false))).toBe(976);
+    expect(prefetchRaceDelay(24, raceLimitMs(true))).toBe(0);
+    for (const age of [0, 24, 500, 999, 1000, 4000, Number.NaN]) expect(prefetchRaceDelay(age, raceLimitMs(true)), String(age)).toBe(0);
+    // 검토관 X3 cold0(패널 Worker 만 멈춤, 처음 miss): 멈춤 판정 전이라 기한 1초 — 1초 뒤 미리 진단 Worker 로
+    expect(prefetchRaceDelay(3, raceLimitMs(false))).toBe(997);
+    // 검토관 Y1c(넣고 200ms 뒤 한 박 연속): 둘째 패널부터는 앞 패널이 경합을 시작한 미리 진단에 아직 아무 답도 없음(빚진 답 — play.ts owing) — 못 믿음과 같이 기한 0
+    const untrusted = (s: { distrusted: boolean; owing: boolean }) => s.distrusted || s.owing;
+    expect(prefetchRaceDelay(200, raceLimitMs(untrusted({ distrusted: false, owing: true })))).toBe(0);
+    expect(prefetchRaceDelay(200, raceLimitMs(untrusted({ distrusted: false, owing: false })))).toBe(800);
+  });
+
+  it('(b) 믿음 상태 전이: 멈춤 판정 → 못 믿음, 기한 안 계산 응답 → 믿음, 늦은 응답·ping 답은 근거가 아님(상태 그대로)', () => {
+    expect(workerTrustNext(false, 'stall')).toBe(true);
+    expect(workerTrustNext(true, 'stall')).toBe(true);
+    expect(workerTrustNext(true, 'prompt')).toBe(false);
+    expect(workerTrustNext(false, 'prompt')).toBe(false);
+    expect(workerTrustNext(true, 'slow')).toBe(true);
+    expect(workerTrustNext(false, 'slow')).toBe(false);
+    // 검토관 Y1(미리 진단을 받은 Worker 는 그 뒤 무응답): 멈춤 판정 → 복구한 Worker 는 ping 에만 답하고(계산 응답 없음) 다시 멈춤 — 계속 못 믿음 → 다음 패널마다 기한 0
+    let d = false;
+    for (const ev of ['stall', 'stall'] as const) d = workerTrustNext(d, ev);
+    expect(d).toBe(true);
+    expect(raceLimitMs(d)).toBe(0);
+    // 일시 멈춤(검토관 X3 — 처음 Worker 만 멈춤): 멈춤 판정 → 다음 패널 기한 0 → 복구한 Worker 가 기한 안에 답함 → 다시 기한 1초(헛경합을 계속하지 않음)
+    d = workerTrustNext(false, 'stall');
+    expect(raceLimitMs(d)).toBe(0);
+    d = workerTrustNext(d, 'prompt');
+    expect(raceLimitMs(d)).toBe(PREFETCH_RACE_MS);
+    // 느리게라도 답함(기한 넘김 — 저사양): 근거가 아니어서 계속 기한 0(바로 경합이 그 기기에 유리)
+    d = workerTrustNext(workerTrustNext(false, 'stall'), 'slow');
+    expect(raceLimitMs(d)).toBe(0);
+  });
+
+  it('미리 진단 Worker 도 같은 스크립트로 진단 요청을 처리: 진단 요청은 계산할 요청이 되고 미리 진단 자리는 그대로, 그 id 취소는 진단 요청만 지움(두 Worker 가 같이 쓰는 id)', () => {
+    const pf: DiagPrefetchRequest = { type: 'prefetch', id: 7, levelId: 'main', plan: { levelId: 'main', entries: [] }, from: 1, acked: [] };
+    const dg: DiagRequest = { type: 'diag', id: 8, levelId: 'main', plan: { levelId: 'main', entries: [] }, reports: [], failures: [] };
+    expect(nextPending(null, dg)).toBe(dg);
+    expect(nextPrefetch(pf, dg)).toBe(pf);
+    expect(nextPending(dg, { type: 'cancel', id: 8 })).toBeNull();
+    expect(nextPrefetch(pf, { type: 'cancel', id: 8 })).toBe(pf);
+    expect(nextPending(dg, { type: 'cancel', id: 7 })).toBe(dg);
+    expect(nextPrefetch(pf, { type: 'cancel', id: 7 })).toBeNull();
+  });
+
+  it('같은 입력 → 같은 줄: miss 경합에서 패널 Worker 와 미리 진단 Worker 는 같은 요청을 같은 computeDiag 로 계산 — 어느 쪽이 이겨도 줄 하나(미리 진단 줄과도 같음)', () => {
+    const c174 = normalizePlan(blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items));
+    const late = normalizePlan(SOLUTIONS.find((x) => x.id === 'main-late-maknae')!.plan);
+    const strL = (ls: DiagLine[][]) => JSON.stringify(ls);
+    for (const [id, plan] of [['case174', c174], ['late-maknae', late]] as const) {
+      for (const budget of [undefined, 64]) {
+        const L = getLevel(plan.levelId);
+        const pf = computePrefetch(structuredClone({ type: 'prefetch' as const, id: 1, levelId: plan.levelId, plan, from: 1, acked: [], budget }));
+        const full = simulate(L, plan, { untilBeat: pf.beat! });
+        const st = simulate(L, plan, { judge: false });
+        const req = { type: 'diag' as const, id: 2, levelId: plan.levelId, plan, reports: full.reports, failures: pf.failures!, struct: st, issues: planIssues(L, plan), budget };
+        // 두 Worker 에 보낸 같은 요청(구조화 복제 — 각 Worker 가 받는 값)
+        const viaPanel = computeDiag(structuredClone(req));
+        const viaAlt = computeDiag(structuredClone({ ...req, id: 3 }));
+        expect(viaPanel.ok && viaAlt.ok, id).toBe(true);
+        const pick = (first: 'prefetch' | 'panel') => {
+          const order: WaitRaceEvent[] = first === 'prefetch' ? ['prefetchOk', 'panelOk'] : ['panelOk', 'prefetchOk'];
+          let s: WaitRace = waitRaceNext('miss', 'due', true).state;
+          let used: DiagLine[][] | null = null;
+          for (const ev of order) {
+            const r = waitRaceNext(s, ev, true);
+            s = r.state;
+            if (r.action === 'applyPrefetch') used = viaAlt.lines!;
+            if (r.action === 'applyPanel') used = viaPanel.lines!;
+          }
+          return used!;
+        };
+        expect(strL(pick('prefetch')), `${id} 예산 ${budget ?? 'd'}`).toBe(strL(pick('panel')));
+        expect(strL(pick('panel')), `${id} 미리 진단과도 같음`).toBe(strL(pf.lines!));
+        expect(pick('panel').some((ls) => ls.length > 0)).toBe(true);
       }
     }
   });

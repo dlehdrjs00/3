@@ -87,11 +87,38 @@
  *    한도 밑으로 내려가지 않음 — 계산해 봄')이면 '계산된 처방 있음'으로 치지 않고, 패널 박에 첫 항목의 실패가 남지 않음까지 계산으로 확인된 처방(엔진 확인이
  *    끝까지 간 것의 remain, 또는 승격 확인 몫의 판정 진행)만 첫 고칠 것으로 올린다(promoPick strict — 그 줄은 그다음 고칠 것으로 남음). R145·MM4945.
  *    승격 확인 몫 P = 36(MM4945 의 34박 확인까지).
+ * 14단계(UI 진단 1차 — N1·N5·N6):
+ *  - [N1 a] 인사 래치 연결이 '이미 신호'(ACTUATOR_ALREADY_LINKED)로 거부됐고 래치 연결 자신의 값이 인사 규칙과 맞지 않으면(latchRuleCandidates — 동력원은
+ *    커튼콜 박을 가진 기계식 큐(R-6.3), 작동기는 두 박 인사 bow2·머리 창에 닿는 장치(R-6.4·R-8.1)) 래치 행동이 원인 후보다. 맞지 않는 칸만 규칙 값으로 바꾼
+ *    계획을 K5 와 같은 구조 진행(latchProbe — 래치 받아들여짐·원래 교대 보존)으로 확인해 확인된 것만 첫 고칠 것으로(latchValueFix):
+ *    '{p}박 {래치} 연결 동력원을 {큐}로·작동기를 {장치}로 바꾸기(지금 … — 거부됨: …) — 그러면 {p}박 {래치} 연결이 받아들여짐(다시 계산해 확인)' [p박·그 배우]
+ *    + 부작용 꼬리(인사 꼬리 없음 — 목표가 인사). 시험하지 못하면 '… (래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)' 한 줄,
+ *    반증되면 J5 앞선 연결 지목 뒤에 계산 사실 '…바꿔도 {p}박 … 거부됨(계산해 봄) ({b}박 {배우}의 {도구} 연결이 {장치}에 이미 신호를 걸었음)' 줄.
+ *    Y187·YY68·BB10(13단계 검토관 — QA O-72): 따르면 끝까지 성공(인사 1·이른 0).
+ *  - [N1 b] J5 '빼면 교대를 잃음' 갈래는 명령 없는 사실 단서 '— 그 연결을 빼면 {p}박 {래치} 연결은 받아들여지지만 {H}박 {부위} 교대를 잃음(계산해 봄)'
+ *    (13단계 '그 연결을 다른 작동기로 옮기기(…)'는 계산하지 않은 명령이라 없앰 — M5·L8 b 와 같은 원칙).
+ *  - [N6] M5 '그 연결을 빼도 {p}박 … 거부됨(계산해 봄)'에 같은 진행이 계산한 다시 막는 연결을 꼬리로
+ *    ' (빼면 {b'}박 {배우}의 {도구} 연결이 새로 받아들여져 {작동기}를 다시 막음)'(M5_PLAN — 8박 둘째 꼬리 못).
+ *  - [N5] 승격 확인 몫 P 의 후보 순서 효과는 측정만(아홉 말뭉치 + 따라하기 단계 2890패널 — P 무제한과 줄 차이 0, 확인 진행은 패널마다 많아야 1회·최대 34박).
+ *  J5·K5·N1 의 구조 진행은 latchProbe 하나로 같은 예산 회계(가중 1/32 × (T − 시작 박 + 1) — 패널 본 예산 안)를 쓴다.
+ * 14단계(UI 진단 2차 — N2, 엔진 14단계 blameHandoverPair·blameLatchPair 를 문구로):
+ *  - [N2] 두 편집 묶음: 패널 첫 고칠 것이 본 계산·L4 승격 뒤에도 계산 처방이 아니면(첫 항목에 계산된 처방 줄 없음 — 일반 문구·I-g 힌트·단서, 승격할 단일 편집도 없음)
+ *    본 예산·P·W 와 따로 세는 묶음 몫 DIAG_PAIR_BUDGET(Q)로, 본 계산이 살핀 교대 실패 가운데 단일 편집 지목이 없는 것(패널 항목 순·살핀 순 — 막차 놓침 배우 자신의
+ *    역할 → 다른 부위 줄의 교대 실패)마다 엔진 묶음 탐색(본 계산의 blameHandover 결과를 그대로 넘김)을, 없으면 첫 항목의 '이미 신호' 인사 래치에 막는 연결 둘 묶음을
+ *    찾아 처음 확인된 것을 첫 항목의 첫 고칠 것 자리에 넣는다(pairStage — 본 계산 줄은 하나도 바뀌지 않고, 일반 문구는 그다음 고칠 것으로 남음):
+ *    '{부위} {T}박(●) 교대 실패 — 두 곳을 함께 고치기: {편집1} · {편집2} — 그러면 {T}박 {부위} 교대 성공(다시 계산해 확인)' + 부작용·인사·잔여·동반 꼬리
+ *    (+ 첫 항목 자신의 교대가 아니면 L4 승격과 같은 잣대 · M2 '제자리' 꼬리), '{p}박 {래치} 연결 거부 — 두 곳을 함께 고치기: … · … — 그러면 {p}박 {래치} 연결이
+ *    받아들여짐(다시 계산해 확인)' + 부작용 꼬리. 편집 글은 단일 교대 편집 문체 그대로(handoverEditStepText). 버튼 = 박 순 첫 편집, 배우가 다르면 둘째 편집을
+ *    J6 '함께 고칠 것(…와 함께) — {배우}: {편집2}' 줄로(같은 배우면 줄 없음). 순서의 원리: 단일 편집 계산 처방(본 계산 → L4 승격)이 먼저 — 묶음은 그 공간이 빈 뒤의
+ *    다음 단계(엔진 후보 순서 '하기 쉬운 단일 실수 먼저'와 같음)라 본 계산·승격 결과는 그대로다. 캐시 키에 Q. 고정물 WW0·WW5·WW13·WW16·YY42 3단계·T19 2단계·
+ *    Y33·Y250 2단계·M5_PLAN — 따르면 끝까지 성공(인사 1·이른 0).
  */
 import {
   actionsForBeat,
   attachTargets,
   blameHandover,
+  blameHandoverPair,
+  blameLatchPair,
   blameRoleCue,
   blameSuspicion,
   BLAME_BUDGET_WEIGHTS,
@@ -100,6 +127,7 @@ import {
   clockLabel,
   describeAction,
   devicesInWindow,
+  deviceWindowCells,
   isRequiredBeat,
   josa,
   linkedActuators,
@@ -123,6 +151,7 @@ import {
   type HandoverBlame,
   type HandoverCandidate,
   type HandoverChange,
+  type HandoverPair,
   type HandoverResidual,
   type PhaseFixAt,
   type SuspicionBlame,
@@ -1034,6 +1063,11 @@ export const blameComputeCount = { role: 0, suspicion: 0, handover: 0 };
  * (패널 캐시에 맞으면 늘지 않음)
  */
 export const promoCheckCount = { runs: 0, beats: 0, over: 0 };
+/**
+ * 14단계 [N2] 묶음 단계 계산 수(측정·테스트): panels = 묶음 단계를 연 패널 수(첫 고칠 것이 계산 처방이 아니고 목표가 있음), tries = 엔진 묶음 탐색 호출 수(교대 목표·래치),
+ * found = 묶음 줄을 낸 패널 수, used = 묶음 탐색이 쓴 몫 합(가중 박 — 꼬리 제외). 패널 캐시에 맞으면 늘지 않음
+ */
+export const pairCheckCount = { panels: 0, tries: 0, found: 0, used: 0 };
 
 /**
  * 의심 반사실 지목(엔진 blameSuspicion)을 실패 패널용으로 부른다 — 같은 계획·같은 실패 박(과 한도·남은 예산)은 한 번만 계산(LRU).
@@ -1361,28 +1395,39 @@ export function handoverEditFixText(
   H: number,
   rn: string,
 ): string {
-  const tail = handoverOkTail(H, rn);
+  return `${handoverEditStepText(level, c, ctx)}${handoverOkTail(H, rn)}`;
+}
+
+/**
+ * 교대 편집 하나의 처방 글(끝 ' — 그러면 …' 없이 — handoverEditFixText 의 본문, 14단계 [N2] 두 편집 묶음의 각 편집도 이 글):
+ * 빼기 '{b}박 {행동}을 빼기' · 박 옮기기 '{b}박 {행동}을 {b2}박으로 옮기기' · 넣기 '{b}박에 {배우}가 …(그 박 빈 칸에 넣기)' · 값 바꾸기 changeFixText(+ 함께 가동).
+ */
+export function handoverEditStepText(
+  level: LevelData,
+  c: Pick<HandoverCandidate, 'beat' | 'actor' | 'action' | 'entryIndex' | 'removed' | 'change' | 'inserted' | 'alsoStart' | 'rejectedReason'>,
+  ctx: { struct: SimResult; plan: Plan; issues?: readonly PlanIssue[] },
+): string {
   const b = c.beat;
   const a = c.action;
   const who = nameOf(level, c.actor);
   const rej = rejectedNote(c, ctx);
-  if (c.removed) return `${b}박 ${josa(dropWord(level, c, ctx), '을/를')} 빼기${tail}`;
+  if (c.removed) return `${b}박 ${josa(dropWord(level, c, ctx), '을/를')} 빼기`;
   if (c.change?.kind === 'move') {
     // 10단계 [J2](d): '{b}박 {행동}을 {b2}박으로 옮기기' — 원래 박은 비우고 같은 배우의 b2 박 빈 칸에 같은 행동
     const o = { beat: b, action: entryAction(ctx, c) };
-    return `${b}박 ${josa(dropWord(level, o, ctx), '을/를')} ${c.change.toBeat}박으로 옮기기${rej ? `(지금 ${b}박에서는 ${rej.slice(3)})` : ''}${tail}`;
+    return `${b}박 ${josa(dropWord(level, o, ctx), '을/를')} ${c.change.toBeat}박으로 옮기기${rej ? `(지금 ${b}박에서는 ${rej.slice(3)})` : ''}`;
   }
   if (c.inserted) {
     if (a.type === 'tune' && c.change?.kind === 'tune')
-      return `${b}박에 ${josa(who, '이/가')} ${josa(wheelNameOf(level, a.wheel), '을/를')} 주기 ${c.change.period}·위상 ${josa(String(c.change.phase), '(으)로')} 조정(그 박 빈 칸에 넣기)${tail}`;
-    if (a.type === 'start') return `${b}박에 ${josa(who, '이/가')} ${wheelNameOf(level, a.wheel)} ‘가동’(그 박 빈 칸에 넣기 — 다음 박부터 효력)${tail}`;
+      return `${b}박에 ${josa(who, '이/가')} ${josa(wheelNameOf(level, a.wheel), '을/를')} 주기 ${c.change.period}·위상 ${josa(String(c.change.phase), '(으)로')} 조정(그 박 빈 칸에 넣기)`;
+    if (a.type === 'start') return `${b}박에 ${josa(who, '이/가')} ${wheelNameOf(level, a.wheel)} ‘가동’(그 박 빈 칸에 넣기 — 다음 박부터 효력)`;
     // 10단계 [J2](c): 빠진 연결·설치·옮기기 넣기 — '{b}박에 {배우}가 {행동}(그 박 빈 칸에 넣기)'
-    return `${b}박에 ${josa(who, '이/가')} ${describeAction(level, a)}(그 박 빈 칸에 넣기)${tail}`;
+    return `${b}박에 ${josa(who, '이/가')} ${describeAction(level, a)}(그 박 빈 칸에 넣기)`;
   }
   const t = changeFixText(level, c, ctx, rej) ?? `${b}박 행동을 ‘${describeAction(level, a)}’로 바꾸기${rej ? `(지금${rej})` : ''}`;
   const st = c.alsoStart;
   const w = a.type === 'tune' ? wheelNameOf(level, a.wheel) : '바퀴';
-  return `${t}${st ? ` · ${st.beat}박에 ${josa(nameOf(level, st.actor), '이/가')} ${w} ‘가동’(그 박 빈 칸에 넣기)` : ''}${tail}`;
+  return `${t}${st ? ` · ${st.beat}박에 ${josa(nameOf(level, st.actor), '이/가')} ${w} ‘가동’(그 박 빈 칸에 넣기)` : ''}`;
 }
 
 /**
@@ -1901,16 +1946,86 @@ export function unlinkedSignalFix(
 }
 
 /**
+ * 14단계 인사 래치 편집 확인(구조 진행 — J5 latchBlockerFix·K5 latchStealFix·N1 latchValueFix 가 같이 씀): 편집한 계획 plan2 를 판정 없이 from 박부터 끝까지
+ * 다시 진행한다(가중 1/32 박 × (T − from + 1) — 패널 예산 안에서만, 넘으면 'limit'·budget.exhausted). 상태 없음·예외는 'error'.
+ *  - latchOk: latch(박·배우)의 래치 연결이 받아들여짐, latchReason: 거부 사유(받아들여지면 null)
+ *  - lost: 원래 성공하던 교대(역할마다 처음 성공한 박 H0 ≥ from) 가운데 편집 계획에서 H0 이하에 성공하지 못한 첫 것(역할 순)
+ *  - reblock(14단계 [N6]): 래치가 'ACTUATOR_ALREADY_LINKED'로 거부되면 그 박까지 그 작동기에 받아들여진 마지막 다른 연결(박·배우·도구) — 래치 연결 자신은 뺌
+ */
+type LatchProbe =
+  | { kind: 'limit' }
+  | { kind: 'error' }
+  | { kind: 'ran'; latchOk: boolean; latchReason: string | null; lost: RoleBeat | null; reblock: { beat: number; actor: ActorId; tool: ToolId } | null };
+function latchProbe(
+  level: LevelData,
+  ctx: { struct: SimResult; plan: Plan },
+  plan2: Plan,
+  from: number,
+  latch: { beat: number; actor: ActorId; actuator: ToolId },
+  budget?: BlameBudget,
+): LatchProbe {
+  const T = level.totalBeats;
+  const cost = (T - from + 1) * BLAME_BUDGET_WEIGHTS.structural;
+  if (budget && budget.used + cost > budget.limit) {
+    budget.exhausted = true;
+    return { kind: 'limit' };
+  }
+  if (budget) budget.used += cost;
+  const s0 = ctx.struct.states[from - 1];
+  if (!s0) return { kind: 'error' };
+  let latchOk = false;
+  let latchReason: string | null = null;
+  let held: { beat: number; actor: ActorId; tool: ToolId } | null = null;
+  const okAt = new Map<RoleId, number>(); // 역할 → 편집 계획에서 처음 성공한 교대 박
+  try {
+    // from 박 시작에 그 작동기에 이미 걸린 계획 연결(편집은 from 박부터라 원래 진행과 같은 상태 — 엔진 signalLinkOf)
+    const sl = signalLinkOf(level, ctx.plan, { states: ctx.struct.states, reports: ctx.struct.reports }, latch.actuator, from);
+    if (sl && sl.kind === 'plan' && sl.actor) held = { beat: sl.beat, actor: sl.actor, tool: sl.tool };
+    let state = s0;
+    for (let n = from; n <= T; n++) {
+      const { state: next, report } = stepBeat(level, state, actionsForBeat(plan2, n), { judge: false });
+      if (n <= latch.beat)
+        for (const r of report.actions)
+          if (!r.auto && r.ok && r.action.type === 'attach' && r.action.actuator === latch.actuator && !(n === latch.beat && r.actorId === latch.actor))
+            held = { beat: n, actor: r.actorId, tool: r.action.tool };
+      if (n === latch.beat) {
+        const r = report.actions.find((x) => x.actorId === latch.actor);
+        latchOk = r?.ok === true;
+        latchReason = latchOk ? null : r?.reason ?? null;
+      }
+      for (const h of report.handovers) if (h.ok && !okAt.has(h.roleId)) okAt.set(h.roleId, n);
+      state = next;
+    }
+  } catch {
+    return { kind: 'error' };
+  }
+  let lost: RoleBeat | null = null;
+  for (const role of level.roles) {
+    const H0 = ctx.struct.reports.find((r) => r && r.handovers.some((h) => h.roleId === role.id && h.ok))?.beat;
+    if (H0 === undefined || H0 < from) continue;
+    const H1 = okAt.get(role.id);
+    if (H1 === undefined || H1 > H0) {
+      lost = { roleId: role.id, beat: H0 };
+      break;
+    }
+  }
+  return { kind: 'ran', latchOk, latchReason, lost, reblock: !latchOk && latchReason === 'ACTUATOR_ALREADY_LINKED' ? held : null };
+}
+
+/**
  * 10단계 [J5]: 인사 래치 연결이 '그 작동기에는 이미 신호가 연결돼 있음'(ACTUATOR_ALREADY_LINKED)으로 거부된 BOW 처방 — 그 작동기에 신호를 건 앞선 연결 예약을 짚는다.
  *  '{b}박 {배우}의 {도구} 연결이 {작동기}에 이미 신호를 걸어 {래치}를 연결할 수 없음 — 그 연결을 빼거나 다른 작동기로' [b박 보기 · 그 배우]
- *  그 연결을 뺀 계획을 판정 없이(구조) 그 박부터 끝까지 다시 진행해(가중 1/32 박 — 패널 예산 안에서만)
+ *  그 연결을 뺀 계획을 판정 없이(구조) 그 박부터 끝까지 다시 진행해(가중 1/32 박 — 패널 예산 안에서만 — latchProbe)
  *   - 래치 연결이 받아들여지고 원래 성공하던 교대(역할마다 처음 성공한 박)를 그 박 이하에 모두 지키면 '(빼면 {p}박 {래치} 연결이 받아들여짐 — 다시 계산해 확인)',
- *   - 래치는 받아들여지지만 교대를 잃으면 '— 그 연결을 다른 작동기로 옮기기(빼면 … 받아들여지지만 {H}박 {부위} 교대를 잃음 — 계산해 봄)',
+ *   - 14단계 [N1 b] 래치는 받아들여지지만 교대를 잃으면 명령 없는 사실 단서 '— 그 연결을 빼면 {p}박 {래치} 연결은 받아들여지지만 {H}박 {부위} 교대를 잃음(계산해 봄)'
+ *     (13단계까지의 '그 연결을 다른 작동기로 옮기기(…)'는 계산하지 않은 명령이라 내지 않는다 — QA O-72, M5·L8 b 와 같은 원칙),
  *   - 13단계 [M5] 그 밖은 표지 없는 '…빼거나 다른 작동기로'를 내지 않고 계산한 사실대로(K5 네 꼴과 같은 문체):
  *     · 빼도 래치가 거부됨(계산이 반증한 처방 — 처방 아님): '— 그 연결을 빼도 {p}박 {래치} 연결이 거부됨(계산해 봄)'
+ *       14단계 [N6]: 같은 진행에서 그 작동기에 다른 연결이 받아들여져 다시 막았으면 그 사실을 꼬리로
+ *       ' (빼면 {b'}박 {배우}의 {도구} 연결이 새로 받아들여져 {작동기}를 다시 막음)'(원래도 받아들여지던 연결이면 '새로' 없이 — 계산한 사실만)
  *     · 예산 부족: '— 그 연결을 빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)'
  *     · 계산 오류(상태 없음·예외): '— 그 연결을 빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 확인하지 못함)'
- *   셋 다 계산된 처방이 아니다(편집을 내지 않음 — 부작용 꼬리·승격 없음).
+ *   넷 다 계산된 처방이 아니다(편집을 내지 않음 — 부작용 꼬리·승격 없음).
  *  '인사 성공'은 단정하지 않는다: 인사 판정(R-8.2)은 그 박부터 마지막 박까지 판정 진행(장면 판정)이 필요해 패널 예산(가중 64 — DIAG_PANEL_BUDGET)을 넘는다(그 박이 6박이면 105박).
  * 신호를 건 예약을 찾지 못하면(사전 신호 등) null — 예전 처방.
  */
@@ -1929,55 +2044,111 @@ function latchBlockerFix(
   const out = (text: string, edit?: PlanEditSpec) => ({ text, beat: prior.beat, actor: prior.actor, ...(edit ? { edit } : {}) });
   // 13단계 [M5]: 확인하지 못한 것은 표지(단서)로 — 표지 없는 '…빼거나 다른 작동기로'는 내지 않는다
   const unchecked = (limit: boolean) => out(`${base}(빼면 래치 연결이 받아들여지는지는 ${limit ? '다시 계산 한도를 넘어 ' : ''}확인하지 못함)`);
-  // 구조 진행(판정 없음) 비용 — 패널 예산 안에서만
-  const T = level.totalBeats;
-  const cost = (T - prior.beat + 1) * BLAME_BUDGET_WEIGHTS.structural;
-  if (budget && budget.used + cost > budget.limit) {
-    budget.exhausted = true;
-    return unchecked(true);
-  }
-  if (budget) budget.used += cost;
-  const s0 = ctx.struct.states[prior.beat - 1];
-  if (!s0) return unchecked(false);
-  const plan2 = setAction(ctx.plan, prior.beat, prior.actor, null);
-  let latchOk = false;
-  const okAt = new Map<RoleId, number>(); // 역할 → 편집 계획에서 처음 성공한 교대 박
-  try {
-    let state = s0;
-    for (let n = prior.beat; n <= T; n++) {
-      const { state: next, report } = stepBeat(level, state, actionsForBeat(plan2, n), { judge: false });
-      if (n === planned.beat) latchOk = report.actions.find((x) => x.actorId === planned.actor)?.ok === true;
-      for (const h of report.handovers) if (h.ok && !okAt.has(h.roleId)) okAt.set(h.roleId, n);
-      state = next;
-    }
-  } catch {
-    return unchecked(false);
-  }
+  const pr = latchProbe(level, ctx, setAction(ctx.plan, prior.beat, prior.actor, null), prior.beat, { beat: planned.beat, actor: planned.actor, actuator: la.actuator }, budget);
+  if (pr.kind !== 'ran') return unchecked(pr.kind === 'limit');
   // 13단계 [M5]: 빼도 래치 연결이 거부됨 — 계산이 반증한 처방이라 처방하지 않고 계산한 사실만(K5 '바꿔도 … 거부됨(계산해 봄)'과 같은 꼴)
-  if (!latchOk) return out(`${head}그 연결을 빼도 ${planned.beat}박 ${latch} 연결이 거부됨(계산해 봄)`);
-  // 원래 성공하던 교대(편집 박 이후 처음 성공한 박)를 그 박 이하에 지키는가 — 편집 박 전 교대는 같은 진행이라 그대로
-  let lost: RoleBeat | null = null;
-  for (const role of level.roles) {
-    const H0 = ctx.struct.reports.find((r) => r && r.handovers.some((h) => h.roleId === role.id && h.ok))?.beat;
-    if (H0 === undefined || H0 < prior.beat) continue;
-    const H1 = okAt.get(role.id);
-    if (H1 === undefined || H1 > H0) {
-      lost = { roleId: role.id, beat: H0 };
-      break;
-    }
+  // 14단계 [N6]: 같은 진행이 '빼면 다른 연결이 그 작동기를 다시 막음'을 계산했으면 그 사실을 꼬리로
+  if (!pr.latchOk) {
+    const rb = pr.reblock;
+    const again = rb
+      ? ` (빼면 ${rb.beat}박 ${nameOf(level, rb.actor)}의 ${toolNameOf(level, rb.tool)} 연결이 ${acceptedEntry(ctx, rb.beat, rb.actor) ? '' : '새로 '}받아들여져 ${josa(toolNameOf(level, la.actuator), '을/를')} 다시 막음)`
+      : '';
+    return out(`${head}그 연결을 빼도 ${planned.beat}박 ${latch} 연결이 거부됨(계산해 봄)${again}`);
   }
-  if (lost) {
-    const rn = level.roles.find((r) => r.id === lost!.roleId)?.name ?? lost.roleId;
-    return out(`${base.replace(/그 연결을 빼거나 다른 작동기로$/, '그 연결을 다른 작동기로 옮기기')}(빼면 ${planned.beat}박 ${latch} 연결은 받아들여지지만 ${lost.beat}박 ${rn} 교대를 잃음 — 계산해 봄)`);
+  // 14단계 [N1 b]: 빼면 원래 성공하던 교대를 잃음 — 명령 없는 사실 단서(계산하지 않은 '다른 작동기로 옮기기'는 내지 않음)
+  if (pr.lost) {
+    const rn = level.roles.find((r) => r.id === pr.lost!.roleId)?.name ?? pr.lost.roleId;
+    return out(`${head}그 연결을 빼면 ${planned.beat}박 ${latch} 연결은 받아들여지지만 ${pr.lost.beat}박 ${rn} 교대를 잃음(계산해 봄)`);
   }
   // 12단계 [L1]: 그 연결을 뺀 편집의 부작용(래치 연결 자체 — 목표 — 는 빼고)은 호출한 쪽이 꼬리로(edit)
   return out(`${base}(빼면 ${planned.beat}박 ${latch} 연결이 받아들여짐 — 다시 계산해 확인)`, { drop: [{ beat: prior.beat, actor: prior.actor }], put: [] });
 }
 
 /**
+ * 14단계 [N1 a] 인사 래치 연결 자신의 값이 인사 규칙과 맞지 않음: 래치가 인사를 내려면(레벨 데이터·규칙만으로 판정)
+ *  - 동력원 = 커튼콜 박(level.bow.cueBeat)을 가진 기계식 큐(R-6.3 — 래치는 큐 박에 한 번 발화하고 바퀴면 카운터 0 박에 발화해 커튼콜 박이 아님),
+ *  - 작동기 = 인사 장치: 동작이 두 박 인사(bow2 — R-6.4·R-4.3 인사 안무)이고 인사 부위 창에 닿을 수 있는 작동기(엔진 deviceWindowCells — R-8.1 머리 창).
+ * 도구는 래치 그대로다(이 항목은 래치 도구로 찾은 예약이다). 맞지 않는 칸만 규칙이 허용하는 값으로 바꾼 후보(레벨 순 — 동력원 바깥, 작동기 안쪽, 결정적).
+ * 다 맞으면 [](래치 값은 원인이 아님 — J5 앞선 연결 지목만).
+ */
+export function latchRuleCandidates(level: LevelData, la: Extract<Action, { type: 'attach' }>): Array<Extract<Action, { type: 'attach' }>> {
+  const bow = level.bow;
+  if (!bow) return [];
+  const cues = level.cues.filter((q) => q.beats.includes(bow.cueBeat)).map((q) => q.id);
+  const acts = level.tools.filter((t) => t.type === 'actuator' && t.nailGesture === 'bow2' && deviceWindowCells(level, t.id, bow.partId).length > 0).map((t) => t.id);
+  const srcOk = cues.includes(la.source);
+  const actOk = acts.includes(la.actuator);
+  if (srcOk && actOk) return [];
+  const out: Array<Extract<Action, { type: 'attach' }>> = [];
+  for (const source of srcOk ? [la.source] : cues) for (const actuator of actOk ? [la.actuator] : acts) out.push({ type: 'attach', tool: la.tool, source, actuator });
+  return out;
+}
+
+/** 14단계 [N1 a]: 래치 값 바꾸기 후보를 몇 개까지 시험하는가(레벨 순 — 한 레벨의 인사 큐·인사 장치는 보통 하나씩이라 1, 결정적 상한) */
+export const LATCH_VALUE_TRIES = 2;
+
+/**
+ * 14단계 [N1 a]: 인사 래치 연결이 '이미 신호'(ACTUATOR_ALREADY_LINKED)로 거부됐고 래치 연결 자신의 값(동력원·작동기)이 인사 규칙과 맞지 않으면(latchRuleCandidates)
+ * 래치 행동이 원인 후보다. 그 값을 규칙이 허용하는 값으로 바꾼 계획을 K5 latchStealFix 와 같은 확인(latchProbe — 그 박부터 끝까지 구조 진행: 래치 연결이 받아들여짐·
+ * 원래 성공하던 교대를 그 박 이하에 모두 지킴)으로 시험해 확인된 첫 후보만 처방한다 [래치 박 · 그 배우] — kind 'ok':
+ *  '{p}박 {래치} 연결 동력원을 {큐}로·작동기를 {장치}로 바꾸기(지금 {동력원}·{작동기} — 거부됨: {사유}) — 그러면 {p}박 {래치} 연결이 받아들여짐(다시 계산해 확인)'
+ *  (J2 연결 값 바꾸기 문체 changeFixText — 맞는 칸은 적지 않음) + 부작용 꼬리(호출한 쪽 — tl.side, 그 박의 다른 배우 행동부터, 인사 꼬리 없음 — 목표가 인사).
+ * 확인되지 않으면 계산한 사실만(처방 아님 — 편집 없음):
+ *  - 'limit'·'error'(첫 후보를 시험하지 못함): '{p}박 {래치} 연결 … 바꾸기(지금 … — 거부됨: …) (래치 연결이 받아들여지는지는 [다시 계산 한도를 넘어 ]확인하지 못함)'
+ *    — 호출한 쪽은 이 줄만 쓴다(앞선 연결을 빼는 시험은 비용이 더 커 같은 예산으로는 할 수 없음 — J5 단서보다 원인 후보인 래치 값을 표지와 함께).
+ *  - 'refuted'(모든 후보가 반증): 마지막 후보의 계산 사실 — 바꿔도 거부 '{p}박 {래치} 연결 … 바꿔도 {p}박 {래치} 연결이 거부됨(계산해 봄)'
+ *    (+ 그 작동기를 막은 연결을 찾았으면 ' ({b'}박 {배우}의 {도구} 연결이 {작동기}에 이미 신호를 걸었음)'), 교대를 잃음 '… 바꾸면 {p}박 {래치} 연결은 받아들여지지만
+ *    {H}박 {부위} 교대를 잃음(계산해 봄)' — 호출한 쪽은 J5 앞선 연결 지목(latchBlockerFix) 뒤 줄로 덧붙인다.
+ * 래치 값이 규칙과 맞으면 null(J5 그대로). '인사 성공'은 단정하지 않는다(J5·K5 와 같음 — 인사 판정은 패널 예산 밖).
+ */
+type LatchValueFix = { kind: 'ok'; text: string; beat: number; actor: ActorId; edit: PlanEditSpec } | { kind: 'limit' | 'refuted'; text: string; beat: number; actor: ActorId };
+function latchValueFix(
+  level: LevelData,
+  ctx: { struct: SimResult; plan: Plan; issues?: readonly PlanIssue[] },
+  planned: { beat: number; actor: ActorId; action: Action },
+  budget?: BlameBudget,
+): LatchValueFix | null {
+  const la = planned.action;
+  if (la.type !== 'attach') return null;
+  const latch = toolNameOf(level, la.tool);
+  const p = planned.beat;
+  const rej = rejectedNote({ beat: p, actor: planned.actor, rejectedReason: 'ACTUATOR_ALREADY_LINKED' }, ctx);
+  let last: LatchValueFix | null = null;
+  for (const cand of latchRuleCandidates(level, la).slice(0, LATCH_VALUE_TRIES)) {
+    const ch: HandoverChange = { kind: 'attach', tool: cand.tool, source: cand.source, actuator: cand.actuator, changed: [] };
+    const what = changeFixText(level, { beat: p, entryIndex: -1, action: la, change: ch }, ctx, rej);
+    if (!what) continue;
+    const to = attachFields(level, ch, la).to;
+    const pr = latchProbe(level, ctx, setAction(ctx.plan, p, planned.actor, cand), p, { beat: p, actor: planned.actor, actuator: cand.actuator }, budget);
+    if (pr.kind !== 'ran') {
+      // 첫 후보를 시험하지 못했으면 원인 후보(래치 값)를 표지와 함께 — 뒤 후보가 반증된 뒤 끊겼으면 앞 반증 사실을 그대로 둠
+      if (!last) last = { kind: 'limit', text: `${what} (래치 연결이 받아들여지는지는 ${pr.kind === 'limit' ? '다시 계산 한도를 넘어 ' : ''}확인하지 못함)`, beat: p, actor: planned.actor };
+      break;
+    }
+    if (pr.latchOk && !pr.lost)
+      return {
+        kind: 'ok',
+        text: `${what} — 그러면 ${p}박 ${latch} 연결이 받아들여짐(다시 계산해 확인)`,
+        beat: p,
+        actor: planned.actor,
+        edit: { drop: [], put: [{ beat: p, actor: planned.actor, action: cand }] },
+      };
+    if (!pr.latchOk) {
+      const rb = pr.reblock;
+      const by = rb ? ` (${rb.beat}박 ${nameOf(level, rb.actor)}의 ${toolNameOf(level, rb.tool)} 연결이 ${toolNameOf(level, cand.actuator)}에 이미 신호를 걸었음)` : '';
+      last = { kind: 'refuted', text: `${p}박 ${latch} 연결 ${to} 바꿔도 ${p}박 ${latch} 연결이 거부됨(계산해 봄)${by}`, beat: p, actor: planned.actor };
+    } else {
+      const rn = level.roles.find((r) => r.id === pr.lost!.roleId)?.name ?? pr.lost!.roleId;
+      last = { kind: 'refuted', text: `${p}박 ${latch} 연결 ${to} 바꾸면 ${p}박 ${latch} 연결은 받아들여지지만 ${pr.lost!.beat}박 ${rn} 교대를 잃음(계산해 봄)`, beat: p, actor: planned.actor };
+    }
+  }
+  return last;
+}
+
+/**
  * 11단계 [K5] 인사 래치 자리 뺏김: 래치 연결 예약이 없는데 인사 장치(인사 동작 'bow2' 작동기 — 머리 경첩)에 계획의 다른 연결이 신호를 걸었으면
  * (엔진 signalLinkOf — 커튼콜 큐 박 시작 상태) 그 연결을 짚는다(어느 빈 박에 래치를 넣어도 R-5.5 로 거부되므로) [b박 · 그 배우].
- * 그 (박, 배우) 항목을 래치 연결(래치 → 커튼콜 큐 → 머리 경첩)로 바꾼 계획을 판정 없이(구조) 그 박부터 끝까지 다시 진행해(가중 1/32 박 — 패널 예산 안에서만)
+ * 그 (박, 배우) 항목을 래치 연결(래치 → 커튼콜 큐 → 머리 경첩)로 바꾼 계획을 판정 없이(구조) 그 박부터 끝까지 다시 진행해(가중 1/32 박 — 패널 예산 안에서만 — latchProbe)
  *  - 래치 연결이 받아들여지고 원래 성공하던 교대를 그 박 이하에 모두 지키면
  *    '{b}박 {배우}의 {도구} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 {b}박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'
  *    + 부작용 꼬리(12단계 L1 — edit 를 호출한 쪽이 tl.side 로: 편집 밖 행동의 새 거부·새 받아들여짐, 그 박의 다른 배우 행동부터),
@@ -2011,44 +2182,13 @@ function latchStealFix(
   const head = `${b}박 ${nameOf(level, actor)}의 ${toolNameOf(level, sl.tool)} 연결이 ${toolNameOf(level, hinge.id)}에 이미 신호를 걸어 ${josa(latchName, '을/를')} 걸 수 없음 — `;
   const out = (text: string, computed = false, edit?: PlanEditSpec) => ({ text: `${head}${text}`, beat: b, actor, computed, ...(edit ? { edit } : {}) });
   const unchecked = () => out(`그 연결을 래치로 바꾸기(래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)`);
-  const T = level.totalBeats;
-  const cost = (T - b + 1) * BLAME_BUDGET_WEIGHTS.structural;
-  if (budget && budget.used + cost > budget.limit) {
-    budget.exhausted = true;
-    return unchecked();
-  }
-  if (budget) budget.used += cost;
-  const s0 = ctx.struct.states[b - 1];
-  if (!s0) return unchecked();
   const latchAct: Action = { type: 'attach', tool: latch.id, source: cue.id, actuator: hinge.id };
-  const plan2 = setAction(ctx.plan, b, actor, latchAct);
-  let latchOk = false;
-  const okAt = new Map<RoleId, number>();
-  try {
-    let state = s0;
-    for (let n = b; n <= T; n++) {
-      const { state: next, report } = stepBeat(level, state, actionsForBeat(plan2, n), { judge: false });
-      if (n === b) latchOk = report.actions.find((x) => x.actorId === actor)?.ok === true;
-      for (const h of report.handovers) if (h.ok && !okAt.has(h.roleId)) okAt.set(h.roleId, n);
-      state = next;
-    }
-  } catch {
-    return unchecked();
-  }
-  if (!latchOk) return out(`그 연결을 래치로 바꿔도 ${b}박 ${latchName} 연결이 거부됨(계산해 봄)`);
-  let lost: RoleBeat | null = null;
-  for (const role of level.roles) {
-    const H0 = ctx.struct.reports.find((r) => r && r.handovers.some((h) => h.roleId === role.id && h.ok))?.beat;
-    if (H0 === undefined || H0 < b) continue;
-    const H1 = okAt.get(role.id);
-    if (H1 === undefined || H1 > H0) {
-      lost = { roleId: role.id, beat: H0 };
-      break;
-    }
-  }
-  if (lost) {
-    const rn = level.roles.find((r) => r.id === lost!.roleId)?.name ?? lost.roleId;
-    return out(`그 연결을 래치로 바꾸면 ${b}박 ${latchName} 연결은 받아들여지지만 ${lost.beat}박 ${rn} 교대를 잃음(계산해 봄)`);
+  const pr = latchProbe(level, ctx, setAction(ctx.plan, b, actor, latchAct), b, { beat: b, actor, actuator: hinge.id }, budget);
+  if (pr.kind !== 'ran') return unchecked();
+  if (!pr.latchOk) return out(`그 연결을 래치로 바꿔도 ${b}박 ${latchName} 연결이 거부됨(계산해 봄)`);
+  if (pr.lost) {
+    const rn = level.roles.find((r) => r.id === pr.lost!.roleId)?.name ?? pr.lost.roleId;
+    return out(`그 연결을 래치로 바꾸면 ${b}박 ${latchName} 연결은 받아들여지지만 ${pr.lost.beat}박 ${rn} 교대를 잃음(계산해 봄)`);
   }
   // 12단계 [L1·L6]: 편집 밖 부작용(그 박 다른 배우 행동부터 — 목표 = 그 래치 연결 자체)은 호출한 쪽이 꼬리로(tailFacts — 엔진과 같은 잣대: 장치 행동, 퇴장·잠금·효과 없는 가동·정지 제외, 딸린 거부)
   return out(`그 연결을 래치로 바꾸기(그러면 ${b}박 ${latchName} 연결이 받아들여짐 — 다시 계산해 확인)`, true, { drop: [], put: [{ beat: b, actor, action: latchAct }] });
@@ -2508,6 +2648,7 @@ function otherRoleItems(
   explained: readonly RoleId[] = [],
   more: { prefix?: string; covered?: ReadonlySet<RoleId> } = {},
   tl?: Pick<Tails, 'side'>,
+  pairSeen?: PairTarget[],
 ): OtherRoleItem[] {
   const reps = ctx.reports.filter((r) => r && r.beat <= failBeat);
   // 12단계 [L1·L5·L6]: 지목 편집의 부작용 꼬리(목표 뒤는 패널 본 계산 뒤 남은 예산에서 — tl 이 없으면 엔진 결과 그대로)
@@ -2604,6 +2745,8 @@ function otherRoleItems(
     // H3: 교대 실패 지목 — 그 교대를 성공시키는 편집 하나(계산으로 확인)
     const hb = handoverBlameFor(level, role.id, ctx, hf.beat, failBeat, { budget, tails: false });
     const hc = hb?.culprit ?? null;
+    // 14단계 [N2]: 본 계산이 살핀 이 교대 실패에 단일 편집 지목이 없으면 묶음 목표(줄을 내지 않는 경우 — 다른 고칠 것 줄이 그 부위를 짚음 — 도 살핀 것이라 넣는다)
+    if (pairSeen && hb && !hc) pairSeen.push({ roleId: role.id, T: hf.beat, first: hb, own: false });
     if (same(hc)) continue;
     if (!hc && more.covered?.has(role.id)) continue;
     found.push({
@@ -3263,6 +3406,8 @@ export interface DiagnoseOptions {
   promoCheck?: number;
   /** 13단계 [M4]: 인사 꼬리 몫 덮어쓰기(측정·테스트 — 기본 DIAG_BOW_BUDGET). 다른 꼬리를 모두 계산한 뒤 남은 예산에 더해 인사 꼬리에만 쓴다 */
   bowCheck?: number;
+  /** 14단계 [N2]: 두 편집 묶음 몫 Q 덮어쓰기(측정·테스트 — 기본 DIAG_PAIR_BUDGET, 0 이면 묶음을 찾지 않음). 본 예산·P·W 와 따로 센다 */
+  pairCheck?: number;
 }
 
 /**
@@ -3284,8 +3429,24 @@ interface CoreOut {
   refutedFix: boolean;
   /** [L4·M1] 다른 부위 줄의 승격 후보(OtherRoleItem.promo — 줄 순). 없으면 [] */
   otherCands: OtherPromo[];
+  /**
+   * 14단계 [N2]: 이 항목의 본 계산이 살핀 교대 실패 가운데 단일 편집 지목이 없는 것(본 계산의 blameHandover 결과 그대로 — 살핀 순: 막차 놓침 배우 자신의 역할 →
+   * 다른 부위 줄의 교대 실패). 묶음 몫으로 두 편집 묶음을 찾는 목표(diagnosePanel — pairStage). 없으면 []
+   */
+  pairTargets: PairTarget[];
+  /** 14단계 [N2]: 인사 래치 연결이 '이미 신호'로 거부된 BOW 항목이면 그 래치 연결(박·배우) — 막는 연결 둘 묶음(blameLatchPair)의 목표. 아니면 null */
+  latchTarget: { beat: number; actor: ActorId } | null;
 }
-const copyOut = (o: CoreOut): CoreOut => ({ ...o, lines: o.lines.map((l) => ({ ...l })), spoke: [...o.spoke], other: o.other.map((x) => ({ ...x })), cands: o.cands.map((x) => ({ ...x })), otherCands: [...o.otherCands] });
+const copyOut = (o: CoreOut): CoreOut => ({
+  ...o,
+  lines: o.lines.map((l) => ({ ...l })),
+  spoke: [...o.spoke],
+  other: o.other.map((x) => ({ ...x })),
+  cands: o.cands.map((x) => ({ ...x })),
+  otherCands: [...o.otherCands],
+  pairTargets: [...o.pairTargets],
+  latchTarget: o.latchTarget ? { ...o.latchTarget } : null,
+});
 
 /**
  * 실패 하나만 진단(예산 객체를 받음 — 측정·테스트): 본 계산 → 그 항목의 꼬리(L6). 같은 입력·같은 남은 예산이면 캐시(쓴 양·패널 메모를 되살림 — 결과가 캐시 이력과 무관).
@@ -3352,8 +3513,9 @@ function diagnosePanel(
   const limit = typeof opts.budget === 'number' ? opts.budget : DIAG_PANEL_BUDGET;
   const P = opts.promoCheck ?? DIAG_PROMO_BUDGET;
   const W = opts.bowCheck ?? DIAG_BOW_BUDGET;
+  const Q = opts.pairCheck ?? DIAG_PAIR_BUDGET;
   const fk = fs.map((g) => `${g.reason}/${g.actorId ?? ''}/${g.roleId ?? ''}/${g.message}`).join('§');
-  const key = `${level.id}|${ctx.reports.length}|${fs[0]?.beat ?? 0}|${fk}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|L${limit}|P${P}|W${W}|${planKeyOf(ctx.plan)}`;
+  const key = `${level.id}|${ctx.reports.length}|${fs[0]?.beat ?? 0}|${fk}|${JSON.stringify(opts.blame ?? {})}|${JSON.stringify(opts.suspicion ?? {})}|L${limit}|P${P}|W${W}|Q${Q}|${planKeyOf(ctx.plan)}`;
   const hit = lruGet(panelCache, key);
   if (hit.hit) return hit.v!;
   const budget = createBlameBudget(limit);
@@ -3377,7 +3539,9 @@ function diagnosePanel(
   const lines = outs.map((o, i) => dropRepeatedParts(o, outs.slice(0, i)));
   const promoLine0 = made ?? (pick && 'line' in pick ? { ...outs[pick.j]!.lines[pick.line]! } : null);
   const promoLine = promoLine0 && pick ? { ...promoLine0, text: `${promoLine0.text}${remainTailText(level, Fp, pick.remain)}` } : null;
-  const res = promoLine ? promoteComputed(lines, promoLine) : lines;
+  // 5) 14단계 [N2]: 그래도 패널 첫 고칠 것이 계산 처방이 아니면(첫 항목에 계산된 처방 없음·승격 없음) 묶음 몫 Q 로 두 편집 묶음(pairStage — 본 계산 줄은 그대로)
+  const pairLines = !promoLine && Q > 0 && outs.length > 0 && !outs[0]!.computedFix ? pairStage(level, ctx, opts, fs, outs, budget, Q) : null;
+  const res = promoLine ? promoteComputed(lines, promoLine) : pairLines ? promoteComputed(lines, ...pairLines) : lines;
   lruSet(panelCache, key, res);
   return res;
 }
@@ -3399,6 +3563,171 @@ export const DIAG_PROMO_BUDGET: number = 36;
  * W = 16 이면 단서 3개·(b) 1개 — 실제 인사 변화는 모두 (a) 로 밝힘. 인사 꼬리 하나의 비용은 최대 약 14 가중 박).
  */
 export const DIAG_BOW_BUDGET: number = 16;
+
+/**
+ * 14단계 [N2] 두 편집 묶음 몫 Q(가중 진행 박 — BLAME_BUDGET_WEIGHTS 눈금, P·W 처럼 박 수로 셈 — 결정적): 패널 첫 고칠 것이 본 계산·L4 승격 뒤에도 계산 처방이 아닐 때만
+ * (첫 항목에 계산된 처방 줄이 없고 승격할 단일 편집 처방도 없음 — 일반 문구·I-g 힌트·단서) 쓰는, 본 예산·P·W 와 따로 세는 고정 몫. 묶음 탐색(엔진 blameHandoverPair·
+ * blameLatchPair — 진전 계획 진행·둘째 편집 시험·합친 편집 확인)이 이 몫만 쓰고, 묶음 줄의 꼬리(목표 뒤 부작용 tailFacts·동반 처방 유효성·인사 꼬리 bowChangeOf)는
+ * 본 계산 줄의 꼬리·인사 꼬리를 모두 계산한 뒤 남은 몫 + 본 예산(W 포함)의 남은 양에서 — 그래서 패널 최악 비용 = DIAG_PANEL_BUDGET + P + W + Q 이고 본 계산 줄은 바뀌지 않는다.
+ * 값은 측정으로 골랐다(14단계 UI 진단 2차 보고 — 고정물 WW0·WW5·WW13·WW16·YY42 3단계·T19 2단계·Y33·Y250·M5_PLAN 이 모두 묶음 줄을 내는 가장 작은 값 51(YY42 3단계)에
+ * 여유 13 — 엔진 권고와 같음. 아홉 말뭉치 + 따라하기 단계 2890패널 중 묶음 단계가 돈 233패널에서 묶음 줄 151(무제한 158), 따르면 끝까지 성공 116. L7 (c): Node 패널 최대
+ * 178.2ms(상위 51패널 5회 최솟값)·언덕 오르기 182.1ms, Chromium 실제 26.9ms·차가운 wait 396.2ms·miss 357.4ms, 결정성·경로 같은 줄).
+ */
+export const DIAG_PAIR_BUDGET: number = 64;
+
+/** 14단계 [N2] 묶음 목표: 본 계산이 살핀 교대 실패(역할·첫 실패 박 T)와 그 본 계산 결과(blameHandover — 단일 지목 없음). own = 막차 놓침 배우 자신의 역할(그 항목의 실패를 직접 낸 교대) */
+interface PairTarget {
+  roleId: RoleId;
+  T: number;
+  first: HandoverBlame;
+  own: boolean;
+}
+
+/** 14단계 [N2] 묶음 편집 하나의 짧은 이름(함께 고칠 것 줄 머리): '2박 하품 캠 연결 빼기' · '3박 조정 바꾸기' · '1박 빨래집게 설치 칸 바꾸기' · '7박 조정 넣기' · '4박 못 연결을 3박으로 옮기기' */
+function pairEditWord(
+  level: LevelData,
+  c: Pick<HandoverCandidate, 'beat' | 'action' | 'entryIndex' | 'removed' | 'change' | 'inserted'>,
+  ctx: { struct: SimResult; plan: Plan },
+): string {
+  const o = { beat: c.beat, action: c.inserted ? c.action : entryAction(ctx, c) };
+  if (c.removed) return `${c.beat}박 ${dropWord(level, o, ctx)} 빼기`;
+  if (c.change?.kind === 'move') return `${c.beat}박 ${josa(dropWord(level, o, ctx), '을/를')} ${c.change.toBeat}박으로 옮기기`;
+  if (c.inserted) return `${c.beat}박 ${actWord(level, c.action)} 넣기`;
+  const a = o.action;
+  if (c.change?.kind === 'install' && a.type === 'install') return `${c.beat}박 ${toolNameOf(level, a.tool)} 설치 칸 바꾸기`;
+  if (c.change?.kind === 'shift' && a.type === 'shift') return `${c.beat}박 ${toolNameOf(level, a.actuator)} 옮길 칸 바꾸기`;
+  return `${c.beat}박 ${actWord(level, a)} 바꾸기`;
+}
+
+/**
+ * 14단계 [N2] 두 편집 묶음 처방 글(꼬리 없이): '{머리}두 곳을 함께 고치기: {편집1} · {편집2} — 그러면 {목표}(다시 계산해 확인)'.
+ * 편집 글은 단일 교대 편집과 같은 문체(handoverEditStepText — 빼기·값 바꾸기(지금 … — 거부됨: …)·넣기·박 옮기기), 박 순(엔진 steps).
+ */
+export function pairFixText(
+  level: LevelData,
+  steps: readonly [Parameters<typeof handoverEditStepText>[1], Parameters<typeof handoverEditStepText>[1]],
+  ctx: { struct: SimResult; plan: Plan; issues?: readonly PlanIssue[] },
+  head: string,
+  goal: string,
+): string {
+  return `${head}두 곳을 함께 고치기: ${handoverEditStepText(level, steps[0], ctx)} · ${handoverEditStepText(level, steps[1], ctx)} — 그러면 ${goal}(다시 계산해 확인)`;
+}
+
+/**
+ * 14단계 [N2] 묶음 단계(diagnosePanel — 본 계산·L4 승격·본 꼬리·인사 꼬리가 모두 끝난 뒤, 패널 첫 고칠 것이 계산 처방이 아닐 때만): 묶음 몫 Q 로
+ *  (1) 교대 실패 묶음 — 패널 항목 순·본 계산이 살핀 순의 묶음 목표(CoreOut.pairTargets — 같은 역할·박은 한 번)마다 엔진 blameHandoverPair(본 계산의 blameHandover 결과를
+ *      first 로 그대로 — 단일 편집 시험을 다시 하지 않음, untilBeat = 패널 박, 꼬리 없이). 처음 확인된 묶음을 쓴다. 첫 항목 자신의 교대(막차 놓침 배우의 역할)가 아닌
+ *      목표는 L4 승격과 같은 잣대(패널 박 앞 새 실패 없음·패널 박 실패는 원래 것뿐 — residualSafe)를 통과한 것만, 첫 항목에 반증된 처방만 있으면(M7 strict) 패널 박에
+ *      첫 항목의 실패가 남지 않는 것만. 몫이 한 번 모자라면 멈춘다(엔진과 같은 규칙 — 결정적).
+ *  (2) 없으면 첫 항목이 '이미 신호'로 거부된 인사 래치 연결이면 엔진 blameLatchPair(막는 연결 둘 — 둘 다 빼면 래치 연결이 받아들여지고 원래 교대를 지킴).
+ * 묶음 줄: 교대 '{부위} {T}박(●) 교대 실패 — 두 곳을 함께 고치기: … · … — 그러면 {T}박 {부위} 교대 성공(다시 계산해 확인)' + 부작용·인사 꼬리(목표 = T) + 잔여·동반 꼬리
+ * (+ 첫 항목 자신의 교대가 아니면 M2 '제자리' 꼬리 — 승격한 다른 부위 줄과 같음), 래치 '{p}박 {래치} 연결 거부 — 두 곳을 함께 고치기: … · … — 그러면 {p}박 {래치} 연결이
+ * 받아들여짐(다시 계산해 확인)' + 부작용 꼬리(인사 꼬리 없음 — 목표가 인사). 버튼 = 박 순 첫 편집 [박·배우](handoverEditGo). 두 편집의 배우가 다르면 J6 와 같이 둘째 편집을
+ * '함께 고칠 것({b1}박 … 와 함께) — {배우}: {편집2}' 다음 고칠 것 줄로 [그 박·그 배우](같은 배우면 그 배우 박 보기 하나로 두 박을 고칠 수 있어 줄을 더하지 않음).
+ * 꼬리는 몫 객체의 패널 메모(본 계산 메모를 옮겨 담음 — 동반 처방은 본 계산 값 그대로)로 계산하고, 묶음 몫의 남은 양 + 본 예산(W 포함)의 남은 양을 쓴다(본 계산 줄 불변).
+ * 결과 = 첫 항목의 첫 고칠 것 자리에 넣을 줄들(없으면 null).
+ */
+function pairStage(level: LevelData, ctx: PanelCtx, opts: DiagnoseOptions, fs: readonly FailRecord[], outs: readonly CoreOut[], budget: BlameBudget, Q: number): DiagLine[] | null {
+  const self = fs[0]!;
+  const Fp = self.beat;
+  const origFails = ctx.reports[Fp - 1]?.failures ?? [];
+  const isSelf = (c: Pick<CoFailure, 'reason' | 'roleId' | 'actorId'>) =>
+    c.reason === self.reason && (c.roleId ?? null) === (self.roleId ?? null) && (c.actorId ?? null) === (self.actorId ?? null);
+  const strict = outs[0]!.refutedFix;
+  const targets = outs.flatMap((o, j) => o.pairTargets.map((t) => ({ ...t, own: j === 0 && t.own })));
+  const lt = outs[0]!.latchTarget;
+  if (!targets.length && !lt) return null;
+  pairCheckCount.panels++;
+  const sim = { states: ctx.struct.states, reports: ctx.reports as BeatReport[] };
+  const qb = createBlameBudget(Q);
+  const qm = memoOf(qb)!;
+  for (const [k, v] of memoOf(budget)!) qm.set(k, v);
+  type Made = (tl: Tails) => DiagLine[];
+  let make: Made | null = null;
+  // (1) 교대 실패 묶음
+  const seen = new Set<string>();
+  for (const t of targets) {
+    const k = `${t.roleId}|${t.T}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (qb.exhausted) break;
+    pairCheckCount.tries++;
+    let p: HandoverPair | null = null;
+    try {
+      p = blameHandoverPair(level, ctx.plan, sim, t.roleId, t.T, { first: t.first, budget: qb, untilBeat: Fp, tails: false })?.pair ?? null;
+    } catch {
+      p = null;
+    }
+    // '두 곳'은 편집 둘 — 함께 가동을 넣는 편집(alsoStart — 그것만으로 편집 둘)이 든 묶음은 세 곳이라 이 틀로 말하지 않는다(말뭉치 0회 — 방어)
+    if (!p || p.steps.some((s) => s.alsoStart)) continue;
+    const safe = residualSafe(p.residual, p.residualExhausted, Fp, origFails);
+    if (!t.own && !safe) continue;
+    if (strict && (!safe || fpAll(p.residual, p.coFailures, Fp).some(isSelf))) continue;
+    const pair = p;
+    const own = t.own;
+    make = (tl) => {
+      const rn = level.roles.find((r) => r.id === pair.roleId)?.name ?? pair.roleId;
+      const T = pair.handoverBeat;
+      const [s0, s1] = pair.steps;
+      const go = handoverEditGo(s0);
+      const remain = own ? '' : remainTailText(level, Fp, fpRemain(pair.residual, pair.coFailures, Fp).filter(isSelf));
+      const text = `${pairFixText(level, pair.steps, ctx, `${rn} ${T}박(●) 교대 실패 — `, `${T}박 ${rn} 교대 성공`)}${tl.side(pair, pair.edit, T)}${tl.res(pair.residual, pair.coFailures, pair.edit, !own)}${remain}`;
+      const out: DiagLine[] = [{ kind: 'fix', text, beat: go.beat, actorId: go.actor }];
+      if (s0.actor !== s1.actor) out.push(partnerLine(level, pairEditWord(level, s0, ctx), handoverEditGo(s1), handoverEditStepText(level, s1, ctx), false));
+      return out;
+    };
+    break;
+  }
+  // (2) 인사 래치를 막는 연결 둘
+  if (!make && lt && !qb.exhausted) {
+    pairCheckCount.tries++;
+    let lp: ReturnType<typeof blameLatchPair> = null;
+    try {
+      lp = blameLatchPair(level, ctx.plan, sim, lt, { budget: qb });
+    } catch {
+      lp = null;
+    }
+    const edit = lp?.pair?.edit;
+    const la = lp?.latch;
+    if (edit && la && edit.drop.length === 2 && !edit.put.length) {
+      const lastOf = (b: number, a: ActorId) => {
+        let i = -1;
+        ctx.plan.entries.forEach((e, n) => {
+          if (e.beat === b && e.actor === a) i = n;
+        });
+        return i;
+      };
+      const steps = edit.drop
+        .map((d) => {
+          const entryIndex = lastOf(d.beat, d.actor);
+          return { beat: d.beat, actor: d.actor, entryIndex, action: ctx.plan.entries[entryIndex]?.action, removed: true, change: null, inserted: false, alsoStart: null };
+        })
+        .sort((x, y) => x.beat - y.beat);
+      if (steps.every((s) => s.entryIndex >= 0 && s.action)) {
+        const st = steps as Array<(typeof steps)[number] & { action: Action }>;
+        const latchEntry = ctx.plan.entries[lastOf(la.beat, la.actor)]?.action;
+        const latch = latchEntry?.type === 'attach' ? toolNameOf(level, latchEntry.tool) : '래치';
+        make = (tl) => {
+          const [s0, s1] = [st[0]!, st[1]!];
+          const text = `${pairFixText(level, [s0, s1], ctx, `${la.beat}박 ${latch} 연결 거부 — `, `${la.beat}박 ${latch} 연결이 받아들여짐`)}${tl.side({}, edit, s0.beat - 1, (x) => x.beat === la.beat && x.actor === la.actor, false)}`;
+          const out: DiagLine[] = [{ kind: 'fix', text, beat: s0.beat, actorId: s0.actor }];
+          if (s0.actor !== s1.actor) out.push(partnerLine(level, pairEditWord(level, s0, ctx), { beat: s1.beat, actor: s1.actor }, handoverEditStepText(level, s1, ctx), false));
+          return out;
+        };
+      }
+    }
+  }
+  pairCheckCount.used += qb.used;
+  if (!make) return null;
+  pairCheckCount.found++;
+  const tl = makeTails(level, ctx, opts, qb, self);
+  const made = make(tl);
+  // 꼬리: 묶음 몫의 남은 양 + 본 예산(W 포함 — 본 계산 줄의 꼬리·인사 꼬리는 모두 끝남)의 남은 양
+  qb.limit += Math.max(0, budget.limit - budget.used);
+  tl.resolve(made);
+  tl.resolveBow(made);
+  return made;
+}
 
 /**
  * [M2] 다른 부위 줄 승격 줄의 동반 꼬리(Tails.res)가 받는 패널 박 Fp 의 동반 실패 목록(엔진 확인이 끝까지 간 것 — 그 줄은 omitSelf 로 첫 항목 자신의 실패를 빼고 쓴다):
@@ -3533,11 +3862,11 @@ function promoPick(outs: readonly CoreOut[], check: PromoCheck, self?: FailRecor
  * (뒤 항목의 계산 처방 줄은 같은 글·같은 [박·배우], 다른 부위 줄의 교대 편집은 '{부위} {H}박(●) 교대 실패 — {처방}' 고칠 것 줄)을 첫 항목의 첫 고칠 것 자리
  * (첫 고칠 것 줄 바로 앞)에 넣는다. 첫 항목의 일반 문구는 그 뒤 고칠 것 줄로 남고 원인 줄 순서는 그대로다. 뒤 항목의 처방 줄은 그 항목에도 그대로 있다.
  */
-function promoteComputed(lines: DiagLine[][], promo: DiagLine): DiagLine[][] {
+function promoteComputed(lines: DiagLine[][], ...promo: DiagLine[]): DiagLine[][] {
   const first = lines[0]!;
   const i = first.findIndex((l) => l.kind === 'fix');
   const at = i < 0 ? first.length : i;
-  return [[...first.slice(0, at), promo, ...first.slice(at)], ...lines.slice(1)];
+  return [[...first.slice(0, at), ...promo, ...first.slice(at)], ...lines.slice(1)];
 }
 
 /**
@@ -3597,6 +3926,9 @@ function diagnoseLinesRaw(
   let otherPrefix: string | undefined;
   // 10단계 J6: 이 항목이 원인·처방으로 다룬 부위(주 역할·걸쇠 유지 줄·새로 성립하는 교대·다른 부위 줄) — 같은 패널 뒤 항목의 같은 부위 줄 생략
   const spoke = new Set<RoleId>();
+  // 14단계 [N2]: 본 계산이 살핀 교대 실패 중 단일 편집 지목이 없는 것(살핀 순) · 인사 래치 '이미 신호' 거부 — 묶음 목표(본 계산은 이것을 쓰지 않음)
+  const pairTargets: PairTarget[] = [];
+  let latchTarget: CoreOut['latchTarget'] = null;
 
   switch (f.reason) {
     case 'MISSED_BUS': {
@@ -3682,6 +4014,8 @@ function diagnoseLinesRaw(
             hm = editMeta(ck?.residual, !ck || ck.cut, Fp, origFails, restart?.probe?.edit, ck?.coFailures);
           } else if (hc) hm = editMeta(hb!.residual, hb!.residualExhausted, Fp, origFails, hb!.edit, hb!.coFailures ?? []);
         }
+        // 14단계 [N2]: 이 교대 처방이 계산된 처방이 아니고(일반 문구·I-g 힌트·단서) 본 계산의 교대 실패 지목에 단일 편집이 없으면 묶음 목표(막차 놓침 배우 자신의 역할)
+        if (hf && !hm.computed && hb && !hb.culprit) pairTargets.push({ roleId: role.id, T: hf.beat, first: hb, own: true });
         fix(
           hf
             ? `${head}${handoverFixText(hf.reason, {
@@ -3977,6 +4311,21 @@ function diagnoseLinesRaw(
       if (!planned) cause(`${latchTool?.name ?? '래치'} 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음`, null, owner?.id ?? null);
       else if (bad) cause(`${planned.beat}박 ${latchTool?.name ?? '래치'} 연결이 거부됨 — ${bad.message}`, planned.beat, planned.actor);
       else cause(f.message, f.beat);
+      // 14단계 [N2]: '이미 신호'로 거부된 래치 연결 — 이 항목에 계산된 처방이 없으면 막는 연결 둘 묶음의 목표(diagnosePanel — 본 계산은 쓰지 않음)
+      if (planned && bad?.reason === 'ACTUATOR_ALREADY_LINKED') latchTarget = { beat: planned.beat, actor: planned.actor };
+      // 14단계 [N1 a]: 래치 연결 자신의 값(동력원·작동기)이 인사 규칙과 맞지 않으면 그 값 바꾸기를 구조 진행으로 확인해 첫 고칠 것으로 [래치 박·그 배우]
+      // (확인되지 않으면 아래 J5 앞선 연결 지목으로 — 계산하지 않은 값 바꾸기는 내지 않음)
+      const lv = planned && bad?.reason === 'ACTUATOR_ALREADY_LINKED' ? latchValueFix(level, ctx, planned, budget) : null;
+      if (lv?.kind === 'ok') {
+        // 부작용 꼬리(목표 = 그 래치 연결 — 그 박의 다른 배우 행동부터) · 목표가 인사라 인사 꼬리 없음(bow = false) · 인사 판정은 계산하지 않음 — 앞 항목으로 올리지 않음
+        fix(`${lv.text}${tl.side({}, lv.edit, lv.beat - 1, undefined, false)}`, lv.beat, lv.actor, { computed: true, safe: false });
+        break;
+      }
+      if (lv?.kind === 'limit') {
+        // 래치 값 시험도 하지 못한 예산이면 앞선 연결을 빼는 시험(비용이 더 큼)도 할 수 없다 — 원인 후보(래치 값)를 표지와 함께 한 줄로
+        fix(lv.text, lv.beat, lv.actor);
+        break;
+      }
       // 10단계 [J5]: '그 작동기에는 이미 신호가 연결돼 있음'으로 거부 — 그 신호를 건 앞선 연결 예약을 짚는다(어느 박에 래치를 넣어도 거부되므로 예전 처방 대신)
       const lk = planned && bad?.reason === 'ACTUATOR_ALREADY_LINKED' ? latchBlockerFix(level, ctx, planned, budget) : null;
       if (lk) {
@@ -3985,6 +4334,8 @@ function diagnoseLinesRaw(
         const tail = lk.edit && planned ? tl.side({}, lk.edit, lk.beat - 1, (x) => x.beat === planned.beat && x.actor === planned.actor, false) : '';
         // 인사 판정은 계산하지 않음(구조 진행만) — 앞 항목으로 올리지 않음
         fix(`${lk.text}${tail}`, lk.beat, lk.actor, { computed: !!lk.edit, safe: false });
+        // 14단계 [N1 a]: 래치 값 바꾸기가 반증됐으면 그 계산 사실을 다음 줄로(처방 아님)
+        if (lv?.kind === 'refuted') fix(lv.text, lv.beat, lv.actor);
         break;
       }
       // 11단계 [K5]: 래치 연결 예약이 없는데 인사 장치(머리 경첩)에 계획의 다른 연결이 신호를 걸었으면 그 연결을 짚는다(어느 빈 박에 래치를 넣어도 거부되므로)
@@ -4000,12 +4351,14 @@ function diagnoseLinesRaw(
         planned?.beat ?? null,
         owner?.id ?? null,
       );
+      // 14단계 [N1 a]: 앞선 연결을 찾지 못한 J5(사전 신호 등)에서도 래치 값 바꾸기의 반증 사실은 다음 줄로
+      if (lv?.kind === 'refuted') fix(lv.text, lv.beat, lv.actor);
       break;
     }
   }
   if (f.reason === 'MISSED_BUS' || f.reason === 'SUSPICION' || f.reason === 'POST_EXIT_CUE') {
     // G6: 주 실패 줄(원인 줄들) 뒤 — 첫 고칠 것 앞에 넣는다(표시 순서: 첫 고칠 것 → 원인들 → 나머지 고칠 것). 예산은 주 실패 원인·처방 뒤에 남은 것만
-    const more = otherRoleItems(level, ctx, f.beat, mainRole, mainCulprit, blameOpts, explained, { ...(otherPrefix ? { prefix: otherPrefix } : {}), covered }, tl);
+    const more = otherRoleItems(level, ctx, f.beat, mainRole, mainCulprit, blameOpts, explained, { ...(otherPrefix ? { prefix: otherPrefix } : {}), covered }, tl, pairTargets);
     if (more.length) {
       const i = lines.findIndex((l) => l.kind === 'fix');
       const at = i < 0 ? lines.length : i;
@@ -4017,10 +4370,12 @@ function diagnoseLinesRaw(
         other: more.map((x, k) => ({ index: at + k, roleId: x.roleId, pointed: x.pointed })),
         ...fixInfo(lines, metaOf),
         otherCands: more.flatMap((x) => (x.promo ? [x.promo] : [])),
+        pairTargets,
+        latchTarget,
       };
     }
   }
-  return { lines, spoke: [...spoke], other: [], ...fixInfo(lines, metaOf), otherCands: [] };
+  return { lines, spoke: [...spoke], other: [], ...fixInfo(lines, metaOf), otherCands: [], pairTargets, latchTarget };
 }
 
 /** 12단계 [L4]·13단계 [M1]: 항목의 계산된 처방 여부와 앞 항목으로 올릴 수 있는 계산 처방 줄 후보(그 항목 lines 안 번호 — 확인된 것·확인이 끊긴 것, 줄 순) */

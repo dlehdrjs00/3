@@ -729,31 +729,54 @@ export function prefetchRaceDelay(ageMs: number, limitMs: number = PREFETCH_RACE
 }
 
 /**
- * 미리 진단을 기다리는 패널의 상태(13단계 M3): 'wait' = 미리 진단만 기다림, 'race' = 미리 진단과 패널 경로(패널 Worker) 둘 다 기다림(먼저 온 것을 씀),
- * 'panel' = 패널 Worker 만(미리 진단이 실패·키 어긋남·취소·멈춤 판정으로 빠짐), 'done' = 채움·동기 경로로 물러섬(뒤에 온 응답은 모두 버림).
+ * 패널 줄을 기다리는 경합 상태(13단계 M3 → 14단계 N3 대칭으로 넓힘). 두 Worker 가 같은 스크립트라 어느 쪽이든 같은 대기 항목을 계산할 수 있다.
+ * 'prefetch' 쪽 = 미리 진단 Worker(미리 진단 응답, 또는 14단계 N3 경합으로 보낸 진단 요청의 응답), 'panel' 쪽 = 패널 Worker(진단 요청의 응답).
+ *  - 'wait'  (M3) 계산 중인 같은 키의 미리 진단만 기다림 — 기한 전
+ *  - 'race'  (M3) 기한을 넘긴 미리 진단 + 패널 Worker 에 새로 보낸 같은 대기 항목, 둘 다 기다림(먼저 온 것을 씀)
+ *  - 'panel' (M3) 패널 Worker 에 새로 보낸 요청만(미리 진단이 실패·키 어긋남·취소·멈춤 판정으로 빠짐)
+ *  - 'miss'  (N3) 패널을 열 때 패널 Worker 에 보낸 요청만(미리 진단 없음 — miss) — 기한 전
+ *  - 'raceMiss' (N3) 기한을 넘긴 그 패널 Worker 요청 + 미리 진단 Worker 에 새로 보낸 같은 대기 항목(진단 요청), 둘 다 기다림
+ *  - 'alt'   (N3) 미리 진단 Worker 에 새로 보낸 그 진단 요청만(패널 Worker 쪽이 빠짐)
+ *  - 'done'  채움·동기 경로로 물러섬(뒤에 온 응답은 모두 버림)
  */
-export type WaitRace = 'wait' | 'race' | 'panel' | 'done';
+export type WaitRace = 'wait' | 'race' | 'panel' | 'miss' | 'raceMiss' | 'alt' | 'done';
 
 /**
- * 사건: due = 경합 기한(prefetchRaceDelay), prefetchOk / prefetchBad = 미리 진단 응답(키가 같고 줄 모양이 맞음 / 계산 실패·키 어긋남, 그 Worker 오류·멈춤 판정·취소도 bad),
- * panelOk / panelBad = 패널 Worker 응답(줄 모양이 맞음 / 계산 실패·모양 다름·그 Worker 오류), deadline = 패널 기한(DIAG_WORKER_TIMEOUT_MS — 기다리는 쪽 모두 무응답).
+ * 사건: due = 경합 기한(prefetchRaceDelay·raceLimitMs), prefetchOk / prefetchBad = 미리 진단 Worker 응답(키·줄 모양이 맞음 / 계산 실패·키 어긋남, 그 Worker 오류·멈춤 판정·취소도 bad —
+ * 14단계 N3: 'raceMiss'·'alt' 에서는 그 Worker 에 보낸 진단 요청의 응답), panelOk / panelBad = 패널 Worker 응답(줄 모양이 맞음 / 계산 실패·모양 다름·그 Worker 오류·멈춤 판정),
+ * deadline = 패널 기한(DIAG_WORKER_TIMEOUT_MS — 기다리는 쪽 모두 무응답).
  */
 export type WaitRaceEvent = 'due' | 'prefetchOk' | 'prefetchBad' | 'panelOk' | 'panelBad' | 'deadline';
 
 /**
- * 할 일: send = 패널 경로에 같은 대기 항목을 보냄(패널 Worker — canSend 가 거짓이면 이 함수가 대신 'sync' 를 냄), sync = 동기 경로로 채움(10단계 J7),
- * applyPrefetch / applyPanel = 그 응답의 줄로 채움(다른 쪽은 버림 — 패널 요청은 취소, 미리 진단은 끝나면 미리 진단 캐시에만), drop = 이 응답은 버림(기다리지 않는 쪽·늦은 쪽),
+ * 할 일: send = 패널 Worker 에 같은 대기 항목을 보냄(13단계 M3 — 보낼 수 없으면 이 함수가 대신 'sync'), sendAlt = (14단계 N3) 미리 진단 Worker 에 같은 대기 항목을 진단 요청으로 보냄
+ * (보낼 수 없으면 이 함수가 대신 'sync'), sync = 동기 경로로 채움(10단계 J7),
+ * applyPrefetch / applyPanel = 그 쪽 응답의 줄로 채움(다른 쪽은 버림 — 요청은 취소, 미리 진단은 끝나면 미리 진단 캐시에만), drop = 이 응답은 버림(기다리지 않는 쪽·늦은 쪽),
  * timeout = 기다리던 Worker 를 기한 넘김으로 처리(12단계 L7 (b) 복구 — 새 Worker·ping)하고 동기 경로로, none = 그대로 기다림.
  */
-export type WaitRaceAction = 'none' | 'send' | 'sync' | 'applyPrefetch' | 'applyPanel' | 'drop' | 'timeout';
+export type WaitRaceAction = 'none' | 'send' | 'sendAlt' | 'sync' | 'applyPrefetch' | 'applyPanel' | 'drop' | 'timeout';
+
+/** (14단계 N3) 지금 보낼 수 있는 Worker — panel = 패널 Worker(diagWorker.route() === 'worker'), prefetch = 미리 진단 Worker(prefetchWorker.route() === 'worker') */
+export interface RaceCanSend {
+  panel: boolean;
+  prefetch: boolean;
+}
 
 /**
- * 미리 진단 기다림 경합 상태 전이(13단계 M3 — 순수, play.ts 가 그대로 따름). canSend = 지금 패널 Worker 로 보낼 수 있나(diagWorker.route() === 'worker').
- * 원칙: 먼저 온 맞는 결과를 쓰고 뒤에 온 것은 버린다(같은 키 — 같은 줄). 한쪽이 실패하면 다른 쪽을 기다리고, 기다릴 쪽이 없으면 패널 경로(보낼 수 없으면 동기).
- * 경합 중 패널 Worker 가 실패하면 이미 기한을 넘긴 미리 진단을 더 기다리지 않고 동기 경로(11단계 K1 패널 실패와 같음).
+ * 패널 줄 경합 상태 전이(13단계 M3·14단계 N3 — 순수, play.ts 가 그대로 따름). canSend = 지금 각 Worker 로 보낼 수 있나(boolean 이면 두 Worker 모두 같은 값 — 13단계 호출 그대로).
+ * 원칙(두 방향 같음):
+ *  (1) 먼저 온 맞는 결과를 쓰고 뒤에 온 것은 버린다(같은 키·같은 입력 — 같은 줄).
+ *  (2) 처음 기다리던 쪽이 기한을 넘기면 다른 Worker 에도 같은 대기 항목을 보낸다(wait → 패널 Worker, miss → 미리 진단 Worker). 보낼 수 없으면(확인 중·멈춤·오류)
+ *      기한을 넘긴 쪽을 더 믿지 않고 동기 경로.
+ *  (3) 한쪽이 빠지면(실패·멈춤 판정) 남은 쪽이 새로 보낸 요청이면 그것을 기다리고, 이미 기한을 넘긴 쪽만 남으면 더 기다리지 않고 동기 경로.
+ *  (4) 기한 전에 처음 쪽이 빠지면 기다릴 쪽이 없으므로 다른 Worker 로 옮긴다(보낼 수 없으면 동기 — 12단계 L7 rerouteFill). 계산 예외처럼 결정적인 실패는 다른 Worker 에서도
+ *      같은 실패라 거기서 다시 (3)으로 동기가 된다(한 번 더 오가는 값만 듦 — 드문 경우).
+ * 미리 진단을 끈 페이지(검수 훅)의 miss 패널은 경합 상태를 두지 않는다(play.ts — 11단계 K1 경로 그대로).
  */
-export function waitRaceNext(s: WaitRace, ev: WaitRaceEvent, canSend: boolean): { state: WaitRace; action: WaitRaceAction } {
-  const toPanel = (): { state: WaitRace; action: WaitRaceAction } => (canSend ? { state: 'race', action: 'send' } : { state: 'done', action: 'sync' });
+export function waitRaceNext(s: WaitRace, ev: WaitRaceEvent, canSend: boolean | RaceCanSend): { state: WaitRace; action: WaitRaceAction } {
+  const can: RaceCanSend = typeof canSend === 'boolean' ? { panel: canSend, prefetch: canSend } : canSend;
+  const toPanel = (): { state: WaitRace; action: WaitRaceAction } => (can.panel ? { state: 'race', action: 'send' } : { state: 'done', action: 'sync' });
+  const toAlt = (to: 'raceMiss' | 'alt'): { state: WaitRace; action: WaitRaceAction } => (can.prefetch ? { state: to, action: 'sendAlt' } : { state: 'done', action: 'sync' });
   switch (s) {
     case 'wait':
       switch (ev) {
@@ -799,6 +822,52 @@ export function waitRaceNext(s: WaitRace, ev: WaitRaceEvent, canSend: boolean): 
         default:
           return { state: s, action: 'drop' };
       }
+    // ── 14단계 N3: miss 패널(패널 Worker 요청이 먼저) — 13단계 wait 의 거울(미리 진단 ↔ 패널 Worker) ──
+    case 'miss':
+      switch (ev) {
+        case 'due':
+          // 기한을 넘긴 패널 Worker 요청 — 미리 진단 Worker 에도 보냄. 보낼 수 없으면(확인 중·멈춤·오류) 동기 경로(wait 의 due 와 같음)
+          return toAlt('raceMiss');
+        case 'panelOk':
+          return { state: 'done', action: 'applyPanel' };
+        case 'panelBad':
+          // 기한 전 패널 Worker 실패(오류·멈춤 판정·계산 실패) — 기다릴 쪽이 없음: 미리 진단 Worker 로(wait 의 prefetchBad 와 같음, 보낼 수 없으면 동기)
+          return toAlt('alt');
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        default:
+          return { state: s, action: 'drop' };
+      }
+    case 'raceMiss':
+      switch (ev) {
+        case 'panelOk':
+          return { state: 'done', action: 'applyPanel' };
+        case 'prefetchOk':
+          return { state: 'done', action: 'applyPrefetch' };
+        case 'panelBad':
+          // 패널 Worker 쪽이 빠짐(멈춤 판정·오류) — 남은 미리 진단 Worker 요청은 기한에 새로 보낸 것: 기다림
+          return { state: 'alt', action: 'none' };
+        case 'prefetchBad':
+          // 미리 진단 Worker 쪽이 빠짐 — 남은 것은 이미 기한을 넘긴 패널 Worker 요청뿐: 동기 경로(13단계 race 의 panelBad 와 같은 원칙)
+          return { state: 'done', action: 'sync' };
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        default:
+          return { state: s, action: 'none' };
+      }
+    case 'alt':
+      switch (ev) {
+        case 'prefetchOk':
+          return { state: 'done', action: 'applyPrefetch' };
+        case 'prefetchBad':
+          return { state: 'done', action: 'sync' };
+        case 'deadline':
+          return { state: 'done', action: 'timeout' };
+        case 'due':
+          return { state: s, action: 'none' };
+        default:
+          return { state: s, action: 'drop' };
+      }
     case 'done':
       return { state: 'done', action: ev === 'due' || ev === 'deadline' ? 'none' : 'drop' };
   }
@@ -807,5 +876,47 @@ export function waitRaceNext(s: WaitRace, ev: WaitRaceEvent, canSend: boolean): 
 
 /** 상태에서 아직 답을 기다리는 쪽(기한 넘김 처리 대상 — 'timeout' 때 이 쪽 Worker 를 복구로) */
 export function waitRaceOwed(s: WaitRace): { prefetch: boolean; panel: boolean } {
-  return { prefetch: s === 'wait' || s === 'race', panel: s === 'race' || s === 'panel' };
+  return {
+    prefetch: s === 'wait' || s === 'race' || s === 'raceMiss' || s === 'alt',
+    panel: s === 'race' || s === 'panel' || s === 'miss' || s === 'raceMiss',
+  };
+}
+
+// ───────────────────────────── 14단계 N3: 대칭 경합·멈춤 판정 뒤 기한 ─────────────────────────────
+
+/** (14단계 N3) 패널을 열 때 경합 시작 상태: 계산 중인 미리 진단을 기다리면(wait) 'wait', 패널 Worker 에 보냈으면(miss) 'miss' */
+export function raceStart(src: 'prefetch' | 'panel'): WaitRace {
+  return src === 'prefetch' ? 'wait' : 'miss';
+}
+
+/** (14단계 N3) 상태에서 처음 기다린 쪽(경합 기한이 걸린 쪽) — 'wait'·'race'·'panel' 은 미리 진단, 'miss'·'raceMiss'·'alt' 는 패널 Worker, 'done' 은 없음 */
+export function raceFirst(s: WaitRace): 'prefetch' | 'panel' | null {
+  if (s === 'wait' || s === 'race' || s === 'panel') return 'prefetch';
+  if (s === 'miss' || s === 'raceMiss' || s === 'alt') return 'panel';
+  return null;
+}
+
+/**
+ * (14단계 N3 (b)) Worker 손잡이 믿음 상태 전이 — 경합 기한을 쓸지(믿음)·바로 경합할지(못 믿음). 사건:
+ *  stall = 그 Worker 가 멈춤 판정을 받음(응답 기한 DIAG_WORKER_TIMEOUT_MS 넘김·빚진 답 없음(owe)·ping 무응답 — 12단계 L7 (b)·13단계 M3 복구 사건),
+ *  prompt = 그 Worker 가 계산 요청(진단·미리 진단)에 보낸 때부터 기한(PREFETCH_RACE_MS) 안에 답함 — 정상이라는 근거,
+ *  slow = 기한을 넘겨 답함(근거 아님 — 상태 그대로).
+ * ping 답(pong)은 계산 요청이 아니므로 근거가 아니다(검토관 Y1: 복구한 Worker 는 ping 에 답하고 다음 미리 진단에서 다시 멈춤).
+ */
+export function workerTrustNext(distrusted: boolean, ev: 'stall' | 'prompt' | 'slow'): boolean {
+  if (ev === 'stall') return true;
+  if (ev === 'prompt') return false;
+  return distrusted;
+}
+
+/**
+ * (14단계 N3 (b)) 경합 기한(ms — 처음 기다리는 요청을 보낸 때부터): 그 쪽 Worker 를 못 믿으면(untrusted) 0 — 바로 다른 Worker 에도 보낸다. 아니면 limitMs(PREFETCH_RACE_MS).
+ * 못 믿음 = 이 페이지에서 멈춤 판정을 받은 뒤 아직 기한 안에 답한 적이 없음(workerTrustNext) 또는 지금 기한을 넘긴 요청에 아직 아무 답도 없음(owe — 앞 패널이 경합을 시작한 요청,
+ * 멈춤 판정 전). 근거: 기한은 '정상 Worker 라면 답이 올 시간'의 상한(정상 최대 500ms 의 2배)이라, 정상이라는 근거가 없는(멈춘 적 있고 그 뒤 제때 답한 적 없는, 또는 이미 기한을
+ * 넘긴 요청을 안고 있는) Worker 를 기한까지 다시 기다릴 까닭이 없다. 13단계 기한은 미리 진단을 보낸 때부터라 멈춤 복구 직후 다시 보낸 미리 진단을 기다리는 패널은 거의 1초를
+ * 기다렸다(검토관 Y1 MM805 976ms). 시간은 어느 결과를 쓸지만 정하고 줄은 같다.
+ */
+export function raceLimitMs(untrusted: boolean, limitMs: number = PREFETCH_RACE_MS): number {
+  if (untrusted) return 0;
+  return Number.isFinite(limitMs) ? Math.max(0, limitMs) : PREFETCH_RACE_MS;
 }

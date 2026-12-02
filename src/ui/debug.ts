@@ -86,18 +86,25 @@ export interface GameDebug {
     pf: 'hit' | 'wait' | 'miss' | 'off' | null;
     /** (13단계 M3) 마지막 패널(wait)에서 기다리던 미리 진단이 기한을 넘겨 패널 경로에도 보낸 때(패널을 연 뒤 ms) — 경합 없음 null */
     raceAt: number | null;
-    /** (13단계 M3) 마지막 패널 경합에서 쓴 쪽: prefetch·panel(먼저 온 응답)·sync(동기 경로로 물러섬) — 경합 없음 null */
+    /** (13단계 M3) 마지막 패널 경합에서 쓴 쪽: prefetch·panel(먼저 온 응답 — 14단계 N3: 미리 진단 Worker·패널 Worker)·sync(동기 경로로 물러섬) — 경합 없음 null */
     raceWin: 'prefetch' | 'panel' | 'sync' | null;
+    /** (14단계 N3) 마지막 패널이 경합 상태를 둔 쪽: wait(미리 진단을 기다림 — 13단계 M3)·miss(패널 Worker 요청이 먼저 — 대칭 경합)·null(hit·동기·미리 진단 끔) */
+    raceFrom: 'wait' | 'miss' | null;
+    /** (14단계 N3 (b)) 마지막 패널의 경합 기한(ms — 처음 기다린 쪽 Worker 를 못 믿으면 0, 아니면 PREFETCH_RACE_MS·diagRace 값) — 경합 상태 없음 null */
+    raceLimit: number | null;
     /**
      * (12단계 L7) 미리 진단 누적 계측: sent·done·hits(쓴 횟수)·waits·waitHits(기다림)·misses·mismatches(키 어긋남)·canceled(취소)·dropped·errors·skipped,
      * lastMs·lastSimMs·lastStructMs·lastDiagMs(마지막 미리 진단의 Worker 안 계산 ms — 전체·판정·구조·진단), lastWallMs(보내고 받기까지), lastBeat, postMs,
      * (13단계 M3 경합) races(기한을 넘겨 패널 경로에도 보냄)·raceWinPrefetch·raceWinPanel(먼저 와서 쓴 쪽)·raceSync(동기로 물러섬)·raceLate(진 쪽 응답이 늦게 옴 — 패널에 넣지 않음)·
-     * stalls(기한을 넘긴 미리 진단 Worker 가 끝내 답하지 않아 복구)
+     * stalls(기한을 넘긴 미리 진단 Worker 가 끝내 답하지 않아 복구),
+     * (14단계 N3 대칭 경합) missRaces(miss 패널의 패널 Worker 요청이 기한을 넘겨 미리 진단 Worker 에도 보냄)·missWinPanel·missWinPrefetch·missSync·missLate·
+     * panelStalls(기한을 넘긴 패널 Worker 가 끝내 답하지 않아 복구)·fastRaces(처음 기다린 쪽 Worker 를 못 믿어 기한 0 으로 바로 경합 — wait·miss 합)
      */
     prefetch: Record<string, number | null>;
   } | null;
   /**
    * (11단계 K1) 진단 경로·Worker 상태: route 'worker'|'sync', broken(만들기 실패·오류 뒤), disabled(이 훅으로 끔), created·errors·timeouts(누적),
+   * (14단계 N3 (b)) distrusted(멈춤 판정 뒤 아직 계산 요청에 기한 안에 답한 적 없음 — 이 Worker 를 처음 기다리는 패널은 경합 기한 0)·stalls(빚진 답을 끝내 받지 못해 복구),
    * budget(패널 예산 덮어쓰기, null = DIAG_PANEL_BUDGET). on 을 주면 Worker 경로를 켜거나 끈다(끄면 10단계 J7 동기 경로 — 같은 줄인지 비교용).
    */
   diagWorker(on?: boolean): ReturnType<import('./play').PlayScreen['diagWorkerInfo']> | null;
@@ -105,7 +112,9 @@ export interface GameDebug {
    * (12단계 L7) 미리 진단 상태·켬/끔: on 을 주면 켜거나 끈다(끄면 다음 패널부터 11단계 K1 경로, 켜면 지금 계획으로 다시 미리 진단), clear = 결과 캐시 비움.
    * 돌려주는 값: on·active(쓸 수 있나 — Worker ready·diagWorker 켬)·state(off·debounce·pending·ready·idle)·req(보낸 미리 진단 — id·from·받아들인 실패 수·경과 ms)·
    * pred(마지막 결과 — from·찾은 패널 박)·cache(결과 수)·worker(미리 진단 Worker 상태 — health ready|probing|down|broken·ping 계측·owing(13단계 M3 — 빚진 답 지켜봄)·stalls)·
-   * stats(= diagStats().prefetch)·race(13단계 M3 — limitMs 기한·fill 지금 패널의 경합 상태 wait|race|panel|done|null·raced·raceId·waitMs 연 뒤 ms·last 마지막 경합 {prefetchId, panelId, win})
+   * stats(= diagStats().prefetch)·race(13단계 M3 — limitMs 기한·fill 지금 패널의 경합 상태 wait|race|panel|done|null·raced·raceId·waitMs 연 뒤 ms·last 마지막 경합 {prefetchId, panelId, win, from};
+   * 14단계 N3 — fill 에 miss|raceMiss|alt 더함, from 지금 패널 wait|miss|null·altId 미리 진단 Worker 에 보낸 경합 진단 요청 id·limitNow 이 패널에 건 기한·
+   * next {wait, miss} 지금 처음 기다리면 걸 기한(못 믿는 Worker 면 0)·distrusted {panel, prefetch} 멈춤 판정 뒤 아직 제때 답한 적 없음)
    */
   diagPrefetch(on?: boolean, opts?: { clear?: boolean }): ReturnType<import('./play').PlayScreen['diagPrefetchInfo']> | null;
   /**
@@ -114,7 +123,8 @@ export interface GameDebug {
    */
   diagHold(ms?: number): number | null;
   /**
-   * (13단계 M3 측정) 미리 진단 기한(ms — 기다리던 미리 진단을 보낸 지 이만큼 지나도 답이 없으면 같은 대기 항목을 패널 Worker 에도 보내 먼저 온 결과를 씀)
+   * (13단계 M3 측정) 미리 진단 기한(ms — 기다리던 미리 진단을 보낸 지 이만큼 지나도 답이 없으면 같은 대기 항목을 패널 Worker 에도 보내 먼저 온 결과를 씀 —
+   * 14단계 N3: miss 패널의 패널 Worker 요청에도 같은 기한으로 미리 진단 Worker 에 보냄. 처음 기다리는 쪽 Worker 를 못 믿으면 이 값과 무관하게 0)
    * 덮어쓰기. ms 없음 = 읽기만, null = 기본(PREFETCH_RACE_MS). 어느 결과를 쓸지만 바뀌고 줄은 같다. 돌려주는 값 = 지금 값. 페이지를 새로 열면 기본
    */
   diagRace(ms?: number | null): number | null;

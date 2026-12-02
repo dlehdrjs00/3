@@ -24,6 +24,8 @@
  *    응답 { type: 'prefetch', id, ok, beat(null = 패널 없음), failures, key(a11y.ts prefetchKey), lines, ms, simMs, structMs, diagMs }.
  *    단계(판정 16박·구조·항목 하나)마다 다음 작업으로 넘겨, 그 사이 온 취소·더 새 미리 진단이면 낡은 계산을 버린다(응답 없음). 패널 요청(diag)이 오면 먼저 계산한다.
  *  - { type: 'ping', id } → { type: 'pong', id }  (12단계 L7 (b)) 응답 기한을 넘긴 뒤 새 Worker 가 살아 있는지 확인 — 답할 때까지 주 스레드는 동기 경로.
+ * 14단계 N3 (a) 대칭 경합: 미리 진단 Worker 도 진단 요청({ type: 'diag' })을 받는다 — miss 패널의 패널 Worker 요청이 기한(PREFETCH_RACE_MS)을 넘기면 주 스레드가 같은 요청을
+ *  이쪽에도 보낸다. 메시지 처리는 위와 같다(진단 요청이 미리 진단보다 먼저, 가장 새 요청만, 취소는 같은 id 만 — 요청 id 는 두 Worker 가 같이 쓰는 증가 수라 겹치지 않음).
  */
 import { actionsForBeat, emptyPlan, initialState, planIssues, simulate, stepBeat } from '../core';
 import type { BeatReport, FailRecord, Plan, PlanIssue, SimResult, SimState } from '../core/types';
