@@ -90,7 +90,7 @@ npm start          # 방 서버 + 정적 파일 (이 컴퓨터에서는 http://l
 ## 테스트
 
 ```bash
-npm test                 # 전체 단위·인수·규칙·보안·도구 테스트 (vitest, 964개 — 0458b0b 기준)
+npm test                 # 전체 단위·인수·규칙·보안·도구 테스트 (vitest, 1,005개 — 815a566 기준)
 npm run typecheck        # 서버·공용 타입 검사 (클라이언트: npx tsc -p apps/client/tsconfig.json --noEmit)
 npm run validate:content # 사건 카드 데이터 검증 (문자 수·제약·변형 조합)
 npm run sim              # E6: 고정 시드 1,000판 시뮬레이션 → docs/sim-report.md
