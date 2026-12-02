@@ -161,7 +161,7 @@ describe('H1 교대 장치 위상 무관 — 의심 반사실·역할 큐 반사
         expect(old).toBeDefined();
         if (old.tested) {
           expect(old.fixes).toBe(false);
-          expect(old.breaks).toEqual({ roleId: 'wing', beat: 31 });
+          expect(old.breaks).toEqual({ roleId: 'wing', beat: 31, origOk: false }); // 12단계 [L2] (b): 31박 날개 교대는 원래 실패
         }
         if (cu) {
           expect(c.mistakes.some(([b, a]) => b === cu.beat && a === cu.actor)).toBe(true);
@@ -181,7 +181,7 @@ describe('H1 교대 장치 위상 무관 — 의심 반사실·역할 큐 반사
     });
   }
 
-  it('R144 역할 큐(턱): 8단계 culprit 13박 맏이 턱 조정 빼기는 대기 중인 꼬리 교대 장치(턱 못이 걸린 꼬리 부채 — 턱 바퀴)에 닿고 15박 꼬리 교대를 성립시키지 못해 원인으로 가리키지 않음', () => {
+  it('R144 역할 큐(턱): 12단계 [L2] — 13박 맏이 턱 조정 빼기는 15박 꼬리 교대의 길 밖(턱 바퀴는 막내가 처음 맞춘 턱의 바퀴: 꼬리 부채에 건 막내 못은 막내의 연결 실수) → 원인으로 짚음(9~11단계는 요구했다 — 과차단)', () => {
     const c = B1_PHASE_CASES.find((y) => y.id === 'R144')!;
     const x = run('h1:R144', 'main', blamePlan(c.items));
     const { level, plan, st } = x;
@@ -190,14 +190,20 @@ describe('H1 교대 장치 위상 무관 — 의심 반사실·역할 큐 반사
     expect([sg.toolId, sg.sourceId]).toEqual(['jawNail', 'jawWheel']);
     expect(phaseFreeHandoverDevices(level, plan, st.states, 'tail', 15).wheels).toContain('jawWheel');
     const bl = blameRoleCue(level, plan, panelSim(x, c.failBeat), 'jaw', { untilBeat: c.failBeat })!;
+    // 12단계 [L2] (a): 턱 바퀴를 처음 맞춘 배우는 막내(해법 B 2박 조정) — 꼬리 장치에 걸렸어도 꼬리(둘째)의 바퀴가 아님(R-6.2 박자는 처음 맞춘 배우의 준비)
+    const tuneJaw = plan.entries.filter((e) => e.action.type !== 'attach' && 'wheel' in e.action && e.action.wheel === 'jawWheel').sort((a, b) => a.beat - b.beat)[0]!;
+    expect([tuneJaw.beat, tuneJaw.actor]).toEqual([2, 'maknae']);
     const c13 = bl.candidates.find((y) => y.beat === 13 && y.actor === 'mat')!;
     expect(c13.tested).toBe(true);
-    expect(c13.fixes).toBe(false);
-    expect(c13.breaks).toEqual({ roleId: 'tail', beat: 15 });
-    expect(bl.culprit === null || !(bl.culprit.beat === 13 && bl.culprit.actor === 'mat')).toBe(true);
-    // 독립: 13박을 빼도 15박 꼬리 교대는 여전히 실패
-    const r2 = simulate(level, setAction(plan, 13, 'mat', null), { untilBeat: 20 });
+    expect(c13.fixes).toBe(true);
+    expect(c13.breaks ?? null).toBeNull();
+    expect([bl.culprit?.beat, bl.culprit?.actor]).toEqual([13, 'mat']);
+    // 독립: 13박을 빼면 F 까지 턱 큐 통과 · 원래 성공하던 8박 턱 교대 유지 · 15박 꼬리 교대는 원래처럼 실패(꼬리의 처방은 막내 못을 꼬리 부채에서 떼기 — 이 편집과 무관)
+    const r2 = simulate(level, setAction(plan, 13, 'mat', null), { untilBeat: bl.failBeat });
+    expect(r2.reports.slice(bl.handoverBeat, bl.failBeat).some((rep) => rep.cueChecks.some((cc) => cc.roleId === 'jaw' && !cc.ok))).toBe(false);
+    expect(okAt(r2, 'jaw', 8)).toBe(true);
     expect(okAt(r2, 'tail', 15)).toBe(false);
+    expect(okAt(x.r, 'tail', 15)).toBe(false);
   });
 
   it('8단계 보완 B1 고정물(81068·81004·81067·81043·81003) 지목 유지', () => {

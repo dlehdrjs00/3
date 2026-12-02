@@ -118,7 +118,8 @@ const newAccepts = (x: Run, r2: SimResult, e: PlanEditSpec, goal: number) => {
   }
   return out;
 };
-const naKeys = (na: readonly NewAccept[] | undefined) => (na ?? []).map((a) => `${a.beat}${a.actor}:${a.action.type}:${a.origReason}`);
+/** [K7′] 목표 뒤 새 받아들여짐만(12단계 [L1] (a) 목표 박 이하 길 밖의 것(beforeGoal)은 rules12 가 따로 본다) */
+const naKeys = (na: readonly NewAccept[] | undefined) => (na ?? []).filter((a) => !a.beforeGoal).map((a) => `${a.beat}${a.actor}:${a.action.type}:${a.origReason}`);
 
 // ───────────── K3 ─────────────
 
@@ -157,7 +158,7 @@ describe('K3 대기 역할 후보 장치 보호 · 동반 꼬리 유효성(still
           expect(sb.edit).not.toEqual(drop);
           // 그 후보는 교대 보존 검사(K3)에 걸려 breaks = 그 교대
           const cand = sb.candidates.find((k) => k.beat === fb && k.actor === fa && !k.change && !k.inserted);
-          expect(cand?.breaks).toEqual({ roleId: g.roleId, beat: g.beat });
+          expect(cand?.breaks).toEqual({ roleId: g.roleId, beat: g.beat, origOk: false }); // 12단계 [L2] (b): 원래 실패하던 교대 — 고칠 길이 막힘
         });
       }
 
@@ -367,22 +368,22 @@ describe('K7 부작용 처방 금지 — newlyRejected', () => {
     expect(newRejects(xx, r2, hb.edit!, 8)).toEqual([]);
   });
 
-  it('X46(큰 우산 설치 + 그 우산에 연결): 날개 큐 지목 = 16박 우산 설치 빼기 — 33박 연결이 새로 거부(밝힘) · 뒤 후보를 더 시험하고도 부작용 없는 고쳐짐이 없을 때만', () => {
+  it('X46(큰 우산 설치 + 그 우산에 연결): 날개 큐 지목 = 16박 우산 설치 빼기 — 33박 연결이 대상이 없어 거부(12단계 [L5] 딸린 거부 dep — 강등 사유 아님, 밝히기만)', () => {
     const xx = run('X46', 'main', K7_X46_ITEMS);
     expect(xx.r.outcome.failures[0]).toMatchObject({ beat: 36, reason: 'POST_EXIT_CUE' });
     const br = blameRoleCue(xx.level, xx.plan, xx.sim, 'wing')!;
     expect(br.culprit).toMatchObject({ beat: 16, actor: 'mat' });
     expect(br.edit).toEqual({ drop: [{ beat: 16, actor: 'mat' }], put: [] });
-    expect(br.newlyRejected).toEqual([{ beat: 33, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'umbrella' }, reason: 'NO_SUCH_ACTUATOR' }]);
-    // 지목 뒤 후보도 시험했고 그 가운데 부작용 없는 고쳐짐은 없음(다른 후보가 없을 때만 고름)
+    // 12단계 [L5]: 33박 연결의 대상(큰 우산)은 편집이 치운 장치 → 딸린 거부(dep). 11단계는 독립 부작용으로 보아 뒤 후보를 모두 시험한 뒤 fallback 으로 골랐다.
+    expect(br.newlyRejected).toEqual([{ beat: 33, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'umbrella' }, reason: 'NO_SUCH_ACTUATOR', dep: true }]);
+    // 강등하지 않으므로 처음 고쳐진 후보가 곧 지목 — 뒤 후보는 시험하지 않음
     const at = br.candidates.indexOf(br.culprit!);
-    const after = br.candidates.slice(at + 1).filter((k) => k.tested);
-    expect(after.length).toBeGreaterThan(0);
-    expect(after.every((k) => k.fixes !== true || (k.newlyRejected?.length ?? 0) > 0)).toBe(true);
+    expect(br.candidates.slice(at + 1).filter((k) => k.tested)).toEqual([]);
     // 독립: 빼면 F(34)까지 날개 큐 통과 · 33박 연결 거부, 33박 연결만 빼면 34박 날개 큐 실패 그대로
     const r2 = applied(xx, br.edit!);
     expect(r2.reports.slice(31, 34).some((rep) => rep.cueChecks.some((cc) => cc.roleId === 'wing' && !cc.ok))).toBe(false);
     expect(newRejects(xx, r2, br.edit!, br.failBeat)).toEqual(['33mat:attach:NO_SUCH_ACTUATOR']);
+    expect(r2.states[32]!.actuators.umbrella).toBeUndefined(); // 그 박 시작에 우산이 없음(대상 없음 — 편집이 치움)
     const only33 = simulate(xx.level, setAction(xx.plan, 33, 'mat', null));
     expect(only33.reports[33]!.cueChecks.some((cc) => cc.roleId === 'wing' && !cc.ok)).toBe(true);
   });

@@ -620,7 +620,8 @@ describe('8단계 보완 B1: 의심 반사실은 교대를 앞둔 장치를 빼�
     const inst = s.candidates.find((x) => isDrop(x, 4, 'dul', 'install'))!;
     expect(inst.tested).toBe(true);
     expect(inst.fixes).toBe(false);
-    expect(inst.breaks).toEqual({ roleId: 'tail', beat: 15 });
+    // 12단계 [L2] (b): breaks.origOk — 15박 꼬리 교대는 원래 실패(꼬리 부채 위상이 어긋남)라 '잃음'이 아니라 '고칠 길이 막힘'
+    expect(inst.breaks).toEqual({ roleId: 'tail', beat: 15, origOk: false });
     // 독립: 설치를 빼면 32박까지 실패 없음·의심 < 100 이지만 15박 꼬리 교대는 실패(장치가 없음) — 의심만 줄이는 '가짜 고침'
     const dropped = simulate(getLevel('main'), setAction(plan, 4, 'dul', null));
     expect(dropped.reports.slice(0, 32).flatMap((x) => x.failures)).toEqual([]);
@@ -638,7 +639,7 @@ describe('8단계 보완 B1: 의심 반사실은 교대를 앞둔 장치를 빼�
   it('B1_NOTUNE(81004·81067 꼴): 조정을 빠뜨린 계획 → 빈 칸에 꼬리 바퀴 4·0 조정 넣기(inserted) · 처방대로 넣으면 성공', () => {
     const plan = blamePlan(B1_NOTUNE_ITEMS);
     const { s } = suspOf('supp:B1_NOTUNE', 'main', plan);
-    for (const x of s.candidates.filter((y) => !y.change && y.action.type !== 'tune' && y.actor === 'dul' && y.tested)) expect(x.breaks).toEqual({ roleId: 'tail', beat: 15 });
+    for (const x of s.candidates.filter((y) => !y.change && y.action.type !== 'tune' && y.actor === 'dul' && y.tested)) expect(x.breaks).toEqual({ roleId: 'tail', beat: 15, origOk: false });
     const c = s.culprit!;
     expect(c.inserted).toBe(true);
     expect(c.entryIndex).toBe(-1);
@@ -650,7 +651,7 @@ describe('8단계 보완 B1: 의심 반사실은 교대를 앞둔 장치를 빼�
   it('B1_WINGCELL(M-main-81043): 날개 부채를 엉뚱한 칸에 둠 → 꼬리 부채(다른 배우) 설치를 짚지 않고 1박 날개 부채 설치 칸을 3레일·2열로', () => {
     const plan = blamePlan(B1_WINGCELL_ITEMS);
     const { s } = suspOf('supp:B1_WINGCELL', 'main', plan);
-    expect(s.candidates.find((x) => isDrop(x, 4, 'dul', 'install'))!.breaks).toEqual({ roleId: 'tail', beat: 15 });
+    expect(s.candidates.find((x) => isDrop(x, 4, 'dul', 'install'))!.breaks).toEqual({ roleId: 'tail', beat: 15, origOk: false });
     const c = s.culprit!;
     expect([c.beat, c.actor, c.change]).toEqual([1, 'mat', { kind: 'install', cell: { r: 2, c: 1 } }]);
     expect(s.secured).toEqual([
@@ -663,7 +664,7 @@ describe('8단계 보완 B1: 의심 반사실은 교대를 앞둔 장치를 빼�
   it('B1_WINGTUNE(M-main-81003): 8박 날개 가동 빼기는 39박 날개 교대를 깨서 걸림 → 빈 칸에 날개 바퀴 4·2 조정 넣기 · 처방대로 넣으면 성공', () => {
     const plan = blamePlan(B1_WINGTUNE_ITEMS);
     const { s } = suspOf('supp:B1_WINGTUNE', 'main', plan);
-    expect(s.candidates.find((x) => isDrop(x, 8, 'mat', 'start'))!.breaks).toEqual({ roleId: 'wing', beat: 39 });
+    expect(s.candidates.find((x) => isDrop(x, 8, 'mat', 'start'))!.breaks).toEqual({ roleId: 'wing', beat: 39, origOk: false });
     const c = s.culprit!;
     expect(c.inserted).toBe(true);
     expect(c.action).toEqual({ type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 });

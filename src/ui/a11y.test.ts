@@ -3,7 +3,7 @@
  * 리허설 1 안내 박 진행 보류 판정·문구, 타임라인 배우 칸 오차(△) 문구, 퇴장 칸 '출구 출구' 중복 제거, 실패 원인 줄 표시 순서(O-16).
  */
 import { describe, expect, it } from 'vitest';
-import { cellLabel, planIssues, simulate, type Plan } from '../core';
+import { cellLabel, normalizePlan, planIssues, setAction, simulate, type BeatReport, type Plan } from '../core';
 import { getLevel, SOLUTIONS } from '../levels';
 import { LATENCY9_CASES, blamePlan } from '../../tests/fixtures/blamePlans';
 import {
@@ -23,6 +23,24 @@ import {
   diagRoute,
   diagSettled,
   type DiagSlotLike,
+  failAckKey,
+  failuresKey,
+  lruGet,
+  lruPut,
+  nextPanel,
+  panelPending,
+  panelStops,
+  PREFETCH_CACHE_MAX,
+  PREFETCH_DEBOUNCE_MS,
+  prefetchKey,
+  prefetchPlanKey,
+  prefetchStale,
+  prefetchUse,
+  WORKER_RETRY_MAX,
+  workerHealthNext,
+  workerUsable,
+  type WorkerHealth,
+  type WorkerHealthEvent,
   ENTRY_KEY_TEXT,
   exitDesc,
   failPanelStale,
@@ -50,7 +68,8 @@ import {
   type TutStepLike,
 } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
-import { computeDiag, nextPending, type DiagRequest, type DiagWorkerIn } from './diagWorker';
+import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
+import { Session } from './session';
 
 describe('E3-1 진행 키 자동 반복(e.repeat) 무시', () => {
   it('N·ㅜ·조합 중 KeyN·Space·P·ㅔ·Backspace·숫자 키의 반복은 막는다', () => {
@@ -748,5 +767,279 @@ describe('11단계 K1 진단 Worker(경로 고르기·요청 id·응답 확인·
     expect(r.ok).toBe(false);
     expect(r.id).toBe(9);
     expect(typeof r.error).toBe('string');
+  });
+});
+
+describe('12단계 L7 미리 진단(키 정규화·키 일치·대기 항목 목록·예측 낡음·캐시 한도·Worker 복구 상태 전이·미리 진단 = 지금 경로)', () => {
+  const F = (beat: number, reason: string, actorId?: string, message = `${beat}박 ${reason}`) => ({ beat, reason, actorId, message });
+  const R = (beat: number, failures: ReturnType<typeof F>[]) => ({ beat, failures });
+
+  it('failAckKey·panelStops: afterBeat 와 같은 규칙 — 받아들인(계속 보기) 키 밖의 실패가 하나라도 있으면 멈춤', () => {
+    expect(failAckKey({ reason: 'SUSPICION' })).toBe('SUSPICION:');
+    expect(failAckKey({ reason: 'MISSED_BUS', actorId: 'maknae' })).toBe('MISSED_BUS:maknae');
+    const fs = [F(45, 'SUSPICION'), F(45, 'MISSED_BUS', 'maknae')];
+    expect(panelStops(fs, [])).toBe(true);
+    expect(panelStops(fs, ['SUSPICION:'])).toBe(true);
+    expect(panelStops(fs, new Set(['SUSPICION:', 'MISSED_BUS:maknae']))).toBe(false);
+    expect(panelStops([], [])).toBe(false);
+  });
+
+  it('panelPending: 패널 순서 그대로 캐시 밖 항목만(주 스레드·Worker 가 같은 함수)', () => {
+    const fs = [F(45, 'A'), F(45, 'B'), F(45, 'C')];
+    expect(panelPending(fs, () => false)).toEqual(fs);
+    expect(panelPending(fs, (f) => f.reason === 'B').map((f) => f.reason)).toEqual(['A', 'C']);
+    expect(panelPending(fs, () => true)).toEqual([]);
+  });
+
+  it('nextPanel: from 박부터 처음 멈추는 박·그 박 실패 전부(받아들인 키만 있는 박은 건너뜀)', () => {
+    const reps = [R(1, []), R(2, [F(2, 'X', 'a')]), R(3, []), R(4, [F(4, 'X', 'a'), F(4, 'Y')]), R(5, [F(5, 'Z')])];
+    expect(nextPanel(reps, 1, [])).toEqual({ beat: 2, failures: [F(2, 'X', 'a')] });
+    expect(nextPanel(reps, 3, [])?.beat).toBe(4);
+    // 2박 X:a 를 받아들임 → 4박은 Y 가 새 실패라 멈추고, 항목은 그 박 실패 전부(X 포함)
+    expect(nextPanel(reps, 3, ['X:a'])).toEqual({ beat: 4, failures: [F(4, 'X', 'a'), F(4, 'Y')] });
+    expect(nextPanel(reps, 3, ['X:a', 'Y:'])?.beat).toBe(5);
+    expect(nextPanel(reps, 6, [])).toBeNull();
+    expect(nextPanel(reps, 1, ['X:a', 'Y:', 'Z:'])).toBeNull();
+  });
+
+  it('prefetchPlanKey: 같은 계획이면 편집 순서와 무관하게 같은 키, 다른 계획은 다른 키, 정규화 꼴이 아니면 null(미리 진단을 쓰지 않음)', () => {
+    const base = SOLUTIONS.find((x) => x.id === 'main-B')!.plan;
+    const a1 = setAction(setAction(base, 8, 'dul', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 0 }), 21, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 });
+    const a2 = setAction(setAction(base, 21, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }), 8, 'dul', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 0 });
+    expect(prefetchPlanKey(a1)).not.toBeNull();
+    expect(prefetchPlanKey(a1)).toBe(prefetchPlanKey(a2));
+    // 되돌리기(같은 계획으로 돌아옴) — 같은 키
+    const back = setAction(setAction(a1, 8, 'dul', null), 21, 'mat', null);
+    const baseN = normalizePlan(base);
+    expect(prefetchPlanKey(back)).toBe(prefetchPlanKey(baseN));
+    expect(prefetchPlanKey(a1)).not.toBe(prefetchPlanKey(baseN));
+    // 정규화 꼴이 아님(항목 순서 뒤집힘·같은 (박·배우) 중복) — null
+    const rev = { levelId: a1.levelId, entries: [...a1.entries].reverse() };
+    expect(prefetchPlanKey(rev)).toBeNull();
+    const dup = { levelId: a1.levelId, entries: [...a1.entries, a1.entries[0]!] };
+    expect(prefetchPlanKey(dup)).toBeNull();
+    // 레벨이 다르면 다른 키
+    expect(prefetchPlanKey({ levelId: 'rehearsal1', entries: [] })).not.toBe(prefetchPlanKey({ levelId: 'main', entries: [] }));
+  });
+
+  it('prefetchKey: 레벨·계획·실패 박·대기 항목(순서 포함)·예산이 모두 같을 때만 같은 키', () => {
+    const base = { levelId: 'main', planKey: 'main|[]', beat: 45, failures: [F(45, 'A'), F(45, 'B', 'dul')], budget: undefined as number | undefined };
+    const k = prefetchKey(base);
+    expect(prefetchKey({ ...base })).toBe(k);
+    expect(prefetchKey({ ...base, levelId: 'rehearsal2' })).not.toBe(k);
+    expect(prefetchKey({ ...base, planKey: 'main|[1]' })).not.toBe(k);
+    expect(prefetchKey({ ...base, beat: 44 })).not.toBe(k);
+    expect(prefetchKey({ ...base, failures: [...base.failures].reverse() })).not.toBe(k);
+    expect(prefetchKey({ ...base, failures: base.failures.slice(1) })).not.toBe(k);
+    expect(prefetchKey({ ...base, failures: [F(45, 'A'), F(45, 'B', 'dul', '다른 문구')] })).not.toBe(k);
+    expect(prefetchKey({ ...base, budget: 64 })).not.toBe(k);
+    expect(prefetchKey({ ...base, budget: 64 })).toBe(prefetchKey({ ...base, budget: 64 }));
+    // 대기 항목 키는 진단 캐시 키와 같은 필드(박·사유·배우·역할·문구) — 없는 배우·역할은 null 로 같게
+    expect(failuresKey([{ beat: 1, reason: 'A', message: 'm' }])).toBe(failuresKey([{ beat: 1, reason: 'A', actorId: undefined, roleId: undefined, message: 'm' }]));
+  });
+
+  it('prefetchUse: 키 없음 → miss, 결과 있음 → hit, 계산 중인 미리 진단이 같은 키 → wait, 아니면 miss', () => {
+    const ready = new Set(['k1']);
+    const has = (k: string) => ready.has(k);
+    expect(prefetchUse(null, has, 'k1')).toBe('miss');
+    expect(prefetchUse('k1', has, null)).toBe('hit');
+    expect(prefetchUse('k1', has, 'k2')).toBe('hit');
+    expect(prefetchUse('k2', has, 'k2')).toBe('wait');
+    expect(prefetchUse('k2', has, 'k3')).toBe('miss');
+    expect(prefetchUse('k2', has, null)).toBe('miss');
+  });
+
+  it('prefetchStale: 커서가 from 앞으로 되감김·찾은 패널 박을 지남·받아들인 실패가 바뀜이면 낡음', () => {
+    const pred = { from: 10, ackKey: '', beat: 30 as number | null | undefined };
+    expect(prefetchStale(pred, { cursor: 9, ackKey: '' })).toBe(false); // 다음 박 10 = from
+    expect(prefetchStale(pred, { cursor: 20, ackKey: '' })).toBe(false); // 재생 중(10 < 21 ≤ 30)
+    expect(prefetchStale(pred, { cursor: 29, ackKey: '' })).toBe(false); // 다음 박이 그 패널 박
+    expect(prefetchStale(pred, { cursor: 30, ackKey: '' })).toBe(true); // 패널 박을 지남(계속 보기)
+    expect(prefetchStale(pred, { cursor: 5, ackKey: '' })).toBe(true); // from 앞으로 되감김
+    expect(prefetchStale(pred, { cursor: 20, ackKey: 'SUSPICION:' })).toBe(true); // 받아들인 실패가 바뀜
+    // 응답 전(beat 모름)·패널 없음(null): from 앞으로 되감길 때만
+    expect(prefetchStale({ from: 10, ackKey: '' }, { cursor: 80, ackKey: '' })).toBe(false);
+    expect(prefetchStale({ from: 10, ackKey: '', beat: null }, { cursor: 80, ackKey: '' })).toBe(false);
+    expect(prefetchStale({ from: 10, ackKey: '', beat: null }, { cursor: 3, ackKey: '' })).toBe(true);
+  });
+
+  it('디바운스·캐시 한도 상수와 LRU(쓴 것은 뒤로, 넘치면 가장 오래 쓰지 않은 것부터 버림)', () => {
+    expect(PREFETCH_DEBOUNCE_MS).toBeGreaterThanOrEqual(50);
+    expect(PREFETCH_DEBOUNCE_MS).toBeLessThanOrEqual(400);
+    expect(PREFETCH_CACHE_MAX).toBeGreaterThanOrEqual(2);
+    expect(PREFETCH_CACHE_MAX).toBeLessThanOrEqual(32);
+    const m = new Map<string, number>();
+    expect(lruPut(m, 'a', 1, 3)).toEqual([]);
+    lruPut(m, 'b', 2, 3);
+    lruPut(m, 'c', 3, 3);
+    expect(lruGet(m, 'a')).toBe(1); // a 를 씀 → 가장 최근
+    expect(lruPut(m, 'd', 4, 3)).toEqual(['b']); // b 가 가장 오래 쓰지 않음
+    expect([...m.keys()]).toEqual(['c', 'a', 'd']);
+    expect(lruPut(m, 'c', 33, 3)).toEqual([]); // 같은 키는 갈아 끼움(크기 그대로)
+    expect(m.get('c')).toBe(33);
+    expect(lruGet(m, 'zz')).toBeUndefined();
+    for (let i = 0; i < 50; i++) lruPut(m, `k${i}`, i, PREFETCH_CACHE_MAX);
+    expect(m.size).toBe(PREFETCH_CACHE_MAX);
+  });
+
+  it('Worker 복구 상태 전이: 기한 넘김 → ping 확인 중(동기) → pong 이면 다시 Worker, 답이 없으면 멈춤(동기) → 무대 들어오기에 다시 확인, 오류는 끝까지 broken', () => {
+    const run = (evs: WorkerHealthEvent[], h: WorkerHealth = 'ready') => evs.reduce((x, e) => workerHealthNext(x, e), h);
+    expect(workerUsable('ready')).toBe(true);
+    for (const h of ['probing', 'down', 'broken'] as WorkerHealth[]) expect(workerUsable(h)).toBe(false);
+    expect(run(['timeout'])).toBe('probing');
+    expect(run(['suspect'])).toBe('probing');
+    expect(run(['timeout', 'pong'])).toBe('ready');
+    expect(run(['timeout', 'probeTimeout'])).toBe('down');
+    // 멈춘 환경(답하지 않는 Worker): 기한을 한 번 넘긴 뒤로는 확인 중·멈춤 — 다음 패널들은 기다리지 않고 동기
+    expect(run(['timeout', 'probeTimeout', 'timeout', 'suspect'])).toBe('down');
+    expect(run(['timeout', 'probeTimeout', 'retry'])).toBe('probing');
+    expect(run(['timeout', 'probeTimeout', 'retry', 'pong'])).toBe('ready');
+    // ready 에서 늦은 ping 기한·다시 확인은 아무것도 바꾸지 않음
+    expect(run(['probeTimeout'])).toBe('ready');
+    expect(run(['retry'])).toBe('ready');
+    // 오류(스크립트 적재 실패 등)는 어디서든 broken, broken 은 무엇으로도 돌아오지 않음(11단계 K1 — 이 페이지는 동기)
+    for (const h of ['ready', 'probing', 'down'] as WorkerHealth[]) expect(workerHealthNext(h, 'error')).toBe('broken');
+    for (const e of ['timeout', 'suspect', 'pong', 'probeTimeout', 'retry'] as WorkerHealthEvent[]) expect(workerHealthNext('broken', e)).toBe('broken');
+    expect(WORKER_RETRY_MAX).toBeGreaterThanOrEqual(1);
+    expect(WORKER_RETRY_MAX).toBeLessThanOrEqual(5);
+  });
+
+  it('Worker 미리 진단 자리(nextPrefetch): 새 미리 진단이 옛 것을 밀어냄·취소는 같은 id 만·패널 요청과 따로(패널 요청 자리는 미리 진단이 건드리지 않음)', () => {
+    const P = (id: number): DiagPrefetchRequest => ({ type: 'prefetch', id, levelId: 'main', plan: { levelId: 'main', entries: [] }, from: 1, acked: [] });
+    const D = (id: number): DiagRequest => ({ type: 'diag', id, levelId: 'main', plan: { levelId: 'main', entries: [] }, reports: [], failures: [] });
+    let pf: DiagPrefetchRequest | null = null;
+    let dg: DiagRequest | null = null;
+    const msg = (m: DiagWorkerIn) => {
+      pf = nextPrefetch(pf, m);
+      dg = nextPending(dg, m);
+    };
+    msg(P(1));
+    msg(D(2));
+    expect(pf!.id).toBe(1);
+    expect(dg!.id).toBe(2);
+    msg(P(3));
+    expect(pf!.id).toBe(3);
+    expect(dg!.id).toBe(2);
+    msg({ type: 'cancel', id: 2 });
+    expect(dg).toBeNull();
+    expect(pf!.id).toBe(3);
+    msg({ type: 'ping', id: 9 });
+    msg({ type: 'warm', levelId: 'main' });
+    expect(pf!.id).toBe(3);
+    msg({ type: 'cancel', id: 3 });
+    expect(pf).toBeNull();
+  });
+
+  /**
+   * 지금 경로(주 스레드 패널)를 그대로 따라 함: Session(판정 캐시 — stepBeat 한 박씩)으로 from 박부터 한 박씩 진행하며 afterBeat 규칙(받아들인 키 밖의 실패)으로 멈추고,
+   * 패널 대기 항목(캐시 없음)을 play.ts diag 와 같은 입력(판정 보고서 1..실패 박·Session.struct·issues·예산)으로 진단한다.
+   */
+  const panelNow = (plan: Plan, from: number, acked: string[], budget?: number) => {
+    const L = getLevel(plan.levelId);
+    const s = new Session(L, plan);
+    s.goto(from - 1);
+    while (s.cursor < s.total) {
+      const rep = s.step()!;
+      if (panelStops(rep.failures, acked)) {
+        const pend = panelPending(rep.failures, () => false);
+        const reports = s.reports().slice(0, rep.beat);
+        const lines = pend.map((f) =>
+          diagnoseFailure(L, f, { reports, struct: s.struct, plan: s.plan, issues: s.issues }, budget !== undefined ? { budget } : undefined),
+        );
+        return { beat: rep.beat, failures: pend, lines, key: prefetchKey({ levelId: L.id, planKey: prefetchPlanKey(s.plan)!, beat: rep.beat, failures: pend, budget }) };
+      }
+    }
+    return null;
+  };
+  const str = (ls: DiagLine[][]) => ls.map((x) => x.map((l) => `${l.kind}|${l.beat}|${l.actorId}|${l.text}`).join('\n')).join('\n--\n');
+
+  it('computePrefetch(Worker 미리 진단) = 지금 경로(Session 패널)와 같은 박·같은 대기 항목·같은 키·같은 줄 — 늦은 막내·case174(실패 2)·계속 보기 뒤 다음 패널·예산 64', () => {
+    const late = normalizePlan(SOLUTIONS.find((x) => x.id === 'main-late-maknae')!.plan);
+    const c174 = normalizePlan(blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items));
+    const cases: Array<{ id: string; plan: Plan; from: number; acked: string[]; budget?: number }> = [
+      { id: 'late-maknae', plan: late, from: 1, acked: [] },
+      { id: 'case174', plan: c174, from: 1, acked: [] },
+      { id: 'case174 예산 64', plan: c174, from: 1, acked: [], budget: 64 },
+    ];
+    // 계속 보기 뒤: 첫 패널의 실패를 받아들이고 그 다음 박부터
+    const first = panelNow(c174, 1, [])!;
+    cases.push({ id: 'case174 계속 보기 뒤', plan: c174, from: first.beat + 1, acked: first.failures.map(failAckKey).sort() });
+    let checked = 0;
+    for (const c of cases) {
+      const now = panelNow(c.plan, c.from, c.acked, c.budget);
+      const req: DiagPrefetchRequest = structuredClone({ type: 'prefetch' as const, id: 5, levelId: c.plan.levelId, plan: c.plan, from: c.from, acked: c.acked, budget: c.budget });
+      const r = computePrefetch(req);
+      expect(r.ok, c.id).toBe(true);
+      expect(r.id).toBe(5);
+      if (!now) {
+        expect(r.beat, c.id).toBeNull();
+        continue;
+      }
+      checked++;
+      expect(r.beat, c.id).toBe(now.beat);
+      expect(failuresKey(r.failures!), c.id).toBe(failuresKey(now.failures));
+      expect(r.key, c.id).toBe(now.key);
+      expect(str(r.lines!), c.id).toBe(str(now.lines));
+      expect(r.lines!.some((ls) => ls.length > 0), c.id).toBe(true);
+      // 패널 Worker(11단계 K1 computeDiag)가 같은 항목을 계산해도 같은 줄
+      const full = simulate(getLevel(c.plan.levelId), c.plan, { untilBeat: now.beat });
+      const k1 = computeDiag({ type: 'diag', id: 6, levelId: c.plan.levelId, plan: c.plan, reports: full.reports, failures: now.failures, budget: c.budget });
+      expect(str(k1.lines!), c.id + ' K1').toBe(str(r.lines!));
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
+  });
+
+  it('computePrefetch: 주 스레드가 판정해 둔 앞부분(1..k박 보고서·k박 끝 상태)을 받아 그 뒤부터 판정해도 0박부터와 같은 박·키·줄(k < 실패 박·k = 실패 박·k > 실패 박)', () => {
+    const c174 = normalizePlan(blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items));
+    const L = getLevel('main');
+    const req: DiagPrefetchRequest = { type: 'prefetch', id: 1, levelId: 'main', plan: c174, from: 1, acked: [] };
+    const ref = computePrefetch(req);
+    expect(ref.beat).toBe(45);
+    const s = new Session(L, c174);
+    for (const k of [0, 10, 44, 45, 60]) {
+      s.ensure(k);
+      const base = { reports: s.reports().slice(0, k) as BeatReport[], state: s.stateAt(k) };
+      const r = computePrefetch(structuredClone({ ...req, id: 2, base }));
+      expect(r.beat, `k=${k}`).toBe(ref.beat);
+      expect(r.key, `k=${k}`).toBe(ref.key);
+      expect(str(r.lines!), `k=${k}`).toBe(str(ref.lines!));
+      if (k >= 45) expect(r.simMs ?? 0, `k=${k} 판정 없음`).toBe(0);
+    }
+    // from 이 앞부분 안쪽 뒤(계속 보기 뒤 — 45박 실패를 받아들임): 앞부분을 넘어 판정해 다음 패널
+    const acked = ref.failures!.map(failAckKey).sort();
+    const next0 = computePrefetch({ ...req, id: 3, from: 46, acked });
+    const base = { reports: s.reports().slice(0, 60) as BeatReport[], state: s.stateAt(60) };
+    const next1 = computePrefetch(structuredClone({ ...req, id: 4, from: 46, acked, base }));
+    expect(next1.beat).toBe(next0.beat);
+    expect(next1.key ?? null).toBe(next0.key ?? null);
+  });
+
+  it('prefetchSteps: 단계마다 쉬어도(Worker 의 취소 지점) 한 번에 끝까지 계산한 것과 같은 결과, 쉬는 지점이 판정·항목마다 있음', () => {
+    const c174 = normalizePlan(blamePlan(LATENCY9_CASES.find((x) => x.id === 'case174')!.items));
+    const req: DiagPrefetchRequest = { type: 'prefetch', id: 1, levelId: 'main', plan: c174, from: 1, acked: [] };
+    const it = prefetchSteps(req);
+    let yields = 0;
+    let r = it.next();
+    while (!r.done) {
+      yields++;
+      r = it.next();
+    }
+    const once = computePrefetch(req);
+    expect(r.value.key).toBe(once.key);
+    expect(str(r.value.lines!)).toBe(str(once.lines!));
+    // 판정 16박마다 + 구조 앞 + 항목마다(실패 2) — 45박 실패면 2 + 1 + 2 = 5번 이상
+    expect(yields).toBeGreaterThanOrEqual(1 + (r.value.failures?.length ?? 0));
+  });
+
+  it('computePrefetch: from 뒤 실패 없음 → beat null(줄 없음), 정규화 꼴이 아닌 계획·알 수 없는 레벨 → ok:false', () => {
+    const okPlan = normalizePlan(SOLUTIONS.find((x) => x.id === 'main-A')!.plan);
+    const r = computePrefetch({ type: 'prefetch', id: 1, levelId: 'main', plan: okPlan, from: 1, acked: [] });
+    expect(r.ok).toBe(true);
+    expect(r.beat).toBeNull();
+    const rev = { levelId: okPlan.levelId, entries: [...okPlan.entries].reverse() };
+    expect(computePrefetch({ type: 'prefetch', id: 2, levelId: 'main', plan: rev, from: 1, acked: [] }).ok).toBe(false);
+    const bad = computePrefetch({ type: 'prefetch', id: 3, levelId: 'no-such', plan: { levelId: 'no-such', entries: [] }, from: 1, acked: [] });
+    expect(bad.ok).toBe(false);
+    expect(bad.id).toBe(3);
   });
 });

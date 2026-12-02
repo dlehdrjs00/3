@@ -46,6 +46,12 @@ import {
   K7_O47_ITEMS,
   K7P_CASES,
   K7P_MEANS_ITEMS,
+  L1_YY42_ITEMS,
+  L1_YY42_OLD_EDIT,
+  L2_CASES,
+  L3_CASES,
+  L3_RUN_EXIT,
+  L5_X89_ITEMS,
   J2_CASES,
   R211_CASE,
   R1A_ITEMS,
@@ -107,9 +113,12 @@ import {
   coChangeText,
   newlyRejectedText,
   newlyAcceptedText,
+  sideEffectTailText,
+  TAIL_SHOW,
   type DiagLine,
 } from './diagnose';
-import { setAction, type Action } from '../core';
+import { computeDiag } from './diagWorker';
+import { setAction, tailFacts, type Action, type PlanEditSpec } from '../core';
 
 const MAIN = getLevel('main');
 
@@ -474,7 +483,7 @@ const PANEL8: Record<(typeof BLAME8_CASES)[number]['id'], Row[]> = {
     ['cause', stuck44('0.22'), 44, null],
     ['cause', cut(30, '둘째', '꼬리 바퀴 정지', '31박(●) 꼬리 큐'), 30, 'dul'],
     ['cause', '32박 둘째: 꼬리 바퀴 재가동', 32, 'dul'],
-    ['cause', '다른 부위도 어긋남: 날개 42박(●)부터 — 40박 맏이: 날개 바퀴 정지', 40, 'mat'],
+    ['cause', '다른 부위도 어긋남: 날개 42박(●)부터 — 40박 맏이: 날개 바퀴 정지(이 행동을 빼면 통과 — 다시 계산해 확인)', 40, 'mat'], // 12단계 L8 (a): 계산 표지
     ['fix', `${TAIL_HEAD}30박 정지·32박 재가동을 빼기(31박이 꼬리 필수 박(●)이라 바퀴가 멈추면 그 박 동작이 빠짐)`, 30, 'dul'],
   ],
   // S1(G5 (1) 유지): 꼬리 역할 큐 culprit 20박 — 의심 반사실은 부르지 않음. 9단계 H6 c: '오차 박을 탭해 …'[5박] 줄 없음
@@ -487,7 +496,7 @@ const PANEL8: Record<(typeof BLAME8_CASES)[number]['id'], Row[]> = {
   S3: [
     ['cause', '오차 +4 25박(5·7·16·20·21·22…) — 꼬리 제자리 실패 10박(빈 박에 움직임) · 필수 박 부위 큐 실패 · 그림자 윤곽 IoU < 0.90', 5, null],
     ['cause', cut(20, '둘째', '꼬리 바퀴를 주기 2·위상 1로 조정', '21박(●) 꼬리 큐'), 20, 'dul'],
-    ['cause', '다른 부위도 어긋남: 턱 16박(●)부터 — 12박 둘째: 턱 바퀴 정지', 12, 'dul'],
+    ['cause', '다른 부위도 어긋남: 턱 16박(●)부터 — 12박 둘째: 턱 바퀴 정지(이 행동을 빼면 통과 — 다시 계산해 확인)', 12, 'dul'], // 12단계 L8 (a)
     ['fix', `${TAIL_HEAD}20박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 2·위상 0)`, 20, 'dul'],
   ],
   // S4(G6 (b)): 턱 12박 지목 + 날개 39박 교대 실패 [39박 보기] 맏이. 9단계 H2: 패널 예산(48)을 주 실패(턱 지목·의심 이어 가기)가 다 써서
@@ -495,7 +504,8 @@ const PANEL8: Record<(typeof BLAME8_CASES)[number]['id'], Row[]> = {
   S4: [
     ['cause', '오차 +4 25박(5·7·14·18·21·22…) — 턱 제자리 실패 7박(빈 박에 움직임) · 날개 제자리 실패 11박(빈 박에 움직임) · 필수 박 부위 큐 실패', 5, null],
     ['cause', cut(12, '둘째', '턱 바퀴를 주기 2·위상 0으로 조정', '14박(○) 턱 제자리'), 12, 'dul'],
-    ['cause', '다른 부위도 어긋남: 날개 39박(●) 교대 실패부터 (다시 계산 한도를 넘어 원인을 확인하지 못함)', 39, 'mat'],
+    // 12단계 L7 (c): 예산 48 → 64 — 주 실패(턱) 계산 뒤 남은 예산으로 날개 교대 실패 지목(20박 조정 빼기 — 39박 날개 교대 성공)까지 계산됨(48 이면 '확인하지 못함')
+    ['cause', '다른 부위도 어긋남: 날개 39박(●) 교대 실패부터 — 20박 맏이: 날개 바퀴를 주기 4·위상 0으로 조정 — 이 행동을 빼면 39박 날개 교대 성공(다시 계산해 확인)', 20, 'mat'],
     ['fix', `${JAW_HEAD}12박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)`, 12, 'dul'],
   ],
   R1a: [
@@ -743,7 +753,7 @@ describe('8단계 G5: 의심(SUSPICION) 갈래 — (1) 역할 큐 culprit → (2
     expect(rows(lines), seenOf(lines)).toEqual([
       ['cause', '오차 +4 25박(5·7·10·11·12·13…) — 필수 박 부위 큐 실패 · 그림자 윤곽 IoU < 0.90', 5, null],
       // 9단계 H6 b: 주 부위가 없는 (3) 갈래는 '다른 부위도' 대신 '부위별로 어긋남:'
-      ['cause', '부위별로 어긋남: 턱 12박(●)부터 — 9박 맏이: 큰 우산을 3레일·1열에 설치', 9, 'mat'],
+      ['cause', '부위별로 어긋남: 턱 12박(●)부터 — 9박 맏이: 큰 우산을 3레일·1열에 설치(이 행동을 빼면 통과 — 다시 계산해 확인)', 9, 'mat'], // 12단계 L8 (a)
       ['fix', `${ERR_FIX} — 의심이 가장 많이 쌓인 10~32박(+92)부터`, 10, null],
     ]);
   });
@@ -774,8 +784,8 @@ describe('8단계 G6: 다른 부위도 어긋남(최대 2개 역할, 처음 어�
       ['cause', postCue(44, '턱', '0.56/0.98'), 44, null],
       ['cause', cut(12, '둘째', '턱 바퀴 정지', '16박(●) 턱 큐'), 12, 'dul'],
       ['cause', hoOk(8, '막내', '16박(●) 턱 큐'), 8, 'maknae'],
-      ['cause', '다른 부위도 어긋남: 꼬리 31박(●)부터 — 30박 둘째: 꼬리 바퀴 정지', 30, 'dul'],
-      ['cause', '다른 부위도 어긋남: 날개 42박(●)부터 — 40박 맏이: 날개 바퀴 정지', 40, 'mat'],
+      ['cause', '다른 부위도 어긋남: 꼬리 31박(●)부터 — 30박 둘째: 꼬리 바퀴 정지(이 행동을 빼면 통과 — 다시 계산해 확인)', 30, 'dul'], // 12단계 L8 (a): 계산 표지
+      ['cause', '다른 부위도 어긋남: 날개 42박(●)부터 — 40박 맏이: 날개 바퀴 정지(이 행동을 빼면 통과 — 다시 계산해 확인)', 40, 'mat'],
       // 9단계 H6 d(I-f): 13박은 둘째의 꼬리 필수 박(작업 불가) → '바로 다음 박에 재가동' 대안 없음.
       // 10단계 J4: 12박 정지를 뺀 반사실의 44박에 남는 꼬리 퇴장 뒤 큐 실패는 원래도 44박에 있던 이 패널의 다른 항목 → 동반 실패 꼬리.
       // 11단계 K3: 그 꼬리 항목의 처방(30박 정지·32박 재가동 빼기 — 31박까지 꼬리 큐)을 이 처방과 함께 따라도 성립하는지는 판정 진행 20박이 들어
@@ -1013,7 +1023,7 @@ describe('8단계 보완 I-c: 의심 (1) 역할 큐 culprit 은 의심도 내릴
     expect(fx.text).toBe(`${SUSP_HEAD}12박 꼬리 부채 옮기기를 빼거나 원래 자리(3레일·5열)로 되돌리기 — 15박 꼬리 교대도 성립`);
     expect([fx.beat, fx.actorId]).toEqual([12, 'dul']);
     const other = lines.find((l) => /^다른 부위도 어긋남: 턱/.test(l.text))!;
-    expect(other.text).toBe('다른 부위도 어긋남: 턱 24박(●)부터 — 21박 맏이: 턱 바퀴 정지');
+    expect(other.text).toBe('다른 부위도 어긋남: 턱 24박(●)부터 — 21박 맏이: 턱 바퀴 정지(이 행동을 빼면 통과 — 다시 계산해 확인)'); // 12단계 L8 (a)
     expect([other.beat, other.actorId]).toEqual([21, 'mat']);
     // 역할 큐 반사실이 의심을 셌으므로 의심 반사실은 (2) 갈래 한 번
     expect(blameComputeCount.suspicion).toBe(1);
@@ -1243,9 +1253,10 @@ describe('9단계 H3: 교대 실패 처방은 계산된 편집(blameHandover) �
       'mat',
     ]);
     expect(handoverOkAt(MAIN, setAction(plan, 20, 'mat', null), 'wing', 39)).toBe(true);
-    // 기본 예산(48)에서는 주 실패(턱)가 예산을 다 써서 확인하지 못함 — '원인 하나로 정해지지 않음'이라고 단정하지 않는다(PANEL8 S4)
-    const d = panel9('main', plan);
+    // 예산 48 에서는 주 실패(턱)가 예산을 다 써서 확인하지 못함 — '원인 하나로 정해지지 않음'이라고 단정하지 않는다. 12단계 기본 예산 64 에서는 같은 지목이 계산됨(PANEL8 S4)
+    const d = panel9('main', plan, () => true, { budget: 48 });
     expect(d.lines.some((l) => l.text === '다른 부위도 어긋남: 날개 39박(●) 교대 실패부터 (다시 계산 한도를 넘어 원인을 확인하지 못함)')).toBe(true);
+    expect(panel9('main', plan).lines.some((l) => l.text === other.text && l.beat === 20 && l.actorId === 'mat')).toBe(true);
   });
 
   it('교대 편집을 찾지 못하면 일반 문구 + 단서(G7): 대상 장치가 없음(위상 무관 장치 G 비었음)·한도 소진·그 밖', () => {
@@ -1431,12 +1442,14 @@ describe('9단계 H6: 다른 부위 줄·의심 패널 소음 — 모순 0 · �
 
   it("(b) 주 부위가 없는 의심 일반 문구 갈래(R155)는 '부위별로 어긋남:' — '다른 부위도'가 없다 · 10단계 J4: case117 은 이제 (1) 갈래(계산된 지목)", () => {
     // 10단계: case117 은 J4(44박 턱 퇴장 뒤 큐 실패 = 같은 박 동반 실패, 새 실패 아님)로 21박 꼬리 부채 설치 빼기가 의심까지 확인된 (1) 갈래가 됐다(엔진 담당 1 요청) — (3) 일반 갈래 예는 R155
-    const { lines } = panel9('main', blamePlan(R155_ITEMS));
+    // 12단계 L7 (c): 기본 예산 64 에서는 R155 도 의심 반사실이 지목(29박 조정 빼기 — (2) 갈래)을 찾는다 — (3) 일반 갈래 예는 예산 48 의 R155
+    const { lines } = panel9('main', blamePlan(R155_ITEMS), () => true, { budget: 48 });
     expect(lead(lines).text, seenOf(lines)).toMatch(/^오차 박을 탭해/);
+    expect(lead(panel9('main', blamePlan(R155_ITEMS)).lines).text).toBe('의심(오차 +4·노출 +10)이 한도에 닿지 않게 — 29박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)');
     expect(lines.filter((l) => l.text.startsWith('부위별로 어긋남:')).length, seenOf(lines)).toBeGreaterThan(0);
     expect(lines.some((l) => l.text.startsWith('다른 부위도')), seenOf(lines)).toBe(false);
     const p117 = blamePlan(LATENCY9_CASES.find((x) => x.id === 'case117')!.items);
-    const c117 = panel9('main', p117);
+    const c117 = panel9('main', p117, () => true, { budget: 48 });
     const fx = lead(c117.lines);
     expect([fx.beat, fx.actorId], seenOf(c117.lines)).toEqual([21, 'dul']);
     expect(fx.text, seenOf(c117.lines)).toMatch(/^꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 21박 꼬리 부채 설치를 빼거나/);
@@ -1528,9 +1541,8 @@ describe('9단계 H6: 다른 부위 줄·의심 패널 소음 — 모순 0 · �
 const lines9Fix = (lines: DiagLine[]) => lines.find((l) => l.kind === 'fix' && /손을 떼고/.test(l.text))!;
 
 describe('9단계 H2: 패널 공유 예산 — 한도·결정성·정직한 소진', () => {
-  it(`한도 = 엔진 권장 ${BLAME_PANEL_BUDGET}(가중 진행 박 — 11단계 K2 재결정에서도 48 유지) · 한 실패에 예산 객체를 주면 쓴 양을 읽을 수 있고 한도(+ 엔진 최소 계산 여유 4)를 넘지 않음`, () => {
-    expect(DIAG_PANEL_BUDGET).toBe(BLAME_PANEL_BUDGET);
-    expect(DIAG_PANEL_BUDGET).toBe(48);
+  it(`한도 = 12단계 L7 (c) 재결정 64(가중 진행 박 — 엔진 권장 ${BLAME_PANEL_BUDGET} 에서 올림, 근거는 diagnose.ts 상수 주석) · 한 실패에 예산 객체를 주면 쓴 양을 읽을 수 있고 한도(+ 엔진 최소 계산 여유 4)를 넘지 않음`, () => {
+    expect(DIAG_PANEL_BUDGET).toBe(64);
     for (const c of LATENCY9_CASES) {
       const plan = blamePlan(c.items);
       const full = simulate(MAIN, plan);
@@ -1892,14 +1904,21 @@ describe('10단계 J1·J2: 엉뚱한 바퀴에 건 연결(검토관 wheelsrc A·
         expect(fo.notEarlier, `${fo.f1?.beat} ${fo.f1?.reason}`).toBe(true);
         if (c.id === 'WHEEL_A' || c.id === 'WHEEL_B') expect(fo.sim!.outcome.success).toBe(true);
       } else {
-        // Y210: 실수 셋(2박 턱 바퀴 4·3 등) — 편집 하나로는 고쳐지지 않음. 멈춘 바퀴 시험이 걸린 이유만 계산 사실로(처방 아님)
+        // 12단계 L4: 이 항목 자신의 처방은 단서뿐이라 다른 부위 줄(꼬리 15박)의 확인된 교대 편집이 첫 고칠 것으로 올라옴 — 단서 줄은 그다음 고칠 것
         expect([fx.text, fx.beat, fx.actorId], seenOf(lines)).toEqual([
+          '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)',
+          6,
+          'dul',
+        ]);
+        const clue = lines.filter((l) => l.kind === 'fix')[1]!;
+        // Y210: 실수 셋(2박 턱 바퀴 4·3 등) — 편집 하나로는 고쳐지지 않음. 멈춘 바퀴 시험이 걸린 이유만 계산 사실로(처방 아님)
+        expect([clue.text, clue.beat, clue.actorId], seenOf(lines)).toEqual([
           `${HO_HEAD('막내', '턱')}턱 부채(3레일·1열)의 바퀴가 멈춰 있음 — 그러나 교대 전 어느 빈 박에 가동해도(다음 박부터 효력) 8박 교대가 성립하지 않음(계산해 봄) — 5박 조정을 주기 4·위상 0으로 바꾸고 7박에 막내가 날개 바퀴 ‘가동’하면 8박 교대는 되지만 31박 날개 교대를 잃음(계산해 봄): 바퀴 주기·위상(조정)과 장치 자리·연결을 함께 확인`,
           7,
           'maknae',
         ]);
-        expect(fx.text).not.toContain('다시 계산해 확인');
-        expect(applyFix10(level, plan, fx)).toBeNull(); // 단서는 처방으로 읽히지 않는다
+        expect(clue.text).not.toContain('다시 계산해 확인');
+        expect(applyFix10(level, plan, clue)).toBeNull(); // 단서는 처방으로 읽히지 않는다
         // 단서의 사실을 독립 확인: 그 편집이면 8박 턱 교대는 성공하지만 31박 날개 교대를 잃음
         const edited = setAction(setAction(plan, 5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }), 7, 'maknae', { type: 'start', wheel: 'wingWheel' });
         expect(handoverOkAt(level, edited, 'jaw', 8)).toBe(true);
@@ -1908,7 +1927,8 @@ describe('10단계 J1·J2: 엉뚱한 바퀴에 건 연결(검토관 wheelsrc A·
         // 다른 부위 줄의 새 후보(연결 값 두 칸 바꾸기)도 따르면 그 교대 성공
         const other = lines.find((l) => /^다른 부위도 어긋남: 꼬리 15박\(●\) 교대 실패부터/.test(l.text))!;
         expect([other.text, other.beat, other.actorId], seenOf(lines)).toEqual([
-          '다른 부위도 어긋남: 꼬리 15박(●) 교대 실패부터 — 6박 둘째: 꼬리 캠을 턱 바퀴에 고정하고 머리 경첩에 연결 — 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸면 15박 꼬리 교대 성공(다시 계산해 확인)',
+          // 12단계 L1 (a): 그 편집이 비운 머리 경첩에 9박 맏이 인사 래치 연결(목표 15 이하·꼬리 길 밖 — 인사의 제 계획)이 새로 받아들여짐을 밝힘
+          '다른 부위도 어긋남: 꼬리 15박(●) 교대 실패부터 — 6박 둘째: 꼬리 캠을 턱 바퀴에 고정하고 머리 경첩에 연결 — 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)',
           6,
           'dul',
         ]);
@@ -1999,7 +2019,13 @@ describe('10단계 J2: 교대 실패 지목의 새 후보 종류 — 고정 틀 
    * 11단계 보완 [K7′]: 목표(교대 박) 뒤 새로 받아들여지는 편집 밖 장치 행동 꼬리 — Y184 는 3박 하품 캠을 머리 경첩에서 턱 부채로 옮기면 머리 경첩 자리가 비어
    * 원래 ACTUATOR_ALREADY_LINKED 로 거부되던 9박 맏이 인사 래치 연결이 받아들여진다(8박 교대 뒤 — 이 처방이 확인한 목표 밖의 무대 변화라 밝힘).
    */
-  const TAIL: Record<string, string> = { Y184: ' (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)' };
+  const TAIL: Record<string, string> = {
+    Y184: ' (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)',
+    // 12단계 [L1] (a): 목표 박(8) 이하의 목표 길 밖 새 받아들여짐도 밝힘 — 편집이 비운 자리에서 맏이(날개를 쥔 배우)의 제 계획(날개 부채 설치·날개 캠 연결)이 풀림
+    //  (엔진 otherGoal 날개 — 강등하지 않고 밝히기만, 31박 날개 교대는 교대 보존 검사가 지킴)
+    Y54: ' (그러면 1박 맏이 날개 부채 설치·4박 맏이 날개 캠 연결이 새로 받아들여짐)',
+    Y27: ' (그러면 4박 맏이 날개 캠 연결이 새로 받아들여짐)',
+  };
   for (const c of J2_CASES) {
     it(`${c.id}(${c.kind}, 무리 ${c.expect.group}): "${BODY[c.id]}" [${c.expect.beat}박·${c.expect.actor}] · 따르면 ${c.handoverBeat}박 교대 성공·끝까지 성공`, () => {
       const plan = blamePlan(c.items, c.levelId);
@@ -2080,13 +2106,17 @@ describe('10단계 J4: 같은 박 동반 실패는 새 실패가 아님 — 꼬�
     const { items, level } = panel10('main', plan);
     expect(items.map((x) => x.f.reason)).toEqual(R80_CASE.panel.reasons);
     const fx = lead(items[0]!.lines);
-    // 11단계 K3: 동반 실패(턱 퇴장 뒤 큐)의 처방(16박 조정 빼기)과 함께 따라도 그 목표가 이뤄지는지는 판정 진행이 들어 기본 예산 48 로는 확인하지 못함 → 단서.
-    // 예산 96 이면 확인돼 10단계와 같은 '따로 고침'(아래)
+    // 11단계 K3: 동반 실패(턱 퇴장 뒤 큐)의 처방(16박 조정 빼기)과 함께 따라도 그 목표가 이뤄지는지는 판정 진행이 들어 예산 48 로는 확인하지 못함 → 단서.
+    // 12단계: 기본 예산 64 에서는 꼬리(L6 — 본 계산 뒤 남은 예산)로 확인돼 10단계와 같은 '따로 고침'(예산 96 도 같음 — 아래)
     expect([fx.text, fx.beat, fx.actorId], panelSeen(items)).toEqual([
-      `꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${coChangeText(level, [{ beat: 36, reason: 'POST_EXIT_CUE', roleId: 'jaw' }])}`,
+      `꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${coFailureText(level, [{ beat: 36, reason: 'POST_EXIT_CUE', roleId: 'jaw' }])}`,
       12,
       'dul',
     ]);
+    clearBlameCache();
+    expect(lead(panel10('main', plan, { budget: 48 }).items[0]!.lines).text).toBe(
+      `꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 12박 꼬리 회전팔 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기${coChangeText(level, [{ beat: 36, reason: 'POST_EXIT_CUE', roleId: 'jaw' }])}`,
+    );
     clearBlameCache();
     const big = lead(panel10('main', plan, { budget: 96 }).items[0]!.lines);
     expect(big.text).toBe(
@@ -2124,10 +2154,10 @@ function lostHandovers(level: LevelData, plan: Plan, fixed: Plan): string[] {
   return [...okBefore].filter(([rid, b]) => !sim.reports.some((r) => r && r.beat <= b && r.handovers.some((h) => h.roleId === rid && h.ok))).map(([rid, b]) => `${rid}@${b}`);
 }
 
-describe(`11단계 K2: 패널 예산 재결정 — 규칙((a) Node ≤ 200ms·(b) Chromium Worker 줄 채움 < 300ms·(c) 결정성)으로 48 유지 · 결정성·한도`, () => {
-  it('값: 48(64 는 Chromium 줄 채움이 300ms 경계 — diagnose.ts 상수 주석) · K3 사례 한 패널이 쓴 양 ≤ 48 + 4(엔진 최소 계산 여유)', () => {
-    expect(DIAG_PANEL_BUDGET).toBe(48);
-    expect(BLAME_PANEL_BUDGET).toBe(48);
+describe(`12단계 L7 (c): 패널 예산 재결정 — 팀장 규칙((1) Node ≤ 200ms·(2) 실제 흐름 < 300ms·(3) 차가운 흐름 < 500ms·(4) 결정성·미리 진단 줄 = 지금 경로 줄) 넷 다 만족 → 64 · 결정성·한도`, () => {
+  it('값: 64(11단계 K2 는 48 — 실측은 diagnose.ts 상수 주석) · K3 사례 한 패널이 쓴 양 ≤ 64 + 4(엔진 최소 계산 여유)', () => {
+    expect(DIAG_PANEL_BUDGET).toBe(64);
+    expect(BLAME_PANEL_BUDGET).toBe(48); // 엔진 권장값(그대로) — UI 패널 예산은 팀장 규칙으로 따로 정함
     for (const c of K3_CASES) {
       const plan = blamePlan(c.items, c.levelId);
       const full = simulate(getLevel(c.levelId), plan);
@@ -2174,14 +2204,15 @@ describe('11단계 K3: 의심 처방은 대기 교대의 후보 장치를 지우
     '48': {
       Q8: [`${SUSP_HEAD11}1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립${CAV(35, '둘째 막차 놓침')}`, 1, 'mat'],
       R153: [ERR, 5, null],
-      Q44: [`${SUSP_HEAD11}4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기${CAV(35, '둘째 막차 놓침')}`, 4, 'mat'],
+      // 12단계 L1 (a): 4박 연결을 빼면 머리 경첩이 비어 9박 맏이 인사 래치 연결(목표 35 이하·의심 목표 길 밖 — 인사의 제 계획)이 새로 받아들여짐을 밝힘
+      Q44: [`${SUSP_HEAD11}4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기 (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)${CAV(35, '둘째 막차 놓침')}`, 4, 'mat'],
       'T47@2': [`${SUSP_HEAD11}1박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)${J4(7, '턱 퇴장 뒤 부위 큐 실패는')}`, 1, 'maknae'],
       'T72@2': [`${SUSP_HEAD11}4박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)${J4(7, '턱 퇴장 뒤 부위 큐 실패는')}`, 4, 'mat'],
     },
     '96': {
       Q8: [`${SUSP_HEAD11}1박 날개 회전팔 설치 칸을 1레일·2열로 바꾸기(지금 2레일·3열) — 39박 날개 교대도 성립${J4(35, '둘째 막차 놓침은')}`, 1, 'mat'],
-      R153: [`${SUSP_HEAD11}6박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기${CAV(35, '둘째 막차 놓침')}`, 6, 'dul'],
-      Q44: [`${SUSP_HEAD11}4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기${J4(35, '둘째 막차 놓침은')}`, 4, 'mat'],
+      R153: [`${SUSP_HEAD11}6박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기 (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)${CAV(35, '둘째 막차 놓침')}`, 6, 'dul'],
+      Q44: [`${SUSP_HEAD11}4박 연결을 빼거나 못·캠 연결(어느 바퀴·어느 장치)을 바꾸기 (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)${J4(35, '둘째 막차 놓침은')}`, 4, 'mat'],
       'T47@2': [`${SUSP_HEAD11}1박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)${J4(7, '턱 퇴장 뒤 부위 큐 실패는')}`, 1, 'maknae'],
       'T72@2': [`${SUSP_HEAD11}4박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(그 전 값 주기 4·위상 0)${J4(7, '턱 퇴장 뒤 부위 큐 실패는')}`, 4, 'mat'],
     },
@@ -2192,7 +2223,7 @@ describe('11단계 K3: 의심 처방은 대기 교대의 후보 장치를 지우
       it(`예산 ${B} · ${c.id}: 첫 고칠 것 [${w[1]}박·${w[2] ?? '-'}] "${w[0].slice(0, 60)}…" · 의심 원인 줄에도 같은 꼬리 · 따르면 ${c.panel.beat}박 의심 < 한도·교대 잃음 0 · '따로 고침'이면 동반 처방과 함께 따라도 그 목표 성립`, () => {
         const plan = blamePlan(c.items, c.levelId);
         clearBlameCache();
-        const { items, level } = panel10(c.levelId, plan, B === '48' ? undefined : { budget: 96 });
+        const { items, level } = panel10(c.levelId, plan, { budget: B === '48' ? 48 : 96 });
         expect(items.map((x) => x.f.reason)).toEqual(c.panel.reasons);
         const si = items.find((x) => x.f.reason === 'SUSPICION')!;
         const fx = lead(si.lines);
@@ -2286,14 +2317,15 @@ describe('11단계 K5: 래치 예약이 없는데 머리 경첩에 다른 연결
     ['R159', 'main-B', 'wingNail', '쌍못'],
   ];
   for (const [id, base, tool, tn] of CASES) {
-    it(`${id}(${base} + 9박 맏이 ${tn} → 머리 경첩): "9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(…받아들여짐 — 다시 계산해 확인)" [9박·맏이]`, () => {
+    it(`${id}(${base} + 9박 맏이 ${tn} → 머리 경첩): "9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 …받아들여짐 — 다시 계산해 확인)" [9박·맏이](12단계 L8 b)`, () => {
       const plan = solPlan(base, [[9, 'mat', att(tool)]]);
       clearBlameCache();
       const { items, level, fr } = panel10('main', plan);
       expect([fr.beat, fr.reason]).toEqual([110, 'BOW']);
       const fx = lead(items[0]!.lines);
       expect([fx.text, fx.beat, fx.actorId], seenOf(items[0]!.lines)).toEqual([
-        `9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기(래치로 바꾸면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`,
+        // 12단계 L8 (b): 계산한 편집은 '래치로 바꾸기'뿐 — '빼기'는 쓰지 않음(QA O-53)
+        `9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`,
         9,
         'mat',
       ]);
@@ -2303,7 +2335,7 @@ describe('11단계 K5: 래치 예약이 없는데 머리 경첩에 다른 연결
       // 예산 0: 같은 지목, 확인 단정 없음
       clearBlameCache();
       const z = panel10('main', plan, { budget: 0 });
-      expect(lead(z.items[0]!.lines).text).toBe(`9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸거나 빼기`);
+      expect(lead(z.items[0]!.lines).text).toBe(`9박 맏이의 ${tn} 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)`);
     });
   }
 });
@@ -2379,7 +2411,8 @@ describe('11단계 K7: 처방 편집이 다른 행동을 새로 거부되게 만
     const { items, level } = panel10('main', plan);
     const fx = lead(items[0]!.lines);
     expect([fx.text, fx.beat, fx.actorId], panelSeen(items)).toEqual([
-      '꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 13박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 18박 둘째 큰 우산 옮기기가 거부됨)',
+      // 12단계 L5: 18박 옮기기의 대상(큰 우산)을 편집(13박 설치 빼기)이 치움 — 딸린 거부(엔진 dep)
+      '꼬리 창에 다른 장치 그림자가 들면 꼬리 큐가 어긋남 — 13박 큰 우산 설치를 빼거나 꼬리 창에 그림자가 닿지 않는 칸에 두기 (그러면 18박 둘째 큰 우산 옮기기도 대상이 없어 거부됨)',
       13,
       'mat',
     ]);
@@ -2471,6 +2504,453 @@ describe('11단계 보완 K7′: 처방 편집이 목표 박 뒤의 편집 밖 �
       const d = panel10('main', plan).items.map((x) => x.lines.map((l) => l.text));
       expect(b, c.id).toEqual(a);
       expect(d, c.id).toEqual(a);
+    }
+  });
+});
+
+// ───────────── 12단계 UI 진단: L1·L5 부작용 꼬리 · L2 단서 · L3 · L4 계산 처방 승격 · L6 예산 순서 · L8 문구 ─────────────
+
+type TailGroup = { kind: 'rej' | 'dep' | 'acc'; items: Array<{ beat: number; who: string; word: string }>; more: number; atLeast: boolean };
+/** 줄 글의 부작용 꼬리 묶음 읽기: ' (그러면 {b}박 {배우} {행동}·… 외 N개(이상)?(이|가) 거부됨|새로 받아들여짐)' · ' (그러면 …도 대상이 없어 거부됨)' */
+function tailGroups(text: string): TailGroup[] {
+  const out: TailGroup[] = [];
+  for (const m of text.matchAll(/ \(그러면 ([^()]+?)(?:(?:이|가) (거부됨|새로 받아들여짐)|도 (대상이 없어 거부됨))\)/g)) {
+    let body = m[1]!;
+    let more = 0;
+    let atLeast = false;
+    const mm = / 외 (\d+)개( 이상)?$/.exec(body);
+    if (mm) {
+      more = +mm[1]!;
+      atLeast = !!mm[2];
+      body = body.slice(0, mm.index);
+    }
+    const items = body.split(/·(?=\d+박 )/).map((x) => {
+      const g = /^(\d+)박 (\S+) (.+)$/.exec(x)!;
+      return { beat: +g[1]!, who: g[2]!, word: g[3]! };
+    });
+    out.push({ kind: m[3] ? 'dep' : m[2] === '거부됨' ? 'rej' : 'acc', items, more, atLeast });
+  }
+  return out;
+}
+
+/**
+ * 12단계 처방 따라하기: 고칠 것 줄을 계획에 적용해 처음부터 simulate —
+ *  real = 밝힌 부작용(거부됨·대상이 없어 거부됨·새로 받아들여짐)이 실제와 같음(그 (박, 배우) 행동이 원래 받아들여짐 → 거부 / 원래 거부 → 받아들여짐),
+ *  lostHo = 원래 성공하던 교대(첫 실패 박 이하)를 잃음, lostBoard = 원래 탑승한 배우가 못 탐, bow = [원래, 뒤] 인사 수.
+ */
+function follow12(level: LevelData, plan: Plan, line: Pick<DiagLine, 'text' | 'beat' | 'actorId'>) {
+  const fixed = applyFix10(level, plan, line);
+  const orig = simulate(level, plan);
+  const sim = fixed ? simulate(level, fixed) : null;
+  const okAt = (r: ReturnType<typeof simulate>, b: number, a: string) => r.reports[b - 1]?.actions.find((x) => x.actorId === a && !x.auto)?.ok ?? null;
+  const fake: string[] = [];
+  if (sim)
+    for (const g of tailGroups(line.text))
+      for (const it of g.items) {
+        const a = level.actors.find((x) => x.name === it.who)!.id;
+        const [o, n] = [okAt(orig, it.beat, a), okAt(sim, it.beat, a)];
+        if (g.kind === 'acc' ? !(o === false && n === true) : !(o === true && n === false)) fake.push(`${it.beat}박 ${it.who} ${it.word}: ${o}→${n}`);
+      }
+  const lostBoard = sim ? level.actors.filter((x) => orig.outcome.boarded[x.id] === true && sim.outcome.boarded[x.id] !== true).map((x) => x.id) : [];
+  return { fixed, sim, fake, lostHo: fixed ? lostHandovers(level, plan, fixed) : [], lostBoard, bow: [orig.outcome.bowCount, sim?.outcome.bowCount ?? null] as const };
+}
+const handoverAt = (level: LevelData, p: Plan, roleId: string, beat: number) => simulate(level, p).reports[beat - 1]!.handovers.some((h) => h.roleId === roleId && h.ok);
+const CUT = (n: number) => ` (${n}박부터 다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)`;
+const OTHER_MARK = /다시 계산해 확인\)|확인하지 못함|\(원인 하나로 정해지지 않음\)/;
+
+describe('12단계 L1·L5: 부작용 꼬리 문구(sideEffectTailText) — 거부됨 · 대상이 없어 거부됨 · 새로 받아들여짐, 박 순 앞 2개 + 외 N개, 꼬리 한도 단서', () => {
+  const latch = (beat: number) => ({ beat, actor: 'mat', action: { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' } as Action });
+  it('묶음 순서(거부됨 → 대상이 없어 거부됨 → 새로 받아들여짐)와 목표 이하·뒤를 합친 박 순, 같은 (박, 배우)는 한 번', () => {
+    expect(sideEffectTailText(MAIN, {})).toBe('');
+    // YY42 11단계 편집의 사실(엔진 rules12): 4박 맏이 래치 연결 새로 받아들여짐(목표 8 이하·길 밖) · 12박 맏이 인사 래치 연결 NO_TOOL(목표 뒤)
+    expect(
+      sideEffectTailText(MAIN, {
+        laterRejected: [{ ...latch(12), reason: 'NO_TOOL' }],
+        newlyAccepted: [{ ...latch(4), action: { type: 'attach', tool: 'bowLatch', source: 'wingWheel', actuator: 'wingArm' }, origReason: 'ACTUATOR_ALREADY_LINKED', beforeGoal: true }],
+      }),
+    ).toBe(' (그러면 12박 맏이 인사 래치 연결이 거부됨) (그러면 4박 맏이 인사 래치 연결이 새로 받아들여짐)');
+    // 목표 이하 새 거부(K7) + 목표 뒤 새 거부(L1 b)는 한 묶음(박 순), 딸린 거부는 따로
+    expect(
+      sideEffectTailText(MAIN, {
+        newlyRejected: [
+          { beat: 18, actor: 'dul', action: { type: 'shift', actuator: 'umbrella', cell: { r: 2, c: 3 } }, reason: 'NO_SUCH_ACTUATOR', dep: true },
+          { beat: 9, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 2, phase: 0 }, reason: 'CAM_PERIOD_MISMATCH' },
+        ],
+        laterRejected: [{ beat: 41, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }, reason: 'CAM_PERIOD_MISMATCH' }, { ...latch(9), reason: 'NO_TOOL' }],
+      }),
+    ).toBe(' (그러면 9박 맏이 조정·41박 맏이 조정이 거부됨) (그러면 18박 둘째 큰 우산 옮기기도 대상이 없어 거부됨)');
+  });
+
+  it(`같은 묶음이 ${TAIL_SHOW}개를 넘으면 박 순 앞 ${TAIL_SHOW}개 + '외 N개', 엔진 목록이 한도(4)에 닿았으면 '외 N개 이상'(더 있을 수 있음) · 꼬리 계산이 예산으로 멈추면 단서`, () => {
+    expect(TAIL_SHOW).toBe(2);
+    const acc = (beats: number[]) => beats.map((b) => ({ beat: b, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: b % 4 } as Action, origReason: 'BAD_PERIOD' as const }));
+    expect(sideEffectTailText(MAIN, { newlyAccepted: acc([33, 12, 20]) })).toBe(' (그러면 12박 맏이 조정·20박 맏이 조정 외 1개가 새로 받아들여짐)');
+    expect(sideEffectTailText(MAIN, { newlyAccepted: acc([40, 30, 20, 10]) })).toBe(' (그러면 10박 맏이 조정·20박 맏이 조정 외 2개 이상이 새로 받아들여짐)');
+    expect(sideEffectTailText(MAIN, { cutFrom: 9 })).toBe(CUT(9));
+    // 같은 (박, 배우)를 두 목록이 함께 넘겨도 한 번
+    expect(sideEffectTailText(MAIN, { newlyAccepted: [...acc([12]), ...acc([12])] })).toBe(' (그러면 12박 맏이 조정이 새로 받아들여짐)');
+    // 옛 이름(11단계): newlyRejectedText·newlyAcceptedText 는 같은 규칙의 한 묶음
+    expect(newlyRejectedText(MAIN, [{ ...latch(12), reason: 'NO_TOOL', dep: true }])).toBe(' (그러면 12박 맏이 인사 래치 연결도 대상이 없어 거부됨)');
+    expect(newlyAcceptedText(MAIN, acc([5, 6, 7]))).toBe(' (그러면 5박 맏이 조정·6박 맏이 조정 외 1개가 새로 받아들여짐)');
+  });
+});
+
+describe('12단계 L2 (b): 걸린 교대가 원래 실패하던 대기 교대면 "잃음"이 아니라 계산한 사실대로 — "…교대를 고칠 길이 막힘(계산해 봄)"', () => {
+  it('editRejectText: origOk false → "고칠 길이 막힘" · true·없음(옛 값) → "잃음" · 멈춘 바퀴 단서 문구', () => {
+    expect(editRejectText(MAIN, { breaks: { roleId: 'tail', beat: 19, origOk: false }, failure: null, raised: null })).toBe('19박 꼬리 교대를 고칠 길이 막힘');
+    expect(editRejectText(MAIN, { breaks: { roleId: 'tail', beat: 19, origOk: true }, failure: null, raised: null })).toBe('19박 꼬리 교대를 잃음');
+    expect(editRejectText(MAIN, { breaks: { roleId: 'tail', beat: 19 }, failure: null, raised: null })).toBe('19박 꼬리 교대를 잃음');
+    const why = editRejectText(MAIN, { breaks: { roleId: 'tail', beat: 19, origOk: false }, failure: null, raised: null });
+    expect(restartFixText(['빨래집게(2레일·1열)'], { kind: 'none', handoverBeat: 8, wheelName: '턱 바퀴', rejected: { kind: 'start', start: { beat: 7, actor: '막내' }, why } })).toBe(
+      '빨래집게(2레일·1열)의 바퀴가 멈춰 있음 — 7박에 막내가 턱 바퀴 ‘가동’하면(다음 박부터 효력) 8박 교대는 되지만 19박 꼬리 교대를 고칠 길이 막힘(계산해 봄): 바퀴 주기·위상(조정)과 장치 자리·연결을 함께 확인',
+    );
+  });
+
+  it('11단계 거짓 단서(W6·W24·W55 "…8박 교대는 되지만 {T′}박 {대기 역할} 교대를 잃음") 없음 — 패널의 "교대를 잃음"은 모두 원래 성공하던 교대(48·64)', () => {
+    for (const c of L2_CASES)
+      for (const B of [48, 64]) {
+        const plan = blamePlan(c.items);
+        clearBlameCache();
+        const { items, level, full } = panel10('main', plan, { budget: B });
+        for (const l of items.flatMap((x) => x.lines))
+          for (const m of l.text.matchAll(/(\d+)박 (\S+) 교대를 잃음/g)) {
+            const rid = level.roles.find((r) => r.name === m[2])!.id;
+            expect(full.reports[+m[1]! - 1]!.handovers.some((h) => h.roleId === rid && h.ok), `${c.id}@${B}: ${l.text}`).toBe(true);
+          }
+      }
+  });
+});
+
+describe('12단계 L2 (a): K4 과차단 바로잡기 — 대기 역할 배우가 자기 장치를 남의 바퀴에 건 실수에서 그 바퀴 박자 처방을 되찾음 · 따르면 연쇄로 끝까지 성공', () => {
+  const W: Record<string, string> = {
+    W6: '빨래집게(2레일·1열)의 바퀴가 멈춰 있음: 7박에 막내가 턱 바퀴 ‘가동’(다음 박부터 효력 — 그러면 8박 교대 성공, 다시 계산해 확인)',
+    W24: '턱 부채(3레일·1열)의 바퀴가 멈춰 있음: 7박에 막내가 턱 바퀴 ‘가동’(다음 박부터 효력 — 그러면 8박 교대 성공, 다시 계산해 확인)',
+    W26: '3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인)',
+    W55: '빨래집게(2레일·1열)의 바퀴가 멈춰 있음: 7박에 막내가 턱 바퀴 ‘가동’(다음 박부터 효력 — 그러면 8박 교대 성공, 다시 계산해 확인)',
+    YY69: '2박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 1·위상 0 — 거부됨: 허용 주기: 2·4) — 그러면 8박 턱 교대 성공(다시 계산해 확인)',
+  };
+  for (const c of L2_CASES)
+    it(`${c.id}: 첫 고칠 것 [${c.expect.beat}박·막내] "${W[c.id]!.slice(0, 50)}…"(48·64 같음) · 따르면 8박 턱 교대·교대 잃음 0·밝히지 않은 잃음 0 · 다음 패널 처방까지 따르면 끝까지 성공`, () => {
+      for (const B of [48, 64]) {
+        let plan = blamePlan(c.items);
+        clearBlameCache();
+        const { items, level } = panel10('main', plan, { budget: B });
+        const fx = lead(items[0]!.lines);
+        expect([fx.text, fx.beat, fx.actorId], `${B} ${panelSeen(items)}`).toEqual([`${HO_HEAD('막내', '턱')}${W[c.id]}`, c.expect.beat, 'maknae']);
+        const fo = follow12(level, plan, fx);
+        expect(fo.fixed).not.toBeNull();
+        expect(handoverAt(level, fo.fixed!, 'jaw', 8)).toBe(true);
+        expect([fo.lostHo, fo.lostBoard, fo.fake], fx.text).toEqual([[], [], []]);
+        // 연쇄: 다음 패널의 첫 고칠 것을 차례로 따라 끝까지(최대 4단계)
+        plan = fo.fixed!;
+        for (let step = 0; step < 4; step++) {
+          const r = simulate(level, plan);
+          if (r.outcome.success) break;
+          clearBlameCache();
+          const nx = panel10('main', plan, { budget: B });
+          const p2 = applyFix10(level, plan, lead(nx.items[0]!.lines));
+          expect(p2, `${c.id}@${B} 단계 ${step + 2}: ${panelSeen(nx.items)}`).not.toBeNull();
+          plan = p2!;
+        }
+        expect(simulate(level, plan).outcome.success, `${c.id}@${B}`).toBe(true);
+      }
+    });
+});
+
+describe('12단계 L1: YY42(밝히지 않은 인사 잃음) — 첫 고칠 것은 부작용 없는 다른 고쳐짐, 따르면 인사 유지', () => {
+  const FIX = `${HO_HEAD('막내', '턱')}7박에 막내가 못을 턱 바퀴에 고정하고 빨래집게에 연결(그 박 빈 칸에 넣기) — 그러면 8박 턱 교대 성공(다시 계산해 확인)`;
+  it('첫 고칠 것 [7박·막내] — 예산 64: 꼬리까지 계산(부작용 없음), 48: 본 계산 뒤 남은 예산이 모자라 "9박부터 … 확인하지 못함" 단서(단정 없음) · 따르면 8박 턱 교대·인사 1회 유지·잃음 0', () => {
+    const plan = blamePlan(L1_YY42_ITEMS);
+    for (const [B, want] of [[64, FIX], [48, `${FIX}${CUT(9)}`]] as const) {
+      clearBlameCache();
+      const { items, level } = panel10('main', plan, { budget: B });
+      const fx = lead(items[0]!.lines);
+      expect([fx.text, fx.beat, fx.actorId], `${B} ${panelSeen(items)}`).toEqual([want, 7, 'maknae']);
+      const fo = follow12(level, plan, fx);
+      expect(handoverAt(level, fo.fixed!, 'jaw', 8)).toBe(true);
+      expect(fo.bow).toEqual([1, 1]);
+      expect([fo.lostHo, fo.lostBoard, fo.fake]).toEqual([[], [], []]);
+    }
+  });
+
+  it('11단계 처방(2박 연결 바꾸기)의 부작용은 모두 밝힐 수 있는 사실: 처음부터 적용하면 4박 래치 연결이 새로 받아들여지고 12박 인사 래치 연결이 거부돼 인사 0회 — 그 글은 두 꼬리를 모두 가짐', () => {
+    const plan = blamePlan(L1_YY42_ITEMS);
+    const level = MAIN;
+    const fixed = (L1_YY42_OLD_EDIT.put as Array<{ beat: number; actor: string; action: Action }>).reduce((p, x) => setAction(p, x.beat, x.actor, x.action), plan);
+    const o = simulate(level, plan);
+    const n = simulate(level, fixed);
+    const ok = (r: typeof o, b: number) => r.reports[b - 1]!.actions.find((x) => x.actorId === 'mat' && !x.auto)!.ok;
+    expect([ok(o, 4), ok(n, 4), ok(o, 12), ok(n, 12)]).toEqual([false, true, true, false]);
+    expect([o.outcome.bowCount, n.outcome.bowCount]).toEqual([1, 0]);
+    // 엔진 꼬리(목표 8 뒤)와 목표 이하 길 밖 새 받아들여짐을 UI 문구로 — 두 사실이 모두 밝혀짐
+    const sim = { states: simulate(level, plan, { judge: false }).states, reports: o.reports.slice(0, 20) };
+    const tf = tailFacts(level, plan, sim, L1_YY42_OLD_EDIT as PlanEditSpec, 8);
+    const text = sideEffectTailText(level, {
+      laterRejected: tf.laterRejected,
+      newlyAccepted: [{ beat: 4, actor: 'mat', action: getAction(plan, 4, 'mat')!, origReason: 'ACTUATOR_ALREADY_LINKED', beforeGoal: true }, ...tf.newlyAccepted],
+    });
+    expect(text).toContain('(그러면 12박 맏이 인사 래치 연결이 거부됨)');
+    expect(text).toContain('4박 맏이 인사 래치 연결');
+    expect(text).toContain('새로 받아들여짐)');
+  });
+});
+
+describe('12단계 L3: SPEC 반대 전략(main-late-*) — 마감 박 이동을 출구까지 달리는 이동으로 바꾸는 계산 처방, 따르면 처음부터 성공 · 원인 줄 그대로', () => {
+  for (const c of L3_CASES)
+    it(`${c.id}: "{${c.deadline}박 ${c.actorId}} 이동을 ‘달려서 2레일·3열 → 트랩으로 퇴장’으로 바꾸기 — 그러면 ${c.deadline}박 탑승" [${c.deadline}박] · 원인 "퇴장 예약이 ${c.deadline + 1}박" 유지`, () => {
+      const plan = SOLUTIONS.find((s) => s.id === c.id)!.plan;
+      const level = getLevel(plan.levelId);
+      for (const B of [48, 64]) {
+        clearBlameCache();
+        const { items } = panel10(plan.levelId, plan, { budget: B });
+        const nm = level.actors.find((a) => a.id === c.actorId)!.name;
+        const clock = { 20: '20:55:30', 35: '20:56:15', 45: '20:56:45' }[c.deadline as 20 | 35 | 45];
+        expect(rows(items[0]!.lines), `${B}`).toEqual([
+          ['cause', `${nm} 퇴장 예약이 ${c.deadline + 1}박 — 마감 ${c.deadline}박(${clock})보다 1박 늦음`, c.deadline + 1, c.actorId],
+          ['fix', `${nm}: ${c.deadline}박(${clock})까지 출구에 닿도록 ${c.deadline}박 ${nm} 이동을 ‘달려서 2레일·3열 → 트랩으로 퇴장’으로 바꾸기(지금 ‘걸어서 2레일·3열로 이동’) — 그러면 ${c.deadline}박 탑승(다시 계산해 확인)`, c.deadline, c.actorId],
+        ]);
+      }
+      const fixed = setAction(plan, c.deadline, c.actorId, L3_RUN_EXIT);
+      const r = simulate(level, fixed);
+      expect(r.outcome.success).toBe(true);
+      expect(r.outcome.exitBeats[c.actorId]).toBe(c.deadline);
+    });
+});
+
+describe('12단계 L5: 딸린 거부 — X89(3단계 계획) 처방은 "28박 날개 부채 설치 빼기"이고 꼬리 "(그러면 32박 맏이 날개 부채 옮기기도 대상이 없어 거부됨)" · 따르면 성공', () => {
+  it('첫 고칠 것 전문·[28박·맏이](48·64 같음) · 밝힌 딸린 거부가 실제와 같음 · 끝까지 성공', () => {
+    const plan = blamePlan(L5_X89_ITEMS);
+    for (const B of [48, 64]) {
+      clearBlameCache();
+      const { items, level } = panel10('main', plan, { budget: B });
+      const fx = lead(items[0]!.lines);
+      expect([fx.text, fx.beat, fx.actorId], `${B} ${panelSeen(items)}`).toEqual([
+        '날개 창에 다른 장치 그림자가 들면 날개 큐가 어긋남 — 28박 날개 부채 설치를 빼거나 날개 창에 그림자가 닿지 않는 칸에 두기 (그러면 32박 맏이 날개 부채 옮기기도 대상이 없어 거부됨)',
+        28,
+        'mat',
+      ]);
+      expect(tailGroups(fx.text)).toEqual([{ kind: 'dep', items: [{ beat: 32, who: '맏이', word: '날개 부채 옮기기' }], more: 0, atLeast: false }]);
+      const fixed = setAction(plan, 28, 'mat', null);
+      const fo = follow12(level, plan, { ...fx, text: fx.text });
+      expect(fo.fake).toEqual([]);
+      expect(simulate(level, fixed).outcome.success).toBe(true);
+    }
+  });
+});
+
+describe('12단계 L8: 문구 정리 — (a) 다른 부위 줄은 계산 표지나 확인하지 못함 단서를 반드시 가짐 · (b) K5 는 계산한 "래치로 바꾸기"만', () => {
+  it('(a) 빼기 지목 "(이 행동을 빼면 통과 — 다시 계산해 확인)" · D1 연결 지목은 "(… — 이 연결을 고치면 N박 교대가 되는지는 확인하지 못함)" — 고정물 패널의 모든 다른 부위 줄(48·64)', () => {
+    const plans: Array<[string, Plan]> = [
+      ...BLAME8_CASES.map((c) => [c.id, blamePlan(c.items)] as [string, Plan]),
+      ...K3_CASES.map((c) => [c.id, blamePlan(c.items, c.levelId)] as [string, Plan]),
+      ...WHEELSRC10_CASES.map((c) => [c.id, blamePlan(c.items)] as [string, Plan]),
+      ...LATENCY9_CASES.map((c) => [c.id, blamePlan(c.items)] as [string, Plan]),
+      ...L2_CASES.map((c) => [c.id, blamePlan(c.items)] as [string, Plan]),
+      ['YY42', blamePlan(L1_YY42_ITEMS)],
+    ];
+    let n = 0;
+    for (const B of [48, 64])
+      for (const [id, plan] of plans) {
+        clearBlameCache();
+        const { items } = panel10(plan.levelId, plan, { budget: B });
+        for (const l of items.flatMap((x) => x.lines).filter((x) => /^(다른 부위도|부위별로) 어긋남:/.test(x.text))) {
+          n++;
+          expect(OTHER_MARK.test(l.text), `${id}@${B}: ${l.text}`).toBe(true);
+          // 행동을 짚은 줄('— {b}박 {배우}: …')이면 계산 표지 또는 확인하지 못함 단서
+          if (/ — \d+박 \S+: /.test(l.text)) expect(/다시 계산해 확인\)|확인하지 못함/.test(l.text), `${id}@${B}: ${l.text}`).toBe(true);
+        }
+      }
+    expect(n).toBeGreaterThan(10);
+    // D1 지목 단서 문구(YY53 꼴) — 고친다고 단정하지 않음
+    const X1 = diagOf(X1_ITEMS, () => true, { budget: 400 });
+    expect(X1.lines.some((l) => l.text.includes('(이 행동을 빼면 통과 — 다시 계산해 확인)'))).toBe(true);
+  });
+});
+
+/** 검토관 11단계 새 적대 말뭉치 YY53(corpus11c.json — (y) 세 배우 값 실수): 다른 부위 줄이 D1 연결 지목(계산하지 않은 지목) */
+const YY53_PLAN = (): Plan => ({
+  levelId: 'main',
+  entries: (
+    [
+      [1, 'maknae', { type: 'install', tool: 'jawFan', cell: { r: 2, c: 1 } }],
+      [1, 'mat', { type: 'install', tool: 'wingFan', cell: { r: 0, c: 2 } }],
+      [2, 'dul', { type: 'tune', wheel: 'tailWheel', period: 2, phase: 0 }],
+      [2, 'maknae', { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'clamp' }],
+      [3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 0 }],
+      [4, 'dul', { type: 'install', tool: 'tailArm', cell: { r: 1, c: 3 } }],
+      [4, 'mat', { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'wingArm' }],
+      [5, 'maknae', { type: 'start', wheel: 'jawWheel' }],
+      [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 2, phase: 0 }],
+      [6, 'dul', { type: 'attach', tool: 'tailNail', source: 'tailWheel', actuator: 'tailArm' }],
+      [8, 'dul', { type: 'start', wheel: 'tailWheel' }],
+      [8, 'maknae', { type: 'handover' }],
+      [9, 'mat', { type: 'start', wheel: 'wingWheel' }],
+      [10, 'maknae', { type: 'move', path: [{ r: 1, c: 2 }], gait: 'walk' }],
+      [11, 'maknae', { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' }],
+      [12, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' }],
+      [19, 'dul', { type: 'handover' }],
+      [24, 'dul', { type: 'move', path: [{ r: 1, c: 2 }], gait: 'walk' }],
+      [25, 'dul', { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' }],
+      [33, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 }],
+      [39, 'mat', { type: 'handover' }],
+      [42, 'mat', { type: 'move', path: [{ r: 1, c: 2 }], gait: 'walk' }],
+      [43, 'mat', { type: 'move', path: [{ exit: 'trap' }], gait: 'walk' }],
+    ] as Array<[number, string, Action]>
+  ).map(([beat, actor, action]) => ({ beat, actor, action })),
+});
+
+describe('12단계 L8 (a)·(b): YY53 D1 지목 단서 · K5 "빼기" 없음', () => {
+  it('YY53: "다른 부위도 어긋남: 꼬리 19박(●) 교대 실패부터 — 6박 둘째: … 연결(연결된 장치가 꼬리 목표와 거의 겹치지 않음 — 이 연결을 고치면 19박 교대가 되는지는 확인하지 못함)" [6박·둘째](48·64)', () => {
+    for (const B of [48, 64]) {
+      clearBlameCache();
+      const { items } = panel10('main', YY53_PLAN(), { budget: B });
+      const l = items[0]!.lines.find((x) => /^다른 부위도 어긋남: 꼬리/.test(x.text))!;
+      expect([l.text, l.beat, l.actorId], `${B}`).toEqual([
+        '다른 부위도 어긋남: 꼬리 19박(●) 교대 실패부터 — 6박 둘째: 꼬리 못을 꼬리 바퀴에 고정하고 꼬리 회전팔에 연결(연결된 장치가 꼬리 목표와 거의 겹치지 않음 — 이 연결을 고치면 19박 교대가 되는지는 확인하지 못함)',
+        6,
+        'dul',
+      ]);
+    }
+  });
+
+  it("(b) K5 래치 자리 뺏김 줄에는 '빼기'가 없다(계산한 편집은 '래치로 바꾸기'뿐 — QA O-53) · 예산이 모자라면 '래치로 바꾸기(…확인하지 못함)'", () => {
+    const plan = solPlan('main-B', [[9, 'mat', { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'headHinge' }]]);
+    const level = MAIN;
+    const full = simulate(level, plan);
+    const f = full.outcome.failures.find((x) => x.reason === 'BOW');
+    if (!f) return;
+    const ctx = { reports: full.reports.slice(0, f.beat), struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+    clearBlameCache();
+    const fx = lead(diagnoseFailure(level, f, ctx));
+    expect(fx.text).not.toMatch(/빼기/);
+    clearBlameCache();
+    const f0 = lead(diagnoseFailure(level, f, ctx, { budget: 0 }));
+    expect(f0.text).toBe('9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)');
+  });
+});
+
+describe('12단계 L4: 계산 처방 승격 — 첫 항목이 일반 문구뿐이면 확인된 계산 처방(뒤 항목·다른 부위 줄의 교대 편집)이 첫 고칠 것 · 버튼·낭독은 그 처방 · 원인 줄 순서 그대로', () => {
+  const Y210 = () => blamePlan(WHEELSRC10_CASES.find((c) => c.id === 'Y210')!.items);
+  const PROMO = '꼬리 15박(●) 교대 실패 — 6박 꼬리 캠 연결 작동기를 꼬리 부채로·바퀴를 꼬리 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 15박 꼬리 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐)';
+  it('Y210(막차 놓침 막내 — 자기 처방은 단서뿐): 첫 고칠 것 = 다른 부위 줄(꼬리 15박)의 확인된 교대 편집 [6박·둘째], 그다음 원래 단서 줄 · 따르면 15박 꼬리 교대·20박 앞 새 실패 없음·밝힌 부작용이 실제와 같음(48·64)', () => {
+    for (const B of [48, 64]) {
+      const plan = Y210();
+      clearBlameCache();
+      const { items, level, full } = panel10('main', plan, { budget: B });
+      const lines = items[0]!.lines;
+      const fixes = lines.filter((l) => l.kind === 'fix');
+      expect([fixes[0]!.text, fixes[0]!.beat, fixes[0]!.actorId], `${B} ${seenOf(lines)}`).toEqual([PROMO, 6, 'dul']);
+      // 원래 첫 고칠 것(멈춘 바퀴 단서 — 처방 아님)은 그 뒤 고칠 것 줄로, 원인 줄 순서는 그대로(올린 줄은 첫 고칠 것 줄 바로 앞)
+      expect(fixes[1]!.text.startsWith(`${HO_HEAD('막내', '턱')}턱 부채(3레일·1열)의 바퀴가 멈춰 있음 — `)).toBe(true);
+      expect(lines.indexOf(fixes[0]!) + 1).toBe(lines.indexOf(fixes[1]!));
+      expect(lines.filter((l) => l.kind === 'cause').map((l) => l.text)).toEqual(lines.filter((l) => l.kind === 'cause' && l !== fixes[0]).map((l) => l.text));
+      // 다른 부위 줄(같은 편집의 원인 줄)은 그대로 남음
+      expect(lines.some((l) => l.kind === 'cause' && l.text.startsWith('다른 부위도 어긋남: 꼬리 15박(●) 교대 실패부터 — 6박 둘째: '))).toBe(true);
+      // 따르면: 15박 꼬리 교대 · 패널 박(20) 앞 새 실패 없음 · 20박 실패는 원래 것뿐 · 밝힌 부작용이 실제와 같음 · 밝히지 않은 잃음 없음
+      const fo = follow12(level, plan, fixes[0]!);
+      expect(handoverAt(level, fo.fixed!, 'tail', 15)).toBe(true);
+      const Fp = full.outcome.failures[0]!.beat;
+      const f1 = fo.sim!.outcome.failures[0];
+      expect(!f1 || f1.beat >= Fp).toBe(true);
+      for (const g of fo.sim!.reports[Fp - 1]?.failures ?? [])
+        expect(full.reports[Fp - 1]!.failures.some((o) => o.reason === g.reason && o.actorId === g.actorId && o.roleId === g.roleId), JSON.stringify(g)).toBe(true);
+      expect([fo.lostHo, fo.lostBoard, fo.fake]).toEqual([[], [], []]);
+    }
+  });
+
+  it('올리지 않음: 첫 항목에 계산된 처방이 있으면(W6·YY42·X89·L3) 그대로 · 예산 0(확인한 것 없음)이면 그대로', () => {
+    for (const plan of [blamePlan(L2_CASES[0]!.items), blamePlan(L1_YY42_ITEMS), blamePlan(L5_X89_ITEMS)]) {
+      clearBlameCache();
+      const { items } = panel10('main', plan);
+      const fx = lead(items[0]!.lines);
+      expect(fx.text.startsWith('꼬리 1') || fx.text.startsWith('꼬리 2'), fx.text).toBe(false);
+    }
+    clearBlameCache();
+    const { items } = panel10('main', Y210(), { budget: 0 });
+    expect(lead(items[0]!.lines).text.startsWith(`${HO_HEAD('막내', '턱')}`)).toBe(true);
+  });
+
+  it('불변식(고정물 패널 48·64): 첫 항목의 첫 고칠 것이 올린 처방이면 그 편집을 처음부터 적용해 패널 박 앞 새 실패 없음·패널 박 실패는 원래 것뿐·교대 잃음 0', () => {
+    const plans: Plan[] = [
+      ...K3_CASES.map((c) => blamePlan(c.items, c.levelId)),
+      ...WHEELSRC10_CASES.map((c) => blamePlan(c.items)),
+      ...LATENCY9_CASES.map((c) => blamePlan(c.items)),
+      ...J2_CASES.map((c) => blamePlan(c.items, c.levelId)),
+      YY53_PLAN(),
+    ];
+    let promoted = 0;
+    for (const B of [48, 64])
+      for (const plan of plans) {
+        clearBlameCache();
+        const { items, level, full } = panel10(plan.levelId, plan, { budget: B });
+        const fx = lead(items[0]!.lines);
+        const fromOther = /^\S+ \d+박\(●\) 교대 실패 — /.test(fx.text);
+        const fromLater = items.slice(1).some((x) => x.lines.some((l) => l.kind === 'fix' && l.text === fx.text && l.beat === fx.beat && l.actorId === fx.actorId));
+        if (!fromOther && !fromLater) continue;
+        promoted++;
+        const fixed = applyFix10(level, plan, fx);
+        expect(fixed, fx.text).not.toBeNull();
+        const r = simulate(level, fixed!);
+        const Fp = full.outcome.failures[0]!.beat;
+        const f1 = r.outcome.failures[0];
+        expect(!f1 || f1.beat >= Fp, `${B} ${fx.text}`).toBe(true);
+        for (const g of r.reports[Fp - 1]?.failures ?? []) expect(full.reports[Fp - 1]!.failures.some((o) => o.reason === g.reason && o.actorId === g.actorId && o.roleId === g.roleId)).toBe(true);
+        expect(lostHandovers(level, plan, fixed!)).toEqual([]);
+      }
+    expect(promoted).toBeGreaterThan(0);
+  });
+});
+
+describe('12단계 L6: 예산 순서 — 패널 모든 항목의 원인 줄·첫 고칠 것이 꼬리보다 먼저 · 같은 입력이면 어느 경로·순서든 같은 줄', () => {
+  it('Q8(11단계 K3 고정물 — 예산 64): 11단계에서 "(다시 계산 한도를 넘어 원인을 확인하지 못함)"이던 꼬리 19박 원인 줄이 10단계처럼 계산된 줄로', () => {
+    const c = K3_CASES.find((k) => k.id === 'Q8')!;
+    clearBlameCache();
+    const { items } = panel10(c.levelId, blamePlan(c.items, c.levelId), { budget: 64 });
+    const l = items.flatMap((x) => x.lines).find((x) => /^(다른 부위도|부위별로) 어긋남: 꼬리 19박\(●\) 교대 실패부터/.test(x.text))!;
+    expect(l.text, panelSeen(items)).toBe(
+      '다른 부위도 어긋남: 꼬리 19박(●) 교대 실패부터 — 11박 둘째: 꼬리 못을 꼬리 바퀴에 고정하고 꼬리 회전팔에 연결(거부됨: 11박은 꼬리 필수 박 — 작업과 연기를 동시에 예약할 수 없음) — 12박으로 옮기면 19박 꼬리 교대 성공(다시 계산해 확인)',
+    );
+  });
+
+  it('결정성: 항목을 거꾸로 불러도·캐시로·Worker 계산(computeDiag — 뒤 항목만 보내도)으로도 같은 줄(K3·Y210·YY42·X89, 기본 예산과 64)', () => {
+    const plans: Plan[] = [...K3_CASES.map((c) => blamePlan(c.items, c.levelId)), blamePlan(WHEELSRC10_CASES.find((c) => c.id === 'Y210')!.items), blamePlan(L1_YY42_ITEMS), blamePlan(L5_X89_ITEMS)];
+    for (const plan of plans)
+      for (const budget of [undefined, 64]) {
+        const level = getLevel(plan.levelId);
+        const full = simulate(level, plan);
+        const fr = full.outcome.failures[0]!;
+        const fs = full.reports[fr.beat - 1]!.failures;
+        const ctx = { reports: full.reports.slice(0, fr.beat), struct: simulate(level, plan, { judge: false }), plan, issues: planIssues(level, plan) };
+        const opts = budget ? { budget } : undefined;
+        clearBlameCache();
+        const a = fs.map((f) => diagnoseFailure(level, f, ctx, opts));
+        clearBlameCache();
+        const b = [...fs].reverse().map((f) => diagnoseFailure(level, f, ctx, opts)).reverse();
+        const c2 = fs.map((f) => diagnoseFailure(level, f, ctx, opts)); // 캐시
+        clearBlameCache();
+        const w = computeDiag({ type: 'diag', id: 1, levelId: level.id, plan, reports: ctx.reports, failures: fs, ...(budget ? { budget } : {}) });
+        clearBlameCache();
+        const wTail = computeDiag({ type: 'diag', id: 2, levelId: level.id, plan, reports: ctx.reports, failures: fs.slice(1), ...(budget ? { budget } : {}) });
+        expect(b).toEqual(a);
+        expect(c2).toEqual(a);
+        expect(w.ok && w.lines).toEqual(a);
+        expect(wTail.ok && wTail.lines).toEqual(a.slice(1));
+      }
+  });
+
+  it('꼬리 단서는 단정이 아님: 예산이 본 계산에 다 쓰이면 "(N박부터 다른 행동에 미치는 영향은 …확인하지 못함)" — 꼬리를 뗀 줄은 그 예산의 줄과 같고, 넉넉한 예산에서 밝힌 꼬리는 실제와 같음', () => {
+    const strip = (t: string) => t.replace(/ \((?:그러면 [^()]+|\d+박부터 다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함)\)/g, '');
+    for (const plan of [blamePlan(S4_ITEMS), blamePlan(L1_YY42_ITEMS)]) {
+      clearBlameCache();
+      const a = panel10('main', plan, { budget: 48 });
+      clearBlameCache();
+      const big = panel10('main', plan, { budget: 400 });
+      const fa = lead(a.items[0]!.lines);
+      const fb = lead(big.items[0]!.lines);
+      expect(/다른 행동에 미치는 영향은 다시 계산 한도를 넘어 확인하지 못함\)$/.test(fa.text), fa.text).toBe(true);
+      expect(fb.text).not.toMatch(/다른 행동에 미치는 영향은/);
+      expect(strip(fa.text)).toBe(strip(fb.text));
+      expect(follow12(MAIN, plan, fb).fake).toEqual([]);
     }
   });
 });

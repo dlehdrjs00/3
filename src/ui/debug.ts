@@ -82,12 +82,25 @@ export interface GameDebug {
     workerCalls: number;
     fallbacks: number;
     dropped: number;
+    /** (12단계 L7) 마지막 패널의 미리 진단: hit(열 때 바로 채움)·wait(계산 중인 같은 키를 기다려 채움)·miss(지금 경로)·off(꺼짐·Worker 못 씀)·null(대기 항목 없음) */
+    pf: 'hit' | 'wait' | 'miss' | 'off' | null;
+    /**
+     * (12단계 L7) 미리 진단 누적 계측: sent·done·hits(쓴 횟수)·waits·waitHits(기다림)·misses·mismatches(키 어긋남)·canceled(취소)·dropped·errors·skipped,
+     * lastMs·lastSimMs·lastStructMs·lastDiagMs(마지막 미리 진단의 Worker 안 계산 ms — 전체·판정·구조·진단), lastWallMs(보내고 받기까지), lastBeat, postMs
+     */
+    prefetch: Record<string, number | null>;
   } | null;
   /**
    * (11단계 K1) 진단 경로·Worker 상태: route 'worker'|'sync', broken(만들기 실패·오류 뒤), disabled(이 훅으로 끔), created·errors·timeouts(누적),
    * budget(패널 예산 덮어쓰기, null = DIAG_PANEL_BUDGET). on 을 주면 Worker 경로를 켜거나 끈다(끄면 10단계 J7 동기 경로 — 같은 줄인지 비교용).
    */
-  diagWorker(on?: boolean): { route: 'worker' | 'sync'; broken: boolean; disabled: boolean; created: number; errors: number; timeouts: number; budget: number | null } | null;
+  diagWorker(on?: boolean): ReturnType<import('./play').PlayScreen['diagWorkerInfo']> | null;
+  /**
+   * (12단계 L7) 미리 진단 상태·켬/끔: on 을 주면 켜거나 끈다(끄면 다음 패널부터 11단계 K1 경로, 켜면 지금 계획으로 다시 미리 진단), clear = 결과 캐시 비움.
+   * 돌려주는 값: on·active(쓸 수 있나 — Worker ready·diagWorker 켬)·state(off·debounce·pending·ready·idle)·req(보낸 미리 진단 — id·from·받아들인 실패 수·경과 ms)·
+   * pred(마지막 결과 — from·찾은 패널 박)·cache(결과 수)·worker(미리 진단 Worker 상태 — health ready|probing|down|broken·ping 계측)·stats(= diagStats().prefetch)
+   */
+  diagPrefetch(on?: boolean, opts?: { clear?: boolean }): ReturnType<import('./play').PlayScreen['diagPrefetchInfo']> | null;
   /**
    * (11단계 K1 검수) 실패 패널 줄을 넣기 전에 ms 만큼 더 기다리게 함(0 = 없음, 최대 10초) — '원인 계산 중…'이 보이는 동안의 탭·클릭·키를
    * 사람 반응 시간(100~500ms)으로 점검하는 e2e 용. Worker·동기 경로 모두. 돌려주는 값 = 지금 값. 페이지를 새로 열면 0.
@@ -251,8 +264,16 @@ export function installDebug(app: App): void {
       if (reset) {
         Object.assign(st, { calls: 0, hits: 0, ms: 0, lastMs: 0, openMs: 0, shellMs: 0, fillMs: null, deferred: 0, canceled: 0 });
         Object.assign(st, { worker: null, workerMs: null, workerStructMs: null, postMs: null, applyMs: null, syncCalls: 0, workerCalls: 0, fallbacks: 0, dropped: 0 });
+        ps.resetPrefetchStats();
       }
-      return out;
+      return out as unknown as ReturnType<GameDebug['diagStats']>;
+    },
+    diagPrefetch: (on, opts) => {
+      const ps = p();
+      if (!ps) return null;
+      if (typeof on === 'boolean') ps.setDiagPrefetch(on, !!opts?.clear);
+      else if (opts?.clear) ps.setDiagPrefetch(ps.diagPrefetchInfo().on, true);
+      return ps.diagPrefetchInfo();
     },
     diagWorker: (on) => {
       const ps = p();

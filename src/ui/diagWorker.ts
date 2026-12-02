@@ -16,8 +16,9 @@
  * 미뤄 그 사이 들어온 더 새 요청·취소가 있으면 낡은 요청을 건너뛴다(가장 새 요청만 계산).
  *
  * 12단계 L7 (a) 미리 진단(같은 스크립트의 둘째 Worker — play.ts prefetchWorker. 패널 Worker 와 따로 두어 낡은 미리 진단이 패널 요청을 막지 않음):
- *  - { type: 'prefetch', id, levelId, plan, from, acked, budget? }  계획이 바뀌면(편집·복원·무대 들어오기 — 짧은 디바운스 뒤) 주 스레드가 보낸다.
- *    Worker 가 계획을 0박부터 한 박씩 판정해(play.ts Session.computeNext 와 같은 식 — stepBeat·actionsForBeat) from 박 이후 처음 실패 패널이 뜨는 박
+ *  - { type: 'prefetch', id, levelId, plan, from, acked, budget?, base? }  계획이 바뀌면(편집·복원·무대 들어오기 — 짧은 디바운스 뒤)·예측이 낡으면(되감기·'계속 보기')
+ *    주 스레드가 보낸다. base = 주 스레드 판정 캐시에 이미 있는 1..k박 보고서·k박 끝 상태(패널 요청이 보고서를 보내는 것과 같은 까닭 — 같은 값).
+ *    Worker 가 계획을 k+1박(base 없으면 0박)부터 한 박씩 판정해(play.ts Session.computeNext 와 같은 식 — stepBeat·actionsForBeat) from 박 이후 처음 실패 패널이 뜨는 박
  *    (a11y.ts nextPanel — afterBeat 와 같은 규칙: acked = '계속 보기'로 받아들인 실패 키)을 찾고, 그 박의 대기 항목(panelPending — 캐시 없음)을
  *    패널 Worker 와 같은 입력(판정 보고서 1..실패 박·구조 시뮬레이션·계획 점검·예산)으로 진단한다.
  *    응답 { type: 'prefetch', id, ok, beat(null = 패널 없음), failures, key(a11y.ts prefetchKey), lines, ms, simMs, structMs, diagMs }.
@@ -25,7 +26,7 @@
  *  - { type: 'ping', id } → { type: 'pong', id }  (12단계 L7 (b)) 응답 기한을 넘긴 뒤 새 Worker 가 살아 있는지 확인 — 답할 때까지 주 스레드는 동기 경로.
  */
 import { actionsForBeat, emptyPlan, initialState, planIssues, simulate, stepBeat } from '../core';
-import type { BeatReport, FailRecord, Plan, PlanIssue, SimResult } from '../core/types';
+import type { BeatReport, FailRecord, Plan, PlanIssue, SimResult, SimState } from '../core/types';
 import { getLevel } from '../levels';
 import { nextPanel, prefetchKey, prefetchPlanKey } from './a11y';
 import { diagnoseFailure, type DiagLine } from './diagnose';
@@ -66,6 +67,11 @@ export interface DiagPrefetchRequest {
   acked: string[];
   /** 패널 예산 덮어쓰기(검수 훅) — 패널 요청과 같음 */
   budget?: number;
+  /**
+   * 주 스레드가 이미 판정한 앞부분(play.ts Session 판정 캐시): reports = 1..k박 보고서, state = k박 끝 상태. 있으면 Worker 는 k+1박부터만 판정한다
+   * (패널 요청이 판정 보고서를 보내는 것과 같은 까닭 — 같은 stepBeat 결과라 같은 값, 다시 판정하는 50~170ms 를 아낌). 없거나 모양이 다르면 0박부터.
+   */
+  base?: { reports: BeatReport[]; state: SimState };
 }
 
 /** (12단계 L7 (b)) 살아 있는지 확인 */
@@ -210,7 +216,16 @@ export function* prefetchSteps(req: DiagPrefetchRequest): Generator<void, DiagPr
     const reports: BeatReport[] = [];
     let found: { beat: number; failures: FailRecord[] } | null = null;
     let simMs = 0;
-    for (let b = 1; b <= level.totalBeats; b++) {
+    // 주 스레드가 판정해 둔 앞부분(1..k박)이 있으면 그 뒤부터 — 그 안에서 패널이 뜨는 박이 있으면(from ≤ b ≤ k) 판정 없이 찾음
+    const base = req.base;
+    let start = 1;
+    if (base && Array.isArray(base.reports) && base.state && base.reports.length <= level.totalBeats && base.reports.every((r, i) => r && r.beat === i + 1)) {
+      reports.push(...base.reports);
+      st = base.state;
+      start = base.reports.length + 1;
+      found = nextPanel(reports, req.from, acked);
+    }
+    for (let b = start; !found && b <= level.totalBeats; b++) {
       const t0 = performance.now();
       const { state, report } = stepBeat(level, st, actionsForBeat(req.plan, b), { judge: true });
       st = state;
@@ -228,6 +243,8 @@ export function* prefetchSteps(req: DiagPrefetchRequest): Generator<void, DiagPr
     }
     if (!found) return { type: 'prefetch', id: req.id, ok: true, beat: null, ms: busy + lap(), simMs };
     const { beat, failures } = found;
+    // 진단 입력 = 판정 보고서 1..실패 박(패널과 같음 — 앞부분을 받아 k > 실패 박이어도 잘라 씀)
+    if (reports.length > beat) reports.length = beat;
     const key = prefetchKey({ levelId: level.id, planKey, beat, failures, budget: req.budget });
     pause();
     yield;

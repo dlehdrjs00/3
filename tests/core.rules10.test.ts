@@ -278,7 +278,7 @@ describe('J1 probeRelink.phaseFixAt — 위상 편집도 교대 보존·판정 �
         expect(pr.phaseFix).toEqual(c.phaseFix);
         expect([pr.phaseFixAt, pr.phaseFixCheck, pr.exhausted]).toEqual([null, null, false]);
         expect(pr.phaseFixRejected.map((r) => ({ beat: r.beat, actor: r.actor, kind: r.kind, phase: r.phase, why: r.why, breaks: r.breaks }))).toEqual(
-          c.rejected.map((r) => ({ ...r, why: 'breaks', breaks: { roleId: c.lost[0], beat: c.lost[1] } })),
+          c.rejected.map((r) => ({ ...r, why: 'breaks', breaks: { roleId: c.lost[0], beat: c.lost[1], origOk: true } })), // 12단계 [L2] (b): 원래 성공하던 날개 교대를 잃음
         );
         // 독립: 버린 편집(옮겨 걸기 = 같은 작동기 + 조정)을 처음부터 → 8박 턱 성공, 날개 교대 잃음
         const a = x.plan.entries[ei]!.action;
