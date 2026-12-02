@@ -104,7 +104,7 @@ npm run e2e                       # 브라우저 E2E·모바일 에뮬레이션 
 npm run e2e:webkit                # 같은 S1~S7 을 Playwright WebKit 으로(= npm run e2e -- --engine webkit, 결과 e2e/out/webkit/ — 준비는 아래)
 ```
 
-**검수 상태 — 8차 코드 커밋 `{{CODE8}}`** (정본: [`docs/QA.md`](docs/QA.md) '검수 상태 한눈 표'. 건너뛰거나 실행하지 못한 것은 통과로 세지 않는다):
+**검수 상태 — 8차 코드 커밋 `dadaaa4`** (정본: [`docs/QA.md`](docs/QA.md) '검수 상태 한눈 표'. 건너뛰거나 실행하지 못한 것은 통과로 세지 않는다):
 
 | 구분 | 상태 | 결과 · 실행 출처(2026-12-02 UTC, 8차 최종 재검증 verify8c) |
 |---|---|---|
@@ -117,7 +117,7 @@ npm run e2e:webkit                # 같은 S1~S7 을 Playwright WebKit 으로(= 
 
 남은 미검증 항목(실기기·실제 인쇄 미리보기·기기의 실제 파일 생성·실기기 한글 입력기·C6·두 엔진 기본 실행에서 건너뛴 `[FAV-1]`·회전 앵커링과 iPad 면 탭의 실기기 체감·S5 '다시 심사 받기' 버튼이 화면 밖에 남는 미분류 관찰)은 [`docs/QA.md`](docs/QA.md) 상태 표 아래 '남은 미검증 항목'에 모았다. 마지막 적대 검토(review8b·review8c)가 찾은 하네스 빈틈 — `[D7-NO-DRAG]` 무효 대조의 엄격 통과, 같은 페이지 대조가 blur 뒤에도 남는 끌림을 같이 겪는 헛통과, `[FAV-1]` 판정 가능 여부를 실행 파일 이름으로 정함 — 은 모두 고쳤다(d7ctl·patch8c·favcap — [`docs/QA.md`](docs/QA.md) §12.10.5).
 
-8차 최종 재검증(verify8c, 2026-12-02 14:27:12~14:43:35 UTC, Linux x64 · Node v22.23.5 — `{{CODE8}}` 로 커밋할 작업 트리: HEAD `2a19d30` + 미커밋 하네스·테스트 6파일, 코드·하네스·테스트·문서 23파일의 sha256 이 시작·실행 뒤·끝에 같음). 8차는 도록 저장 안내 문구, WebKit 에서 찾은 클라이언트 결함 2건, Chromium 회전 앵커링 결함 1건(`apps/client/src/screens/past/useMedia.ts` `MediaHub`), E2E 하네스 판정(`[D7-NO-DRAG]` 대칭 판정·무효 대조 재시도와 판정 불가·새 컨텍스트 대조, `[FAV-1]` 판정 가능 여부를 실행 시작 탐침으로·0건 증거 범위, 렌더링 프레임 뒤 측정), 테스트 6파일, 실행 보고서 폴더 `e2e/runs/` 만 바꿨다 — 규칙·파서·사전·방 서버·리플레이 소스와 `package.json`·`package-lock.json` 은 그대로다:
+8차 최종 재검증(verify8c, 2026-12-02 14:27:12~14:43:35 UTC, Linux x64 · Node v22.23.5 — `dadaaa4` 로 커밋할 작업 트리: HEAD `2a19d30` + 미커밋 하네스·테스트 6파일, 코드·하네스·테스트·문서 23파일의 sha256 이 시작·실행 뒤·끝에 같음). 8차는 도록 저장 안내 문구, WebKit 에서 찾은 클라이언트 결함 2건, Chromium 회전 앵커링 결함 1건(`apps/client/src/screens/past/useMedia.ts` `MediaHub`), E2E 하네스 판정(`[D7-NO-DRAG]` 대칭 판정·무효 대조 재시도와 판정 불가·새 컨텍스트 대조, `[FAV-1]` 판정 가능 여부를 실행 시작 탐침으로·0건 증거 범위, 렌더링 프레임 뒤 측정), 테스트 6파일, 실행 보고서 폴더 `e2e/runs/` 만 바꿨다 — 규칙·파서·사전·방 서버·리플레이 소스와 `package.json`·`package-lock.json` 은 그대로다:
 
 | 명령 | 결과 |
 |---|---|
@@ -158,11 +158,11 @@ WebKit 은 브라우저만 받아서는 안 된다 — 하네스가 불러올 **
 
 ## 사람 인계
 
-8차 코드 커밋 `{{CODE8}}` 이 **C6 투입 기준**이다(도록 저장 안내, WebKit 결함 2건과 Chromium 회전 앵커링 결함 수정이 들어 있음) — 자동 검증(C1~C5·전체 테스트·리플레이)은 통과, 브라우저 E2E 는 Chromium 에뮬레이션·Playwright WebKit 기본 실행 모두 실패 0 이지만 시나리오 '통과'는 0/7(비핵심 `[FAV-1]` 건너뜀 때문 — 전체 Chrome 실행 파일로는 7/7)이고 Playwright WebKit 은 실기기가 아니며, 실기기(Android Chrome·iPad Safari)는 미검증, C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. WebKit 자동화와 별개로 아래 순서로 바로 시작할 수 있다. 자세한 내용은 모두 [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 에 있고, 여기서는 순서와 위치만 적는다.
+8차 코드 커밋 `dadaaa4` 이 **C6 투입 기준**이다(도록 저장 안내, WebKit 결함 2건과 Chromium 회전 앵커링 결함 수정이 들어 있음) — 자동 검증(C1~C5·전체 테스트·리플레이)은 통과, 브라우저 E2E 는 Chromium 에뮬레이션·Playwright WebKit 기본 실행 모두 실패 0 이지만 시나리오 '통과'는 0/7(비핵심 `[FAV-1]` 건너뜀 때문 — 전체 Chrome 실행 파일로는 7/7)이고 Playwright WebKit 은 실기기가 아니며, 실기기(Android Chrome·iPad Safari)는 미검증, C6 는 미실시다. 재미·균형 판단은 실제 플레이 기록을 받은 뒤에 한다. WebKit 자동화와 별개로 아래 순서로 바로 시작할 수 있다. 자세한 내용은 모두 [`docs/PLAYTEST.md`](docs/PLAYTEST.md) 에 있고, 여기서는 순서와 위치만 적는다.
 
 | 순서 | 할 일 | 어디에 |
 |---|---|---|
-| 1 | 기준 커밋 맞추기 — 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet {{CODE8}} -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0(기준 코드와 같음)인지, `git status --short` 가 비었는지 확인한 뒤 `git log -1 --oneline` 한 줄을 기록지에 적는다. 7차 코드 커밋 `83972a1` 은 이전 기준이라 쓰지 않는다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#인계-상태) '인계 상태' · §1.1 |
+| 1 | 기준 커밋 맞추기 — 브랜치 끝을 받고(`git checkout claude/claude-code-final-impl-p5clif && git pull`) `git diff --quiet dadaaa4 -- apps packages scripts e2e test package.json package-lock.json` 가 종료 코드 0(기준 코드와 같음)인지, `git status --short` 가 비었는지 확인한 뒤 `git log -1 --oneline` 한 줄을 기록지에 적는다. 7차 코드 커밋 `83972a1` 은 이전 기준이라 쓰지 않는다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#인계-상태) '인계 상태' · §1.1 |
 | 2 | 서버 실행과 같은 네트워크 접속 — `npm install && npm run build && npm start`, 출력되는 **같은 와이파이 주소**(`http://<이 컴퓨터 IP>:<포트>`)를 두 기기 브라우저로 연다 | 위 [실행](#실행), 방화벽·손님망 대처는 [`docs/PLAYTEST.md`](docs/PLAYTEST.md#11-기준-빌드와-같은-네트워크-접속) §1.1 |
 | 3 | 기기 고르기 — 참가자마다 한 대(가능하면 Android Chrome 1 · iPad Safari 1). **Android·iPad 가 모두 없으면 Chrome 두 기기**로 첫 관찰을 해도 된다 — 실제로 쓴 기기 모델·OS 판·브라우저 판만 적고, Safari·쓰지 않은 실기기는 미검증으로 둔다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#12-사람과-기기) §1.2 |
 | 4 | **참가자 받기 전 실기기 사전 점검**(참가자 없이, 실제 쓸 두 기기로) — 방 입장 · 한글 입력·심사 · 두 좌석 진행 · 회전 · 재접속 · 도록 다운로드(P1~P6). 시간이 되면 8차 수정의 실기기 체감도 본다 — 회전 뒤 읽던 자리에서 얼마나 떨어졌나(Android Chrome, §8.3 9-5), 부위 조사 직후 면 버튼 탭이 한 번에 먹는가(iPad, §8.3 18). 진행을 막는 문제는 재현 절차를 적어 개발에 넘기고, 고쳐진 커밋이 나올 때까지 그 기기로 C6 를 시작하지 않는다 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md#14-참가자-받기-전-기기-사전-점검) §1.4 · 자세한 점검 §8 |
