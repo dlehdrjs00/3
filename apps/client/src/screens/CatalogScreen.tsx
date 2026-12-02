@@ -1,6 +1,6 @@
 /**
  * [담당: 미래·도록 UI 작업자] 도록 — 결말. 표지 → 장별 전시면 → 제의용 도구 → 마지막 면(경로) → 맺음말.
- * 인쇄(print CSS: 면마다 쪽 나눔, 흰 바탕 검정 글자, 버튼 숨김)와 로컬 저장(HTML·JSON 다운로드)을 제공한다.
+ * 인쇄(print CSS: 면마다 쪽 나눔, 흰 바탕 검정 글자, 버튼 숨김)와 로컬 저장(HTML·JSON 다운로드 요청 — 파일 생성 완료는 확인하지 않는다)을 제공한다.
  * 모든 문구는 텍스트 노드로 그린다(innerHTML 없음).
  */
 import { useState } from 'preact/hooks';
@@ -18,7 +18,7 @@ import {
   coverSubtitle,
   orthodoxText,
 } from './catalog/serialize.ts';
-import { downloadText, savedAtText } from './catalog/download.ts';
+import { downloadResultText, downloadText, savedAtText } from './catalog/download.ts';
 
 function EntryPage(props: { e: CatalogEntry; n: number }) {
   const e = props.e;
@@ -94,9 +94,10 @@ export function CatalogScreen(props: CatalogScreenProps) {
   const [msg, setMsg] = useState('');
   const room = props.roomCode ? `방 ${props.roomCode}` : '로컬';
 
+  // downloadText 는 다운로드를 요청만 하고 파일 저장 완료는 확인하지 않는다 — 안내도 '요청'까지만(downloadResultText)
   const saveHtml = () => {
     const ok = downloadText(catalogFileName(props.roomCode, 'html'), 'text/html', catalogToHtml(c, { roomCode: props.roomCode, savedAt: savedAtText() }));
-    setMsg(ok ? `${catalogFileName(props.roomCode, 'html')} 파일로 저장했습니다.` : '이 브라우저에서는 파일로 저장할 수 없습니다.');
+    setMsg(downloadResultText(ok));
   };
   const saveJson = () => {
     const ok = downloadText(
@@ -104,7 +105,7 @@ export function CatalogScreen(props: CatalogScreenProps) {
       'application/json',
       catalogToJson(c, { roomCode: props.roomCode, savedAt: savedAtText() }),
     );
-    setMsg(ok ? `${catalogFileName(props.roomCode, 'json')} 파일로 저장했습니다.` : '이 브라우저에서는 파일로 저장할 수 없습니다.');
+    setMsg(downloadResultText(ok));
   };
 
   return (

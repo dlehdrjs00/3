@@ -3,11 +3,15 @@
  * 도록: 인쇄 버튼 존재·동작(window.print 호출), HTML/JSON 저장(다운로드 이벤트·내용 확인).
  * 7차(F6 — 엔진 검증 핵심 흐름): 도록 표시·인쇄 호출·인쇄용 스타일·HTML/JSON 저장을 단계 실패뿐 아니라 [F6-*] error 점검으로도 센다
  * (WebKit 실행에서 무엇이 통과·실패했는지 점검 이름으로 남게).
+ * 8차: [F6-SAVE-HTML]·[F6-SAVE-JSON] 에 화면 안내(.cat-msg·role=status)가 다운로드 요청 문구인지('저장했습니다' 아님) error 점검을 더했다.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scenario, auditBadges, consoleErrorsCheck, deviceProfile, monitor, pick, waitTextIn } from '../lib/helpers.mjs';
 import { mineChapter, seat, startPractice } from '../lib/flows.mjs';
+
+/** 도록 저장 버튼을 누른 뒤의 화면 안내(8차) — apps/client/src/screens/catalog/download.ts DOWNLOAD_REQUESTED_TEXT 와 같은 글자 */
+const SAVE_REQUESTED_MSG = '다운로드를 요청했습니다. 브라우저의 다운로드 목록을 확인하세요.';
 
 export async function run(env) {
   const sc = new Scenario('S2', '1인 연습 → 1장 관문 → 도록(인쇄·HTML/JSON 저장)', env);
@@ -100,6 +104,16 @@ export async function run(env) {
           { how: 'role', loc: page.getByRole('button', { name: new RegExp(`${kind}(으)?로 저장`) }) },
         ]);
         const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), b.click()]);
+        // 8차: 화면 안내 — 앱(downloadText)은 다운로드를 요청만 하고 파일 저장 완료를 확인하지 않으므로
+        // 보이는 안내(.cat-msg)와 낭독 영역(role=status)이 '저장했습니다'가 아니라 요청 문구여야 한다.
+        // (JSON 은 HTML 다음이라 같은 문구가 이미 떠 있다 — 실패 문구로 바뀌지 않았는지까지 본다)
+        {
+          const shown = ((await waitTextIn(page.locator('[data-testid="catalog"] .cat-msg'), /요청했습니다|저장할 수 없습니다|저장했/, 5000).catch(() => '')) || '').trim();
+          const live = ((await page.locator('[data-testid="catalog"] [role="status"]').first().textContent({ timeout: 3000 }).catch(() => '')) || '').trim();
+          const msgOk = shown === SAVE_REQUESTED_MSG && live === SAVE_REQUESTED_MSG && !/저장했/.test(shown + live);
+          sc.check(`[F6-SAVE-${kind}] 화면 안내(.cat-msg·role=status) = '${SAVE_REQUESTED_MSG}' ('저장했습니다' 아님)`, msgOk, { shown, live });
+          sc.extra.catalog.saveMsg = { ...(sc.extra.catalog.saveMsg ?? {}), [kind]: { shown, live } };
+        }
         const file = join(dlDir, dl.suggestedFilename());
         await dl.saveAs(file);
         const text = readFileSync(file, 'utf8');
