@@ -168,7 +168,7 @@
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
  *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
- *                  독립 검수 수정: N-37 은 d5, N-38 은 drag, 새 묶음 rv = N-37~N-39)
+ *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, 새 묶음 rv = N-37~N-39)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -7263,6 +7263,101 @@ async function scenarioDragTutN38() {
   record('N-38', "첫 리허설 4/7 안내('막내를 고른 채 ‘설치’')의 조작이 드래그·탭 설치 뒤 모두 화면에 있음", rows.map((r) => r.env.split(' ')[0]).filter((x, i, a) => a.indexOf(x) === i).join('·'), rows.every((r) => r.ok) ? 'PASS' : 'FAIL', rows.map(line).join(' / '));
 }
 
+/**
+ * N-39 (독립 검수 수정 RV5 — 검수 replay.py): 마지막 박에 어느 길로 닿아도 결과 창과 '다음 무대'(다음 무대가 있을 때)가 보인다.
+ *  리허설 1: '첫 리허설' → 안내 건너뛰기 → 메뉴의 참조 해법 → 4× 재생 → 22박 결과·'다음 무대' → '⏵ 처음부터 관람' → 22박 결과·'다음 무대'
+ *   → 새로고침 → '계속하기' → 22박 결과·'다음 무대' → '다음 무대' 탭으로 리허설 2. 리허설 2(16박, 다음 = 종합 무대)·종합 무대(110박, 다음 없음 —
+ *   결과 창만)도 같은 경로. 15단계 빌드: 처음부터 관람·계속하기 뒤 결과 창이 다시 뜨지 않음(FAIL). 스크린샷 97(리허설 1 계속하기 뒤 22박).
+ */
+async function scenarioResultN39() {
+  console.log("\n[N-39] 마지막 박의 결과 창·'다음 무대' — 첫 완주·처음부터 관람·계속하기 (Pixel 7)");
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'n39');
+  const LEVELS = [
+    { id: 'rehearsal1', rec: 'N-39', name: '리허설 1', total: 22, next: 'rehearsal2' },
+    { id: 'rehearsal2', rec: 'N-39b', name: '리허설 2', total: 16, next: 'main' },
+    { id: 'main', rec: 'N-39c', name: '종합 무대', total: 110, next: null },
+  ];
+  const snap = () =>
+    g(page, () => ({
+      level: window.__game.levelId(),
+      beat: window.__game.beat(),
+      result: document.querySelectorAll('[data-testid=result]').length,
+      head: document.querySelector('[data-testid=result] h2')?.textContent?.trim() ?? null,
+      next: !!document.querySelector('[data-testid=btn-result-next]'),
+    }));
+  // 결과 창이 뜨기를 잠깐 기다린다(수정 전 빌드는 뜨지 않으므로 시간 초과를 삼키고 그때 모습을 잰다)
+  const settleResult = async (ms) => {
+    await page.waitForSelector('[data-testid=result]', { timeout: ms }).catch(() => {});
+    await settle(page);
+    return snap();
+  };
+  try {
+    await fresh(page);
+    for (const L of LEVELS) {
+      const row = { first: null, replay: null, cont: null, err: null };
+      try {
+        const total = await (async () => {
+          if (L.id === 'rehearsal1') {
+            await page.tap('[data-testid=btn-first]');
+            await page.waitForSelector('[data-testid=tutorial]');
+            await page.tap('[data-testid=btn-tut-skip]');
+          }
+          // 리허설 2·종합 무대는 앞 무대 결과 창의 '다음 무대'로 들어와 소개 카드가 뜬다
+          const brief = await page.waitForSelector('[data-testid=btn-briefing-start]', { timeout: 1500 }).catch(() => null);
+          if (brief) await page.tap('[data-testid=btn-briefing-start]');
+          await waitGame(page, (id) => window.__game.levelId() === id, L.id);
+          return L.total;
+        })();
+        await page.tap('[data-testid=btn-menu]');
+        await page.waitForSelector('[data-testid^="menu-sol-"]');
+        await page.locator('[data-testid^="menu-sol-"]').first().tap();
+        await waitGame(page, () => (window.__game.plan()?.entries ?? []).length > 0);
+        await page.tap('[data-testid=btn-speed-4]');
+        await page.tap('[data-testid=btn-play]');
+        await page.waitForSelector('[data-testid=result]', { timeout: 90000 });
+        row.first = await settleResult(500);
+        // '⏵ 처음부터 관람' — 0박부터 다시 재생해 마지막 박까지
+        await page.tap('[data-testid=btn-result-replay]');
+        await waitGame(page, () => window.__game.playing() || window.__game.beat() < 3, null, 4000);
+        await waitGame(page, (t) => window.__game.beat() === t && !window.__game.playing(), total, 90000);
+        row.replay = await settleResult(1500);
+        // 새로고침 → '계속하기'(저장 커서 = 마지막 박)
+        await page.reload();
+        await page.waitForSelector('[data-testid=title]');
+        await page.tap('[data-testid=btn-continue]');
+        await waitGame(page, (a) => window.__game.levelId() === a.id && window.__game.beat() === a.t, { id: L.id, t: total }, 30000);
+        row.cont = await settleResult(1500);
+        if (L.id === 'rehearsal1') await shot(page, '97-N39-계속하기22박-결과창-다음무대-pixel7', "리허설 1 완주 뒤 새로고침·'계속하기' — 22박에서 결과 창과 '다음 무대 ▶'가 다시 보임");
+        if (L.next) {
+          if (row.cont.next) await page.tap('[data-testid=btn-result-next]');
+          else {
+            // 수정 전 빌드: '다음 무대'가 없으므로 다음 무대를 직접 연다(다음 무대 검사는 계속한다)
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await g(page, (id) => window.__game.load(id), L.next);
+          }
+          await waitGame(page, (id) => window.__game.levelId() === id, L.next, 8000);
+        }
+      } catch (e) {
+        row.err = String(e.message).split('\n')[0];
+      }
+      const ok = (x) => !!x && x.result === 1 && x.next === !!L.next;
+      const desc = (x) => (x ? `${x.beat}박 결과 창 ${x.result ? `있음(${x.head})` : '없음'}·'다음 무대' ${x.next ? '있음' : '없음'}` : '-');
+      const pass = !row.err && ok(row.first) && ok(row.replay) && ok(row.cont);
+      record(
+        L.rec,
+        `${L.name}: 마지막 박에 첫 완주·처음부터 관람·계속하기 어느 길로 닿아도 결과 창${L.next ? "·'다음 무대'" : '(다음 무대 없음)'}`,
+        env,
+        pass ? 'PASS' : 'FAIL',
+        `첫 완주 ${desc(row.first)} / 처음부터 관람 ${desc(row.replay)} / 새로고침·계속하기 ${desc(row.cont)}${row.err ? ` · 예외 ${row.err}` : ''}`,
+      );
+      if (row.err) break;
+    }
+  } finally {
+    await closePage(ctx, page);
+  }
+}
+
 /** L-*: 세로/가로 레이아웃 — 가로 스크롤·44px 미만·도면 칸 크기·첫 화면 패널 */
 async function scenarioLayouts() {
   console.log('\n[L] 레이아웃');
@@ -9539,6 +9634,7 @@ async function main() {
     if (want('d5')) await scenarioD5();
     // 독립 검수 수정(15단계 뒤): N-37(RV2 퇴장 뒤 잠금)은 d5 묶음, 새 묶음 rv 로 N-37~N-39 만 돌릴 수도 있다
     if (want('d5') || want('rv')) await scenarioLockN37();
+    if (want('d5') || want('rv')) await scenarioResultN39(); // 독립 검수 수정 RV5
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) {
       await scenarioKeys();

@@ -83,6 +83,8 @@ import {
   cursorLockText,
   planEditBlock,
   PLAN_BEAT_LOCK_TEXT,
+  resultDue,
+  resultRearm,
 } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
@@ -1526,5 +1528,68 @@ describe('RV2 — 잠긴 커서에서 지난 박을 열어도 계획 편집을 �
     let asked = 0;
     expect(planEditBlock({ loading: null, playing: false, cursorLocked: false, lastExitBeat: null, planBeatLocked: () => (asked++, false) })).toBeNull();
     expect(asked).toBe(1);
+  });
+});
+
+describe('RV5 — 마지막 박에 어느 길로 닿아도 결과 창을 다시 띄운다(resultDue·resultRearm)', () => {
+  // play.ts 의 흐름을 세션으로 흉내: 세션 알림(cursor)마다 resultRearm 이면 resultShown=false, 박 뒤(afterBeat)·계속하기 복원 뒤 resultDue 면 결과 창
+  const drive = (s: Session) => {
+    let shown = false;
+    let count = 0;
+    s.on((c) => {
+      if (c.cursor && resultRearm(s.cursor, s.total)) shown = false;
+    });
+    const arrive = () => {
+      if (resultDue(s.cursor, s.total, shown)) {
+        shown = true;
+        count++;
+      }
+    };
+    return { arrive, count: () => count, shown: () => shown };
+  };
+  for (const [levelId, solId] of [
+    ['rehearsal1', 'reh1-A'],
+    ['rehearsal2', 'reh2-A'],
+    ['main', 'main-A'],
+  ] as const) {
+    it(`${levelId}: 첫 완주 → 처음부터 관람(goto 0 → 끝까지) → 계속하기(새 세션 goto 끝) 모두 결과 창`, () => {
+      const sol = SOLUTIONS.find((x) => x.id === solId);
+      expect(sol, solId).toBeTruthy();
+      const L = getLevel(levelId);
+      const s = new Session(L, sol!.plan);
+      const d = drive(s);
+      while (s.cursor < s.total) {
+        s.step();
+        d.arrive();
+      }
+      expect(d.count()).toBe(1);
+      // 처음부터 관람: goto(0) 뒤 다시 끝까지 — 수정 전에는 resultShown 이 남아 두 번째 결과 창이 없었다
+      s.goto(0);
+      expect(d.shown()).toBe(false);
+      while (s.cursor < s.total) {
+        s.step();
+        d.arrive();
+      }
+      expect(d.count()).toBe(2);
+      // 끝에서 머물며 다시 묻기만 하면 거듭 띄우지 않는다
+      d.arrive();
+      expect(d.count()).toBe(2);
+      // 계속하기: 새 화면(resultShown=false)이 저장 커서(마지막 박)로 goto 한 뒤 resultDue
+      const s2 = new Session(L, sol!.plan);
+      const d2 = drive(s2);
+      s2.goto(s2.total);
+      d2.arrive();
+      expect(d2.count()).toBe(1);
+    });
+  }
+
+  it('순수 함수: 마지막 박 이상·아직 안 띄움일 때만 띄우고, 마지막 박 아래로 내려가면 다시 무장', () => {
+    expect(resultDue(22, 22, false)).toBe(true);
+    expect(resultDue(22, 22, true)).toBe(false);
+    expect(resultDue(21, 22, false)).toBe(false);
+    expect(resultDue(22, 22, false, true)).toBe(false);
+    expect(resultRearm(0, 22)).toBe(true);
+    expect(resultRearm(21, 22)).toBe(true);
+    expect(resultRearm(22, 22)).toBe(false);
   });
 });

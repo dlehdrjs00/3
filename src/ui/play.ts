@@ -145,6 +145,8 @@ import {
   plannedStepSatisfied,
   repeatBlocked,
   rescueOrder,
+  resultDue,
+  resultRearm,
   shortcutOf,
   spaceSteps,
   stalePanelFocus,
@@ -832,6 +834,8 @@ export class PlayScreen {
           if (this.inspect && this.inspect.beat > this.session.cursor) this.inspect = null;
           if (this.lastFailBeat !== null && this.lastFailBeat > this.session.computedUntil) this.lastFailBeat = null;
         }
+        // RV5(독립 검수): 커서가 마지막 박 아래로 내려가면(처음부터 관람·되감기·복원·검수 훅 goto 등 어느 길이든) 다음에 마지막 박에 닿을 때 결과 창을 다시 띄운다
+        if (c.cursor && resultRearm(this.session.cursor, this.session.total)) this.resultShown = false;
         this.checkStalePanel(!!c.plan);
         // 12단계 L7 (a): 계획이 바뀌면(편집·복원·검수 훅) 미리 진단을 다시(디바운스), 커서만 움직였으면 예측이 낡았을 때만
         if (c.plan) {
@@ -853,6 +857,8 @@ export class PlayScreen {
         .then((ok) => {
           this.loading = null;
           if (ok) this.session.goto(target);
+          // RV5: 완주한 무대를 '계속하기'로 열어 저장 커서가 마지막 박이면 결과 창('다음 무대')을 다시 띄운다(한 박·재생으로 닿은 것과 같게)
+          if (ok && !this.disposed && resultDue(this.session.cursor, this.session.total, this.resultShown)) this.showResult();
           this.invalidate(true);
         });
     }
@@ -2842,7 +2848,7 @@ export class PlayScreen {
       this.showFailure(rep.beat, t0);
       return true;
     }
-    if (this.session.cursor >= this.session.total && !this.resultShown) {
+    if (resultDue(this.session.cursor, this.session.total, this.resultShown)) {
       if (playing) {
         this.playing = false;
         this.playToken++;

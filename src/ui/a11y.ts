@@ -971,3 +971,18 @@ export function planEditBlock(o: {
   return null;
 }
 
+// ───────────────────────────── 독립 검수 수정(15단계 뒤): RV5 마지막 박의 결과 창·'다음 무대' ─────────────────────────────
+
+/**
+ * (RV5) 마지막 박에 와서 결과 창을 (다시) 띄울지. 결과 창은 한 번 띄우면 resultShown 으로 막아 두는데,
+ * 커서가 마지막 박 아래로 내려가면(처음부터 관람·되감기·복원·안내 다시 보기 — 어느 길이든) 다시 띄울 수 있게 풀린다(resultRearm).
+ * 실패 패널을 띄운 박이면(새 실패) 그쪽이 먼저다.
+ */
+export function resultDue(cursor: number, total: number, resultShown: boolean, freshFailure = false): boolean {
+  return !freshFailure && cursor >= total && !resultShown;
+}
+
+/** (RV5) 커서가 움직인 뒤 resultShown 을 풀지: 마지막 박 아래로 내려가면 다음에 마지막 박에 닿을 때 결과 창을 다시 띄운다 */
+export function resultRearm(cursor: number, total: number): boolean {
+  return cursor < total;
+}
