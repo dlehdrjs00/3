@@ -90,6 +90,7 @@ import {
   V4_O2_12_ITEMS,
   Q15_LOST_CASES,
   RESTORE_CASES,
+  RV3_NAIL_BOW_ITEMS,
   blamePlan,
 } from '../../tests/fixtures/blamePlans';
 import { O12_CASES, o12Plan } from '../../tests/fixtures/o12Plans';
@@ -154,6 +155,10 @@ type Row = [kind: 'cause' | 'fix', text: string, beat: number | null, actor: str
 /** 13단계 [M4] 인사 꼬리(계산한 인사 수 — 그 처방을 따른 계획의 R-8.2·R-8.3 셈): 이른 인사 수가 그대로면 앞 꼴, 바뀌면 뒤 꼴 */
 const BOW_N = (n: number) => ` (그러면 인사가 ${n}회가 됨 — 계산해 봄)`;
 const BOW_NE = (n: number, e: number) => ` (그러면 인사 ${n}회·이른 인사 ${e}회가 됨 — 계산해 봄)`;
+// 독립 검수 RV3: 인사(BOW) 항목의 판정 관측 줄(창 안 인사 수·박 · 이른 인사 수·첫 시작 · 끝나지 않은 인사 · 커튼콜 박 네 세부 자세) — 래치 처방과 따로 둔 원인 줄
+const RV3_OBS0: Row = ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 0회 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null];
+const RV3_OBS_WING = (first: number): Row =>
+  ['cause', `인사 판정: 103~110박 창 안 인사 1회(106~107박) · 이른 인사 24회(첫 시작 ${first}박) · 110박에 시작한 인사는 끝나지 않음 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)`, 105, null];
 
 function setup(items: Item[], levelId = 'main') {
   const level = getLevel(levelId);
@@ -1809,6 +1814,7 @@ describe("10단계 J5: 인사 래치가 '그 작동기에는 이미 신호가 �
       expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([
         [
           ['cause', '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 9, 'mat'],
+          RV3_OBS_WING(10),
           ['fix', LATCH6, 6, 'maknae'],
         ],
       ]);
@@ -3254,6 +3260,7 @@ describe('13단계 M5: 인사 래치 "이미 신호" 지목(latchBlockerFix)은 
     expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([
       [
         ['cause', '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 9, 'mat'],
+        RV3_OBS_WING(10),
         // 14단계 N2: 막는 연결 둘을 함께 빼는 묶음(계산해 확인)이 첫 고칠 것 — 그다음이 이 줄
         ...N2_WANT.M5.rows,
         // 14단계 N6: 같은 진행이 계산한 '빼면 8박 둘째 연결이 받아들여져 경첩을 다시 막음'을 꼬리로
@@ -3269,10 +3276,10 @@ describe('13단계 M5: 인사 래치 "이미 신호" 지목(latchBlockerFix)은 
   it('예산 부족(패널 예산 0): 15단계 [V2] "…— 그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함"(명령 없는 단서) · 넉넉하면 "…그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)"', () => {
     clearBlameCache();
     const a = panel10('main', R177_PLAN(), { budget: 0 });
-    expect(rows(a.items[0]!.lines)[1]).toEqual(['fix', `${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함`, 6, 'maknae']);
+    expect(rows(a.items[0]!.lines)[2]).toEqual(['fix', `${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함`, 6, 'maknae']);
     clearBlameCache();
     const b = panel10('main', R177_PLAN());
-    expect(rows(b.items[0]!.lines)[1]).toEqual(['fix', `${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`, 6, 'maknae']);
+    expect(rows(b.items[0]!.lines)[2]).toEqual(['fix', `${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`, 6, 'maknae']);
   });
 
   it('어느 갈래든 "다른 작동기로"가 없음(15단계 [V2] — 예산 0·4·기본, R177·R109·M5 계획)', () => {
@@ -3446,7 +3453,9 @@ describe('13단계 M6: 말뭉치에 한 번도 나오지 않던 꼴 — 엔진 �
     const a = panel10('main', rej);
     expect(a.items.map((x) => rows(x.lines)), panelSeen(a.items)).toEqual([
       [
-        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음', null, 'mat'],
+        // 독립 검수 RV3: 래치 줄은 '래치 유무 + 그 박 머리 경첩이 받는 신호'만, 인사 판정은 따로 관측 줄(창 안 2회 — 106·110박 순간 인사, 이른 인사 24회)
+        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 7박 막내의 하품 캠 연결로 날개 바퀴 신호를 받음', null, 'mat'],
+        ['cause', '인사 판정: 103~110박 창 안 인사 2회(106박·110박) · 이른 인사 24회(첫 시작 10박) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null],
         ['fix', '7박 막내의 하품 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꿔도 7박 인사 래치 연결이 거부됨(계산해 봄)', 7, 'maknae'],
       ],
     ]);
@@ -3457,7 +3466,8 @@ describe('13단계 M6: 말뭉치에 한 번도 나오지 않던 꼴 — 엔진 �
     const b = panel10('main', lost);
     expect(b.items.map((x) => rows(x.lines)), panelSeen(b.items)).toEqual([
       [
-        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음', null, 'mat'],
+        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴 신호를 받음', null, 'mat'],
+        RV3_OBS_WING(10),
         ['fix', '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸면 9박 인사 래치 연결은 받아들여지지만 17박 꼬리 교대를 잃음(계산해 봄)', 9, 'mat'],
       ],
     ]);
@@ -3601,7 +3611,7 @@ describe('14단계 N1 (a): 인사 래치 연결 자신의 값(동력원·작동�
       clearBlameCache();
       const { items, fr, level } = panel10('main', plan);
       expect([fr.beat, fr.reason]).toEqual([110, 'BOW']);
-      expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, ['fix', c.fix, 9, 'mat']]]);
+      expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, RV3_OBS0, ['fix', c.fix, 9, 'mat']]]);
       expect(diagReadyText(items[0]!.lines)).toBe(`고칠 것: ${c.fix}`);
       for (const l of items.flatMap((x) => x.lines)) expect(l.text).not.toMatch(/다른 작동기로 옮기기|빼거나 다른 작동기로/);
       // 버튼 글(J2 연결 값 바꾸기 틀)로 따름 = 9박 래치를 커튼콜 큐·머리 경첩으로
@@ -3628,7 +3638,7 @@ describe('14단계 N1 (a): 인사 래치 연결 자신의 값(동력원·작동�
     expect(latchRuleCandidates(MAIN, n1Latch('curtainCue', 'headHinge') as Extract<Action, { type: 'attach' }>)).toEqual([]);
     expect(LATCH_VALUE_TRIES).toBe(2);
     clearBlameCache();
-    expect(rows(panel10('main', R177_PLAN()).items[0]!.lines)[1]![2]).toBe(6); // 래치 값이 맞는 J5 는 앞선 연결 [6박·막내] 그대로
+    expect(rows(panel10('main', R177_PLAN()).items[0]!.lines)[2]![2]).toBe(6); // 래치 값이 맞는 J5 는 앞선 연결 [6박·막내] 그대로
   });
 
   it('예산: 래치 값 시험(102박 × 1/32 ≈ 3.19)을 못 하면 "…바꾸기(지금 …) (래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)" 한 줄 [9박·맏이](단정·명령 없음 — 앞선 연결 시험은 더 비싸 함께 못 함) · 4 면 확인', () => {
@@ -3641,7 +3651,7 @@ describe('14단계 N1 (a): 인사 래치 연결 자신의 값(동력원·작동�
         clearBlameCache();
         const { items } = panel10('main', c.plan(), { budget });
         const want = done ? c.fix : `${c.fix.slice(0, c.fix.indexOf(N1_OK9))} (래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)`;
-        expect(items.map((x) => rows(x.lines)), `${c.id} ${budget}`).toEqual([[N1_CAUSE9, ['fix', want, 9, 'mat']]]);
+        expect(items.map((x) => rows(x.lines)), `${c.id} ${budget}`).toEqual([[N1_CAUSE9, RV3_OBS0, ['fix', want, 9, 'mat']]]);
       }
   });
 
@@ -3703,9 +3713,9 @@ describe("14단계 N1 (b)·반증: 앞선 연결을 빼면 교대를 잃는 갈�
     clearBlameCache();
     const { items, fr, level } = panel10('main', plan);
     expect([fr.beat, fr.reason]).toEqual([110, 'BOW']);
-    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, ...LOST_PAIR, ['fix', LOST, 2, 'maknae'], ['fix', REFUTED, 9, 'mat']]]);
+    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, RV3_OBS_WING(10), ...LOST_PAIR, ['fix', LOST, 2, 'maknae'], ['fix', REFUTED, 9, 'mat']]]);
     expect(diagReadyText(items[0]!.lines)).toBe(`고칠 것: ${LOST_PAIR[0]![1]}`);
-    for (const l of items[0]!.lines.slice(3)) expect(l.text).not.toMatch(/옮기기|빼거나|다시 계산해 확인/);
+    for (const l of items[0]!.lines.slice(4)) expect(l.text).not.toMatch(/옮기기|빼거나|다시 계산해 확인/);
     // 묶음을 따르면(두 편집 함께) 처음부터 끝까지 성공 — 7박 연결만 빼거나 래치 값만 바꾸면 9박 래치가 여전히 거부(하나만으로는 안 됨)
     const both = setAction(setAction(plan, 7, 'maknae', null), 9, 'mat', n1Latch('curtainCue', 'headHinge'));
     const rb = simulate(level, both);
@@ -3726,7 +3736,7 @@ describe("14단계 N1 (b)·반증: 앞선 연결을 빼면 교대를 잃는 갈�
   it('예산 4(래치 값 시험만 됨): 앞선 연결 줄은 15단계 [V2] 단서 "…— 그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함" · 반증 줄은 그대로 · 묶음은 묶음 몫(본 예산과 따로)이라 그대로 첫 고칠 것', () => {
     clearBlameCache();
     const { items } = panel10('main', LOST_PLAN(), { budget: 4 });
-    expect(rows(items[0]!.lines).slice(1)).toEqual([
+    expect(rows(items[0]!.lines).slice(2)).toEqual([
       ...LOST_PAIR,
       ['fix', '2박 막내의 하품 캠 연결이 빨래집게에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함', 2, 'maknae'],
       ['fix', REFUTED, 9, 'mat'],
@@ -3744,7 +3754,7 @@ describe("14단계 N6: M5 '그 연결을 빼도 … 거부됨(계산해 봄)'에
     clearBlameCache();
     const { items } = panel10('main', plan);
     // 14단계 [N2]: 묶음(6박·8박 두 연결을 함께 빼기)이 이 계획을 풀어 첫 고칠 것 — N6 단서 줄은 그다음 그대로
-    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, ...N2_WANT.M5.rows, ['fix', N6, 6, 'maknae']]]);
+    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, RV3_OBS_WING(10), ...N2_WANT.M5.rows, ['fix', N6, 6, 'maknae']]]);
     const d = simulate(MAIN, setAction(plan, 6, 'maknae', null), { judge: false });
     const at = (s: typeof d, n: number, who: string) => s.reports[n - 1]!.actions.find((a) => a.actorId === who && !a.auto)!;
     expect([at(d, 8, 'dul').ok, at(d, 9, 'mat').ok, at(d, 9, 'mat').reason, at(simulate(MAIN, plan, { judge: false }), 8, 'dul').ok]).toEqual([true, false, 'ACTUATOR_ALREADY_LINKED', false]);
@@ -3753,10 +3763,10 @@ describe("14단계 N6: M5 '그 연결을 빼도 … 거부됨(계산해 봄)'에
 
   it('다시 막는 연결이 없으면 꼬리 없음(R177 — 빼면 받아들여짐 그대로) · 예산이 모자라면 M5 표지 그대로', () => {
     clearBlameCache();
-    expect(rows(panel10('main', R177_PLAN()).items[0]!.lines)[1]![1]).toBe(`${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`);
+    expect(rows(panel10('main', R177_PLAN()).items[0]!.lines)[2]![1]).toBe(`${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`);
     clearBlameCache();
     // (패널 예산 0 이어도 묶음 몫은 따로라 묶음 줄 둘이 먼저 — J5 표지 줄은 그다음)
-    expect(rows(panel10('main', M5_PLAN(), { budget: 0 }).items[0]!.lines)[3]![1]).toBe(`${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함`);
+    expect(rows(panel10('main', M5_PLAN(), { budget: 0 }).items[0]!.lines)[4]![1]).toBe(`${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함`);
   });
 });
 
@@ -3891,6 +3901,7 @@ describe('14단계 N2: 패널 첫 고칠 것이 계산 처방이 아니면(본 �
     const { items } = panel10('main', plan);
     expect(rows(items[0]!.lines)).toEqual([
       N1_CAUSE9,
+      RV3_OBS_WING(10),
       ...N2_WANT.M5.rows,
       ['fix', '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄) (빼면 8박 둘째의 꼬리 못 연결이 새로 받아들여져 머리 경첩을 다시 막음)', 6, 'maknae'],
     ]);
@@ -3979,6 +3990,7 @@ const V3_CASES = [
     id: 'RB',
     plan: () => solPlan('main-A', [[9, 'mat', null], [7, 'mat', V3_LATCH('curtainCue', 'headHinge')]]),
     cause: ['cause', `7박 인사 래치 연결이 거부됨 — ${V3_REQ7}`, 7, 'mat'] as Row,
+    obs: RV3_OBS0 as Row | null,
     fix: ['fix', `7박 인사 래치 연결을 9박으로 옮기기(지금 7박에서는 거부됨: ${V3_REQ7})${V3_OK(9)}`, 9, 'mat'] as Row,
     follow: (p: Plan) => setAction(setAction(p, 7, 'mat', null), 9, 'mat', V3_LATCH('curtainCue', 'headHinge')),
   },
@@ -3986,6 +3998,7 @@ const V3_CASES = [
     id: 'RBW',
     plan: () => solPlan('main-A', [[9, 'mat', null], [7, 'mat', V3_LATCH('jawWheel', 'clamp')]]),
     cause: ['cause', `7박 인사 래치 연결이 거부됨 — ${V3_REQ7}`, 7, 'mat'] as Row,
+    obs: RV3_OBS0 as Row | null,
     fix: ['fix', `7박 인사 래치 연결을 9박으로 옮기고 동력원을 커튼콜 큐로·작동기를 머리 경첩으로 바꾸기(지금 7박 턱 바퀴·빨래집게 — 거부됨: ${V3_REQ7})${V3_OK(9)}`, 9, 'mat'] as Row,
     follow: (p: Plan) => setAction(setAction(p, 7, 'mat', null), 9, 'mat', V3_LATCH('curtainCue', 'headHinge')),
   },
@@ -3993,6 +4006,7 @@ const V3_CASES = [
     id: 'NSA',
     plan: () => solPlan('main-A', [[9, 'mat', V3_LATCH('curtainCue', 'jawFan')]]),
     cause: ['cause', '9박 인사 래치 연결이 거부됨 — 설치된 작동기가 없음', 9, 'mat'] as Row,
+    obs: RV3_OBS0 as Row | null,
     fix: ['fix', `9박 인사 래치 연결 작동기를 머리 경첩으로 바꾸기(지금 턱 부채 — 거부됨: 설치된 작동기가 없음)${V3_OK(9)}`, 9, 'mat'] as Row,
     follow: (p: Plan) => setAction(p, 9, 'mat', V3_LATCH('curtainCue', 'headHinge')),
   },
@@ -4000,13 +4014,16 @@ const V3_CASES = [
     id: 'OOR',
     plan: () => solPlan('main-A', [[9, 'mat', V3_LATCH('tailWheel', 'headHinge')]]),
     cause: ['cause', '9박 인사 래치 연결이 거부됨 — 동력원(1레일·4열)에 손이 닿지 않음', 9, 'mat'] as Row,
+    obs: RV3_OBS0 as Row | null,
     fix: ['fix', `9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 꼬리 바퀴 — 거부됨: 동력원(1레일·4열)에 손이 닿지 않음)${V3_OK(9)}`, 9, 'mat'] as Row,
     follow: (p: Plan) => setAction(p, 9, 'mat', V3_LATCH('curtainCue', 'headHinge')),
   },
   {
     id: 'EARLY',
     plan: () => solPlan('main-A', [[9, 'mat', V3_LATCH('jawWheel', 'headHinge')]]),
-    cause: ['cause', '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)', 110, null] as Row,
+    // 독립 검수 RV3: 래치가 받아들여진 갈래의 원인 줄은 엔진 메시지 대신 판정 관측 줄(창 안 0회 · 이른 1회 12박 시작 · 커튼콜 네 자세)
+    cause: ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null] as Row,
+    obs: null as Row | null,
     fix: ['fix', '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)', 9, 'mat'] as Row,
     follow: (p: Plan) => setAction(p, 9, 'mat', V3_LATCH('curtainCue', 'headHinge')),
   },
@@ -4021,7 +4038,7 @@ describe("15단계 V2: J5 받아들여지는 갈래는 계산한 '빼기'만 명
     const plan = R177_PLAN();
     clearBlameCache();
     const { items } = panel10('main', plan);
-    expect(items.map((x) => rows(x.lines))).toEqual([[['cause', '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 9, 'mat'], ['fix', OK6, 6, 'maknae']]]);
+    expect(items.map((x) => rows(x.lines))).toEqual([[['cause', '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 9, 'mat'], RV3_OBS_WING(10), ['fix', OK6, 6, 'maknae']]]);
     expect(diagReadyText(items[0]!.lines)).toBe(`고칠 것: ${OK6}`);
     const r = simulate(MAIN, setAction(plan, 6, 'maknae', null));
     expect([r.reports[8]!.actions.find((a) => a.actorId === 'mat' && !a.auto)!.ok, r.outcome.success, r.outcome.bowCount, r.outcome.earlyBows]).toEqual([true, true, 1, 0]);
@@ -4037,7 +4054,7 @@ describe("15단계 V2: J5 받아들여지는 갈래는 계산한 '빼기'만 명
       [4, OK6],
     ] as const) {
       clearBlameCache();
-      expect(rows(panel10('main', R177_PLAN(), { budget }).items[0]!.lines)[1], String(budget)).toEqual(['fix', want, 6, 'maknae']);
+      expect(rows(panel10('main', R177_PLAN(), { budget }).items[0]!.lines)[2], String(budget)).toEqual(['fix', want, 6, 'maknae']);
     }
     // 계산 오류: 빼기 진행의 시작 상태(6박 시작)가 없는 구조 진행(방어 — 화면 흐름에선 늘 있음)
     const plan = R177_PLAN();
@@ -4047,7 +4064,7 @@ describe("15단계 V2: J5 받아들여지는 갈래는 계산한 '빼기'만 명
     const ctx = { reports: full.reports, struct, plan, issues: planIssues(MAIN, plan) };
     clearBlameCache();
     const ls = diagnoseFailure(MAIN, full.outcome.failures[0]!, ctx);
-    expect(rows(ls)[1]).toEqual(['fix', `${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 확인하지 못함`, 6, 'maknae']);
+    expect(rows(ls)[2]).toEqual(['fix', `${HEAD6}그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 확인하지 못함`, 6, 'maknae']);
   });
 
   it("부작용 꼬리는 N1 a 와 같은 잣대(래치 연결 자신 — 목표 — 은 세지 않음, 인사 꼬리 없음): 검토관 새 적대 V_5 2단계 — '…그 연결을 빼기(그러면 12박 …) (그러면 5박 맏이 조정이 새로 받아들여짐)' · 래치 값이 규칙과 맞지 않아 묶음(빼기 + 래치 값)이 먼저(15단계 [V3])", () => {
@@ -4065,6 +4082,7 @@ describe("15단계 V2: J5 받아들여지는 갈래는 계산한 '빼기'만 명
     expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([
       [
         ['cause', '12박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음', 12, 'mat'],
+        RV3_OBS_WING(12),
         ['fix', `12박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 4박 날개 캠 연결을 빼기 · 12박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 날개 바퀴${REJ})${V3_OK(12)}${TAIL5}`, 4, 'mat'],
         ['fix', `4박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 12박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)${TAIL5}`, 4, 'mat'],
         ['fix', '12박 인사 래치 연결 동력원을 커튼콜 큐로 바꿔도 12박 인사 래치 연결이 거부됨(계산해 봄) (4박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸었음)', 12, 'mat'],
@@ -4087,7 +4105,7 @@ describe('15단계 V3: 인사 래치 연결 예약이 있으면 거부 사유와
       clearBlameCache();
       const { items, fr, level } = panel10('main', plan);
       expect([fr.beat, fr.reason]).toEqual([110, 'BOW']);
-      expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[c.cause, c.fix]]);
+      expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[c.cause, ...(c.obs ? [c.obs] : []), c.fix]]);
       expect(diagReadyText(items[0]!.lines)).toBe(`고칠 것: ${c.fix[1]}`);
       for (const l of items[0]!.lines) expect(l.text).not.toMatch(V3_GENERAL);
       const fixed = c.follow(plan);
@@ -4126,7 +4144,7 @@ describe('15단계 V3: 인사 래치 연결 예약이 있으면 거부 사유와
     const [RB, , , , EARLY] = V3_CASES;
     const at = (c: (typeof V3_CASES)[number], budget: number) => {
       clearBlameCache();
-      return rows(panel10('main', c.plan(), { budget }).items[0]!.lines)[1]!;
+      return rows(panel10('main', c.plan(), { budget }).items[0]!.lines).find((r) => r[0] === 'fix')!; // (독립 검수 RV3: 거부 갈래는 원인 줄 다음에 판정 관측 줄)
     };
     expect(at(RB, 0)).toEqual(['fix', '7박 인사 래치 연결을 받아들여지게 고칠 값·박은 다시 계산 한도를 넘어 확인하지 못함', 7, 'mat']);
     const what = RB.fix[1].slice(0, RB.fix[1].indexOf(V3_OK(9)));
@@ -4144,6 +4162,7 @@ describe('15단계 V3: 인사 래치 연결 예약이 있으면 거부 사유와
     expect(items.map((x) => rows(x.lines))).toEqual([
       [
         ['cause', '6박 인사 래치 연결이 거부됨 — 작업대에 그 도구가 없음', 6, 'maknae'],
+        RV3_OBS0,
         ['fix', '6박 인사 래치 연결은 같은 배우의 다른 빈 박으로 옮겨도 받아들여지지 않음(계산해 봄) (인사 래치는 맏이 작업대 도구)', 6, 'maknae'],
       ],
     ]);
@@ -4163,8 +4182,9 @@ describe('15단계 V3: 인사 래치 연결 예약이 있으면 거부 사유와
     const ctx = { reports: full.reports, struct: simulate(MAIN, plan, { judge: false }), plan, issues: planIssues(MAIN, plan) };
     const f: FailRecord = { beat: 110, reason: 'BOW', message: '103~110박 인사 판정 실패: 인사 0회 — 인사 래치를 기계식 큐에 연결했는지 확인하세요' };
     clearBlameCache();
+    // 독립 검수 RV3: 원인 줄은 (지어 넣은) 엔진 메시지가 아니라 그 진행의 판정 관측 — 해법 A 는 105~106박 창 안 1회·이른 0회(커튼콜 네 자세 안 숙임·어긋남·숙임·숙임)
     expect(rows(diagnoseFailure(MAIN, f, ctx))).toEqual([
-      ['cause', f.message, 110, null],
+      ['cause', '인사 판정: 103~110박 창 안 인사 1회(105~106박) · 이른 인사 0회 — 105박 커튼콜 세부 자세 1~4 머리: 안 숙임·어긋남·숙임·숙임', 105, null],
       ['fix', '9박 인사 래치 연결은 인사 규칙 값으로 받아들여짐 — 103~110박 머리 창 그림자를 가리는 장치·배우를 확인', 110, null],
     ]);
   });
@@ -4181,13 +4201,15 @@ describe('15단계 V3: 인사 래치 연결 예약이 있으면 거부 사유와
     ];
     clearBlameCache();
     const { items } = panel10('main', plan);
-    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, ...PAIR, ['fix', J5, 7, 'maknae'], ['fix', REF, 9, 'mat']]]);
+    // 독립 검수 RV3: 원인 줄 다음에 판정 관측 줄(머리 경첩이 날개 바퀴 신호를 받아 창 안 106·110박 순간 인사 2회 · 이른 24회)
+    const OBS: Row = ['cause', '인사 판정: 103~110박 창 안 인사 2회(106박·110박) · 이른 인사 24회(첫 시작 10박) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null];
+    expect(items.map((x) => rows(x.lines)), panelSeen(items)).toEqual([[N1_CAUSE9, OBS, ...PAIR, ['fix', J5, 7, 'maknae'], ['fix', REF, 9, 'mat']]]);
     const both = simulate(MAIN, setAction(setAction(plan, 7, 'maknae', null), 9, 'mat', V3_LATCH('curtainCue', 'headHinge')));
     expect([both.outcome.success, both.outcome.bowCount, both.outcome.earlyBows]).toEqual([true, 1, 0]);
     const j5only = simulate(MAIN, setAction(plan, 7, 'maknae', null));
     expect([j5only.reports[8]!.actions.find((a) => a.actorId === 'mat' && !a.auto)!.ok, j5only.outcome.success, j5only.outcome.failures[0]!.reason]).toEqual([true, false, 'BOW']);
     clearBlameCache();
-    expect(rows(panel10('main', plan, { pairCheck: 0 }).items[0]!.lines)).toEqual([N1_CAUSE9, ['fix', J5, 7, 'maknae'], ['fix', REF, 9, 'mat']]);
+    expect(rows(panel10('main', plan, { pairCheck: 0 }).items[0]!.lines)).toEqual([N1_CAUSE9, OBS, ['fix', J5, 7, 'maknae'], ['fix', REF, 9, 'mat']]);
   });
 
   it('결정성·경로: 대표 다섯 + V_4 + 막내 래치 — 다시·거꾸로·Worker 계산(computeDiag)·미리 진단(computePrefetch — 1박부터 같은 박·같은 줄)·예산 64 명시 모두 같은 줄', () => {
@@ -4233,7 +4255,12 @@ describe('15단계 V7: N1 래치 값 바꾸기가 반증됐는데 J5 가 앞선 
     const f: FailRecord = { beat: 110, reason: 'BOW', message: '103~110박 인사 판정 실패: 인사 0회 — 인사 래치를 기계식 큐에 연결했는지 확인하세요' };
     clearBlameCache();
     const ls = diagnoseFailure(MAIN, f, { reports: full.reports, struct, plan, issues });
-    expect(rows(ls)).toEqual([N1_CAUSE9, ['fix', '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꿔도 9박 인사 래치 연결이 거부됨(계산해 봄)', 9, 'mat']]);
+    // 독립 검수 RV3: 판정 관측 줄은 판정 기록(ctx.reports — 이 방어 경로에선 사전 신호 없이 판정한 실제 진행: 래치가 10박에 한 번 발화해 이른 인사 1회)만 읽음
+    expect(rows(ls)).toEqual([
+      N1_CAUSE9,
+      ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(10박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null],
+      ['fix', '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꿔도 9박 인사 래치 연결이 거부됨(계산해 봄)', 9, 'mat'],
+    ]);
     for (const l of ls) expect(l.text).not.toMatch(V3_GENERAL);
   });
 });
@@ -4530,5 +4557,168 @@ describe("15단계 V4: 교대 실패 원인 줄의 창 사실(엔진 windowDevic
     const { items } = panel10('main', plan);
     const cause = items[0]!.lines.find((l) => l.kind === 'cause' && l.text.startsWith('8박 막내 교대 실패 — '))!;
     expect(cause.text).toBe('8박 막내 교대 실패 — 턱: 장치 그림자 q1 IoU 0.13 < 0.80 · 턱 창 안 장치: 바퀴가 멈춘 빨래집게(2레일·1열) — 바퀴 가동(다음 박부터 효력)');
+  });
+});
+
+// ───────────── 독립 검수 RV3: 인사 실패(BOW) 설명 — 인사 래치의 유무와 판정된 인사 수를 서로 독립된 사실로, 엔진 기록대로 ─────────────
+
+/** RV3: 판정 보고서의 서브포즈 인사 분류로 센 인사 기록(진단 코드와 따로 — R-8.2: X 를 건너뛴 분류열의 N→B 가 시작·B→N 이 완주, R-8.3: 창 안 = 시작·완주가 모두
+ * [windowStart, windowEnd], 이른 = 시작이 windowStart 전(끝나지 않은 것도)). 판정 시뮬레이션의 states[끝].bowTrack·outcome 과 같은지는 각 테스트가 다시 확인한다. */
+function rv3BowRecord(level: LevelData, reports: readonly { subposes: ReadonlyArray<{ bowClass: 'N' | 'B' | 'X' | null }> }[]) {
+  const bw = level.bow!;
+  const done: Array<{ s: number; e: number }> = [];
+  let last: 'N' | 'B' = 'N';
+  let start: number | null = null;
+  reports.forEach((r, i) => {
+    for (const sp of r.subposes) {
+      if (sp.bowClass === 'B' && last !== 'B') [start, last] = [i + 1, 'B'];
+      else if (sp.bowClass === 'N' && last === 'B') {
+        done.push({ s: start ?? i + 1, e: i + 1 });
+        [start, last] = [null, 'N'];
+      }
+    }
+  });
+  const inWin = done.filter((b) => b.s >= bw.windowStart && b.s <= bw.windowEnd && b.e >= bw.windowStart && b.e <= bw.windowEnd);
+  const early = [...done.filter((b) => b.s < bw.windowStart).map((b) => b.s), ...(start !== null && start < bw.windowStart ? [start] : [])];
+  return { done, inWin, early, pending: start as number | null, cue: reports[bw.cueBeat - 1]!.subposes.map((sp) => sp.bowClass) };
+}
+type Rv3Record = ReturnType<typeof rv3BowRecord>;
+const RV3_WORD: Record<string, string> = { N: '안 숙임', B: '숙임', X: '어긋남' };
+
+/**
+ * RV3: BOW 항목 줄이 엔진 기록과 어긋나는 곳(빈 목록 = 일치). 글을 정규식으로 읽어 기록과 비교한다(진단 코드의 계산을 쓰지 않음):
+ *  - 판정 관측 줄('인사 판정: …')이 원인 줄로 정확히 하나: 창 안 인사 수·박 목록, 이른 인사 수·첫 시작 박, 끝나지 않은 인사, 커튼콜 박 네 세부 자세의 머리 분류.
+ *  - '{커튼콜}박 커튼콜에 머리가 숙여지지 않음'은 그 박 네 세부 자세에 숙임(B)이 없을 때만(어느 줄이든).
+ *  - '인사 래치 연결 예약이 없음'은 계획에 인사 래치 연결 항목이 없을 때만 · 머리 경첩 신호 사실(있으면)은 구조 진행의 커튼콜 박 시작 신호와 같음.
+ */
+function rv3Mismatch(level: LevelData, plan: Plan, rec: Rv3Record, lines: DiagLine[], struct: { states: ReadonlyArray<{ signals: Record<string, { actuatorId: string; toolId: string; sourceId: string; attachedAtBeat: number }> }> }): string[] {
+  const bw = level.bow!;
+  const out: string[] = [];
+  const obs = lines.filter((l) => l.kind === 'cause' && l.text.startsWith('인사 판정: '));
+  if (obs.length !== 1) return [`판정 관측 줄 ${obs.length}개`];
+  const t = obs[0]!.text;
+  const got = (re: RegExp) => re.exec(t)?.[1];
+  if (Number(got(/창 안 인사 (\d+)회/)) !== rec.inWin.length) out.push(`창 안 인사 ${got(/창 안 인사 (\d+)회/)} ≠ ${rec.inWin.length}`);
+  const list = got(/창 안 인사 \d+회\(([^)]*)\)/)?.split('·') ?? [];
+  const wantList = rec.inWin.map((b) => (b.s === b.e ? `${b.s}박` : `${b.s}~${b.e}박`));
+  if (JSON.stringify(list) !== JSON.stringify(wantList)) out.push(`창 안 인사 박 ${list} ≠ ${wantList}`);
+  if (Number(got(/이른 인사 (\d+)회/)) !== rec.early.length) out.push(`이른 인사 ${got(/이른 인사 (\d+)회/)} ≠ ${rec.early.length}`);
+  const first = got(/이른 인사 \d+회\((?:첫 시작 )?(\d+)박/);
+  if ((first === undefined ? null : Number(first)) !== (rec.early.length ? Math.min(...rec.early) : null)) out.push(`이른 인사 첫 시작 ${first} ≠ ${Math.min(...rec.early)}`);
+  const pend = got(/ · (\d+)박에 시작한 인사는 끝나지 않음/);
+  const wantPend = rec.pending !== null && rec.pending >= bw.windowStart ? rec.pending : null;
+  if ((pend === undefined ? null : Number(pend)) !== wantPend) out.push(`끝나지 않은 인사 ${pend} ≠ ${wantPend}`);
+  const cueB = rec.cue.includes('B');
+  const notBowed = `${bw.cueBeat}박 커튼콜에 머리가 숙여지지 않음`;
+  if (t.includes(notBowed) === cueB) out.push(`'${notBowed}' ${t.includes(notBowed)} · 커튼콜 숙임 ${cueB}`);
+  if (lines.some((l) => l !== obs[0] && l.text.includes('숙여지지 않음'))) out.push('관측 줄 밖의 숙여지지 않음');
+  const cls = new RegExp(`${bw.cueBeat}박 커튼콜[^—]*세부 자세 1~4 머리(?:: | 모두 )([^)]*)\\)?$`).exec(t)?.[1];
+  const wantCls = rec.cue.every((c) => c === rec.cue[0]) ? RV3_WORD[rec.cue[0]!] : rec.cue.map((c) => RV3_WORD[c!]).join('·');
+  if (cls !== wantCls) out.push(`커튼콜 자세 ${cls} ≠ ${wantCls}`);
+  const latchPlanned = plan.entries.some((e) => e.action.type === 'attach' && level.tools.find((x) => x.id === (e.action as { tool: string }).tool)?.type === 'latch');
+  if (latchPlanned && lines.some((l) => l.text.includes('래치 연결 예약이 없음'))) out.push('래치 예약이 있는데 없음');
+  const sig = Object.values(struct.states[bw.cueBeat - 1]!.signals).find((x) => x.actuatorId === 'headHinge');
+  const sm = lines.map((l) => /머리 경첩은 (\d+)박 (\S+)의 (\S+) 연결로 (.+?) 신호를 받음/.exec(l.text)).find((m) => m);
+  if (sm && (!sig || Number(sm[1]) !== sig.attachedAtBeat || sm[3] !== level.tools.find((x) => x.id === sig.toolId)?.name || sm[4] !== (level.wheels.find((w) => w.id === sig.sourceId)?.name ?? level.cues.find((q) => q.id === sig.sourceId)?.name))) out.push(`머리 경첩 신호 ${sm.slice(1)} ≠ ${JSON.stringify(sig)}`);
+  if (sig && lines.some((l) => l.text.includes('머리 경첩에 걸린 신호가 없음'))) out.push('신호가 있는데 없음');
+  return out;
+}
+
+describe('독립 검수 RV3 인사 관측 일치: 인사 실패 설명은 인사 래치의 유무와 판정된 인사 수(창 안 완주·이른 인사·커튼콜 박 네 자세)를 따로, 엔진 기록대로', () => {
+  /** 110박 패널의 BOW 항목(play.ts 와 같은 입력)과 엔진 기록 */
+  const bowPanel = (plan: Plan) => {
+    const full = simulate(MAIN, plan);
+    const struct = simulate(MAIN, plan, { judge: false });
+    const f = full.reports[MAIN.totalBeats - 1]!.failures.find((x) => x.reason === 'BOW')!;
+    clearBlameCache();
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct, plan, issues: planIssues(MAIN, plan) });
+    const rec = rv3BowRecord(MAIN, full.reports);
+    // 테스트의 셈 = 엔진 기록(판정 시뮬레이션의 인사 누적·결과)
+    const fin = full.states[MAIN.totalBeats]!;
+    expect(rec.done.map((b) => [b.s, b.e])).toEqual(fin.bowTrack.completed.map((b) => [b.startBeat, b.endBeat]));
+    expect(rec.pending).toBe(fin.bowTrack.pendingStartBeat);
+    expect([rec.inWin.length, rec.early.length]).toEqual([full.outcome.bowCount, full.outcome.earlyBows]);
+    return { full, struct, f, lines, rec };
+  };
+  const SEEN = (lines: DiagLine[]) => seenOf(lines);
+
+  it("RV3 인사 관측 일치 — 검수 bow.mjs(해법 B + 9박 맏이 쌍못 턱 바퀴→머리 경첩 + 12박 턱 바퀴 4·3): 창 안 완주 2회(105~106·109~110박)·이른 인사 24회·105박 네 자세 X·X·B·B 를 그대로 말하고 '105박 커튼콜에 머리가 숙여지지 않음'은 없음", () => {
+    const plan = blamePlan(RV3_NAIL_BOW_ITEMS);
+    expect(planIssues(MAIN, plan)).toEqual([]);
+    const { full, struct, f, lines, rec } = bowPanel(plan);
+    // 엔진 기록(검수 bow.log 와 같음)
+    expect([full.outcome.failures[0]!.beat, full.outcome.failures[0]!.reason, f.message]).toEqual([36, 'POST_EXIT_CUE', '103~110박 인사 판정 실패: 이른 인사 24회(103박 이전 시작)']);
+    expect([full.outcome.bowCount, full.outcome.earlyBows, rec.inWin, rec.cue, Math.min(...rec.early)]).toEqual([2, 24, [{ s: 105, e: 106 }, { s: 109, e: 110 }], ['X', 'X', 'B', 'B'], 12]);
+    // (a) 래치 없음 + 머리 경첩이 무엇의 신호를 받는지(구조 진행 105박 시작 상태) · (b) 판정된 인사 — 서로 다른 원인 줄
+    expect(rows(lines), SEEN(lines)).toEqual([
+      ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 턱 바퀴 신호를 받음', null, 'mat'],
+      ['cause', '인사 판정: 103~110박 창 안 인사 2회(105~106박·109~110박) · 이른 인사 24회(첫 시작 12박) — 105박 커튼콜 세부 자세 1~4 머리: 어긋남·어긋남·숙임·숙임', 105, null],
+      ['fix', '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)', 9, 'mat'],
+    ]);
+    expect(lines.some((l) => l.text.includes('105박 커튼콜에 머리가 숙여지지 않음'))).toBe(false);
+    expect(rv3Mismatch(MAIN, plan, rec, lines, struct)).toEqual([]);
+  });
+
+  it('RV3 인사 관측 일치 — 0회(래치 누락 대조 main-no-latch): 창 안 0회·이른 0회 · 105박 네 자세 모두 안 숙임이라 그때만 \'105박 커튼콜에 머리가 숙여지지 않음\' · 머리 경첩에 신호 없음', () => {
+    const plan = SOLUTIONS.find((s) => s.id === 'main-no-latch')!.plan;
+    const { full, struct, lines, rec } = bowPanel(plan);
+    expect([full.outcome.boarded, full.outcome.bowCount, full.outcome.earlyBows, rec.cue]).toEqual([{ maknae: true, dul: true, mat: true }, 0, 0, ['N', 'N', 'N', 'N']]);
+    expect(rows(lines), SEEN(lines)).toEqual([
+      ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩에 걸린 신호가 없음', null, 'mat'],
+      ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 0회 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null],
+      ['fix', '맏이가 퇴장 전 빈 박에 ‘설치 → 인사 래치’를 커튼콜 큐·머리 경첩에 연결', null, 'mat'],
+    ]);
+    expect(rv3Mismatch(MAIN, plan, rec, lines, struct)).toEqual([]);
+  });
+
+  it('RV3 인사 관측 일치 — 이른 인사(해법 A 의 9박 래치 동력원을 턱 바퀴로 — 래치는 받아들여짐): 엔진 메시지 줄 대신 판정 관측 줄(창 안 0회·이른 1회 12박 시작) · 래치 값 처방은 그대로', () => {
+    const plan = setAction(SOLUTIONS.find((s) => s.id === 'main-A')!.plan, 9, 'mat', { type: 'attach', tool: 'bowLatch', source: 'jawWheel', actuator: 'headHinge' });
+    const { full, struct, lines, rec } = bowPanel(plan);
+    expect([full.outcome.bowCount, full.outcome.earlyBows, rec.done]).toEqual([0, 1, [{ s: 12, e: 13 }]]);
+    expect(rows(lines), SEEN(lines)).toEqual([
+      ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null],
+      ['fix', '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)', 9, 'mat'],
+    ]);
+    expect(rv3Mismatch(MAIN, plan, rec, lines, struct)).toEqual([]);
+  });
+
+  it('RV3 인사 관측 일치 — K5 고정물 둘: REJECT(한 박 안 인사 106·110박 = 창 안 2회 · 105박엔 안 숙임) · LOST(창 안 1회 106~107박 · 110박에 시작해 끝나지 않은 인사) — 수·박이 기록과 같음', () => {
+    const want: Array<[Item[], string, string]> = [
+      [
+        M6_K5_REJECT_ITEMS,
+        '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 7박 막내의 하품 캠 연결로 날개 바퀴 신호를 받음',
+        '인사 판정: 103~110박 창 안 인사 2회(106박·110박) · 이른 인사 24회(첫 시작 10박) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)',
+      ],
+      [
+        M6_K5_LOST_ITEMS,
+        '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴 신호를 받음',
+        '인사 판정: 103~110박 창 안 인사 1회(106~107박) · 이른 인사 24회(첫 시작 10박) · 110박에 시작한 인사는 끝나지 않음 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)',
+      ],
+    ];
+    for (const [items, latchLine, obsLine] of want) {
+      const plan = blamePlan(items);
+      const { struct, lines, rec } = bowPanel(plan);
+      expect(rows(lines).filter((r) => r[0] === 'cause'), SEEN(lines)).toEqual([
+        ['cause', latchLine, null, 'mat'],
+        ['cause', obsLine, 105, null],
+      ]);
+      expect(rv3Mismatch(MAIN, plan, rec, lines, struct), SEEN(lines)).toEqual([]);
+    }
+  });
+
+  it('RV3 인사 관측 일치 — 1회 초과·이른 0회(중복만): 말뭉치 1538개 BOW 계획에는 없는 꼴이라 해법 A 판정 보고서의 108박 머리를 숙임·109박을 안 숙임으로 바꾼 보고서열로 — 창 안 2회(105~106·108~109박)·이른 0회', () => {
+    const plan = SOLUTIONS.find((s) => s.id === 'main-A')!.plan;
+    const full = simulate(MAIN, plan);
+    const struct = simulate(MAIN, plan, { judge: false });
+    const reports = full.reports.map((r) => (r.beat === 108 || r.beat === 109 ? { ...r, subposes: r.subposes.map((sp) => ({ ...sp, bowClass: r.beat === 108 ? ('B' as const) : ('N' as const) })) } : r));
+    const f: FailRecord = { beat: 110, reason: 'BOW', message: '103~110박 인사 판정 실패: 인사 2회 — 정확히 한 번이어야 함' };
+    clearBlameCache();
+    const lines = diagnoseFailure(MAIN, f, { reports, struct, plan, issues: planIssues(MAIN, plan) });
+    const rec = rv3BowRecord(MAIN, reports);
+    expect([rec.inWin, rec.early, rec.cue]).toEqual([[{ s: 105, e: 106 }, { s: 108, e: 109 }], [], ['N', 'X', 'B', 'B']]);
+    expect(rows(lines).filter((r) => r[0] === 'cause'), SEEN(lines)).toEqual([
+      ['cause', '인사 판정: 103~110박 창 안 인사 2회(105~106박·108~109박) · 이른 인사 0회 — 105박 커튼콜 세부 자세 1~4 머리: 안 숙임·어긋남·숙임·숙임', 105, null],
+    ]);
+    expect(rv3Mismatch(MAIN, plan, rec, lines, struct)).toEqual([]);
   });
 });

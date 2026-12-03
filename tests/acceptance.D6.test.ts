@@ -64,6 +64,14 @@ function diagFor(level: LevelData, plan: Plan, f: FailRecord) {
   });
 }
 
+/**
+ * 독립 검수 RV3: 인사(BOW) 항목의 판정 관측 원인 줄 [kind, 배우, 박, 글] — 래치 처방과 따로, 엔진 기록(창 안 인사 수·박, 이른 인사 수·첫 시작,
+ * 끝나지 않은 인사, 105박 커튼콜 네 세부 자세 bowClass)을 그대로 말한다. OBS0 = 인사 0회·이른 0회(래치가 없거나 거부 — 머리 경첩에 신호 없음),
+ * OBS_WING(첫 시작) = 머리 경첩이 날개 바퀴 신호를 받는 계획(창 안 1회 106~107박 · 이른 24회 · 110박 시작 미완).
+ */
+const RV3_OBS0 = ['cause', null, 105, '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 0회 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)'];
+const RV3_OBS_WING = (first: number) => ['cause', null, 105, `인사 판정: 103~110박 창 안 인사 1회(106~107박) · 이른 인사 24회(첫 시작 ${first}박) · 110박에 시작한 인사는 끝나지 않음 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)`];
+
 /** 대조군 id → 원인 줄이 지목해야 하는 [배우 이름, 박] (관측값을 고정) */
 const WANT: Record<string, Array<[string, number]>> = {
   'reh1-small-clamp': [['막내', 8]], // 8박 교대 실패(장치 IoU 0.52)
@@ -2433,6 +2441,7 @@ describe('D6 (14단계 N1·N2·N6) 처방 [배우, 박]과 그 줄이 밝힌 사
       expect(`${p.f.beat}박 ${p.f.reason}`).toBe('110박 BOW');
       expect(p.lines.map((l) => [l.kind, l.actorId, l.beat, l.text]), p.seen).toEqual([
         ['cause', 'mat', 9, CAUSE9],
+        RV3_OBS0,
         ['fix', 'mat', 9, c.fix],
       ]);
       expect(diagReadyText(p.lines)).toBe(`고칠 것: ${c.fix}`);
@@ -2652,6 +2661,7 @@ describe('D6 (15단계 V2·V3·V4·V5·V6) 처방 [배우, 박]과 그 줄이 �
     expect(`${p.f.beat}박 ${p.f.reason}`).toBe('110박 BOW');
     expect(p.lines.map((l) => [l.kind, l.actorId, l.beat, l.text]), p.seen).toEqual([
       ['cause', 'mat', 9, '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음'],
+      RV3_OBS_WING(10),
       ['fix', 'maknae', 6, `${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`],
     ]);
     expect(diagReadyText(p.lines)).toBe(`고칠 것: ${HEAD6}그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)`);
@@ -2732,6 +2742,7 @@ describe('D6 (15단계 V2·V3·V4·V5·V6) 처방 [배우, 박]과 그 줄이 �
     const p = panel(NOLEGAL);
     expect(p.lines.map((l) => [l.kind, l.actorId, l.beat, l.text]), p.seen).toEqual([
       ['cause', 'maknae', 6, '6박 인사 래치 연결이 거부됨 — 작업대에 그 도구가 없음'],
+      RV3_OBS0,
       ['fix', 'maknae', 6, '6박 인사 래치 연결은 같은 배우의 다른 빈 박으로 옮겨도 받아들여지지 않음(계산해 봄) (인사 래치는 맏이 작업대 도구)'],
     ]);
     const busy = new Set(NO9.filter(([, a]) => a === 'maknae').map(([b]) => b));

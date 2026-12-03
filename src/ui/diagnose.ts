@@ -142,6 +142,13 @@
  *    blameRestorePair(묶음 몫 Q)로 그 교대를 되살리는 편집 하나를 찾아, 합친 편집이 패널 박까지 실패를 남기지 않음(잔여 없음 — 확인이 끝까지 감)이 확인된 것만
  *    '{역할} 장치는 … — 두 곳을 함께 고치기: {편집1} · {편집2} — 그러면 {H}박 {부위} 교대 성공 · {Fp}박까지 실패 없음(다시 계산해 확인)'(N2 틀 · 부작용·인사 꼬리)을
  *    첫 고칠 것으로(V5 사실 단서는 그다음 고칠 것). 찾지 못하면 V5 사실 단서 그대로(W2_2 2단계 — 33박 조정 빼기 + 4박 쌍못 바퀴를 턱 바퀴로).
+ * 독립 검수 RV3(15단계 75cbe48 외부 검수 — 인사 원인 오진): 인사 실패(BOW) 항목은 인사 래치의 유무(계획 사실)와 판정된 인사(엔진 기록)를 서로 다른 원인 줄로 말한다.
+ *  - 래치 줄: 예약이 없으면 '인사 래치 연결 예약이 없음 — {커튼콜}박 커튼콜에 머리 경첩은 {b}박 {배우}의 {도구} 연결로 {동력원} 신호를 받음'(구조 진행 signalLinkOf —
+ *    신호가 없으면 '…에 걸린 신호가 없음', 사전 연결이면 '처음부터 걸린 {도구}로 …'), 거부면 15단계 그대로 '{p}박 … 연결이 거부됨 — {사유}', 받아들여졌으면 없음.
+ *  - 판정 관측 줄(bowJudgedLine): 창 안 인사 수·박, 이른 인사 수·첫 시작 박, 창 밖·끝나지 않은 인사, 커튼콜 박 네 세부 자세의 머리 분류 — 판정 보고서로 다시 쌓은
+ *    인사 누적(replayBowTrack)을 엔진 bowCounts 로 나눈 값이라 outcome.bowCount·earlyBows 와 같다. '{커튼콜}박 커튼콜에 머리가 숙여지지 않음'은 그 박 네 세부 자세에
+ *    숙임(B)이 없을 때만(15단계는 래치 예약이 없으면 늘 이 말을 붙여, 다른 신호로 인사가 난 계획(검수 bow.mjs — 105박 X·X·B·B)에서 관측과 어긋남).
+ *    받아들여진 래치의 엔진 메시지 줄('…인사 판정 실패: …' — 헤더와 같은 말)은 이 줄로 바뀐다. 처방 줄(J5·K5·N1·V3·일반 문구)은 그대로다.
  */
 import {
   actionsForBeat,
@@ -209,6 +216,7 @@ import {
   applyPlanEdit,
   tailFacts,
   bowChangeOf,
+  bowCounts,
   type BowScan,
   type TailFacts,
   type RoleBeat,
@@ -216,7 +224,9 @@ import {
   type WheelStartProbe,
   type WheelStartReject,
 } from '../core';
-import type { Action, ActorId, BeatReport, CueCheck, FailRecord, LevelData, Plan, PlanIssue, RoleId, SimResult, ToolId } from '../core/types';
+import type { Action, ActorId, BeatReport, BowTrack, CueCheck, FailRecord, LevelData, Plan, PlanIssue, RoleId, SimResult, ToolId } from '../core/types';
+// 독립 검수 RV3: 판정 보고서로 인사 누적을 다시 쌓는 엔진 도우미(engine stepBeat 인사 분류열과 같은 규칙 — core.rules8 이 판정 진행 states 와 대조)
+import { replayBowTrack } from '../core/blame';
 import { failLabel } from './labels';
 import { diagDisplayOrder } from './a11y';
 
@@ -2505,6 +2515,81 @@ function latchRepairFix(
     }
   }
   return last;
+}
+
+/** 독립 검수 RV3: 판정 보고서 서브포즈 인사 분류(R-8.1)의 머리 말 — N 안 숙임 · B 숙임 · X 어긋남(숙인 머리·안 숙인 머리 어느 목표와도 맞지 않음) */
+export const BOW_CLASS_WORD: Readonly<Record<'N' | 'B' | 'X', string>> = { N: '안 숙임', B: '숙임', X: '어긋남' };
+
+/**
+ * 독립 검수 RV3 판정 관측 줄(원인 — 엔진 기록만으로, 래치 사실·처방과 섞지 않음). 판정 보고서 1..upto 박의 서브포즈 인사 분류로 다시 쌓은 인사 누적
+ * (replayBowTrack — engine stepBeat 인사 분류열과 같은 규칙 R-8.2)을 엔진 bowCounts(R-8.3)로 인사 하나씩 나눈다(합 = outcome.bowCount·earlyBows — 같은 함수):
+ *   '인사 판정: {ws}~{we}박 창 안 인사 {n}회({s}~{e}박·…) · 이른 인사 {k}회(첫 시작 {b}박 | 한 번이면 {b}박 시작)[ · 창 밖 인사 {m}회(…)]
+ *    [ · {p}박에 시작한 인사는 끝나지 않음] — {cue}박 커튼콜 세부 자세 1~4 머리: {분류}·{분류}·{분류}·{분류}'
+ *   (한 박 안에 시작·완주한 인사는 '{s}박', 네 분류가 같으면 '세부 자세 1~4 머리 모두 {분류}'. 커튼콜 박 네 세부 자세에 숙임이 없으면
+ *    '— {cue}박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 …)'.) [N박 보기] = 커튼콜 박. 인사 판정이 없는 레벨·보고서가 커튼콜 박까지 없으면 null.
+ * 비용: 보고서 한 번 훑기(진행 없음) — 패널 예산을 쓰지 않는다. 결정적.
+ */
+export function bowJudgedLine(level: LevelData, ctx: { reports: readonly BeatReport[]; struct: SimResult }, upto: number): { text: string; beat: number } | null {
+  const bw = level.bow;
+  const n = Math.min(upto, ctx.reports.length);
+  const st = ctx.struct.states[n];
+  const cueRep = bw ? ctx.reports[bw.cueBeat - 1] : undefined;
+  if (!bw || !st || !cueRep || cueRep.beat !== bw.cueBeat || n < bw.cueBeat) return null;
+  const bt = replayBowTrack(ctx.reports, n);
+  // 인사 하나씩 엔진 bowCounts 로 나눔(창 안 · 이른 · 둘 다 아님 = 창 밖) — 규칙(R-8.2·R-8.3)을 여기서 다시 쓰지 않는다
+  const one = (b: BowTrack['completed'][number] | null, pending: number | null) =>
+    bowCounts(level, { ...st, bowTrack: { last: pending === null ? 'N' : 'B', pendingStartBeat: pending, completed: b ? [b] : [] } });
+  const inWin: string[] = [];
+  const outside: string[] = [];
+  const early: number[] = [];
+  const span = (b: { startBeat: number; endBeat: number }) => (b.startBeat === b.endBeat ? `${b.startBeat}박` : `${b.startBeat}~${b.endBeat}박`);
+  for (const b of bt.completed) {
+    const c = one(b, null);
+    if (c.inWindow) inWin.push(span(b));
+    else if (c.early) early.push(b.startBeat);
+    else outside.push(span(b));
+  }
+  // 끝나지 않은 인사(마지막 박까지 숙인 채): 창 시작 전에 시작했으면 이른 인사(엔진 셈), 아니면 어느 수에도 들지 않음 — 따로 말함
+  const p = bt.pendingStartBeat;
+  const pendEarly = p !== null && one(null, p).early > 0;
+  if (pendEarly) early.push(p!);
+  const firstEarly = early.length ? Math.min(...early) : null;
+  const parts = [
+    `${bw.windowStart}~${bw.windowEnd}박 창 안 인사 ${inWin.length}회${inWin.length ? `(${inWin.join('·')})` : ''}`,
+    `이른 인사 ${early.length}회${firstEarly === null ? '' : early.length === 1 ? `(${firstEarly}박 시작)` : `(첫 시작 ${firstEarly}박)`}`,
+    ...(outside.length ? [`창 밖 인사 ${outside.length}회(${outside.join('·')})`] : []),
+    ...(p !== null && !pendEarly ? [`${p}박에 시작한 인사는 끝나지 않음`] : []),
+  ];
+  const cls = cueRep.subposes.map((sp) => (sp.bowClass ? BOW_CLASS_WORD[sp.bowClass] : '판정 없음'));
+  const poses = cls.every((c) => c === cls[0]) ? `세부 자세 1~4 머리 모두 ${cls[0]}` : `세부 자세 1~4 머리: ${cls.join('·')}`;
+  const cue = cueRep.subposes.some((sp) => sp.bowClass === 'B') ? `${bw.cueBeat}박 커튼콜 ${poses}` : `${bw.cueBeat}박 커튼콜에 머리가 숙여지지 않음(${poses})`;
+  return { text: `인사 판정: ${parts.join(' · ')} — ${cue}`, beat: bw.cueBeat };
+}
+
+/**
+ * 독립 검수 RV3: 인사 래치 연결 예약이 없을 때 래치 줄 꼬리 — 커튼콜 박 시작에 인사 장치(두 박 인사 bow2 작동기 — 머리 경첩)가 받는 신호(구조 진행 signalLinkOf,
+ * 계획 사실 — 관측 아님): ' — {cue}박 커튼콜에 머리 경첩은 {b}박 {배우}의 {도구} 연결로 {동력원} 신호를 받음' · 사전 연결이면 '… 처음부터 걸린 {도구}로 …' ·
+ * 신호가 없으면 ' — {cue}박 커튼콜에 머리 경첩에 걸린 신호가 없음'. 인사 장치·커튼콜 박 상태가 없으면 ''.
+ */
+function bowDeviceSignalText(level: LevelData, ctx: { struct: SimResult; plan: Plan }): string {
+  const bw = level.bow;
+  const hinge = level.tools.find((t) => t.type === 'actuator' && t.nailGesture === 'bow2');
+  if (!bw || !hinge) return '';
+  const at = Math.min(bw.cueBeat, level.totalBeats);
+  if (!ctx.struct.states[at - 1]) return '';
+  let sl: ReturnType<typeof signalLinkOf> = null;
+  try {
+    sl = signalLinkOf(level, ctx.plan, { states: ctx.struct.states, reports: ctx.struct.reports }, hinge.id, at);
+  } catch {
+    return '';
+  }
+  const hn = toolNameOf(level, hinge.id);
+  if (!sl) return ` — ${at}박 커튼콜에 ${hn}에 걸린 신호가 없음`;
+  const tool = toolNameOf(level, sl.tool);
+  const src = sourceNameOf(level, sl.source);
+  if (sl.kind === 'preinstalled') return ` — ${at}박 커튼콜에 ${josa(hn, '은/는')} 처음부터 걸린 ${josa(tool, '(으)로')} ${src} 신호를 받음`;
+  const who = sl.actor ? `${sl.beat}박 ${nameOf(level, sl.actor)}의` : `${sl.beat}박에 걸린`;
+  return ` — ${at}박 커튼콜에 ${josa(hn, '은/는')} ${who} ${tool} 연결로 ${src} 신호를 받음`;
 }
 
 /**
@@ -4908,9 +4993,13 @@ function diagnoseLinesRaw(
       const owner = latchTool ? level.actors.find((a) => a.workbench.includes(latchTool.id)) : undefined;
       const planned = ctx.plan.entries.find((e) => e.action.type === 'attach' && latchTool && (e.action as { tool: string }).tool === latchTool.id);
       const bad = planned ? ctx.issues.find((i) => i.beat === planned.beat && i.actorId === planned.actor) : undefined;
-      if (!planned) cause(`${latchTool?.name ?? '래치'} 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음`, null, owner?.id ?? null);
+      // 독립 검수 RV3: 래치의 유무(계획 사실 — 없으면 커튼콜 박에 인사 장치가 받는 신호)와 판정된 인사(엔진 기록 — bowJudgedLine)를 서로 다른 원인 줄로.
+      // 관측('머리가 숙여지지 않음' 등)은 판정 보고서에서만 — 래치 줄에 붙이지 않는다(15단계는 예약이 없으면 늘 '105박 커튼콜에 머리가 숙여지지 않음').
+      if (!planned) cause(`${latchTool?.name ?? '래치'} 연결 예약이 없음${bowDeviceSignalText(level, ctx)}`, null, owner?.id ?? null);
       else if (bad) cause(`${planned.beat}박 ${latchTool?.name ?? '래치'} 연결이 거부됨 — ${bad.message}`, planned.beat, planned.actor);
-      else cause(f.message, f.beat);
+      const judged = bowJudgedLine(level, ctx, f.beat);
+      if (judged) cause(judged.text, judged.beat, null);
+      else if (planned && !bad) cause(f.message, f.beat);
       // 15단계 [V3]: 래치 값이 인사 규칙과 맞지 않음(latchRuleCandidates — R-6.3·R-6.4) — 래치를 받아들여지게만 하는 편집은 이 실패(인사)를 고치지 못함이 규칙으로 정해짐
       const ruleWrong = planned?.action.type === 'attach' ? latchRuleCandidates(level, planned.action).length > 0 : false;
       if (planned && bad?.reason === 'ACTUATOR_ALREADY_LINKED') {
