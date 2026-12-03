@@ -2981,8 +2981,14 @@ export class PlayScreen {
       this.invalidate(true);
       return;
     }
-    if (d.action) this.schedule(d.action.actorId, d.action.action, this.session.planBeat, true);
-    else if (d.over) toast(`놓을 수 없음: ${d.reason ?? '할 수 없는 행동'}`, d.reason?.startsWith('🔒') ? 4200 : undefined);
+    if (d.action) {
+      const { actorId, action } = d.action;
+      const beat = this.session.planBeat;
+      // RV4(독립 검수 D6): 끌어 놓아 예약해도 탭 경로(장치 탭 → 손 닿는 배우 선택 → 칸 탭)처럼 그 행동을 맡은 배우를 고른 채로 둔다 —
+      // 다음 안내('막내를 고른 채 ‘설치’…')가 가리키는 행동 바 조작이 화면에 남게. 배우를 끌면 이미 그 배우(onDragMove), 작업대 도구는 고른 배우의 것
+      if (this.selectedActor !== actorId && !this.planningBlocked()) this.selectActor(actorId);
+      this.schedule(actorId, action, beat, true);
+    } else if (d.over) toast(`놓을 수 없음: ${d.reason ?? '할 수 없는 행동'}`, d.reason?.startsWith('🔒') ? 4200 : undefined);
     this.invalidate(true);
   }
 

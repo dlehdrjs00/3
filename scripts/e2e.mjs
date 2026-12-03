@@ -168,7 +168,7 @@
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
  *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
- *                  독립 검수 수정: N-37 은 d5, 새 묶음 rv = N-37~N-39)
+ *                  독립 검수 수정: N-37 은 d5, N-38 은 drag, 새 묶음 rv = N-37~N-39)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -7172,6 +7172,97 @@ async function scenarioLockN37() {
   }
 }
 
+/**
+ * N-38 (독립 검수 수정 RV4 — D6 첫 드래그 뒤 안내, 검수 mobile.md): 새 게임 '첫 리허설' → '다음'(2/7) → 집게를 3레일에서 2레일·1열로
+ *  (드래그 = CDP 터치 끌기 | 탭 = 집게 탭 → 칸 탭) → 3/7 → '▶ 한 박' → 4/7 안내('막내를 고른 채 ‘설치’…')가 가리키는 '설치' 버튼이 화면 안에 있음 →
+ *  '설치' 탭 → 턱 바퀴 탭 → 2박 못 연결 예약·5/7. Pixel 7 가로 863×360·iPad Pro 11 가로 1194×834 × (드래그·탭).
+ *  15단계 빌드: 드래그 경로는 막내 선택이 남지 않아 4/7 에서 '설치' 버튼이 없음(FAIL). 스크린샷 96(Pixel 7 가로 드래그 뒤 4/7).
+ */
+async function scenarioDragTutN38() {
+  console.log('\n[N-38] 첫 리허설 드래그 뒤 다음 안내의 조작 — Pixel 7 가로·iPad Pro 11 가로');
+  const specs = [
+    { name: 'Pixel 7 가로', device: 'Pixel 7 landscape', shot: '96-N38-드래그뒤-4of7-설치버튼-pixel7가로' },
+    { name: 'iPad Pro 11 가로', device: 'iPad Pro 11 landscape' },
+  ];
+  const rows = [];
+  for (const spec of specs) {
+    for (const how of ['drag', 'tap']) {
+      const { ctx, page } = await openPage(spec, `n38-${how}`);
+      const row = { spec: spec.name, how, env: envLabel(spec) };
+      try {
+        const tutCount = () => g(page, () => document.querySelector('[data-testid=tutorial] .tut-count')?.textContent?.replace(/\s/g, '') ?? null);
+        await fresh(page);
+        await page.tap('[data-testid=btn-first]');
+        await page.waitForSelector('[data-testid=tutorial]');
+        await page.tap('[data-testid=btn-tut-next]');
+        await waitGame(page, () => /2\s*\/\s*7/.test(document.querySelector('[data-testid=tutorial] .tut-count')?.textContent ?? ''));
+        await page.locator('[data-testid=backstage]').scrollIntoViewIfNeeded();
+        await settle(page);
+        if (how === 'drag') {
+          const cdp = await ctx.newCDPSession(page);
+          const a = await g(page, () => window.__game.point({ kind: 'actuator', toolId: 'clamp' }));
+          const b = await g(page, () => window.__game.point({ kind: 'cell', cell: { r: 1, c: 0 } }));
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] });
+          for (let i = 1; i <= 12; i++) {
+            const t = i / 12;
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }] });
+            await sleep(16);
+          }
+          await sleep(80);
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await sleep(250);
+        } else {
+          await tapTarget(page, { kind: 'actuator', toolId: 'clamp' });
+          await waitGame(page, () => (window.__game.targets() ?? []).length > 0);
+          await tapTarget(page, { kind: 'cell', cell: { r: 1, c: 0 } });
+        }
+        await waitGame(page, () => (window.__game.plan()?.entries ?? []).some((e) => e.beat === 1 && e.action.type === 'shift' && e.action.cell.r === 1 && e.action.cell.c === 0));
+        await settle(page);
+        row.t3 = await tutCount();
+        row.sel3 = await g(page, () => window.__game.ui().selectedActor);
+        await page.tap('[data-testid=btn-step]');
+        await waitGame(page, () => window.__game.beat() === 1);
+        await settle(page);
+        await sleep(350);
+        row.t4 = await tutCount();
+        Object.assign(
+          row,
+          await g(page, () => {
+            const b = document.querySelector('[data-testid=cat-install]');
+            const r = b?.getBoundingClientRect();
+            const top = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null;
+            return {
+              sel4: window.__game.ui().selectedActor,
+              install: !!b,
+              inView: !!r && r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+              onTop: !!b && !!top && (top === b || b.contains(top)),
+            };
+          }),
+        );
+        if (how === 'drag' && spec.shot) await shot(page, spec.shot, "첫 리허설: 집게를 2레일로 끌어 놓고 '한 박' → 4/7 안내('막내를 고른 채 ‘설치’…') — 막내가 고른 채라 '설치' 버튼이 행동 바에 보임");
+        if (row.install) {
+          await page.tap('[data-testid=cat-install]');
+          await waitGame(page, () => window.__game.ui().pick.category === 'install');
+          await tapTarget(page, { kind: 'source', id: 'jawWheel' });
+          await waitGame(page, () => (window.__game.plan()?.entries ?? []).some((e) => e.beat === 2 && e.action.type === 'attach'), null, 4000).catch(() => {});
+          await settle(page);
+        }
+        row.attach2 = await g(page, () => (window.__game.plan()?.entries ?? []).some((e) => e.beat === 2 && e.action.type === 'attach'));
+        row.t5 = await tutCount();
+      } catch (e) {
+        row.err = String(e.message).split('\n')[0];
+      } finally {
+        await closePage(ctx, page);
+      }
+      row.ok = !row.err && row.t3 === '3/7' && row.sel3 === 'maknae' && row.t4 === '4/7' && row.sel4 === 'maknae' && row.install && row.inView && row.onTop && row.attach2 && row.t5 === '5/7';
+      rows.push(row);
+    }
+  }
+  const line = (r) =>
+    `${r.spec} ${r.how === 'drag' ? '드래그' : '탭'}: 예약 뒤 ${r.t3 ?? '-'}·선택 ${r.sel3 ?? '없음'} → 한 박 ${r.t4 ?? '-'}·선택 ${r.sel4 ?? '없음'}·'설치' 버튼 ${r.install ? (r.inView && r.onTop ? '화면 안' : '가려짐/밖') : '없음'} → 2박 못 연결 ${r.attach2 ? '예약' : '없음'}·안내 ${r.t5 ?? '-'}${r.err ? ` · 예외 ${r.err}` : ''}`;
+  record('N-38', "첫 리허설 4/7 안내('막내를 고른 채 ‘설치’')의 조작이 드래그·탭 설치 뒤 모두 화면에 있음", rows.map((r) => r.env.split(' ')[0]).filter((x, i, a) => a.indexOf(x) === i).join('·'), rows.every((r) => r.ok) ? 'PASS' : 'FAIL', rows.map(line).join(' / '));
+}
+
 /** L-*: 세로/가로 레이아웃 — 가로 스크롤·44px 미만·도면 칸 크기·첫 화면 패널 */
 async function scenarioLayouts() {
   console.log('\n[L] 레이아웃');
@@ -9390,6 +9481,7 @@ async function main() {
   try {
     if (want('d6')) await scenarioD6();
     if (want('drag')) await scenarioDrag();
+    if (want('drag') || want('rv')) await scenarioDragTutN38(); // 독립 검수 수정 RV4
     if (want('d2')) await scenarioD2();
     if (want('main')) await scenarioMainA();
     if (want('fail')) await scenarioFail();
