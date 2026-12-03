@@ -80,6 +80,9 @@ import {
   tutorialHoldText,
   tutorialReplayFrom,
   type TutStepLike,
+  cursorLockText,
+  planEditBlock,
+  PLAN_BEAT_LOCK_TEXT,
 } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
@@ -1463,5 +1466,65 @@ describe('14단계 N3 대칭 경합(miss 패널 → 미리 진단 Worker)·멈�
         expect(pick('panel').some((ls) => ls.length > 0)).toBe(true);
       }
     }
+  });
+});
+
+// ───────────────────────────── 독립 검수 수정 RV2: 마지막 퇴장 뒤 잠긴 커서에서 지난 박 편집 막기 ─────────────────────────────
+
+describe('RV2 — 잠긴 커서에서 지난 박을 열어도 계획 편집을 막는다(planEditBlock)', () => {
+  const mainA = () => SOLUTIONS.find((x) => x.id === 'main-A')!.plan;
+  const blockOf = (s: Session, extra: Partial<Parameters<typeof planEditBlock>[0]> = {}) =>
+    planEditBlock({
+      loading: null,
+      playing: false,
+      cursorLocked: s.state.locked,
+      lastExitBeat: s.state.lastExitBeat,
+      planBeatLocked: () => s.lockedAt(s.planBeat),
+      ...extra,
+    });
+
+  it('해법 A 43박(맏이 퇴장 — 잠김)에서 계획 박을 43박으로 되돌려도 막힘 — 15단계 판정식(lockedAt(계획 박))은 43박을 열어 두었다', () => {
+    const s = new Session(getLevel('main'), mainA());
+    s.goto(43);
+    expect(s.state.locked).toBe(true);
+    expect(s.state.lastExitBeat).toBe(43);
+    expect(s.planBeat).toBe(44);
+    expect(blockOf(s)).toBe(cursorLockText(43));
+    // 독립 검수 lock.py: '이전 박 계획'(◀) → 43박
+    s.setPlanBeat(43);
+    // 15단계 판정식: 계획 박 시작(42박 끝)만 봐서 잠기기 전 — 편집이 열려 예약 삭제가 42박으로 되감고 퇴장을 취소했다
+    expect(s.lockedAt(43)).toBe(false);
+    // 지금: 커서가 잠겼으니 막힘(지난 박 1·20박도)
+    expect(blockOf(s)).toBe(cursorLockText(43));
+    for (const b of [1, 20, 42, 43, 60, 110]) {
+      s.setPlanBeat(b);
+      expect(blockOf(s), `${b}박`).toMatch(/^무대 입력 잠김 — 43박 마지막 퇴장 뒤라 지난 박 계획도 읽기만/);
+    }
+    expect(cursorLockText(43)).toContain('42박 이전으로');
+    expect(cursorLockText(43)).toContain('잠김'); // D5-UI-5 가 보는 낱말
+  });
+
+  it('명시적으로 잠기기 전 박(42박)으로 가면 다시 편집할 수 있고, 43박 퇴장 예약을 지우면 그때만 계획이 바뀐다', () => {
+    const s = new Session(getLevel('main'), mainA());
+    s.goto(43);
+    s.goto(42); // 리허설 복원 창의 '잠기기 전(42박)' = goto(42)
+    expect(s.state.locked).toBe(false);
+    expect(s.planBeat).toBe(43);
+    expect(blockOf(s)).toBeNull();
+    // 계획 박이 앞으로 잠길 박이면 기존 문구(장치가 공연을 이어감)
+    s.setPlanBeat(44);
+    expect(blockOf(s)).toBe(PLAN_BEAT_LOCK_TEXT);
+  });
+
+  it('우선순위: 불러오는 중 > 재생 중 > 커서 잠김 > 계획 박 잠김, 커서 잠김은 lastExitBeat 가 없어도 문구가 있다', () => {
+    const s = new Session(getLevel('main'), mainA());
+    s.goto(46);
+    expect(blockOf(s, { loading: '이어서 불러오는 중… 3/46박' })).toBe('이어서 불러오는 중… 3/46박');
+    expect(blockOf(s, { playing: true })).toBe('재생 중 — 정지하면 계획할 수 있습니다');
+    expect(blockOf(s)).toBe(cursorLockText(43));
+    expect(cursorLockText(null)).toMatch(/^무대 입력 잠김 — /);
+    let asked = 0;
+    expect(planEditBlock({ loading: null, playing: false, cursorLocked: false, lastExitBeat: null, planBeatLocked: () => (asked++, false) })).toBeNull();
+    expect(asked).toBe(1);
   });
 });

@@ -141,6 +141,7 @@ import {
   menuKeysText,
   mergeStaleReason,
   overlayKeyAllowed,
+  planEditBlock,
   plannedStepSatisfied,
   repeatBlocked,
   rescueOrder,
@@ -1303,12 +1304,26 @@ export class PlayScreen {
     });
   }
 
-  /** 계획 조작 가능 여부 */
+  /**
+   * 계획 조작 가능 여부(null = 가능). 모든 편집 경로(행동 바 예약·삭제·바꾸기, 무대 뒤 탭·끌어 놓기·작업대, 화살표·Enter, 교대 바로 가기)가
+   * 이것을 본다. RV2(독립 검수 D5): 지금 커서가 잠겼으면(마지막 퇴장 뒤) 계획 박이 지난 박이어도 막는다 — 지난 박은 읽기 전용(planEditBlock).
+   * 불러오는 중에는 커서 상태를 계산하지 않는다(loading 을 먼저 봄).
+   */
   private planningBlocked(): string | null {
-    if (this.loading) return this.loading;
-    if (this.playing) return '재생 중 — 정지하면 계획할 수 있습니다';
-    if (this.session.lockedAt(this.session.planBeat)) return '무대 입력 잠김 — 장치가 공연을 이어갑니다';
-    return null;
+    const s = this.session;
+    const st = this.loading ? null : s.state;
+    return planEditBlock({
+      loading: this.loading,
+      playing: this.playing,
+      cursorLocked: !!st?.locked,
+      lastExitBeat: st?.lastExitBeat ?? null,
+      planBeatLocked: () => s.lockedAt(s.planBeat),
+    });
+  }
+
+  /** RV2: 지금 커서가 잠겼나(마지막 퇴장 뒤 — 지난 박을 열어 봐도 읽기 전용). 불러오는 중이면 false */
+  private cursorLocked(): boolean {
+    return !this.loading && this.session.state.locked;
   }
 
   private legalNow(): Action[] {
@@ -2132,9 +2147,12 @@ export class PlayScreen {
     const req = s.requiredConflict(actorId, beat);
     const blocked = this.planningBlocked();
     const gone = !ast || ast.cell === null;
+    // RV2: 잠긴 커서에서 연 박(지난 박 포함)은 읽기 전용 — 예약은 보여 주되 삭제·바꾸기 조작은 없다
+    const readOnly = this.cursorLocked();
 
     // 현재 예약(머리줄 둘째 줄에 한 줄로)
     const entry = blocked || gone ? undefined : getAction(s.plan, beat, actorId);
+    const roEntry = readOnly ? getAction(s.plan, beat, actorId) : undefined;
     const issues = blocked || gone ? [] : s.issuesAt(beat, actorId);
     const sr = s.structReport(beat)?.actions.find((r) => r.actorId === actorId);
     let entryText = '';
@@ -2145,6 +2163,10 @@ export class PlayScreen {
     } else if (entry) {
       entryText = `${issues.length ? '⚠ 거부될 예약: ' : '✓ 예약: '}${describeAction(L, entry)}`;
       entryCls = issues.length ? 'warn' : 'ok';
+    } else if (roEntry) {
+      entryText = `🔒 예약(읽기 전용): ${describeAction(L, roEntry)}`;
+    } else if (readOnly && !gone) {
+      entryText = '🔒 예약 없음(읽기 전용)';
     } else if (!blocked && !gone) {
       entryText = sr?.auto ? `예약 없음 → 자리에서 ${roleName(L, ast?.boundRole ?? null)} 자동 연기` : '예약 없음 → 대기(걸쇠가 직전 자세 유지)';
     }
@@ -2177,7 +2199,15 @@ export class PlayScreen {
     );
 
     if (blocked) {
-      el.appendChild(h('div', { class: 'ap-reason lock' }, blocked.startsWith('무대') ? '🔒 ' + blocked : blocked));
+      const why = h('div', { class: 'ap-reason lock', 'data-testid': readOnly ? 'lock-reason' : null }, blocked.startsWith('무대') ? '🔒 ' + blocked : blocked);
+      const lastExit = readOnly ? s.state.lastExitBeat : null;
+      if (lastExit !== null) {
+        // 잠기기 전 박으로 돌아가는 명시적 길(리허설 복원 창 — 기본값 = 마지막 퇴장 직전 박)
+        const rs = h('button', { class: 'chip go', type: 'button', 'data-testid': 'btn-lock-restore' }, `↺ ${Math.max(0, lastExit - 1)}박으로 복원…`);
+        rs.addEventListener('click', () => this.openRestore(lastExit, 'lock'));
+        why.appendChild(rs);
+      }
+      el.appendChild(why);
       return;
     }
     if (gone) {
@@ -4700,7 +4730,10 @@ export class PlayScreen {
     }
     s.setPlanBeat(beat);
     const nm = actorId ? this.level.actors.find((a) => a.id === actorId)?.name ?? '' : '';
-    if (actorId) this.showFlash(`${beat}박 ${nm}: 이 박 계획을 고친 뒤 ‘한 박’으로 다시 확인`, 5000, 'info');
+    // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박은 읽기만 — 고치려면 먼저 잠기기 전 박으로 복원
+    const lockAt = this.cursorLocked() ? s.state.lastExitBeat : null;
+    if (actorId && lockAt !== null) this.showFlash(`${beat}박 ${nm}: ${lockAt}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘${Math.max(0, lockAt - 1)}박으로 복원…’`, 5000, 'info');
+    else if (actorId) this.showFlash(`${beat}박 ${nm}: 이 박 계획을 고친 뒤 ‘한 박’으로 다시 확인`, 5000, 'info');
     else toast(`${beat}박 — 세부 자세(누락·돌출·노출)를 확인하세요`, 3000);
     if (!this.isWide()) {
       const r = this.panels.screen.getBoundingClientRect();
@@ -4709,16 +4742,21 @@ export class PlayScreen {
     this.invalidate(true);
   }
 
-  openRestore(defaultBeat?: number): void {
+  /** 리허설 복원 창. why = 'lock' 이면 잠긴 커서의 행동 바에서 연 것(RV2 — 기본값 = 마지막 퇴장 직전 박, 빠른 칸 이름 '잠기기 전') */
+  openRestore(defaultBeat?: number, why: 'fail' | 'lock' = 'fail'): void {
     const s = this.session;
     const max = Math.max(0, s.cursor);
     let pickB = Math.max(0, Math.min(max, (defaultBeat ?? s.cursor) - 1));
-    const out = h('output', { class: 'restore-out' });
+    // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박 이후로 복원해도 여전히 읽기 전용 — 고를 박이 잠긴 박인지 알리고 '잠기기 전' 빠른 칸을 둔다
+    const lockAt = s.state.locked ? s.state.lastExitBeat : null;
+    // 잠긴 커서에서 연 복원 창의 기본값은 잠기기 전 박까지(복원한 뒤 바로 고칠 수 있게 — '실패 직전'이 잠긴 박이면 그보다 앞)
+    if (lockAt !== null) pickB = Math.min(pickB, Math.max(0, lockAt - 1));
+    const out = h('output', { class: 'restore-out', 'data-testid': 'restore-out' });
     const range = h('input', { type: 'range', min: '0', max: String(max), value: String(pickB), 'aria-label': '되돌릴 박', 'data-testid': 'restore-range' }) as HTMLInputElement;
     const trunc = h('input', { type: 'checkbox', id: 'restore-trunc', 'data-testid': 'restore-trunc' }) as HTMLInputElement;
     const upd = () => {
       pickB = Number(range.value);
-      out.textContent = `${pickB}박 끝 (${clockLabel(this.level, pickB)})으로 되돌리기`;
+      out.textContent = `${pickB}박 끝 (${clockLabel(this.level, pickB)})으로 되돌리기${lockAt !== null && pickB >= lockAt ? ` — 🔒 ${lockAt}박 마지막 퇴장 뒤라 계획은 읽기만` : ''}`;
       // 슬라이더 값을 숫자만이 아니라 박·시각으로 읽게(O-18)
       range.setAttribute('aria-valuetext', `${pickB}박 끝, ${clockLabel(this.level, pickB)}`);
     };
@@ -4726,7 +4764,8 @@ export class PlayScreen {
     upd();
     const quick = h('div', { class: 'row wrap' });
     const quicks: Array<[string, number]> = [['처음(0박)', 0]];
-    if (defaultBeat) quicks.push([`실패 직전(${Math.max(0, defaultBeat - 1)}박)`, Math.max(0, defaultBeat - 1)]);
+    if (defaultBeat && why === 'fail') quicks.push([`실패 직전(${Math.max(0, defaultBeat - 1)}박)`, Math.max(0, defaultBeat - 1)]);
+    if (lockAt !== null && lockAt - 1 >= 0 && lockAt - 1 < max) quicks.push([`잠기기 전(${lockAt - 1}박)`, lockAt - 1]);
     for (const a of this.level.actors) if (a.deadlineBeat !== null && a.deadlineBeat < max) quicks.push([`${a.name} 마감 전(${a.deadlineBeat - 1}박)`, a.deadlineBeat - 1]);
     for (const [label, b] of quicks) {
       const btn = h('button', { class: 'chip', type: 'button' }, label);

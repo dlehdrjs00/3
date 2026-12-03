@@ -934,3 +934,40 @@ export function raceLimitMs(untrusted: boolean, limitMs: number = PREFETCH_RACE_
   if (untrusted) return 0;
   return Number.isFinite(limitMs) ? Math.max(0, limitMs) : PREFETCH_RACE_MS;
 }
+
+// ───────────────────────────── 독립 검수 수정(15단계 뒤): RV2 퇴장 후 잠금 ─────────────────────────────
+
+/**
+ * (RV2 — D5 '마지막 퇴장 뒤 조작 불가') 지금 커서가 잠겼을 때(마지막 퇴장 뒤 — 커서 상태 locked)의 이유 문구.
+ * 잠긴 커서에서는 어느 박을 열어 보든(지난 박 포함) 계획·커서를 바꾸지 않는다 — 고치려면 되감기·리허설 복원으로 잠기기 전 박으로 간다.
+ * '무대 입력 잠김'으로 시작한다(행동 바가 🔒 를 붙이고, D5-UI-5 가 '잠김'을 본다).
+ */
+export function cursorLockText(lastExitBeat: number | null): string {
+  if (lastExitBeat === null || !Number.isFinite(lastExitBeat)) return '무대 입력 잠김 — 마지막 퇴장 뒤라 지난 박 계획도 읽기만 할 수 있습니다';
+  const before = Math.max(0, lastExitBeat - 1);
+  return `무대 입력 잠김 — ${lastExitBeat}박 마지막 퇴장 뒤라 지난 박 계획도 읽기만 할 수 있습니다. 고치려면 ⏮ 되감기·‘리허설 복원’으로 ${before}박 이전으로 돌아가세요`;
+}
+
+/** 계획 박이 앞으로 잠길 박일 때(지금 커서는 아직 잠기지 않음 — 기존 문구) */
+export const PLAN_BEAT_LOCK_TEXT = '무대 입력 잠김 — 장치가 공연을 이어갑니다';
+
+/**
+ * (RV2) 계획 편집을 막는 이유(null = 편집 가능). 우선순위: 불러오는 중 > 재생 중 > 지금 커서 잠김(지난 박을 열어 봐도) > 계획 박 잠김.
+ * 15단계까지는 계획 박의 시작 상태만 봐서(lockedAt(planBeat)), 43박에 잠긴 커서에서 '이전 박 계획'으로 43박을 열면 그 박 시작(42박 끝)이
+ * 잠기기 전이라 예약 삭제·바꾸기가 열렸고, 지우면 42박으로 되감겨 퇴장이 취소됐다(독립 검수 lock.py).
+ * 명시적 시간 조작(되감기·리허설 복원·처음부터 관람)은 이 함수와 무관하게 늘 허용 — 그 뒤 커서가 잠기기 전이면 다시 편집할 수 있다.
+ */
+export function planEditBlock(o: {
+  loading: string | null;
+  playing: boolean;
+  cursorLocked: boolean;
+  lastExitBeat: number | null;
+  planBeatLocked: () => boolean;
+}): string | null {
+  if (o.loading) return o.loading;
+  if (o.playing) return '재생 중 — 정지하면 계획할 수 있습니다';
+  if (o.cursorLocked) return cursorLockText(o.lastExitBeat);
+  if (o.planBeatLocked()) return PLAN_BEAT_LOCK_TEXT;
+  return null;
+}
+

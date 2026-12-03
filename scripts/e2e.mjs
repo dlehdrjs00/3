@@ -155,7 +155,7 @@
  * 옵션
  *   --no-shots    스크린샷(docs/qa/*.png)을 찍지 않는다(일시정지도 하지 않고 순수 연속 재생).
  *   --no-build    서버를 직접 띄울 때 `vite build` 를 건너뛴다(dist/ 를 그대로 씀).
- *   --only=a,b    일부 묶음만: d6, drag, d2, main, fail, judge, bound, hold, reh2, d5, layout, keys, a11y, blame, lat, webkit
+ *   --only=a,b    일부 묶음만: d6, drag, d2, main, fail, judge, bound, hold, reh2, d5, layout, keys, a11y, blame, lat, webkit, rv
  *                 (5단계: I-3b·I-3c·I-3d·I-3e 는 keys, N-8b 는 bound, N-9 는 hold 묶음.
  *                  6단계: N-8c 는 bound, N-9b 는 hold, I-3f·I-3g 는 keys 에 들고 a11y 로 그 둘만 돌릴 수도 있다.
  *                  7단계: N-9c·N-10 은 hold, N-8d 는 bound, O-16 은 fail, I-3h 는 keys·a11y 에 들고, 새 묶음 blame = N-9c·N-10·N-8d·O-16.
@@ -167,7 +167,8 @@
  *                  12단계: P-10(실제 흐름)·P-12 는 fail·lat(P-11 다음), N-24·N-25·N-27 은 bound·blame, N-26 은 hold·blame.
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
- *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame)
+ *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
+ *                  독립 검수 수정: N-37 은 d5, 새 묶음 rv = N-37~N-39)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -6990,6 +6991,187 @@ async function scenarioD5() {
   }
 }
 
+/**
+ * N-37 (독립 검수 수정 RV2 — D5 '마지막 퇴장 뒤 조작 불가', 검수 lock.py): 종합 무대 해법 A 를 43박(맏이 퇴장 — 잠김)까지 두고 Pixel 7 실제 터치로
+ *  (1) 맏이 초상 → '이전 박 계획'(◀) → 43박: 행동 바가 읽기 전용(🔒 잠금 이유·'예약(읽기 전용)'·삭제 버튼·분류 버튼 없음), 삭제를 눌러 보려 해도 계획·커서 그대로
+ *      (15단계 빌드: 삭제 버튼이 떠 누르면 42박으로 되감기고 43박 퇴장 예약이 사라짐 — FAIL),
+ *  (2) 같은 잠긴 커서에서 다른 편집 경로: 키보드(Esc·3·→·Enter), 무대 뒤 칸 탭(잠김 알림), 장치(집게) 끌어 놓기, 타임라인 지난 박 칸(맏이 40박) — 계획·커서 그대로·후보 0,
+ *  (3) 행동 바의 '↺ 42박으로 복원…' → 복원 창(기본 42박) → 복원 → 잠김 풀림 → 맏이 43박 예약 삭제가 다시 됨(계획 바뀜·커서 42),
+ *  (4) 실패 뒤 복원: 대조군 main-double-yawn 45박 → '한 박' → 46박 실패 패널(잠긴 커서) → '↺ 리허설 복원…' → 기본값이 잠기기 전 박(42) → 복원 → 맏이 43박 예약 삭제 가능.
+ *  스크린샷 95(잠금 중 지난 43박 읽기 전용 행동 바).
+ */
+async function scenarioLockN37() {
+  console.log('\n[N-37] 마지막 퇴장 뒤 잠금 — 지난 박 읽기 전용·복원 뒤 편집 (Pixel 7)');
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'n37');
+  const snap = () =>
+    g(page, () => ({
+      beat: window.__game.beat(),
+      planBeat: window.__game.ui().planBeat,
+      sel: window.__game.ui().selectedActor,
+      locked: window.__game.state().locked,
+      exit43: window.__game.plan().entries.some((e) => e.beat === 43 && e.actor === 'mat'),
+      plan: JSON.stringify(window.__game.plan()),
+      del: document.querySelector('[data-testid=btn-delete-entry]')?.getAttribute('aria-label') ?? null,
+      lockReason: document.querySelector('[data-testid=lock-reason]')?.textContent?.trim() ?? null,
+      entry: document.querySelector('[data-testid=entry-line]')?.textContent?.trim() ?? '',
+      cats: document.querySelectorAll('[data-testid=action-panel] [data-testid^=cat-]').length,
+      targets: (window.__game.targets() ?? []).length,
+    }));
+  const tryTap = async (sel, timeout = 1500) => {
+    try {
+      await page.locator(sel).first().tap({ timeout });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const toastNow = () => g(page, () => document.getElementById('toast')?.textContent ?? '');
+  const notes = [];
+  let ok = true;
+  const check = (cond, msg) => {
+    if (!cond) {
+      ok = false;
+      notes.push(`✕ ${msg}`);
+    }
+  };
+  try {
+    await fresh(page);
+    await g(page, () => window.__game.load('main'));
+    await g(page, () => {
+      window.__game.setPlan(window.__game.solutions().find((s) => s.id === 'main-A').plan);
+      window.__game.goto(43);
+    });
+    await settle(page);
+    const p0 = await planStr(page);
+    // (1) 검수 lock.py 경로
+    await page.tap('[data-testid=portrait-mat]');
+    await settle(page);
+    const s0 = await snap();
+    await page.tap('[data-testid=btn-planbeat-prev]');
+    await settle(page);
+    const s1 = await snap();
+    await shot(page, '95-N37-잠금-지난43박-읽기전용-pixel7', "해법 A 43박(맏이 퇴장 — 잠김)에서 맏이 '이전 박 계획' → 43박: 🔒 잠금 이유·'예약(읽기 전용)'·삭제 버튼 없음·'↺ 42박으로 복원…'");
+    const delTapped = await tryTap('[data-testid=btn-delete-entry]');
+    await settle(page);
+    const s2 = await snap();
+    notes.push(`(1) 43박 초상 → 계획 박 ${s0.planBeat} → ◀ ${s1.planBeat}: 삭제 버튼 ${s1.del ?? '없음'}, 분류 ${s1.cats}개, 예약 줄 「${s1.entry}」, 잠금 「${s1.lockReason ?? '없음'}」; 삭제 탭 ${delTapped ? '됨' : '못 함'} → ${s2.beat}박·잠김 ${s2.locked}·43박 퇴장 ${s2.exit43 ? '있음' : '없음'}·계획 ${s2.plan === p0 ? '같음' : '바뀜'}`);
+    check(s0.locked && s0.exit43 && s0.planBeat === 44, '43박 잠김·퇴장 예약·계획 박 44');
+    check(s1.planBeat === 43 && s1.del === null && s1.cats === 0 && s1.targets === 0, '지난 43박 읽기 전용(삭제·분류·후보 없음)');
+    check(/43박 마지막 퇴장 뒤/.test(s1.lockReason ?? '') && /읽기만/.test(s1.lockReason ?? '') && /읽기 전용/.test(s1.entry), '잠금 이유·읽기 전용 예약 줄');
+    check(!delTapped && s2.beat === 43 && s2.locked && s2.exit43 && s2.plan === p0, '삭제 불가·계획·커서 그대로');
+
+    // (2) 다른 편집 경로(같은 잠긴 커서)
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('3');
+    await settle(page);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    const k = await snap();
+    let cellToast = '';
+    try {
+      await tapTarget(page, { kind: 'cell', cell: { r: 1, c: 1 } });
+      await sleep(150);
+      cellToast = await toastNow();
+    } catch (e) {
+      cellToast = `탭 못 함(${String(e.message).slice(0, 40)})`;
+    }
+    const kc = await snap();
+    // 장치(집게) 끌어 놓기 — CDP 터치
+    const cdp = await ctx.newCDPSession(page);
+    const touchDrag = async (a, b, steps = 12) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] });
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }] });
+        await sleep(16);
+      }
+      await sleep(80);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(250);
+    };
+    await page.locator('[data-testid=backstage]').scrollIntoViewIfNeeded();
+    await settle(page);
+    const a = await g(page, () => window.__game.point({ kind: 'actuator', toolId: 'clamp' }));
+    const b = await g(page, () => window.__game.point({ kind: 'cell', cell: { r: 1, c: 0 } }));
+    if (a && b) await touchDrag(a, b);
+    await settle(page);
+    const dr = await snap();
+    // 타임라인 지난 박 칸(맏이 40박)
+    const tl = await tryTap('[data-testid=tl-mat-40]', 3000);
+    await settle(page);
+    const t40 = await snap();
+    notes.push(
+      `(2) 키 Esc·3·→·Enter → 선택 ${k.sel}·후보 ${k.targets}·계획 ${k.plan === p0 ? '같음' : '바뀜'}; 칸 탭 알림 「${cellToast.trim()}」·계획 ${kc.plan === p0 ? '같음' : '바뀜'}; ` +
+        `집게 끌기 ${a && b ? '함' : '좌표 없음'} → ${dr.beat}박·계획 ${dr.plan === p0 ? '같음' : '바뀜'}; 타임라인 맏이 40박 ${tl ? '탭' : '못 탭'} → 계획 박 ${t40.planBeat}·삭제 ${t40.del ?? '없음'}·분류 ${t40.cats}·예약 줄 「${t40.entry}」`,
+    );
+    check(k.sel === 'mat' && k.targets === 0 && k.plan === p0 && k.beat === 43, '키보드 경로로 계획 그대로');
+    check(/잠김/.test(cellToast) && kc.plan === p0 && kc.beat === 43, '칸 탭 → 잠김 알림·계획 그대로');
+    check(!!(a && b) && dr.plan === p0 && dr.beat === 43 && dr.locked, '끌어 놓기로 계획 그대로');
+    check(tl && t40.planBeat === 40 && t40.del === null && t40.cats === 0 && t40.plan === p0 && t40.beat === 43, '타임라인 지난 박도 읽기 전용');
+
+    // (3) 행동 바의 '↺ 42박으로 복원…' → 복원 → 다시 편집
+    const chip = await tryTap('[data-testid=btn-lock-restore]', 3000);
+    let rv = null;
+    if (chip) {
+      await page.waitForSelector('[data-testid=restore-panel]', { timeout: 3000 }).catch(() => {});
+      rv = await g(page, () => document.querySelector('[data-testid=restore-range]')?.value ?? null);
+      await tryTap('[data-testid=btn-restore-ok]', 3000);
+      await settle(page);
+    }
+    const r1 = await snap();
+    if (r1.sel !== 'mat') await page.tap('[data-testid=portrait-mat]');
+    await settle(page);
+    const r2 = await snap();
+    const del2 = await tryTap('[data-testid=btn-delete-entry]', 2500);
+    await settle(page);
+    const r3 = await snap();
+    notes.push(
+      `(3) '↺ 복원…' ${chip ? '탭' : '없음'} → 창 기본 ${rv ?? '-'}박 → 복원 ${r1.beat}박·잠김 ${r1.locked}; 맏이 계획 박 ${r2.planBeat}·삭제 버튼 ${r2.del ?? '없음'}·분류 ${r2.cats}; 삭제 ${del2 ? '탭' : '못 함'} → ${r3.beat}박·43박 퇴장 ${r3.exit43 ? '있음' : '없음'}`,
+    );
+    check(chip && rv === '42' && r1.beat === 42 && !r1.locked, "'42박으로 복원…' → 42박·잠김 풀림");
+    check(r2.planBeat === 43 && r2.del === '43박 예약 삭제' && r2.cats > 0 && del2 && !r3.exit43 && r3.beat === 42, '복원 뒤 43박 예약 삭제(편집) 됨');
+
+    // (4) 실패 뒤 복원(잠긴 커서의 실패 패널)
+    await g(page, () => {
+      window.__game.setPlan(window.__game.solutions().find((s) => s.id === 'main-double-yawn').plan);
+      window.__game.goto(45);
+    });
+    await settle(page);
+    await page.tap('[data-testid=btn-step]');
+    await page.waitForSelector('[data-testid=fail-panel]', { timeout: 15000 });
+    await settle(page);
+    const f0 = await snap();
+    const fr = await tryTap('[data-testid=btn-fail-restore]', 3000);
+    let frv = null;
+    if (fr) {
+      await page.waitForSelector('[data-testid=restore-panel]', { timeout: 3000 }).catch(() => {});
+      frv = await g(page, () => document.querySelector('[data-testid=restore-range]')?.value ?? null);
+      await tryTap('[data-testid=btn-restore-ok]', 3000);
+      await settle(page);
+    }
+    const f1 = await snap();
+    if (f1.sel !== 'mat') await page.tap('[data-testid=portrait-mat]');
+    await settle(page);
+    const f2 = await snap();
+    const del3 = await tryTap('[data-testid=btn-delete-entry]', 2500);
+    await settle(page);
+    const f3 = await snap();
+    notes.push(
+      `(4) main-double-yawn 46박 실패 패널(잠김 ${f0.locked}) → '리허설 복원…' ${fr ? '탭' : '없음'} → 창 기본 ${frv ?? '-'}박 → 복원 ${f1.beat}박·잠김 ${f1.locked}; 맏이 계획 박 ${f2.planBeat}·삭제 ${f2.del ?? '없음'}; 삭제 ${del3 ? '탭' : '못 함'} → 43박 퇴장 ${f3.exit43 ? '있음' : '없음'}`,
+    );
+    check(f0.beat === 46 && f0.locked && fr && frv === '42' && f1.beat === 42 && !f1.locked, '실패 패널 복원 기본값 = 잠기기 전 42박');
+    check(f2.del === '43박 예약 삭제' && del3 && !f3.exit43, '실패 뒤 복원하면 다시 편집');
+    record('N-37', '마지막 퇴장 뒤 잠긴 커서: 지난 박 읽기 전용(모든 편집 경로)·명시적 복원 뒤 편집', env, ok ? 'PASS' : 'FAIL', notes.join(' / '));
+  } catch (e) {
+    record('N-37', '퇴장 뒤 잠금 확인 중 예외', env, 'FAIL', `${notes.join(' / ')} / 예외 ${String(e.message).split('\n')[0]}`);
+  } finally {
+    await closePage(ctx, page);
+  }
+}
+
 /** L-*: 세로/가로 레이아웃 — 가로 스크롤·44px 미만·도면 칸 크기·첫 화면 패널 */
 async function scenarioLayouts() {
   console.log('\n[L] 레이아웃');
@@ -9263,6 +9445,8 @@ async function main() {
     }
     if (want('reh2')) await scenarioReh2();
     if (want('d5')) await scenarioD5();
+    // 독립 검수 수정(15단계 뒤): N-37(RV2 퇴장 뒤 잠금)은 d5 묶음, 새 묶음 rv 로 N-37~N-39 만 돌릴 수도 있다
+    if (want('d5') || want('rv')) await scenarioLockN37();
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) {
       await scenarioKeys();
