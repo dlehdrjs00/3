@@ -3,7 +3,9 @@
  *
  * 한 장면에서: 목표 T, 실제 S(픽셀별 그림자 개수 버퍼 C, S = C>0), 배우 몸 A_i.
  *  - 전체 IoU(T,S)
- *  - 노출 e_i = |A_i ∖ (T ∪ O_i)| / |A_i|, O_i = C − A_i > 0  (R-3.4)
+ *  - 노출 e_i = |A_i ∖ O_i| / |A_i|, O_i = C − A_i > 0 (그 배우 몸을 뺀 실제 그림자 합집합)  (R-3.4)
+ *    목표 윤곽 T 는 엄폐물이 아니다 — 몸은 실제 그림자(장치·세트·역할 소품·다른 배우)에 가려질 때만 숨는다.
+ *    (15단계까지는 T ∪ O_i 로 가렸다 — 독립 검수 RV1 에서 바꿈)
  *  - 부위 창 IoU(S∩W, T∩W)  (R-7.4)
  *  - 인사 분류 N/B/X  (R-8.1)
  *  - 교대 IoU: 장치 마스크·역할 마스크 vs 부위 목표 (창 안, R-5.8)
@@ -175,7 +177,7 @@ export function evaluateScene(level: LevelData, scene: Scene, wantMasks: boolean
   }
   const globalIoU = uni === 0 ? 1 : inter / uni;
 
-  // 노출
+  // 노출(R-3.4): 몸 픽셀 중 그림자 개수가 1(자기 몸뿐) = 다른 실제 그림자에 가려지지 않은 픽셀. 목표 T 는 보지 않는다.
   const exposure: Record<ActorId, number> = {};
   for (const a of level.actors) exposure[a.id] = 0;
   const exposedMask = wantMasks ? new Mask(W, H) : null;
@@ -188,7 +190,7 @@ export function evaluateScene(level: LevelData, scene: Scene, wantMasks: boolean
       const row = a[k]! * W;
       for (let t = row + a[k + 1]!, e = row + a[k + 2]!; t < e; t++) {
         area++;
-        if (T[t] === 0 && C[t] === 1) {
+        if (C[t] === 1) {
           exp++;
           if (exposedMask) exposedMask.data[t] = 1;
         }

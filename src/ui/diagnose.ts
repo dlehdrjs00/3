@@ -167,6 +167,10 @@ import {
   rejectMessage,
   requiredBeats,
   sceneAt,
+  holdIoU,
+  castersMask,
+  CUE_IOU_MIN,
+  EXPOSURE_MAX,
   setAction,
   signalLinkOf,
   stepBeat,
@@ -2886,6 +2890,43 @@ export function suspicionCauseText(
   return `${who}: ${blameActText(level, c, ctx)} — 이 행동을 빼면 ${tail}`;
 }
 
+/** 의심 갈래 노출 처방(15단계까지 문구 그대로 — 드러난 박이 날개 필수 박이 아니거나 그 박 날개 큐가 통과한 경우) */
+export const EXPOSURE_FIX_TEXT = '드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기';
+
+/**
+ * 의심 갈래 노출 처방(R-3.4 — 몸은 실제 그림자에만 가려지고 목표 윤곽은 가리지 않음, 독립 검수 RV1).
+ * 드러난 박이 날개 필수 박(●)이고 (a) 그 박 날개 창의 실제 날개 그림자(장치 ∪ 역할 소품, 배우 몸 제외 — holdIoU)가 지정 서브포즈에서
+ * 목표 날개와 맞지 않으며(IoU < 0.80) (b) 목표 날개 폴리곤을 실제 그림자에 더하면 그 배우 노출이 네 서브포즈 모두 0.10 이하로 내려가면
+ * — 곧 날개가 목표대로 움직였다면 가려졌을 박이면 — '●박에 걷기'(이미 지킴) 대신 그 박 날개 장치를 고치라고 한다.
+ * 그 밖(날개가 목표대로 움직였는데도 드러남·날개로는 가려지지 않는 자리)은 15단계 문구 그대로. 모두 계산한 사실(구조 진행 상태로 장면을 다시 그림).
+ */
+export function exposureFixText(level: LevelData, ctx: { struct: SimResult; plan: Plan }, beat: number, actorId: ActorId | null): string {
+  const wing = level.roles.find((r) => r.id === 'wing');
+  const st = ctx.struct.states[beat - 1];
+  if (!wing || !st || !actorId || !isRequiredBeat(level, wing.id, beat)) return EXPOSURE_FIX_TEXT;
+  const acts = actionsForBeat(ctx.plan, beat);
+  const scenes = ([0, 1, 2, 3] as const).map((q) => sceneAt(level, st, acts, beat, q));
+  if (wing.designatedSubposes.every((q) => holdIoU(level, scenes[q]!, wing.id) >= CUE_IOU_MIN)) return EXPOSURE_FIX_TEXT;
+  const body = `body:${actorId}`;
+  const coveredByTargetWing = scenes.every((sc) => {
+    const tw = sc.target[wing.partId];
+    const plus = tw ? { ...sc, casters: [...sc.casters, { id: 'target:wing', kind: 'setPiece' as const, label: '', screen: tw, depth: 0 }] } : sc;
+    const A = castersMask(level, plus, (_, id) => id === body).data;
+    const O = castersMask(level, plus, (_, id) => id !== body).data;
+    let area = 0;
+    let bare = 0;
+    for (let k = 0; k < A.length; k++) {
+      if (!A[k]) continue;
+      area++;
+      if (!O[k]) bare++;
+    }
+    return area === 0 || bare / area <= EXPOSURE_MAX;
+  });
+  if (!coveredByTargetWing) return EXPOSURE_FIX_TEXT;
+  const wn = wing.name;
+  return `${beat}박은 ${wn} 필수 박(●)이지만 실제 ${wn} 그림자(장치·역할 소품)가 목표대로 움직이지 않아 드러남 — 목표 윤곽은 몸을 가려 주지 않음(${josa(wn, '이/가')} 목표대로 움직였다면 가려짐 — 계산해 봄): 그 박에 ${wn} 장치가 목표대로 움직이게 고치거나, 서지 말고 수그려 걷기`;
+}
+
 /**
  * 8단계 G5 (2): 의심 반사실 culprit 처방(행동 종류별). 머리 '의심(오차 +4·노출 +10)이 한도에 닿지 않게 — '.
  *  설치 '{b}박 {도구} 설치를 빼거나 그림자가 목표 윤곽·부위 창을 가리지 않는 칸에 두기' · 옮기기 '…옮기기를 빼거나 원래 자리(…)로 되돌리기'
@@ -4765,7 +4806,7 @@ function diagnoseLinesRaw(
       // (3) 구간 시작 박이 노출 박이 아니면 오차 처방을 첫 고칠 것으로(J6: 계산된 걸쇠 유지 지목이 있으면 그 다음)
       const errFirst = !!peak && showErrFix && !exp.some((e) => e.beat === peak.from);
       if (errFirst) errFix();
-      if (exp0) fix('드러난 박에 그 배우를 날개가 올라가는 박(●)에 걷게 하거나, 서지 말고 수그려 걷기', exp0.beat, exp0.actor);
+      if (exp0) fix(exposureFixText(level, ctx, exp0.beat, exp0.actor), exp0.beat, exp0.actor);
       if (!holdComputed) lines.push(...holdLines);
       if (showErrFix && !errFirst) errFix();
       // H6 b: 주 부위가 없는 일반 문구 갈래((3))면 다른 부위 줄은 '부위별로 어긋남:'

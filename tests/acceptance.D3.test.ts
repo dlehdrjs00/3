@@ -12,16 +12,20 @@ import {
   SUSPICION_ERROR,
   SUSPICION_EXPOSURE,
   actionsForBeat,
+  castersMask,
   isRequiredBeat,
   judgeScene,
   maskCount,
   pixelCenter,
   sceneAt,
   simulate,
+  type Plan,
+  type Scene,
   type Subpose,
 } from '../src/core/index';
 import { LEVELS, SOLUTIONS, getLevel } from '../src/levels/index';
-import { MAIN_A_ITEMS, VARIANTS, planOf } from '../src/levels/solutions';
+import { MAIN_A_ITEMS, MAIN_B_ITEMS, VARIANTS, editItems, planOf, type Item } from '../src/levels/solutions';
+import { CELLS } from '../src/levels/stage';
 
 const level = getLevel('main');
 const planRun = planOf('main', VARIANTS.runStraight);
@@ -183,5 +187,161 @@ describe('D3 리허설 2 한도 20 — 한 번 노출은 통과, 두 번 들키�
     expect(r.outcome.success).toBe(false);
     // 같은 두 번이라도 종합 무대 한도(100)였다면 통과했을 값 — 리허설 2 만 엄격하다
     expect(r.outcome.suspicionFinal).toBeLessThan(getLevel('main').suspicionLimit);
+  });
+});
+
+/**
+ * 독립 검수 RV1(15단계 75cbe48 기준): R-3.4 노출은 '실제 그림자'의 엄폐만 센다 — 목표 윤곽 T 는 엄폐물이 아니다.
+ * 원 요구: SPEC 29행 '배우 노출 면적(용 밖으로 튀어나온 보이는 몸)', 37행 '마지막 퇴장 때는 플레이어가 만든 날개가 자기 제작자를 가려줘야 한다'.
+ * 대조 둘(모두 선택 가능한 행동만):
+ *  - 날개 정지: 해법 A + 40박 맏이 날개 바퀴 정지 → 42박(날개 필수 박) 맏이가 통로로 걸을 때 실제 날개가 올라오지 않는다.
+ *  - 가동 지연: 맏이가 8·9박 자리를 비우고 날개 가동을 13박으로 늦춤 → 10박 막내가 통로로 걸을 때 실제 날개가 없다.
+ * 독립 계산: castersMask 로 배우 몸 A 와 '그 배우 몸을 뺀 나머지 실제 캐스터'의 합집합 O 를 따로 래스터해 |A∖O|/|A| 를 센다
+ * (엔진의 그림자 개수 버퍼 C 를 쓰지 않는다). 15단계까지 엔진은 T ∪ O 로 가려 두 대조 모두 노출 0.52%·+0 이었다.
+ */
+describe('RV1 실제 날개 엄폐 — 목표 윤곽은 몸을 가려 주지 않는다 (R-3.4)', () => {
+  const walkTo = (c: { r: number; c: number }) => ({ type: 'move' as const, path: [{ r: c.r, c: c.c }], gait: 'walk' as const });
+  const WING_STOPPED: Item[] = [...MAIN_A_ITEMS, [40, 'mat', { type: 'stop', wheel: 'wingWheel' }]];
+  const WING_DELAYED: Item[] = editItems(
+    MAIN_A_ITEMS,
+    [
+      [8, 'mat'],
+      [9, 'mat'],
+    ],
+    [
+      [9, 'mat', walkTo(CELLS.wingArm)],
+      [12, 'mat', walkTo(CELLS.matPost)],
+      [13, 'mat', { type: 'start', wheel: 'wingWheel' }],
+      [16, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' }],
+    ],
+  );
+
+  const run = (items: Item[]) => {
+    const plan = planOf('main', items);
+    return { plan, ...simulate(level, plan) };
+  };
+  const STOPPED = run(WING_STOPPED);
+  const DELAYED = run(WING_DELAYED);
+  const BASE = { plan: planOf('main', MAIN_A_ITEMS), ...A };
+  const B = simulate(level, planOf('main', MAIN_B_ITEMS));
+
+  /** 배우 몸 픽셀 중 '그 배우를 뺀 실제 캐스터 합집합' 밖 픽셀 — 목표 윤곽 T 는 쓰지 않는다 */
+  function bare(scene: Scene, actor: string): { area: number; bare: number; ratio: number } {
+    const id = `body:${actor}`;
+    const body = castersMask(level, scene, (_, cid) => cid === id).data;
+    const others = castersMask(level, scene, (_, cid) => cid !== id).data;
+    let area = 0;
+    let n = 0;
+    for (let k = 0; k < body.length; k++) {
+      if (!body[k]) continue;
+      area++;
+      if (!others[k]) n++;
+    }
+    return { area, bare: n, ratio: area === 0 ? 0 : n / area };
+  }
+
+  /** 그 박 4개 서브포즈 × 배우의 독립 노출 */
+  function truth(r: { plan: Plan; states: typeof A.states }, beat: number) {
+    return ([0, 1, 2, 3] as Subpose[]).map((q) => {
+      const scene = sceneAt(level, r.states[beat - 1]!, actionsForBeat(r.plan, beat), beat, q);
+      return Object.fromEntries(level.actors.map((a) => [a.id, bare(scene, a.id)]));
+    });
+  }
+
+  /** 엔진 보고서의 서브포즈별 노출이 독립 계산과 같고, 노출 의심 가산이 '독립 최댓값 > 0.10 이면 +10' 과 같은가 */
+  function expectEngineMatches(r: { plan: Plan; states: typeof A.states; reports: typeof A.reports }, beat: number) {
+    const t = truth(r, beat);
+    const rep = r.reports[beat - 1]!;
+    let max = 0;
+    for (let q = 0; q < 4; q++) {
+      for (const a of level.actors) {
+        const want = t[q]![a.id]!.ratio;
+        max = Math.max(max, want);
+        expect(rep.subposes[q]!.exposure[a.id] ?? 0, `${beat}박 q${q} ${a.id}`).toBeCloseTo(want, 12);
+      }
+    }
+    expect(rep.maxExposure, `${beat}박 최대 노출`).toBeCloseTo(max, 12);
+    expect(rep.exposureAdded, `${beat}박 노출 의심`).toBe(max > EXPOSURE_MAX ? SUSPICION_EXPOSURE : 0);
+    return { t, rep, max };
+  }
+
+  it('RV1 대조 계획은 거부 없이 받아들여진다 — 날개 정지 40박, 가동 지연 9·12·13·16박', () => {
+    for (const r of [STOPPED, DELAYED]) {
+      for (const rep of r.reports) for (const act of rep.actions) expect(act.ok, `${rep.beat}박 ${act.message}`).toBe(true);
+    }
+    expect(STOPPED.reports[39]!.actions.some((x) => x.actorId === 'mat' && x.action.type === 'stop')).toBe(true);
+  });
+
+  it('RV1 40박 날개 정지 → 42박 맏이 q3: 몸 383픽셀 중 141픽셀(36.8%)이 실제 그림자 밖 — 엔진 노출도 141/383, 노출 의심 +10', () => {
+    const t = truth(STOPPED, 42);
+    const rep = STOPPED.reports[41]!;
+    expect(t[3]!.mat).toEqual({ area: 383, bare: 141, ratio: 141 / 383 });
+    expect(rep.subposes[3]!.exposure.mat, '42박 q3 맏이 엔진 노출').toBeCloseTo(141 / 383, 12); // 15단계: 2/383(0.52%)
+    expect(rep.exposureAdded, '42박 노출 의심').toBe(SUSPICION_EXPOSURE); // 15단계: +0
+    expect(rep.exposedActors).toContain('mat');
+    expect(rep.events.some((e) => e.startsWith('노출 +10') && e.includes('맏이'))).toBe(true);
+    expectEngineMatches(STOPPED, 42);
+  });
+
+  it('RV1 날개 가동 지연 → 10박 막내 q3: 141/383(36.8%) 실제 그림자 밖 — 엔진 노출도 같고, 노출 의심 +10', () => {
+    const t = truth(DELAYED, 10);
+    const rep = DELAYED.reports[9]!;
+    expect(t[3]!.maknae).toEqual({ area: 383, bare: 141, ratio: 141 / 383 });
+    expect(rep.subposes[3]!.exposure.maknae, '10박 q3 막내 엔진 노출').toBeCloseTo(141 / 383, 12); // 15단계: 2/383(0.52%)
+    expect(rep.exposureAdded, '10박 노출 의심').toBe(SUSPICION_EXPOSURE); // 15단계: +0
+    expect(rep.exposedActors).toContain('maknae');
+    expectEngineMatches(DELAYED, 10);
+  });
+
+  it('RV1 정상 해법 A 의 같은 박(10박 막내·42박 맏이): 실제 날개가 덮어 노출 ≤ 0.10, 노출 의심 +0 — 엔진 = 독립 계산', () => {
+    for (const [beat, actor] of [
+      [10, 'maknae'],
+      [42, 'mat'],
+    ] as const) {
+      const t = truth(BASE, beat);
+      const rep = BASE.reports[beat - 1]!;
+      expect(t[3]![actor]).toEqual({ area: 383, bare: 2, ratio: 2 / 383 });
+      expect(rep.subposes[3]!.exposure[actor], `${beat}박 q3 엔진 노출`).toBeCloseTo(2 / 383, 12);
+      expect(rep.exposureAdded, `${beat}박 노출 의심`).toBe(0);
+      const { max } = expectEngineMatches(BASE, beat);
+      expect(max).toBeLessThanOrEqual(EXPOSURE_MAX); // 관측: 10박 0.52%, 42박 2.34%(q1)
+    }
+  });
+
+  it('RV1 해법 A·B 전 박: 엔진 노출 = 실제 그림자 밖 비율(목표 윤곽 무관), 노출 의심 가산도 같은 기준', () => {
+    for (const r of [BASE, { plan: planOf('main', MAIN_B_ITEMS), ...B }]) {
+      const last = r.reports.length;
+      for (let n = 1; n <= last; n++) expectEngineMatches(r, n);
+    }
+  });
+
+  it('RV1 바뀐 계산으로도 두 참조 해법은 전원 탑승·인사 1회로 통과(A 의심 8, B 의심 12)', () => {
+    for (const [r, sus] of [
+      [A, 8],
+      [B, 12],
+    ] as const) {
+      expect(r.outcome.success).toBe(true);
+      expect(r.outcome.failures).toEqual([]);
+      for (const id of ['maknae', 'dul', 'mat']) expect(r.outcome.boarded[id], id).toBe(true);
+      expect(r.outcome.bowCount).toBe(1);
+      expect(r.outcome.suspicionFinal).toBe(sus);
+      expect(r.reports.filter((x) => x.exposureAdded > 0)).toEqual([]);
+    }
+  });
+
+  it('RV1 대조군은 여전히 실패 — 마감 초과(막내·둘째·맏이)·잘못된 위상·래치 누락', () => {
+    const cases: Array<[string, string[]]> = [
+      ['main-late-maknae', ['MISSED_BUS']],
+      ['main-late-dul', ['MISSED_BUS']],
+      ['main-late-mat', ['MISSED_BUS']],
+      ['main-wrong-phase', ['MISSED_BUS', 'SUSPICION']],
+      ['main-no-latch', ['BOW']],
+    ];
+    for (const [id, reasons] of cases) {
+      const sol = SOLUTIONS.find((s) => s.id === id)!;
+      const r = simulate(getLevel(sol.levelId), sol.plan);
+      expect(r.outcome.success, id).toBe(false);
+      expect([...new Set(r.outcome.failures.map((f) => f.reason))].sort(), id).toEqual([...reasons].sort());
+    }
   });
 });

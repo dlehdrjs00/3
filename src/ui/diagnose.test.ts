@@ -140,6 +140,8 @@ import {
   pairCheckCount,
   windowFactText,
   hintKeepCount,
+  exposureFixText,
+  EXPOSURE_FIX_TEXT,
   type DiagLine,
 } from './diagnose';
 import { diagReadyText } from './a11y';
@@ -320,10 +322,17 @@ describe('7단계 E1(b): culprit 이 없을 때의 대체 문구(D2 지목 + 하
 });
 
 describe('7단계 E1(b): 교대 뒤 큐 실패가 섞인 의심(SUSPICION)도 culprit 을 짚는다', () => {
-  const cases: Array<[string, Item[], Row[]]> = [
+  // 독립 검수 RV1(R-3.4 — 몸은 실제 그림자에만 가려지고 목표 윤곽은 가리지 않음): M13(A + 40박 맏이 날개 바퀴 정지)은 42박 맏이가 실제 날개 없이
+  // 통로를 걸어 노출 +10(q3 141/383 = 36.8% — tests/acceptance.D3 'RV1' 이 castersMask 독립 래스터로 확인). 그래서 의심 한도 도달이
+  // 86박에서 82박으로 당겨지고(82박까지 오차 +4 23박 + 42박 노출 +10 = 102), 패널 맨 앞에 그 노출 줄이 온다. 15단계까지는 목표 날개 윤곽이
+  // 몸을 가려 노출 2/383(0.5%)·+0 이었다. 42박은 날개 필수 박(●)인데 실제 날개 그림자(장치·역할 소품)가 목표대로 움직이지 않은 박이라
+  // 노출 처방은 '●박에 걷기'(이미 지킴)가 아니라 그 박 날개 장치를 고치라고 한다(exposureFixText — 아래 갈래 테스트).
+  const cases: Array<[name: string, items: Item[], failBeat: number, lead: string[], want: Row[]]> = [
     [
       'O12(53박)',
       O12_ITEMS,
+      53,
+      [],
       [
         ['cause', '30박 둘째: 꼬리 바퀴 정지 — 이 행동을 빼면 31박(●) 꼬리 큐가 통과함(다시 계산해 확인)', 30, 'dul'],
         ['cause', '32박 둘째: 꼬리 바퀴 재가동', 32, 'dul'],
@@ -331,25 +340,72 @@ describe('7단계 E1(b): 교대 뒤 큐 실패가 섞인 의심(SUSPICION)도 cu
       ],
     ],
     [
-      'M13(86박)',
+      'M13(82박)',
       M13_ITEMS,
+      82,
+      ['42박 노출 +10 — 맏이 37% 몸이 용 밖으로 드러남'],
       [
         ['cause', '40박 맏이: 날개 바퀴 정지 — 이 행동을 빼면 42박(●) 날개 큐가 통과함(다시 계산해 확인)', 40, 'mat'],
         ['fix', `${WING_HEAD}40박 정지를 빼거나 바로 다음 박(41박)에 재가동(멈춘 박이 빈 박(○)뿐이면 필수 박 동작이 빠지지 않음)`, 40, 'mat'],
+        ['fix', EXPO_WING42, 42, 'mat'],
       ],
     ],
   ];
-  for (const [name, items, want] of cases) {
-    it(`${name}: 오차 줄 다음에 culprit 줄, 첫 고칠 것 = culprit 처방`, () => {
+  for (const [name, items, failBeat, lead, want] of cases) {
+    it(`${name}: ${lead.length ? '노출 줄 다음 ' : ''}오차 줄 다음에 culprit 줄, 첫 고칠 것 = culprit 처방`, () => {
       const { f, lines } = diagOf(items, (x) => x.reason === 'SUSPICION');
       const seen = seenOf(lines);
       expect(f.reason).toBe('SUSPICION');
-      expect(lines[0]!.text, seen).toMatch(/^오차 \+4 \d+박/);
+      expect(f.beat, seen).toBe(failBeat);
+      expect(lines.slice(0, lead.length).map((l) => l.text), seen).toEqual(lead);
+      expect(lines[lead.length]!.text, seen).toMatch(/^오차 \+4 \d+박/);
       const got = rows(lines).filter((r) => want.some((w) => w[1] === r[1]));
       expect(got, seen).toEqual(want);
-      expect(lines.find((l) => l.kind === 'fix'), seen).toMatchObject({ beat: want[want.length - 1]![2], actorId: want[want.length - 1]![3] });
+      const fix0 = want.find((w) => w[0] === 'fix')!;
+      expect(lines.find((l) => l.kind === 'fix'), seen).toMatchObject({ beat: fix0[2], actorId: fix0[3] });
     });
   }
+});
+
+/** 독립 검수 RV1: 의심 갈래 노출 처방 — 드러난 박이 날개 필수 박(●)이고 실제 날개 그림자가 목표대로 움직이지 않았을 때만 그 박 날개 장치를 고치라고 함 */
+const EXPO_WING42 =
+  '42박은 날개 필수 박(●)이지만 실제 날개 그림자(장치·역할 소품)가 목표대로 움직이지 않아 드러남 — 목표 윤곽은 몸을 가려 주지 않음(날개가 목표대로 움직였다면 가려짐 — 계산해 봄): 그 박에 날개 장치가 목표대로 움직이게 고치거나, 서지 말고 수그려 걷기';
+
+describe('독립 검수 RV1: 노출 처방은 실제 날개 그림자를 본다(R-3.4 — 목표 윤곽은 몸을 가리지 않음)', () => {
+  /** 그 박에 드러난 첫 배우(패널의 exp0 와 같은 배우)로 노출 처방 */
+  const at = (plan: Plan, beat: number) => {
+    const level = getLevel(plan.levelId);
+    const actor = simulate(level, plan).reports[beat - 1]!.exposedActors[0] ?? null;
+    return exposureFixText(level, { struct: simulate(level, plan, { judge: false }), plan }, beat, actor);
+  };
+  const sol = (id: string) => SOLUTIONS.find((s) => s.id === id)!.plan;
+
+  it('M13 42박(날개 ●, 40박 정지로 날개 장치가 멈춤 — 실제 날개 그림자 창 IoU < 0.80): 그 박 날개 장치를 고치라는 처방', () => {
+    expect(at(blamePlan(M13_ITEMS), 42)).toBe(EXPO_WING42);
+  });
+
+  it('날개 쉬는 박(○)에 드러남(main-rest-walk 12박·main-run-straight 9박·reh2-twice 4·5박): 15단계 문구 그대로 — ●박에 걷기', () => {
+    expect(at(sol('main-rest-walk'), 12)).toBe(EXPOSURE_FIX_TEXT);
+    expect(at(sol('main-run-straight'), 9)).toBe(EXPOSURE_FIX_TEXT);
+    expect(at(sol('reh2-twice'), 4)).toBe(EXPOSURE_FIX_TEXT);
+    expect(at(sol('reh2-twice'), 5)).toBe(EXPOSURE_FIX_TEXT);
+  });
+
+  it('날개 ●박에 서서 달려 드러남(reh2-run 6박 — 날개 큐는 선 몸 때문에 실패하지만 실제 날개 그림자는 목표대로 움직임): 15단계 문구 그대로 — 서지 말고 수그려 걷기', () => {
+    const plan = sol('reh2-run');
+    const r = simulate(getLevel('rehearsal2'), plan);
+    expect(r.reports[5]!.exposureAdded).toBe(10);
+    expect(r.reports[5]!.cueChecks.some((c) => c.roleId === 'wing' && c.kind === 'required' && !c.ok)).toBe(true);
+    expect(at(plan, 6)).toBe(EXPOSURE_FIX_TEXT);
+  });
+
+  it('K3 Q8 19박(날개 ●, 실제 날개 그림자 창 IoU 0.59 < 0.80)이라도 목표 날개 자세였어도 가려지지 않는 자리(막내 37% — 15단계에도 노출 +10): 15단계 문구 그대로', () => {
+    const q8 = K3_CASES.find((c) => c.id === 'Q8')!;
+    const plan = blamePlan(q8.items, q8.levelId);
+    const r = simulate(MAIN, plan);
+    expect(r.reports[18]!.exposedActors).toEqual(['maknae']);
+    expect(at(plan, 19)).toBe(EXPOSURE_FIX_TEXT);
+  });
 });
 
 /** 14단계 [N2] T2 의 두 편집 묶음(빨래집게 칸 + 못 작동기 — D1 '목표 윤곽과 겹치는 칸에 장치를 두고 못·캠 연결'을 계산으로 확인한 편집 둘) */
