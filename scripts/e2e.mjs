@@ -150,6 +150,15 @@
  *   N-30 R177@2 예산 단서 '…빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 …)' → '…그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함',
  *   N-32 YY42 3단계(V6 — O-82)·N-30 M5 에 '함께 고칠 것' 줄 위치 단언 추가(첫 항목 둘째 줄·class fix partner·창 안·스크롤 0, YY42 3단계·V_4 는 Tab 순서까지 — 스크린샷 87·81 다시 찍음).
  *   스크린샷 88~94(94 는 2회차 — 되살리기 묶음).
+ * 독립 검수 수정(15단계 75cbe48 외부 검수 RV1~RV5 — 팀장 결정):
+ *   N-37(RV2 lock.py): 해법 A 43박(마지막 퇴장 — 잠김)에서 맏이 초상 → ◀ → 43박 읽기 전용(🗑·분류 없음·잠금 이유), 키보드·칸 탭·끌어 놓기·타임라인 지난 박도 계획 그대로,
+ *   '↺ 42박으로 복원…'·실패 패널 '리허설 복원…'(기본 42박) 뒤 다시 편집. N-38(RV4): 첫 리허설 집게 드래그·탭 설치 뒤 4/7 '설치' 버튼이 화면 안(Pixel 7·iPad 가로).
+ *   N-39·N-39b·N-39c(RV5): 세 무대 마지막 박에 첫 완주·처음부터 관람·새로고침 계속하기 어느 길로도 결과 창(+'다음 무대'). 스크린샷 95~97.
+ *   N-40(RV3 bow.mjs): 110박 인사 실패 패널의 '인사 래치 연결 예약이 없음 — …신호…' 줄과 '인사 판정: …창 안 n회(구간) · 이른 인사 k회(…) — C박 커튼콜 …' 줄이
+ *   같은 페이지 엔진 기록(bowTrack 다시 세기 = outcome.bowCount·earlyBows, 커튼콜 bowClass, 계획 래치·머리 경첩 연결)과 같음 — NAIL(중복·이른 24)·NOLATCH(0회)·EARLY(이른 1). 스크린샷 98.
+ *   D3-UI-4(RV1 cover.mjs): 해법 A + 40박 날개 정지 42박 맏이·날개 가동 지연 10박 막내 = 노출 141/383·'◉ 노출 최대 37%'·+10, 해법 A 같은 박 +0. 스크린샷 99.
+ *   바뀐 기존 단언(계약 변경 RV2): I-3i (4a) — 잠긴 M6 44박 패널의 둘째 24박 🗑 는 이제 없음(읽기 전용) → G8-3 '계획이 바뀌어 …'는 잠기지 않은 main-late-mat 45박 패널에서
+ *   맏이 45박 🗑 로 본다(staleDeleteRV2). D3-UI-2 는 단언 그대로(≤ 0.10·+0)이고 42박 값만 0.010 → 0.023(목표 윤곽을 엄폐물로 세지 않음).
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
@@ -168,7 +177,7 @@
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
  *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
- *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, 새 묶음 rv = N-37~N-39)
+ *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, N-40 은 hold·blame, D3-UI-4 는 judge, 새 묶음 rv = N-37~N-40·D3-UI-4)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -5282,9 +5291,15 @@ async function scenarioBlame10(items) {
         go: 9, actor: 'mat',
         text: '9박 맏이의 날개 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)',
       },
-      texts: [{ kind: '원인', text: '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음' }],
+      // 독립 검수 RV3(바뀐 단언): 인사 패널은 래치 유무(계획 — 머리 경첩이 받는 신호의 출처)와 판정 관측(창 안·이른 인사·커튼콜 네 자세)을 따로 말한다.
+      // 15단계 단언 '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음' 한 줄은 이제 두 줄(엔진: 창 안 1회 106~107·이른 24회 첫 10박·110박 시작 미완·105박 N·N·N·N).
+      texts: [
+        { kind: '원인', text: '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 날개 캠 연결로 날개 바퀴 신호를 받음' },
+        { kind: '원인', text: '인사 판정: 103~110박 창 안 인사 1회(106~107박) · 이른 인사 24회(첫 시작 10박) · 110박에 시작한 인사는 끝나지 않음 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)' },
+      ],
       // 12단계 L8 (b): 계산한 편집은 '래치로 바꾸기'뿐 — 계산하지 않은 '빼기'(따르면 인사는 여전히 실패 — QA O-53, 아래 관측) 없음
-      absent: [/퇴장 전 빈 박에/, /빼기/],
+      // 독립 검수 RV3: 옛 한 줄(래치 없음 + '숙여지지 않음'을 한 줄에 — 관측 없이 단정)도 없음
+      absent: [/퇴장 전 빈 박에/, /빼기/, /^인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음$/],
       acts: [
         { label: '원래 계획 — 9박 맏이 날개 캠 → 머리 경첩 연결(받아들여져 머리 경첩 자리를 차지)', plan: P11.R57, beat: 9, actor: 'mat', want: 'ok' },
         { label: '처방대로 래치로 바꾼 계획 — 9박 맏이 인사 래치 연결', plan: P11.R57F, beat: 9, actor: 'mat', want: 'ok' },
@@ -6030,9 +6045,10 @@ async function scenarioBlame10(items) {
       id: 'EARLY', item: 'N-34', spec: 'pixel7', level: 'main', plan: PLANS15.EARLY, at: 109, failBeat: 110, first: '110박 BOW', rej: [],
       lead: { go: 9, actor: 'mat', text: '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' },
       srLead: true,
-      texts: [{ kind: '원인', text: '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)' }],
+      // 독립 검수 RV3(바뀐 단언): 받아들여진 래치의 엔진 메시지 줄 '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)' → 판정 관측 줄(창 안 0회·이른 1회 시작 박·커튼콜 네 자세)
+      texts: [{ kind: '원인', text: '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)' }],
       items2: 1,
-      absent: [/‘설치 → 인사 래치’/, M4_TAIL_RE],
+      absent: [/‘설치 → 인사 래치’/, M4_TAIL_RE, /인사 판정 실패: 이른 인사/, /^인사 래치 연결 예약이 없음/],
       acts: [
         { label: '원래 계획 — 9박 맏이 인사 래치(턱 바퀴 — 받아들여짐)', plan: PLANS15.EARLY, beat: 9, actor: 'mat', want: 'ok' },
         { label: '바꾸기대로(동력원 → 커튼콜 큐) — 9박 맏이 인사 래치', plan: PLANS15.EARLYF, beat: 9, actor: 'mat', want: 'ok' },
@@ -6041,7 +6057,7 @@ async function scenarioBlame10(items) {
         { label: '원래 계획 — 인사 0·이른 1(원인 줄대로)', plan: PLANS15.EARLY, success: false, first: '110박 BOW', bow: 0, early: 1 },
         { label: '바꾸기대로 고친 계획(= 해법 A) — 인사 1·이른 0(처방이 밝힌 대로)', plan: PLANS15.EARLYF, success: true, bow: 1, early: 0 },
       ],
-      shot: ['90-N34-래치값바꾸기-이른인사-동력원을커튼콜큐로-EARLY-pixel7', "(15단계 V3, 해법 A 의 9박 래치 동력원을 턱 바퀴로 — 받아들여졌지만 이른 인사) 110박 인사 실패 패널 첫 고칠 것 '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' [9박 보기], 원인 '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)' — 따르면 인사 1회·이른 0회·끝까지 성공"],
+      shot: ['90-N34-래치값바꾸기-이른인사-동력원을커튼콜큐로-EARLY-pixel7', "(15단계 V3, 해법 A 의 9박 래치 동력원을 턱 바퀴로 — 받아들여졌지만 이른 인사) 110박 인사 실패 패널 첫 고칠 것 '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' [9박 보기], 원인 '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)' [105박 보기](독립 검수 RV3 — 15단계는 엔진 메시지 '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)') — 따르면 인사 1회·이른 0회·끝까지 성공"],
     },
     {
       // 합법 후보 없음(사실 단서 — 명령 없음): 6박 막내가 인사 래치(맏이 작업대 도구 — NO_TOOL). 같은 배우의 다른 빈 박으로 옮겨도 모두 거부(브라우저로 4·7·9·12박 다시 계산)
@@ -7356,6 +7372,331 @@ async function scenarioResultN39() {
   } finally {
     await closePage(ctx, page);
   }
+}
+
+/**
+ * N-40 (독립 검수 수정 RV3 — D6 인사 원인 오진, 검수 bow.mjs): 110박 인사 실패(BOW) 패널은 인사 래치의 유무(계획 사실)와 판정된 인사 수(엔진 기록)를
+ *  서로 독립된 줄로 말하고, 그 글이 같은 페이지의 엔진 기록(window.__game outcome·state(110박).bowTrack·report(커튼콜 박).subposes bowClass·plan)과 같다.
+ *  기대 글은 하드코딩하지 않는다: 엔진 bowTrack 에서 R-8.2 대로 다시 센다(창 시작 전 시작 = 이른 인사, 창 안 시작·끝 = 창 안 인사) — 그 수가
+ *  outcome.bowCount·earlyBows 와도 같아야 하고, '머리가 숙여지지 않음'은 커튼콜 박 네 세부 자세에 숙임(B)이 없을 때만, 래치 예약 없음 줄은 계획에
+ *  인사 래치 연결이 없을 때만, 그 줄의 신호 출처(N박 배우의 도구 연결 / 걸린 신호가 없음)는 계획의 머리 경첩 연결과 같아야 한다.
+ *  NAIL(Pixel 7 — bow.mjs 계획: 해법 B 의 9박 맏이 인사 래치를 쌍못 연결(턱 바퀴 → 머리 경첩)로, 12박 맏이 턱 바퀴 주기 4·위상 3 — 중복 인사·이른 인사 24회),
+ *  NOLATCH(main-no-latch — 0회), EARLY(해법 A 9박 래치 동력원 턱 바퀴 — 이른 인사 1회·창 안 0회). NAIL 은 관측 줄의 [105박 보기]를 눌러 105박으로 간다.
+ *  15단계 빌드: NAIL 패널 '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음'(105박 X·X·B·B 인데)·인사 판정 줄 없음 → FAIL.
+ *  스크린샷 98(NAIL 110박 패널).
+ */
+const RV3_BOW_CASES = [
+  {
+    id: 'NAIL',
+    what: 'bow.mjs — 해법 B 9박 맏이 쌍못(턱 바퀴→머리 경첩)·12박 턱 바퀴 주기 4·위상 3',
+    sol: 'main-B',
+    remove: [[9, 'mat']],
+    add: [
+      [9, 'mat', ATT('wingNail', 'jawWheel', 'headHinge')],
+      [12, 'mat', A8.tune('jawWheel', 4, 3)],
+    ],
+    shot: [
+      '98-N40-인사관측-래치없음-창안2회-이른24회-NAIL-pixel7',
+      "(독립 검수 RV3, bow.mjs 계획) 110박 인사 실패 패널: '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 턱 바퀴 신호를 받음' · '인사 판정: 103~110박 창 안 인사 2회(105~106박·109~110박) · 이른 인사 24회(첫 시작 12박) — 105박 커튼콜 세부 자세 1~4 머리: 어긋남·어긋남·숙임·숙임'[105박 보기] — 15단계 '…머리가 숙여지지 않음' 없음",
+    ],
+    go: true,
+  },
+  { id: 'NOLATCH', what: 'main-no-latch(래치 누락 대조군 — 인사 0회)', sol: 'main-no-latch', remove: [], add: [] },
+  { id: 'EARLY', what: '해법 A 9박 래치 동력원 턱 바퀴(이른 인사 1회)', sol: 'main-A', remove: [[9, 'mat']], add: [[9, 'mat', ATT('bowLatch', 'jawWheel', 'headHinge')]] },
+];
+const BOW_WORD = { N: '안 숙임', B: '숙임', X: '어긋남' };
+async function scenarioBowN40() {
+  console.log('\n[N-40] 인사 실패 패널의 인사 관측 = 엔진 기록(래치 유무·창 안·이른 인사·커튼콜 자세) — Pixel 7');
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'n40');
+  const rows = [];
+  try {
+    await fresh(page);
+    await g(page, () => window.__game.load('main'));
+    await settle(page);
+    for (const c of RV3_BOW_CASES) {
+      const row = { id: c.id, what: c.what, bad: [], obs: '' };
+      const bad = (m) => row.bad.push(m);
+      try {
+        await closePanel(page);
+        await g(
+          page,
+          (c) => {
+            const p = window.__game.solutions().find((s) => s.id === c.sol).plan;
+            p.entries = p.entries.filter((e) => !c.remove.some(([b, a]) => e.beat === b && e.actor === a));
+            p.entries.push(...c.add.map(([beat, actor, action]) => ({ beat, actor, action })));
+            window.__game.setPlan(p);
+            window.__game.select(null);
+            window.__game.goto(109);
+          },
+          { sol: c.sol, remove: c.remove, add: c.add },
+        );
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await settle(page);
+        await page.tap('[data-testid=btn-step]');
+        await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+        await settle(page);
+        // 엔진 기록(같은 페이지 엔진 — 훅은 읽기만)
+        const rec = await g(page, () => {
+          const st = window.__game.state();
+          const o = window.__game.outcome();
+          const r = window.__game.report(110);
+          const bowF = (r?.failures ?? []).find((f) => f.reason === 'BOW') ?? null;
+          const plan = window.__game.plan();
+          return {
+            beat: window.__game.beat(),
+            completed: st.bowTrack.completed,
+            pending: st.bowTrack.pendingStartBeat,
+            msg: bowF?.message ?? null,
+            bowCount: o.bowCount,
+            earlyBows: o.earlyBows,
+            success: o.success,
+            first: o.failures[0] ? `${o.failures[0].beat}박 ${o.failures[0].reason}` : '없음',
+            boarded: Object.values(o.boarded).filter(Boolean).length,
+            latch: plan.entries.filter((e) => e.action.type === 'attach' && e.action.tool === 'bowLatch').map((e) => e.beat),
+            hinge: plan.entries.filter((e) => e.action.type === 'attach' && e.action.actuator === 'headHinge').map((e) => ({ beat: e.beat, actor: e.actor, tool: e.action.tool, source: e.action.source })),
+          };
+        });
+        const panel = await g(page, () => {
+          const p = document.querySelector('[data-testid=fail-panel]');
+          const lines = [...(p?.querySelectorAll('.diag') ?? [])].map((d) => ({
+            kind: d.classList.contains('fix') ? 'fix' : 'cause',
+            go: d.querySelector('[data-testid^=diag-go-]')?.getAttribute('data-testid') ?? null,
+            text: d.querySelector('.dtext')?.textContent?.trim() ?? '',
+          }));
+          return { head: p?.querySelector('h2')?.textContent?.trim() ?? null, msgs: [...(p?.querySelectorAll('.msg') ?? [])].map((m) => m.textContent.trim()), lines };
+        });
+        const wm = /^(\d+)~(\d+)박 인사 판정 실패/.exec(rec.msg ?? '');
+        if (!wm) bad(`110박 BOW 실패 기록 없음(${rec.msg})`);
+        const ws = wm ? Number(wm[1]) : 0;
+        const we = wm ? Number(wm[2]) : 0;
+        // R-8.2 다시 세기(엔진 bowTrack 그대로 — 진단 코드와 무관)
+        const inWin = rec.completed.filter((b) => b.startBeat >= ws && b.startBeat <= we && b.endBeat <= we);
+        const early = rec.completed.filter((b) => b.startBeat < ws).map((b) => b.startBeat);
+        if (rec.pending !== null && rec.pending < ws) early.push(rec.pending);
+        if (inWin.length !== rec.bowCount) bad(`다시 센 창 안 ${inWin.length} ≠ outcome.bowCount ${rec.bowCount}`);
+        if (early.length !== rec.earlyBows) bad(`다시 센 이른 ${early.length} ≠ outcome.earlyBows ${rec.earlyBows}`);
+        const judged = panel.lines.filter((l) => l.text.startsWith('인사 판정:'));
+        const latchNone = panel.lines.filter((l) => l.text.startsWith('인사 래치 연결 예약이 없음'));
+        let C = null;
+        let cls = [];
+        if (judged.length !== 1) bad(`'인사 판정:' 줄 ${judged.length}개(기대 1)`);
+        else {
+          const t = judged[0].text;
+          const m = /^인사 판정: (\d+)~(\d+)박 창 안 인사 (\d+)회(?:\(([^)]*)\))? · 이른 인사 (\d+)회(?:\((?:첫 시작 (\d+)박|(\d+)박 시작)\))?(.*?) — (\d+)박 커튼콜(.*)$/.exec(t);
+          if (!m) bad(`'인사 판정:' 줄 꼴이 다름 「${t}」`);
+          else {
+            const [, w1, w2, nIn, spans, nEarly, firstA, firstB, , cb, tail] = m;
+            C = Number(cb);
+            cls = (await g(page, (n) => window.__game.report(n)?.subposes.map((s) => s.bowClass) ?? [], C)) ?? [];
+            const spanWant = inWin.map((b) => (b.startBeat === b.endBeat ? `${b.startBeat}박` : `${b.startBeat}~${b.endBeat}박`)).join('·');
+            if (Number(w1) !== ws || Number(w2) !== we) bad(`창 ${w1}~${w2} ≠ 엔진 ${ws}~${we}`);
+            if (Number(nIn) !== inWin.length) bad(`창 안 ${nIn}회 ≠ 엔진 ${inWin.length}회`);
+            if ((spans ?? '') !== (inWin.length ? spanWant : '')) bad(`창 안 구간 「${spans ?? ''}」 ≠ 엔진 「${spanWant}」`);
+            if (Number(nEarly) !== early.length) bad(`이른 ${nEarly}회 ≠ 엔진 ${early.length}회`);
+            const firstWant = early.length ? Math.min(...early) : null;
+            const firstGot = firstA ? Number(firstA) : firstB ? Number(firstB) : null;
+            if (firstGot !== firstWant) bad(`이른 인사 시작 박 ${firstGot} ≠ 엔진 ${firstWant}`);
+            if (early.length === 1 && !firstB) bad("이른 인사 1회인데 '(N박 시작)' 꼴 아님");
+            if (early.length > 1 && !firstA) bad("이른 인사 여러 회인데 '(첫 시작 N박)' 꼴 아님");
+            const hasB = cls.includes('B');
+            const words = cls.map((x) => BOW_WORD[x] ?? '판정 없음');
+            const poseWant = words.length === 4 && words.every((w) => w === words[0]) ? `세부 자세 1~4 머리 모두 ${words[0]}` : `세부 자세 1~4 머리: ${words.join('·')}`;
+            if (cls.length !== 4) bad(`${C}박 세부 자세 분류 ${cls.length}개`);
+            if (hasB && tail !== ` ${poseWant}`) bad(`꼬리 「${tail}」 ≠ 「 ${poseWant}」(B 있음)`);
+            if (!hasB && tail !== `에 머리가 숙여지지 않음(${poseWant})`) bad(`꼬리 「${tail}」 ≠ 「에 머리가 숙여지지 않음(${poseWant})」(B 없음)`);
+            if (judged[0].go !== `diag-go-${C}`) bad(`관측 줄 버튼 ${judged[0].go} ≠ diag-go-${C}`);
+          }
+        }
+        if (C === null) {
+          // 관측 줄이 없으면(15단계 빌드) 다른 줄이 말한 커튼콜 박으로 엔진 기록을 읽는다 — 그 줄의 단정을 기록과 대조하려고
+          const cm = panel.lines.map((l) => /(\d+)박 커튼콜/.exec(l.text)).find(Boolean);
+          if (cm) {
+            C = Number(cm[1]);
+            cls = (await g(page, (n) => window.__game.report(n)?.subposes.map((s) => s.bowClass) ?? [], C)) ?? [];
+          }
+        }
+        const hasB = cls.includes('B');
+        // '머리가 숙여지지 않음'은 커튼콜 자세에 B 가 없을 때만(어느 줄이든 — 15단계 래치 줄 꼬리 포함)
+        const noBowClaims = panel.lines.filter((l) => /머리가 숙여지지 않음/.test(l.text));
+        if (hasB && noBowClaims.length) bad(`B 가 있는데 '머리가 숙여지지 않음' 줄 ${noBowClaims.length}개: 「${noBowClaims[0].text}」`);
+        // 래치 유무(계획 사실) — 래치 연결이 없을 때만 '예약이 없음' 줄, 그 줄의 신호 출처 = 계획의 머리 경첩 연결
+        if (rec.latch.length && latchNone.length) bad(`계획에 래치 연결(${rec.latch.join('·')}박)이 있는데 '예약이 없음' 줄`);
+        if (!rec.latch.length && latchNone.length !== 1) bad(`계획에 래치 연결이 없는데 '예약이 없음' 줄 ${latchNone.length}개`);
+        if (!rec.latch.length && latchNone.length === 1 && C !== null) {
+          const t = latchNone[0].text;
+          if (!rec.hinge.length) {
+            if (t !== `인사 래치 연결 예약이 없음 — ${C}박 커튼콜에 머리 경첩에 걸린 신호가 없음`) bad(`신호 없음 꼴 아님 「${t}」`);
+          } else {
+            const sm = /— (\d+)박 커튼콜에 머리 경첩은 (\d+)박 (\S+)의 (\S+) 연결로 (.+) 신호를 받음$/.exec(t);
+            const h0 = rec.hinge.find((x) => sm && x.beat === Number(sm[2]));
+            if (!sm || Number(sm[1]) !== C || !h0) bad(`신호 출처 줄이 계획의 머리 경첩 연결(${rec.hinge.map((x) => `${x.beat}박 ${x.actor} ${x.tool}←${x.source}`).join(', ')})과 다름 「${t}」`);
+          }
+        }
+        row.obs =
+          `${rec.beat}박 「${panel.head}」 엔진: 창 ${ws}~${we} 안 ${inWin.length}회(${inWin.map((b) => `${b.startBeat}~${b.endBeat}`).join('·') || '-'})·이른 ${early.length}회${early.length ? `(첫 ${Math.min(...early)}박)` : ''}·` +
+          `outcome 인사 ${rec.bowCount}·이른 ${rec.earlyBows}·${C ?? '?'}박 자세 ${cls.join(',') || '-'}·래치 연결 ${rec.latch.length ? `${rec.latch.join('·')}박` : '없음'}·첫 실패 ${rec.first}·탑승 ${rec.boarded}/3 → ` +
+          `패널 ${panel.lines.map((l) => `${l.kind === 'fix' ? '고칠 것' : '원인'}${l.go ? `[${l.go.replace('diag-go-', '')}박]` : ''} 「${l.text}」`).join(' ')}`;
+        if (c.shot) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await shot(page, c.shot[0], c.shot[1]);
+        }
+        if (c.go && C !== null && judged[0]?.go) {
+          await page.locator(`[data-testid=fail-panel] .diag [data-testid=${judged[0].go}]`).first().tap();
+          await settle(page);
+          const after = await g(page, () => ({ ...window.__game.ui(), overlay: !!document.querySelector('[data-testid=fail-panel]') }));
+          row.obs += ` → [${C}박 보기] 탭 → 계획 박 ${after.planBeat}·커서 ${after.cursor}·패널 ${after.overlay ? '남음' : '닫힘'}`;
+          if (after.planBeat !== C || after.overlay) bad(`[${C}박 보기] → 계획 박 ${after.planBeat}·패널 ${after.overlay ? '남음' : '닫힘'}`);
+        }
+      } catch (e) {
+        bad(`예외 ${String(e.message).split('\n')[0]}`);
+      }
+      rows.push(row);
+    }
+  } finally {
+    await closePage(ctx, page);
+  }
+  record(
+    'N-40',
+    "(독립 검수 RV3) 인사 실패 패널: 래치 유무(계획)와 판정된 인사 수(창 안·이른·커튼콜 네 자세)를 따로 말하고 엔진 기록과 같음 — 중복·0회·이른 인사, '머리가 숙여지지 않음'은 숙임이 없을 때만",
+    env,
+    rows.length === RV3_BOW_CASES.length && rows.every((r) => !r.bad.length) ? 'PASS' : 'FAIL',
+    rows.map((r) => `${r.id}(${r.what}): ${r.obs}${r.bad.length ? ` ✕ ${r.bad.join(' ✕ ')}` : ''}`).join(' / '),
+  );
+}
+
+/**
+ * D3-UI-4 (독립 검수 수정 RV1 — D3 실제 날개 엄폐, 검수 cover.mjs): 노출(R-3.4) = 그 배우 몸 중 다른 실제 그림자 밖 비율(목표 윤곽 T 는 엄폐물이 아님).
+ *  같은 자리 '움직이는 날개 / 멈춘 날개' 대조를 화면에서 '▶ 한 박'으로 진행해 판정 줄·타임라인 머리·보고서로 본다(Pixel 7, 목표 윤곽 켬):
+ *  STOP(해법 A + 40박 맏이 날개 바퀴 정지) 42박: 판정 줄 '◉ 노출 최대 37% (맏이)'·노출 +10, 4번째 세부 자세 맏이 노출 = 141/383(36.8% — Node 독립 계산:
+ *  tests/acceptance.D3 RV1·검수 cover.mjs 의 castersMask 래스터) / 대조 해법 A 42박 '✓ 노출 최대 …'·+0(≤ 0.10).
+ *  DELAY(맏이 자리 비우고 날개 가동 13박 — cover.mjs) 10박 막내 141/383·+10 / 해법 A 10박 +0.
+ *  15단계 빌드: STOP·DELAY 노출 0.52%(T 를 엄폐물로 셈)·+0 → FAIL. 스크린샷 99(STOP 42박 — 맏이 머리·어깨가 멈춘 날개 그림자 밖).
+ */
+const RV1_COVER = {
+  STOP: { label: '40박 날개 정지', base: 'main-A', remove: [], add: [[40, 'mat', A8.stop('wingWheel')]], beat: 42, actor: 'mat', name: '맏이' },
+  DELAY: {
+    label: '맏이 자리 비우고 날개 가동 지연',
+    base: 'main-A',
+    remove: [
+      [8, 'mat'],
+      [9, 'mat'],
+    ],
+    add: [
+      [9, 'mat', { type: 'move', path: [{ r: 0, c: 1 }], gait: 'walk' }], // CELLS.wingArm
+      [12, 'mat', { type: 'move', path: [{ r: 1, c: 1 }], gait: 'walk' }], // CELLS.matPost
+      [13, 'mat', A8.start('wingWheel')],
+      [16, 'mat', A8.latch],
+    ],
+    beat: 10,
+    actor: 'maknae',
+    name: '막내',
+  },
+};
+const RV1_BARE = 141 / 383; // Node 독립 계산(castersMask — 몸 383픽셀 중 다른 실제 그림자 밖 141픽셀)
+async function scenarioCoverD3UI4() {
+  console.log('\n[D3-UI-4] 실제 날개 엄폐 — 날개 정지·가동 지연 대조의 노출 표시·의심 +10 / 해법 A 같은 박 +0 (Pixel 7)');
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'd3ui4');
+  const rows = [];
+  try {
+    await fresh(page);
+    await g(page, () => window.__game.load('main'));
+    await settle(page);
+    if ((await page.getAttribute('[data-testid=btn-guides]', 'aria-pressed')) !== 'true') await page.tap('[data-testid=btn-guides]');
+    for (const key of ['STOP', 'DELAY']) {
+      const c = RV1_COVER[key];
+      for (const which of ['대조', '해법 A']) {
+        const row = { key, which, beat: c.beat };
+        try {
+          const ok = await g(
+            page,
+            ({ c, ctl }) => {
+              const p = window.__game.solutions().find((s) => s.id === c.base).plan;
+              if (ctl) {
+                p.entries = p.entries.filter((e) => !c.remove.some(([b, a]) => e.beat === b && e.actor === a));
+                p.entries.push(...c.add.map(([beat, actor, action]) => ({ beat, actor, action })));
+              }
+              const r = window.__game.setPlan(p);
+              window.__game.select(null);
+              window.__game.goto(c.beat - 1);
+              return r;
+            },
+            { c, ctl: which === '대조' },
+          );
+          if (!ok) throw new Error('setPlan 실패');
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await settle(page);
+          await page.tap('[data-testid=btn-step]');
+          await waitGame(page, (n) => window.__game.beat() === n, c.beat);
+          await sleep(400); // 한 박 애니메이션 뒤 정지 장면
+          Object.assign(
+            row,
+            await g(
+              page,
+              ({ n, actor }) => {
+                const r = window.__game.report(n);
+                const o = window.__game.outcome();
+                return {
+                  added: r.exposureAdded,
+                  max: r.maxExposure,
+                  q4: r.subposes[3]?.exposure?.[actor] ?? null,
+                  rejected: r.actions.filter((a) => !a.ok).length,
+                  after: r.suspicionAfter,
+                  judge: (document.querySelector('[data-testid=judge-line]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                  gauge: (document.querySelector('[data-testid=gauge]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                  head: (document.querySelector(`[data-testid=tl-head-${n}]`)?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+                  panel: !!document.querySelector('[data-testid=fail-panel]'),
+                  success: o.success,
+                  susp: o.suspicionFinal,
+                };
+              },
+              { n: c.beat, actor: c.actor },
+            ),
+          );
+          if (key === 'STOP' && which === '대조') {
+            await page.tap(`[data-testid=tl-head-${c.beat}]`).catch(() => {});
+            await settle(page);
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await shot(
+              page,
+              '99-D3UI4-날개정지-42박-맏이노출37-의심10-pixel7',
+              "(독립 검수 RV1) 해법 A + 40박 맏이 날개 바퀴 정지 → 42박: 멈춘 날개 그림자가 맏이를 가리지 못해 '◉ 노출 최대 37% (맏이)'·의심 +10(목표 윤곽은 엄폐물이 아님 — 15단계는 1%·+0)",
+            );
+          }
+        } catch (e) {
+          row.err = String(e.message).split('\n')[0];
+        }
+        const pctTxt = row.max !== undefined ? Math.round(row.max * 100) : null;
+        row.ok =
+          !row.err &&
+          !row.panel &&
+          row.rejected === 0 &&
+          (which === '대조'
+            ? row.added === 10 && Math.abs(row.q4 - RV1_BARE) < 1e-6 && row.max > 0.1 && row.judge.includes(`◉ 노출 최대 ${pctTxt}% (${c.name})`) && /\+10/.test(row.head)
+            : row.added === 0 && row.max <= 0.1 && row.judge.includes(`✓ 노출 최대 ${pctTxt}%`) && !row.judge.includes('◉'));
+        rows.push(row);
+      }
+    }
+  } catch (e) {
+    rows.push({ key: '-', which: '-', err: String(e.message).split('\n')[0], ok: false });
+  } finally {
+    await closePage(ctx, page);
+  }
+  const f3 = (x) => (typeof x === 'number' ? (x * 100).toFixed(2) + '%' : '-');
+  record(
+    'D3-UI-4',
+    '(독립 검수 RV1) 실제 날개 엄폐: 날개 정지(42박 맏이)·가동 지연(10박 막내) 대조는 노출 141/383·의심 +10, 해법 A 같은 박은 +0 — 목표 윤곽은 몸을 가려 주지 않음',
+    env,
+    rows.length === 4 && rows.every((r) => r.ok) ? 'PASS' : 'FAIL',
+    rows
+      .map(
+        (r) =>
+          `${r.key === '-' ? '' : RV1_COVER[r.key].label} ${r.which} ${r.beat ?? '-'}박: 노출 +${r.added ?? '-'}·최대 ${f3(r.max)}·4번째 자세 ${r.key === '-' ? '' : RV1_COVER[r.key].name} ${f3(r.q4)}(기대 ${r.which === '대조' ? `${f3(RV1_BARE)} = 141/383` : '≤ 10%'})·의심 → ${r.after ?? '-'}; ` +
+          `판정 줄 「${(r.judge ?? '').slice(0, 110)}」; 머리 「${r.head ?? ''}」; 게이지 「${r.gauge ?? ''}」; 끝까지 ${r.success === undefined ? '-' : r.success ? '성공' : '실패'}(의심 ${r.susp ?? '-'})${r.err ? ` · 예외 ${r.err}` : ''}${r.ok ? '' : ' ✕'}`,
+      )
+      .join(' / '),
+  );
 }
 
 /** L-*: 세로/가로 레이아웃 — 가로 스크롤·44px 미만·도면 칸 크기·첫 화면 패널 */
@@ -9103,7 +9444,9 @@ const M6_ADD = [
  *  (2) G8-2 7/7 안내 문구가 '…다 예약했으면 ‘시작’을 누르고 ‘재생’!'으로 끝남('다 예약하면 ‘재생’!' 없음). 1280×800 은 스크린샷 47.
  *  (3) G8-4 잠금 뒤 '안내 다시 보기': reh1-A 12박(잠김)에서 메뉴 → 0박·1/7·잠김 false·초점 '다음'·알림 '0박으로 되감고 …' →
  *      '다음' → 3/7('2단계는 이미 예약돼 넘김') → N → 6/7·1박('4·5단계는 이미 예약돼 넘김') → P → 7/7·4박 멈춤 → '시작' → P → 리허설 통과(갇힘 없음).
- *  (4) G8-3 낡은 실패 패널 닫기(M6 44박 패널): (a) 패널을 연 채 뒤 화면 🗑(마우스·터치)로 24박 삭제 → 패널 닫힘·커서 23·#sr-live 에 STALE_PANEL_PLAN_TEXT('계획이 바뀌어 …'),
+ *  (4) G8-3 낡은 실패 패널 닫기(M6 44박 패널): (a) [독립 검수 수정 RV2 로 바뀜 — staleDeleteRV2] 잠긴 M6 44박 패널에서 둘째 24박은 읽기 전용(🗑 없음·계획 그대로),
+ *      G8-3 은 잠기지 않은 main-late-mat 45박 패널을 연 채 뒤 화면 🗑(마우스·터치)로 맏이 45박 삭제 → 패널 닫힘·커서 44·#sr-live 에 STALE_PANEL_PLAN_TEXT('계획이 바뀌어 …')
+ *      (15단계까지: M6 44박 패널에서 24박 삭제 → 커서 23),
  *      (b) 패널 안 초점에서 Backspace → 43박·패널 닫힘·#sr-live = STALE_PANEL_REWIND_TEXT('되감아 …', 9단계 H7 — 계획은 그대로)·초점 btn-step,
  *      (c) Tab 으로 뒤 화면에 나간 뒤 N(막힘 — 44박·패널 유지) → Backspace → 43박·패널 닫힘·#sr-live = STALE_PANEL_REWIND_TEXT·초점 그 자리(G8-6 O-23 유지),
  *      (d) 9단계 H7: 패널을 연 채 뒤 화면 '⏮ 되감기'(마우스·터치) → 43박·패널 닫힘·#sr-live = STALE_PANEL_REWIND_TEXT(계획 문구 아님).
@@ -9111,6 +9454,87 @@ const M6_ADD = [
  *  Pixel 7(터치): (1)의 앞 절반('재생' 탭)·(4a)(🗑 탭)·(4d)('⏮ 되감기' 탭, 9단계 H7).
  *  훅은 읽기·준비(setPlan·goto·select·planBeat·load)에만 쓴다. 안내 단계는 화면 조작으로만 넘긴다(검수 훅 schedule 은 안내를 넘기지 않음).
  */
+/**
+ * I-3i (4a) — 독립 검수 수정 RV2 로 바뀐 단언(팀장 결정: 마지막 퇴장 뒤 잠긴 커서에서는 어느 박을 열어 보든 모든 편집 경로가 계획·커서를 바꾸지 않음).
+ *  8단계 G8-3 은 M6 44박 패널(43박 맏이 마지막 퇴장 뒤 — 잠긴 커서)에서 둘째 24박 🗑 로 '계획이 바뀌어 …'를 봤다. 이제 그 🗑 는 없다(읽기 전용) — 그래서
+ *  (i) 잠긴 M6 44박 패널: 둘째·24박을 열면 🗑 0개·잠금 이유 표시·패널·커서·계획 그대로(RV2),
+ *  (ii) G8-3 은 잠기지 않은 실패 패널에서: 대조군 main-late-mat 45박(MISSED_BUS — 맏이가 아직 나가지 않아 잠기지 않음)에서 패널을 연 채 맏이 45박 예약 🗑 →
+ *       패널 닫힘·커서 44·#sr-live STALE_PANEL_PLAN_TEXT('계획이 바뀌어 …', '되감아 …' 아님). 반환: add() 인자 두 줄.
+ */
+async function staleDeleteRV2(page, touch, openLockedM6) {
+  const out = [];
+  const st = () =>
+    g(page, () => ({
+      panel: !!document.querySelector('[data-testid=fail-panel]'),
+      beat: window.__game.beat(),
+      locked: window.__game.ui().locked,
+      has24: (window.__game.plan()?.entries ?? []).some((e) => e.beat === 24 && e.actor === 'dul'),
+      has45: (window.__game.plan()?.entries ?? []).some((e) => e.beat === 45 && e.actor === 'mat'),
+      del: document.querySelectorAll('[data-testid=btn-delete-entry]').length,
+      reason: document.querySelector('[data-testid=lock-reason]')?.textContent?.trim() ?? null,
+      plan: JSON.stringify(window.__game.plan()),
+    }));
+  const press = async (sel) => {
+    try {
+      if (touch) await page.tap(sel, { timeout: 3000 });
+      else await page.click(sel, { timeout: 3000 });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // (i) 잠긴 M6 44박 패널
+  await openLockedM6();
+  const a0 = await st();
+  await g(page, () => {
+    window.__game.select('dul');
+    window.__game.planBeat(24);
+  });
+  await settle(page);
+  const a1 = await st();
+  const tried = a1.del ? await press('[data-testid=btn-delete-entry]') : false;
+  await settle(page);
+  const a2 = await st();
+  out.push([
+    `RV2 잠긴 커서(43박 마지막 퇴장 뒤) M6 44박 패널을 연 채 둘째 24박: 🗑 없음(읽기 전용)·패널·커서·계획 그대로`,
+    a0.panel && a0.beat === 44 && a0.locked === true && a0.has24 && a1.del === 0 && /잠김/.test(a1.reason ?? '') && !tried && a2.panel && a2.beat === 44 && a2.plan === a0.plan,
+    `열림 ${a0.beat}박(잠김 ${a0.locked}) → 둘째·24박: 🗑 ${a1.del}개, 잠금 「${(a1.reason ?? '없음').slice(0, 50)}…」 → 패널 ${a2.panel ? '유지' : '닫힘'}, 커서 ${a2.beat}, 계획 ${a2.plan === a0.plan ? '그대로' : '바뀜'}`,
+  ]);
+  await closePanel(page);
+  // (ii) G8-3 — 잠기지 않은 실패 패널(main-late-mat 45박)
+  await g(page, () => {
+    window.__game.setPlan(window.__game.solutions().find((s) => s.id === 'main-late-mat').plan);
+    window.__game.select(null);
+    window.__game.goto(44);
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle(page);
+  if (touch) await page.tap('[data-testid=btn-step]');
+  else await page.click('[data-testid=btn-step]');
+  await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
+  await settle(page);
+  const b0 = await st();
+  await g(page, () => {
+    window.__game.select('mat');
+    window.__game.planBeat(45);
+  });
+  await settle(page);
+  const did = await press('[data-testid=btn-delete-entry]');
+  await settle(page);
+  const sr = await (async () => {
+    await sleep(200);
+    return g(page, () => document.querySelector('[data-testid=sr-live]')?.textContent ?? '');
+  })();
+  const b1 = await st();
+  out.push([
+    `G8-3 (잠기지 않은 main-late-mat 45박 패널) 패널을 연 채 🗑(${touch ? '터치' : '마우스'})로 맏이 45박 삭제 → 패널 닫힘 + #sr-live '계획이 바뀌어 …'`,
+    b0.panel && b0.beat === 45 && b0.locked === false && b0.has45 && did && !b1.panel && b1.beat === 44 && !b1.has45 && sr.includes(STALE_PANEL_PLAN_TEXT) && !sr.includes(STALE_PANEL_REWIND_TEXT),
+    `열림 ${b0.beat}박(잠김 ${b0.locked}) → 맏이·45박 🗑 ${did ? '누름' : '못 누름'} → 패널 ${b1.panel ? '남음' : '닫힘'}, 커서 ${b1.beat}, 45박 예약 ${b1.has45 ? '남음' : '없음'}, sr-live 「${sr}」`,
+  ]);
+  await closePanel(page);
+  return out;
+}
+
 async function scenarioFlow8() {
   console.log('\n[I-3i] 안내 보류 재생·7/7 문구·안내 다시 보기·낡은 실패 패널 닫기·패널 Tab(8단계 G8) — 1280×800 · iPad Pro 11 가로 · Pixel 7');
   const rows = [];
@@ -9331,25 +9755,9 @@ async function scenarioFlow8() {
         await fresh(page);
         await g(page, () => window.__game.load('main'));
         await settle(page);
-        // (4a) 포인터로 뒤 화면 🗑
+        // (4a) 포인터로 뒤 화면 🗑 — 독립 검수 수정 RV2: 잠긴 M6 44박 패널에서는 🗑 없음(읽기 전용), G8-3 은 잠기지 않은 main-late-mat 45박 패널에서
         stage = '🗑 삭제';
-        await openM6('pointer');
-        const p0 = await panelSt(page);
-        await g(page, () => {
-          window.__game.select('dul');
-          window.__game.planBeat(24);
-        });
-        await settle(page);
-        if (touch) await page.tap('[data-testid=btn-delete-entry]');
-        else await page.click('[data-testid=btn-delete-entry]');
-        await settle(page);
-        const sr1 = await srAfter(page);
-        const p1 = await panelSt(page);
-        add(
-          `G8-3 패널을 연 채 🗑(${touch ? '터치' : '마우스'})로 24박 삭제 → 패널 닫힘 + #sr-live`,
-          p0.panel && p0.beat === 44 && p0.has24 && !p1.panel && p1.beat === 23 && !p1.has24 && sr1.includes(STALE_PANEL_PLAN_TEXT) && !sr1.includes(STALE_PANEL_REWIND_TEXT),
-          `열림 ${p0.beat}박 → 🗑 → 패널 ${p1.panel ? '남음' : '닫힘'}, 커서 ${p1.beat}, 24박 예약 ${p1.has24 ? '남음' : '없음'}, sr-live 「${sr1}」`,
-        );
+        for (const r of await staleDeleteRV2(page, touch, () => openM6('pointer'))) add(...r);
         // (4b) 패널 안 초점 Backspace
         stage = 'Backspace 패널 안';
         await openM6('key');
@@ -9428,7 +9836,7 @@ async function scenarioFlow8() {
         await closePage(ctx, page);
       }
     }
-    rows.push({ name: spec.name, chk, errs: errsN, n: 9 });
+    rows.push({ name: spec.name, chk, errs: errsN, n: 10 }); // 독립 검수 수정 RV2: (4a) 가 두 줄(잠긴 패널 읽기 전용 + 잠기지 않은 패널 G8-3)
   }
   // ── Pixel 7 터치: 3/7 '재생' 탭 → 4/7 멈춤, 패널을 연 채 🗑 탭 ──
   {
@@ -9466,30 +9874,18 @@ async function scenarioFlow8() {
       stage = '🗑 탭';
       await g(page, () => window.__game.load('main'));
       await settle(page);
-      await editA(page, LATE_DUL_REMOVE, M6_ADD);
-      await g(page, () => {
-        window.__game.select(null);
-        window.__game.goto(43);
-      });
-      await settle(page);
-      await page.tap('[data-testid=btn-step]');
-      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
-      await settle(page);
-      const p0 = await panelSt(page);
-      await g(page, () => {
-        window.__game.select('dul');
-        window.__game.planBeat(24);
-      });
-      await settle(page);
-      await page.tap('[data-testid=btn-delete-entry]');
-      await settle(page);
-      const sr1 = await srAfter(page);
-      const p1 = await panelSt(page);
-      add(
-        "G8-3 패널을 연 채 🗑(터치)로 24박 삭제 → 패널 닫힘 + #sr-live '계획이 바뀌어 …'",
-        p0.panel && p0.beat === 44 && !p1.panel && p1.beat === 23 && !p1.has24 && sr1.includes(STALE_PANEL_PLAN_TEXT) && !sr1.includes(STALE_PANEL_REWIND_TEXT),
-        `열림 ${p0.beat}박 → 🗑 → 패널 ${p1.panel ? '남음' : '닫힘'}, 커서 ${p1.beat}, 24박 예약 ${p1.has24 ? '남음' : '없음'}, sr-live 「${sr1}」`,
-      );
+      const openM6t = async () => {
+        await editA(page, LATE_DUL_REMOVE, M6_ADD);
+        await g(page, () => {
+          window.__game.select(null);
+          window.__game.goto(43);
+        });
+        await settle(page);
+        await page.tap('[data-testid=btn-step]');
+        await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
+        await settle(page);
+      };
+      for (const r of await staleDeleteRV2(page, true, openM6t)) add(...r);
       // (4d) 9단계 H7: 패널을 연 채 '⏮ 되감기' 탭 → '되감아 …'
       stage = "'⏮ 되감기' 탭";
       await editA(page, LATE_DUL_REMOVE, M6_ADD);
@@ -9516,14 +9912,14 @@ async function scenarioFlow8() {
     } catch (e) {
       add(`예외(${stage})`, false, String(e.message).split('\n')[0]);
     } finally {
-      rows.push({ name: 'Pixel 7(터치)', chk, errs: errs.length, n: 3 });
+      rows.push({ name: 'Pixel 7(터치)', chk, errs: errs.length, n: 4 }); // RV2: 🗑 가 두 줄
       await closePage(ctx, page);
     }
   }
   const str = (r) => `${r.name}: ` + r.chk.map(([n, ok, o]) => `${n}: ${o}${ok ? '' : ' ✕'}`).join('; ') + `; 콘솔 오류 ${r.errs}`;
   record(
     'I-3i',
-    "(8단계 G8·9단계 H7) 안내 박 진행 단계에서 시작한 재생(P·'재생')이 다음 '다음'·예약 단계에 들어서면 멈춤(3/7 → 4/7 1박, 6/7 → 7/7 4박) · 7/7 문구 '…다 예약했으면 ‘시작’을 누르고 ‘재생’!' · 잠금 뒤 '안내 다시 보기' → 0박·예약된 단계 자동 통과·끝까지 · 패널을 연 채 계획을 고치면(🗑) 패널 닫힘 + #sr-live '계획이 바뀌어 …', 실패 박 아래로 되감기만 하면(Backspace·뒤 화면 '⏮ 되감기') '되감아 …'(9단계 H7) · 패널 마지막 버튼 Tab → btn-rewind(BODY 아님)",
+    "(8단계 G8·9단계 H7) 안내 박 진행 단계에서 시작한 재생(P·'재생')이 다음 '다음'·예약 단계에 들어서면 멈춤(3/7 → 4/7 1박, 6/7 → 7/7 4박) · 7/7 문구 '…다 예약했으면 ‘시작’을 누르고 ‘재생’!' · 잠금 뒤 '안내 다시 보기' → 0박·예약된 단계 자동 통과·끝까지 · 패널을 연 채 계획을 고치면(🗑 — 잠기지 않은 패널, 독립 검수 RV2: 잠긴 패널은 🗑 없음) 패널 닫힘 + #sr-live '계획이 바뀌어 …', 실패 박 아래로 되감기만 하면(Backspace·뒤 화면 '⏮ 되감기') '되감아 …'(9단계 H7) · 패널 마지막 버튼 Tab → btn-rewind(BODY 아님)",
     [...KBD_SPECS.map(envLabel), envLabel(PIXEL7)].join(' / '),
     rows.length === KBD_SPECS.length + 1 && rows.every((r) => r.chk.length === r.n && r.chk.every(([, ok]) => ok) && r.errs === 0) ? 'PASS' : 'FAIL',
     rows.map(str).join(' / '),
@@ -9635,6 +10031,8 @@ async function main() {
     // 독립 검수 수정(15단계 뒤): N-37(RV2 퇴장 뒤 잠금)은 d5 묶음, 새 묶음 rv 로 N-37~N-39 만 돌릴 수도 있다
     if (want('d5') || want('rv')) await scenarioLockN37();
     if (want('d5') || want('rv')) await scenarioResultN39(); // 독립 검수 수정 RV5
+    if (want('hold') || want('blame') || want('rv')) await scenarioBowN40(); // 독립 검수 수정 RV3(인사 래치 꼴 — N-30·N-31·N-34 와 같은 hold 묶음)
+    if (want('judge') || want('rv')) await scenarioCoverD3UI4(); // 독립 검수 수정 RV1(D3-UI-1·2 와 같은 judge 묶음)
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) {
       await scenarioKeys();
