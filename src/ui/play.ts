@@ -97,6 +97,7 @@ import {
   DIAG_PENDING_TEXT,
   DIAG_WORKER_TIMEOUT_MS,
   diagDisplayOrder,
+  isPartnerLine,
   diagReadyText,
   diagResponseAction,
   diagResponseValid,
@@ -4652,14 +4653,18 @@ export class PlayScreen {
   /**
    * 원인·고칠 것 줄 항목(박 보기 버튼 포함). 표시 순서(E3-9, O-16): 첫 '고칠 것' → 원인들 → 나머지 고칠 것 —
    * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게(DOM 순서 = 읽기·Tab 순서도 같음).
+   * 15단계 [V6]: 첫 고칠 것의 '함께 고칠 것' 줄(배우가 다른 둘째 편집)은 첫 고칠 것 바로 다음(diagDisplayOrder — 원인들 앞).
    */
   private diagItems(all: DiagLine[]): HTMLElement[] {
-    const lines = diagDisplayOrder(all.map((d) => d.kind)).map((i) => all[i]!);
+    const lines = diagDisplayOrder(all).map((i) => all[i]!);
     const lead = all.find((d) => d.kind === 'fix') ?? null;
+    // 15단계 [V6]: 첫 고칠 것 바로 다음에 놓인 '함께 고칠 것' 줄(그 처방의 다른 배우 편집)은 첫 고칠 것과 같은 처방임을 보이게(partner)
+    const partners = new Set<DiagLine>();
+    if (lead && lines[0] === lead) for (let i = 1; i < lines.length && lines[i]!.kind === 'fix' && isPartnerLine(lines[i]!.text); i++) partners.add(lines[i]!);
     return lines.map((d) => {
       const li = h(
         'li',
-        { class: `diag ${d.kind}${d === lead ? ' lead' : ''}` },
+        { class: `diag ${d.kind}${d === lead ? ' lead' : ''}${partners.has(d) ? ' partner' : ''}` },
         h('span', { class: 'dmark', 'aria-hidden': 'true' }, d.kind === 'cause' ? '원인' : '고칠 것'),
         h('span', { class: 'dtext' }, d.text),
       );

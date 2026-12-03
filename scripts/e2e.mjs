@@ -128,6 +128,28 @@
  *   [1박 보기](원래 첫 고칠 것은 그다음 [8박 보기], 따르면 8박 턱 교대 성공·첫 실패 24박 의심으로 뒤로), N-30 M5 첫 고칠 것 = 인사 래치 묶음 '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기:
  *   6박 못 연결을 빼기 · 8박 꼬리 못 연결을 빼기 — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)'[6박 보기] + '함께 고칠 것(6박 못 연결 빼기와 함께) — 둘째: 8박 꼬리 못 연결을 빼기'
  *   [8박 보기] + 13단계 줄 끝 N6 꼬리 '(빼면 8박 둘째의 꼬리 못 연결이 새로 받아들여져 머리 경첩을 다시 막음)' — 따르면 9박 래치 ok·끝까지 성공(인사 1·이른 0). 스크린샷 85~87.
+ * 15단계 추가(팀장 결정 V1~V9 — 14단계 완결성 검토관 topGaps 3·4a·5·8, O-79·O-81~O-83):
+ *   N-33(V2): R177(Pixel 7) J5 받아들여지는 갈래 '…그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'[6박 보기] → 막내·6 — 14단계 '…빼거나 다른 작동기로'
+ *   없음, 따르면 9박 래치 ok·교대 유지·끝까지 성공(인사 1·이른 0), 대조 '다른 작동기로'대로 꼬리 부채로 옮기면 35박 의심 한도.
+ *   N-34(V3): 래치 연결 예약이 있으면 거부 사유와 무관하게 래치 자신의 값·박 — RB(Pixel 7) '7박 인사 래치 연결을 9박으로 옮기기(지금 7박에서는 거부됨: …) — …'[9박 보기],
+ *   NSA(1280×800) '9박 인사 래치 연결 작동기를 머리 경첩으로 바꾸기(지금 턱 부채 — 거부됨: 설치된 작동기가 없음) — …', EARLY(Pixel 7) '…동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴)
+ *   — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)'(따르면 인사 1·이른 0), NOLEGAL 사실 '…같은 배우의 다른 빈 박으로 옮겨도 받아들여지지 않음(계산해 봄) (인사 래치는 맏이 작업대 도구)'
+ *   (4·7·9·12박 다시 계산), V_4 묶음(1280×800) '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 7박 하품 캠 연결을 빼기 · 9박 … 동력원을 커튼콜 큐로 바꾸기(…) — …'[7박 보기]
+ *   + 함께 고칠 것 [9박 보기] — 7박만 빼면 이른 인사로 실패·값만이면 거부·둘 다면 성공. 14단계 일반 문구 '맏이가 퇴장 전 빈 박에 ‘설치 → 인사 래치’를 …' 없음.
+ *   N-35(V4): O2_10(Pixel 7) 설치 빠뜨림 묶음 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 막내가 빨래집게를 2레일·1열에 설치(그 박 빈 칸에 넣기) · 2박 하품 캠 연결 작동기를
+ *   빨래집게로 바꾸기(…) — …'[1박 보기], 원인 줄 끝 계산 사실 '· 턱 창 안에 설치된 장치 없음(막내 작업대의 빨래집게·턱 부채 설치 예약 없음)'(8박 시작 상태·계획·장치 IoU 로 대조),
+ *   하나씩은 8박 실패·둘 다면 성공 / O2_4(1280×800) — 1회차(Q 80)는 묶음 없이 사실만, 15단계 보완 Q 96 에서 '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 맏이가 날개 회전팔을
+ *   1레일·2열에 설치(…) · 4박 쌍못 연결 작동기를 날개 회전팔로·바퀴를 날개 바퀴로 바꾸기(…) — …'[1박 보기] → 맏이·1, 원인 줄 사실은 그대로, 하나씩은 39박 실패·둘 다면 끝까지 성공.
+ *   N-36(V5): OO44 3단계(1280×800)·W2_2 2단계(Pixel 7) G7 표지 힌트 '…{b}박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(…)'(빼기 명령·'그 전 값' 없음)
+ *   — 빼면(그 전 값이어도) 39박 날개 교대 실패·원래 성공. 15단계 보완(되살리기 묶음 blameRestorePair): W2_2 2단계 첫 고칠 것 = '턱 장치는 … — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를
+ *   턱 바퀴로 바꾸기(지금 날개 바퀴) · 33박 조정을 빼기 — 그러면 39박 날개 교대 성공 · 44박까지 실패 없음(다시 계산해 확인)'[4박 보기] → 맏이·4, V5 사실 단서는 그다음 고칠 것 [33박 보기] —
+ *   묶음대로면 39박 교대·44박까지 실패 0·끝까지 성공(인사 1·이른 0), 빼기만 45박 막차 놓침·바꾸기만 44박 턱 큐(스크린샷 94). OO44 3단계는 후보 안에 없어 V5 단서 그대로.
+ *   15단계 보완(Q 96 — 1회차 Q 80 에서 잃은 14단계 묶음): N-32 에 OO37(Pixel 7) '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 날개 바퀴로 바꾸기(지금 턱 바퀴)
+ *   · 5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 8·위상 5 — 거부됨: 허용 주기: 2·4) — …'[4박 보기] → 맏이·4 — 하나씩은 39박 실패(동력원만은 31박 의심 한도)·둘 다면 해법 A(끝까지 성공).
+ *   바뀐 기존 단언(계약 변경 V2·V6): N-19 R109 첫 고칠 것 '…빼거나 다른 작동기로(빼면 …)' → '…그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'(스크린샷 59),
+ *   N-30 R177@2 예산 단서 '…빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 …)' → '…그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함',
+ *   N-32 YY42 3단계(V6 — O-82)·N-30 M5 에 '함께 고칠 것' 줄 위치 단언 추가(첫 항목 둘째 줄·class fix partner·창 안·스크롤 0, YY42 3단계·V_4 는 Tab 순서까지 — 스크린샷 87·81 다시 찍음).
+ *   스크린샷 88~94(94 는 2회차 — 되살리기 묶음).
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
@@ -144,7 +166,8 @@
  *                  11단계: P-11 은 fail·lat(P-9·P-10 다음), N-21 은 bound·blame, N-22 는 hold·blame. 11단계 보완: N-23 은 bound·blame.
  *                  12단계: P-10(실제 흐름)·P-12 는 fail·lat(P-11 다음), N-24·N-25·N-27 은 bound·blame, N-26 은 hold·blame.
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
- *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame)
+ *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
+ *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -4909,6 +4932,70 @@ const PLANS14 = {
   P.YY42S3_1 = vary(P.YY42S3, [[2, 'maknae']]); // 묶음 하나만(2박 빼기)
   P.YY42S3_2 = vary(P.YY42S3, [[4, 'mat']], [[4, 'mat', ATT('wingNail', 'wingWheel', 'wingArm')]]); // 묶음 하나만(4박 쌍못)
 }
+/**
+ * 15단계 계획(src/ui/diagnose.test.ts 의 15단계 V2·V3·V5 사례, tests/fixtures/blamePlans.ts 의 V3_PAIR_CASES·V4_CASES 와 같은 항목 — .mjs 는 TS 고정물을 읽지 않으므로 여기 다시 적는다)
+ *  V2 R177(= PLANS13.R177 — 해법 B + 6박 막내 못 → 날개 바퀴·머리 경첩)은 N-30 의 계획을 그대로 쓴다.
+ *  V3 대표(해법 A 기준 — 래치 연결 예약이 있는데 거부 사유가 '이미 신호'가 아닌 꼴, 14단계는 모두 일반 문구 '맏이가 퇴장 전 빈 박에 ‘설치 → 인사 래치’를 …')
+ *     RB = 9박 래치 빼고 7박(날개 필수 박)에 커튼콜 큐·머리 경첩 래치(REQUIRED_BEAT_CONFLICT) · NSA = 9박 래치 작동기를 턱 부채(설치 안 됨 — NO_SUCH_ACTUATOR)
+ *     EARLY = 9박 래치 동력원을 턱 바퀴(받아들여지지만 카운터 0 박에 발화 — 이른 인사 1회) · NOLEGAL = 9박 래치 빼고 6박 막내가 래치(NO_TOOL — 맏이 작업대 도구)
+ *  V3 묶음 V_4(검토관 14단계 새 적대 (v)) = 이른 겹하품 해법 + 7박 막내 하품 캠 → 날개 바퀴·머리 경첩 + 9박 래치 동력원 날개 바퀴
+ *  V4 O2_10(검토관 14단계 (o)) = 마감 박 정각 해법 − 1·2박 막내 + 2박 막내 하품 캠 → 턱 바퀴·날개 회전팔(빨래집게 설치 빠뜨림) · O2_4 = 같은 해법 − 1·4박 맏이 + 4박 날개 못 → 턱 바퀴·머리 경첩
+ *  V5 OO44S3(처방 따라하기 14단계 D:OO44 3단계) = 해법 A + 4박 맏이 날개 캠 → 턱 바퀴·날개 회전팔 + 5박 날개 바퀴 4·0 + 24박 둘째 턱 바퀴 4·2
+ *     W2_2S2(검토관 W2_2 2단계) = 날개 퍼덕 해법 + 2박 막내 하품 캠 → 날개 바퀴·빨래집게 + 3박 턱 바퀴 4·2 + 7박 막내 날개 바퀴 가동
+ *  15단계 보완(검수 2회차): OO37(처방 따라하기 D:OO37 — tests/fixtures/blamePlans.ts Q15_LOST_CASES) = 해법 A + 4박 쌍못 동력원 턱 바퀴 + 5박 날개 바퀴 주기 8·위상 5(허용 밖) —
+ *     Q 96 묶음. W2_2S2P = 되살리기 묶음대로(33박 조정 빼기 + 4박 쌍못 동력원 → 턱 바퀴 — RESTORE_CASES W2_2s2). O2_4P = O2_4 설치 넣기 묶음대로(Q 96)
+ */
+const PLANS15 = {
+  RB: { sol: 'main-A', remove: [[9, 'mat']], add: [[7, 'mat', A8.latch]] },
+  NSA: { sol: 'main-A', remove: [[9, 'mat']], add: [[9, 'mat', ATT('bowLatch', 'curtainCue', 'jawFan')]] },
+  EARLY: { sol: 'main-A', remove: [[9, 'mat']], add: [[9, 'mat', ATT('bowLatch', 'jawWheel', 'headHinge')]] },
+  NOLEGAL: { sol: 'main-A', remove: [[9, 'mat']], add: [[6, 'maknae', A8.latch]] },
+  V_4: {
+    sol: 'main-early-double-yawn',
+    remove: [[9, 'mat']],
+    add: [[7, 'maknae', ATT('jawCam', 'wingWheel', 'headHinge')], [9, 'mat', ATT('bowLatch', 'wingWheel', 'headHinge')]],
+  },
+  O2_10: { sol: 'main-deadline-exact', remove: [[1, 'maknae'], [2, 'maknae']], add: [[2, 'maknae', ATT('jawCam', 'jawWheel', 'wingArm')]] },
+  O2_4: { sol: 'main-deadline-exact', remove: [[1, 'mat'], [4, 'mat']], add: [[4, 'mat', ATT('wingNail', 'jawWheel', 'headHinge')]] },
+  OO44S3: {
+    sol: 'main-A',
+    remove: [[4, 'mat'], [5, 'mat']],
+    add: [[4, 'mat', ATT('wingCam', 'jawWheel', 'wingArm')], [5, 'mat', A8.tune('wingWheel', 4, 0)], [24, 'dul', A8.tune('jawWheel', 4, 2)]],
+  },
+  W2_2S2: {
+    sol: 'main-flap-wing',
+    remove: [[2, 'maknae'], [3, 'maknae']],
+    add: [[2, 'maknae', ATT('jawCam', 'wingWheel', 'clamp')], [3, 'maknae', A8.tune('jawWheel', 4, 2)], [7, 'maknae', A8.start('wingWheel')]],
+  },
+  OO37: { sol: 'main-A', remove: [[4, 'mat'], [5, 'mat']], add: [[4, 'mat', ATT('wingNail', 'jawWheel', 'wingArm')], [5, 'mat', A8.tune('wingWheel', 8, 5)]] },
+};
+{
+  const P = PLANS15;
+  P.R177F = vary(PLANS13.R177, [[6, 'maknae']]); // V2 '빼기'대로(= 해법 B)
+  P.R177_TF = vary(PLANS13.R177, [[6, 'maknae']], [[6, 'maknae', ATT('jawNail', 'wingWheel', 'tailFan')]]); // 대조: 14단계 '다른 작동기로'대로(6박 연결을 꼬리 부채로 옮김)
+  P.RBF = vary(P.RB, [[7, 'mat']], [[9, 'mat', A8.latch]]); // V3 옮기기대로(7박 래치 → 9박 = 해법 A)
+  P.NSAF = vary(P.NSA, [[9, 'mat']], [[9, 'mat', A8.latch]]); // V3 작동기 바꾸기대로(= 해법 A)
+  P.EARLYF = vary(P.EARLY, [[9, 'mat']], [[9, 'mat', A8.latch]]); // V3 동력원 바꾸기대로(= 해법 A)
+  P.NOLEGAL_AT = (b) => vary(P.NOLEGAL, [[6, 'maknae']], [[b, 'maknae', A8.latch]]); // 사실 확인: 같은 배우(막내)의 다른 빈 박으로 옮김
+  P.V_4P = vary(P.V_4, [[7, 'maknae'], [9, 'mat']], [[9, 'mat', A8.latch]]); // V3 묶음대로(7박 빼기 + 9박 동력원 → 커튼콜 큐 = 해법)
+  P.V_4_1 = vary(P.V_4, [[7, 'maknae']]); // 묶음 하나만(7박 빼기 — J5 '빼기')
+  P.V_4_2 = vary(P.V_4, [[9, 'mat']], [[9, 'mat', A8.latch]]); // 묶음 하나만(9박 값 바꾸기 — 반증 줄의 편집)
+  P.O2_10P = vary(P.O2_10, [[2, 'maknae']], [[1, 'maknae', A8.install('clamp', 1, 0)], [2, 'maknae', ATT('jawCam', 'jawWheel', 'clamp')]]); // V4 묶음대로(1박 빨래집게 설치 넣기 + 2박 작동기 → 빨래집게)
+  P.O2_10_1 = vary(P.O2_10, [], [[1, 'maknae', A8.install('clamp', 1, 0)]]); // 묶음 하나만(설치만)
+  P.O2_10_2 = vary(P.O2_10, [[2, 'maknae']], [[2, 'maknae', ATT('jawCam', 'jawWheel', 'clamp')]]); // 묶음 하나만(연결 작동기만)
+  P.OO44S3_NO24 = vary(P.OO44S3, [[24, 'dul']]); // V5 사실의 편집(24박 조정 빼기)
+  P.OO44S3_40 = vary(P.OO44S3, [[24, 'dul']], [[24, 'dul', A8.tune('jawWheel', 4, 0)]]); // 14단계 힌트 '그 전 값 주기 4·위상 0'(= 빼기와 같은 박 시작 상태)
+  P.W2_2S2_NO33 = dropSol(P.W2_2S2, [[33, 'mat']]); // V5 사실의 편집(33박 조정 빼기 — 해법 항목)
+  // 15단계 보완(검수 2회차)
+  P.W2_2S2P = vary(dropSol(P.W2_2S2, [[33, 'mat'], [4, 'mat']]), [], [[4, 'mat', ATT('wingNail', 'jawWheel', 'wingArm')]]); // 되살리기 묶음대로(33박 빼기 + 4박 쌍못 동력원 → 턱 바퀴)
+  P.W2_2S2_R = vary(dropSol(P.W2_2S2, [[4, 'mat']]), [], [[4, 'mat', ATT('wingNail', 'jawWheel', 'wingArm')]]); // 묶음 하나만(4박 동력원만 — 되살리기 편집)
+  P.O2_4P = vary(P.O2_4, [[4, 'mat']], [[1, 'mat', A8.install('wingArm', 0, 1)], [4, 'mat', ATT('wingNail', 'wingWheel', 'wingArm')]]); // O2_4 묶음대로(1박 날개 회전팔 설치 넣기 + 4박 작동기·바퀴 바꾸기)
+  P.O2_4_1 = vary(P.O2_4, [], [[1, 'mat', A8.install('wingArm', 0, 1)]]); // 묶음 하나만(설치만)
+  P.O2_4_2 = vary(P.O2_4, [[4, 'mat']], [[4, 'mat', ATT('wingNail', 'wingWheel', 'wingArm')]]); // 묶음 하나만(연결만)
+  P.OO37P = vary(P.OO37, [[4, 'mat'], [5, 'mat']], [[4, 'mat', ATT('wingNail', 'wingWheel', 'wingArm')], [5, 'mat', A8.tune('wingWheel', 4, 2)]]); // Q 96 묶음대로(= 해법 A)
+  P.OO37_1 = vary(P.OO37, [[4, 'mat']], [[4, 'mat', ATT('wingNail', 'wingWheel', 'wingArm')]]); // 묶음 하나만(동력원만)
+  P.OO37_2 = vary(P.OO37, [[5, 'mat']], [[5, 'mat', A8.tune('wingWheel', 4, 2)]]); // 묶음 하나만(조정만)
+}
 
 /**
  * N-18·N-19·N-20 (10단계 J1~J6 — 9단계 완결성 검토관 topGaps 1·2·3·5·6, 팀장 결정 O-41·O-43). 계획은 PLANS10.
@@ -4940,6 +5027,9 @@ const PLANS14 = {
  *         → 둘째·12(9단계 '오차 박을 탭해 …'[13]) — 12박을 뺀 계획: 36박 의심 100 → 52·36박 실패는 턱 퇴장 뒤 큐(동반)뿐, 12·16박을 빼면 성공
  * 11단계: N-21(K3·K4)·N-22(K5·K6·K7) — 계획은 PLANS11, 스크린샷 63~68. 11단계 보완: N-23(K7′ newlyAccepted — R185·T14·대조 Q29), 스크린샷 71.
  * 14단계: N-31(N1 래치 값 바꾸기 — BB10·Y187)·N-32(N2 두 편집 묶음 — WW13·YY42 3단계) — 계획은 PLANS14, 스크린샷 85~87. 바뀐 단언: N-19 Z119·N-27 YY53·N-30 M5(묶음 줄이 첫 고칠 것, M5 는 N6 꼬리).
+ * 15단계: N-33(V2 J5 '빼기' — R177)·N-34(V3 래치 값·박 — RB·NSA·EARLY·NOLEGAL·V_4 묶음)·N-35(V4 설치 빠뜨림 — O2_10·대조 O2_4)·N-36(V5 잃음 사실 — OO44s3·W2_2s2) — 계획은 PLANS15,
+ *   스크린샷 88~93. 새 단언 꼴: fit(V6 — 함께 고칠 것 줄 화면 위치·Tab 순서), bench(V4 — 그 박 시작 작업대·무대·계획), hos.dev0(장치 IoU 모두 0). 바뀐 단언: N-19 R109·N-30 R177@2(V2), N-32·N-30 M5(V6).
+ * 15단계 보완(검수 2회차): N-32 에 OO37(묶음 몫 Q 96 으로 되찾은 14단계 묶음), N-35 O2_4 = 설치 넣기 묶음(1회차 사실만 → Q 96 묶음), N-36 W2_2S2 = 되살리기 묶음이 첫 고칠 것·V5 단서는 그다음 — 스크린샷 94.
  * 각 사례: (1) 패널 줄 전문·[N박 보기] → 그 배우·그 박(패널 닫힘), (2) 처방(또는 단서)의 편집을 브라우저 엔진으로 다시 계산(교대·받아들임·결과·인사 횟수). 스크린샷 56~62.
  */
 async function scenarioBlame10(items) {
@@ -5054,16 +5144,17 @@ async function scenarioBlame10(items) {
     },
     {
       id: 'R109', item: 'N-19', spec: 'pixel7', level: 'main', plan: P.R109, at: 109, failBeat: 110, first: '110박 BOW', rej: ['9:mat:attach:ACTUATOR_ALREADY_LINKED'],
-      lead: { go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼거나 다른 작동기로(빼면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' },
+      // 15단계 V2(바뀐 단언 — O-81): 계산하지 않은 '…빼거나 다른 작동기로' 대신 계산한 편집만 '그 연결을 빼기(그러면 …)'
+      lead: { go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' },
       lines: [{ kind: 'cause', go: 9, actor: 'mat', text: '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음' }],
-      absent: [/퇴장 전 빈 박에/],
+      absent: [/퇴장 전 빈 박에/, /다른 작동기로/],
       acts: [
         { label: '원래 계획 — 9박 맏이 인사 래치', plan: P.R109, beat: 9, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
         { label: '처방대로 6박 연결을 뺀 계획 — 9박 맏이 인사 래치', plan: vary(P.R109, [[6, 'maknae']]), beat: 9, actor: 'mat', want: 'ok' },
       ],
       hos: [],
       outs: [{ label: '처방대로 6박 연결을 뺀 계획', plan: vary(P.R109, [[6, 'maknae']]), success: true }],
-      shot: ['59-N19-인사래치-6박연결이먼저신호-R109-pixel7', "(10단계 J5, R109) 해법 B + 6박 막내 못 → 날개 바퀴 → 머리 경첩 + 20·21박 맏이: 110박 인사 실패 패널 첫 고칠 것 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼거나 다른 작동기로(빼면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' [6박 보기] — 9단계의 '퇴장 전 빈 박에 …래치를 연결'(어느 박에 넣어도 거부됨) 대신"],
+      shot: ['59-N19-인사래치-6박연결이먼저신호-R109-pixel7', "(10단계 J5, R109) 해법 B + 6박 막내 못 → 날개 바퀴 → 머리 경첩 + 20·21박 맏이: 110박 인사 실패 패널 첫 고칠 것 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' [6박 보기](15단계 V2 — 계산하지 않은 '…다른 작동기로' 없음) — 9단계의 '퇴장 전 빈 박에 …래치를 연결'(어느 박에 넣어도 거부됨) 대신"],
     },
     {
       id: 'R24', item: 'N-19', spec: 'pixel7', level: 'main', plan: PLANS9.R24, at: 44, failBeat: 45, first: '45박 SUSPICION', rej: ['34:mat:move:REQUIRED_BEAT_CONFLICT', '35:mat:move:REQUIRED_BEAT_CONFLICT'],
@@ -5624,6 +5715,8 @@ async function scenarioBlame10(items) {
         { kind: 'fix', go: 8, actor: 'dul', next: true, text: '함께 고칠 것(6박 못 연결 빼기와 함께) — 둘째: 8박 꼬리 못 연결을 빼기' },
         { kind: 'fix', go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄) (빼면 8박 둘째의 꼬리 못 연결이 새로 받아들여져 머리 경첩을 다시 막음)' },
       ],
+      // 15단계 V6(O-82): 화면에서 '함께 고칠 것' 줄이 첫 고칠 것 바로 다음(둘째 줄, class partner)·창 안(Pixel 7 — 스크롤 없이 보임)
+      fit: { go: [6, 8, 9], partner: '함께 고칠 것(6박 못 연결 빼기와 함께) — 둘째: 8박 꼬리 못 연결을 빼기' },
       // 표지 없는 '…다른 작동기로'로 끝나는 줄 없음 · 인사 목표 처방엔 인사 꼬리 없음
       absent: [/다른 작동기로$/, M4_TAIL_RE],
       acts: [
@@ -5644,8 +5737,10 @@ async function scenarioBlame10(items) {
     {
       // M5 예산 단서 꼴: R177 + __game.diagBudget(2) — K5·J5 '확인하지 못함'은 실제 레벨 기본 예산에선 도달 불가(BOW 패널 단독·진행 비용 ≤ 3.44) → 작은 예산을 걸어서만 나옴
       id: 'R177@2', item: 'N-30', spec: 'pixel7', level: 'main', plan: PLANS13.R177, at: 109, failBeat: 110, first: '110박 BOW', rej: ['9:mat:attach:ACTUATOR_ALREADY_LINKED'], budget: 2,
-      lead: { go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)' },
-      absent: [/다른 작동기로$/],
+      // 15단계 V2(바뀐 단언): 예산 부족 갈래도 '다른 작동기로' 없이 명령 없는 단서 '…그 연결을 빼면 {p}박 {래치} 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함'
+      lead: { go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함' },
+      leadNot: [/빼기\(|다시 계산해 확인/],
+      absent: [/다른 작동기로/],
     },
     {
       // M6 '외 N개'·'…도 대상이 없어 거부됨': 28박 설치를 빼면 32·33·36박 옮기기가 대상 없이 거부(딸린 거부 3개 — 둘 + '외 1개')
@@ -5818,6 +5913,9 @@ async function scenarioBlame10(items) {
       lines: [
         { kind: 'fix', go: 4, actor: 'mat', next: true, text: '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(지금 인사 래치 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)' },
       ],
+      // 15단계 V6(바뀐 단언 — O-82): 화면에서 '함께 고칠 것' 줄이 첫 고칠 것 바로 다음(둘째 줄, class fix partner, [4박 보기])이고 1280×800 창 안(창·패널 스크롤 0 — 14단계는 원인 줄 넷 뒤라
+      //   패널 아래로 밀려 보이지 않음), [N박 보기] 순서·Tab 순서 = 2 → 4 → 39(첫 고칠 것 초점에서 Tab 두 번)
+      fit: { go: [2, 4, 39], partner: '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(지금 인사 래치 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)', tab: true },
       items2: 1,
       acts: [
         { label: '묶음대로 — 4박 맏이 쌍못 연결', plan: PLANS14.YY42S3P, beat: 4, actor: 'mat', want: 'ok' },
@@ -5832,7 +5930,286 @@ async function scenarioBlame10(items) {
         { label: '묶음대로 — 8박 턱 유지', plan: PLANS14.YY42S3P, beat: 8, role: 'jaw', ok: true },
       ],
       outs: [{ label: '묶음대로 고친 계획 — 인사 1·이른 0', plan: PLANS14.YY42S3P, success: true, bow: 1, early: 0 }],
-      shot: ['87-N32-두편집묶음-배우다름-함께고칠것-YY42s3-1280x800', "(14단계 N2, 처방 따라하기 YY42 3단계 — 배우가 다른 꼴, 1280×800) 45박 맏이 막차 놓침 패널 첫 고칠 것 '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 하품 캠 연결을 빼기 · 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(지금 인사 래치 — 거부됨: …) — 그러면 39박 날개 교대 성공(다시 계산해 확인)' [2박 보기] → 막내(맨 앞), 둘째 고칠 것 '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: 4박 …' [4박 보기] → 맏이 는 원인 줄 넷 다음(이 화면에서는 패널 안 스크롤 아래 — O-82), 13단계 일반 문구는 그다음 — 따르면 끝까지 성공"],
+      shot: ['87-N32-두편집묶음-배우다름-함께고칠것-YY42s3-1280x800', "(14단계 N2, 처방 따라하기 YY42 3단계 — 배우가 다른 꼴, 1280×800) 45박 맏이 막차 놓침 패널 첫 고칠 것 '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 하품 캠 연결을 빼기 · 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(지금 인사 래치 — 거부됨: …) — 그러면 39박 날개 교대 성공(다시 계산해 확인)' [2박 보기] → 막내(맨 앞), 둘째 고칠 것 '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: 4박 …' [4박 보기] → 맏이 는 15단계 V6 로 첫 고칠 것 바로 다음 줄(스크롤 없이 보임 — 14단계는 원인 줄 넷 다음, O-82), 13단계 일반 문구는 원인 줄들 다음 — 따르면 끝까지 성공"],
+    },
+    {
+      // 15단계 보완(검수 2회차 — 묶음 몫 Q 96): OO37(처방 따라하기 D:OO37, 필요 Q 91.0 새 눈금) — 1회차 Q 80 에서는 묶음이 서지 않아 연쇄가 멈췄던 계획(V9 막는 결함 1).
+      //   같은 배우 두 실수(4박 쌍못 동력원 턱 바퀴 + 5박 조정 주기 8 — 허용 밖 거부): 하나씩은 39박 날개 교대 실패(동력원만 고치면 31박 의심 한도가 먼저), 둘 다면 해법 A(끝까지 성공)
+      id: 'OO37', item: 'N-32', spec: 'pixel7', level: 'main', plan: PLANS15.OO37, at: 44, failBeat: 45, first: '45박 MISSED_BUS',
+      rej: ['5:mat:tune:BAD_PERIOD', '42:mat:move:REQUIRED_BEAT_CONFLICT', '43:mat:move:REQUIRED_BEAT_CONFLICT'],
+      lead: {
+        go: 4, actor: 'mat',
+        text: '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 날개 바퀴로 바꾸기(지금 턱 바퀴) · 5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 8·위상 5 — 거부됨: 허용 주기: 2·4) — 그러면 39박 날개 교대 성공(다시 계산해 확인)',
+      },
+      srLead: true,
+      lines: [
+        { kind: 'cause', go: 5, actor: 'mat', text: '5박 맏이 행동 거부 — 허용 주기: 2·4' },
+        { kind: 'fix', go: 39, actor: 'mat', next: true, text: `${HO9('맏이', '날개')}장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인 (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — 여러 행동이 겹쳤을 수 있음)` },
+      ],
+      items2: 1,
+      absent: [/^함께 고칠 것\(/],
+      hos: [
+        { label: '원래 계획 — 39박 날개', plan: PLANS15.OO37, beat: 39, role: 'wing', ok: false },
+        { label: '묶음대로(4박 바퀴 → 날개 바퀴 + 5박 4·2) — 39박 날개', plan: PLANS15.OO37P, beat: 39, role: 'wing', ok: true },
+        { label: '하나만(4박 바퀴만) — 39박 날개', plan: PLANS15.OO37_1, beat: 39, role: 'wing', ok: false },
+        { label: '하나만(5박 조정만) — 39박 날개', plan: PLANS15.OO37_2, beat: 39, role: 'wing', ok: false },
+        { label: '묶음대로 — 8박 턱 유지', plan: PLANS15.OO37P, beat: 8, role: 'jaw', ok: true },
+        { label: '묶음대로 — 19박 꼬리 유지', plan: PLANS15.OO37P, beat: 19, role: 'tail', ok: true },
+      ],
+      acts: [
+        { label: '원래 계획 — 5박 맏이 조정(주기 8 — 허용 밖)', plan: PLANS15.OO37, beat: 5, actor: 'mat', type: 'tune', want: 'BAD_PERIOD' },
+        { label: '묶음대로 — 5박 맏이 조정', plan: PLANS15.OO37P, beat: 5, actor: 'mat', type: 'tune', want: 'ok' },
+      ],
+      outs: [
+        { label: '묶음대로 고친 계획(= 해법 A) — 인사 1·이른 0', plan: PLANS15.OO37P, success: true, bow: 1, early: 0 },
+        { label: '하나만(4박 바퀴만) — 31박 의심 한도가 먼저', plan: PLANS15.OO37_1, success: false, first: '31박 SUSPICION' },
+      ],
+    },
+    // ── N-33 (15단계 V2 — O-81: J5 받아들여지는 갈래는 계산한 편집 '그 연결을 빼기'만 — '다른 작동기로' 없음) ──
+    {
+      // R177 = 해법 B + 6박 막내 못 → 날개 바퀴·머리 경첩: 9박 인사 래치가 '이미 신호'로 거부 → 110박 BOW. 14단계 '…그 연결을 빼거나 다른 작동기로(빼면 …)'의 '다른 작동기로'는
+      //   계산하지 않은 명령(대조: 꼬리 부채로 옮기면 35박 의심 한도) → 15단계 '…그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)', 인사 목표라 인사 꼬리 없음
+      id: 'R177', item: 'N-33', spec: 'pixel7', level: 'main', plan: PLANS13.R177, at: 109, failBeat: 110, first: '110박 BOW', rej: ['9:mat:attach:ACTUATOR_ALREADY_LINKED'],
+      lead: { go: 6, actor: 'maknae', text: '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' },
+      srLead: true,
+      lines: [{ kind: 'cause', go: 9, actor: 'mat', text: '9박 인사 래치 연결이 거부됨 — 그 작동기에는 이미 신호가 연결돼 있음' }],
+      items2: 1,
+      absent: [/다른 작동기로/, /퇴장 전 빈 박에/, M4_TAIL_RE],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 인사 래치', plan: PLANS13.R177, beat: 9, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
+        { label: "'빼기'대로(6박 연결을 뺀 계획) — 9박 맏이 인사 래치", plan: PLANS15.R177F, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      hos: [
+        { label: "'빼기'대로 — 8박 턱 유지", plan: PLANS15.R177F, beat: 8, role: 'jaw', ok: true },
+        { label: "'빼기'대로 — 15박 꼬리 유지", plan: PLANS15.R177F, beat: 15, role: 'tail', ok: true },
+        { label: "'빼기'대로 — 31박 날개 유지", plan: PLANS15.R177F, beat: 31, role: 'wing', ok: true },
+      ],
+      outs: [
+        { label: "'빼기'대로 고친 계획(= 해법 B) — 인사 1·이른 0", plan: PLANS15.R177F, success: true, bow: 1, early: 0 },
+        { label: "대조: 14단계 '다른 작동기로'대로 6박 연결을 꼬리 부채로 옮긴 계획", plan: PLANS15.R177_TF, success: false, first: '35박 SUSPICION' },
+      ],
+      shot: ['88-N33-래치차단-그연결을빼기-R177-pixel7', "(15단계 V2 — O-81, R177) 해법 B + 6박 막내 못 → 날개 바퀴·머리 경첩: 110박 인사 실패 패널 첫 고칠 것 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' [6박 보기] — 14단계의 계산하지 않은 '…빼거나 다른 작동기로'(꼬리 부채로 옮기면 35박 의심 한도) 없음, 따르면 끝까지 성공(인사 1·이른 0)"],
+    },
+    // ── N-34 (15단계 V3 — 래치 연결 예약이 있으면 거부 사유와 무관하게 래치 연결 자신의 값·박을 고치는 처방, 일반 문구 '설치 → 인사 래치'는 예약이 없을 때만) ──
+    {
+      // RB(필수 박 충돌): 7박(날개 필수 박) 래치 → 같은 배우의 가까운 빈 박 9박으로 옮기기(값은 규칙 값 그대로) — 따르면 = 해법 A
+      id: 'RB', item: 'N-34', spec: 'pixel7', level: 'main', plan: PLANS15.RB, at: 109, failBeat: 110, first: '110박 BOW', rej: ['7:mat:attach:REQUIRED_BEAT_CONFLICT'],
+      lead: { go: 9, actor: 'mat', text: '7박 인사 래치 연결을 9박으로 옮기기(지금 7박에서는 거부됨: 7박은 날개 필수 박 — 작업과 연기를 동시에 예약할 수 없음) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)' },
+      srLead: true,
+      lines: [{ kind: 'cause', go: 7, actor: 'mat', text: '7박 인사 래치 연결이 거부됨 — 7박은 날개 필수 박 — 작업과 연기를 동시에 예약할 수 없음' }],
+      items2: 1,
+      absent: [/‘설치 → 인사 래치’/, /퇴장 전 빈 박에/, M4_TAIL_RE],
+      acts: [
+        { label: '원래 계획 — 7박 맏이 인사 래치', plan: PLANS15.RB, beat: 7, actor: 'mat', want: 'REQUIRED_BEAT_CONFLICT' },
+        { label: '옮기기대로(7박 → 9박) — 9박 맏이 인사 래치', plan: PLANS15.RBF, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      hos: [
+        { label: '옮기기대로 — 8박 턱 유지', plan: PLANS15.RBF, beat: 8, role: 'jaw', ok: true },
+        { label: '옮기기대로 — 39박 날개 유지', plan: PLANS15.RBF, beat: 39, role: 'wing', ok: true },
+      ],
+      outs: [{ label: '옮기기대로 고친 계획(= 해법 A) — 인사 1·이른 0', plan: PLANS15.RBF, success: true, bow: 1, early: 0 }],
+      shot: ['89-N34-래치옮기기-필수박충돌-7박을9박으로-RB-pixel7', "(15단계 V3, 해법 A − 9박 래치 + 7박 맏이 래치(날개 필수 박)) 110박 인사 실패 패널 첫 고칠 것 '7박 인사 래치 연결을 9박으로 옮기기(지금 7박에서는 거부됨: 7박은 날개 필수 박 — 작업과 연기를 동시에 예약할 수 없음) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)' [9박 보기] — 14단계 일반 문구 '맏이가 퇴장 전 빈 박에 ‘설치 → 인사 래치’를 …'(래치가 이미 있는데 새로 넣으라고 읽힘) 없음, 따르면 끝까지 성공"],
+    },
+    {
+      // NSA(없는 작동기): 9박 래치 작동기 턱 부채(설치 안 됨) → 작동기를 머리 경첩으로(같은 박 값 바꾸기)
+      id: 'NSA', item: 'N-34', spec: '1280', level: 'main', plan: PLANS15.NSA, at: 109, failBeat: 110, first: '110박 BOW', rej: ['9:mat:attach:NO_SUCH_ACTUATOR'],
+      lead: { go: 9, actor: 'mat', text: '9박 인사 래치 연결 작동기를 머리 경첩으로 바꾸기(지금 턱 부채 — 거부됨: 설치된 작동기가 없음) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)' },
+      srLead: true,
+      lines: [{ kind: 'cause', go: 9, actor: 'mat', text: '9박 인사 래치 연결이 거부됨 — 설치된 작동기가 없음' }],
+      items2: 1,
+      absent: [/‘설치 → 인사 래치’/, M4_TAIL_RE],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 인사 래치(턱 부채)', plan: PLANS15.NSA, beat: 9, actor: 'mat', want: 'NO_SUCH_ACTUATOR' },
+        { label: '바꾸기대로(작동기 → 머리 경첩) — 9박 맏이 인사 래치', plan: PLANS15.NSAF, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      outs: [{ label: '바꾸기대로 고친 계획(= 해법 A) — 인사 1·이른 0', plan: PLANS15.NSAF, success: true, bow: 1, early: 0 }],
+    },
+    {
+      // EARLY(받아들여졌지만 이른 인사): 9박 래치 동력원 턱 바퀴 → 카운터 0 박에 발화(R-6.3) — 동력원을 커튼콜 큐로 바꾸면 인사 1회·이른 0회(엔진 bowChangeOf 로 확인 — 브라우저로 다시 계산)
+      id: 'EARLY', item: 'N-34', spec: 'pixel7', level: 'main', plan: PLANS15.EARLY, at: 109, failBeat: 110, first: '110박 BOW', rej: [],
+      lead: { go: 9, actor: 'mat', text: '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' },
+      srLead: true,
+      texts: [{ kind: '원인', text: '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)' }],
+      items2: 1,
+      absent: [/‘설치 → 인사 래치’/, M4_TAIL_RE],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 인사 래치(턱 바퀴 — 받아들여짐)', plan: PLANS15.EARLY, beat: 9, actor: 'mat', want: 'ok' },
+        { label: '바꾸기대로(동력원 → 커튼콜 큐) — 9박 맏이 인사 래치', plan: PLANS15.EARLYF, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      outs: [
+        { label: '원래 계획 — 인사 0·이른 1(원인 줄대로)', plan: PLANS15.EARLY, success: false, first: '110박 BOW', bow: 0, early: 1 },
+        { label: '바꾸기대로 고친 계획(= 해법 A) — 인사 1·이른 0(처방이 밝힌 대로)', plan: PLANS15.EARLYF, success: true, bow: 1, early: 0 },
+      ],
+      shot: ['90-N34-래치값바꾸기-이른인사-동력원을커튼콜큐로-EARLY-pixel7', "(15단계 V3, 해법 A 의 9박 래치 동력원을 턱 바퀴로 — 받아들여졌지만 이른 인사) 110박 인사 실패 패널 첫 고칠 것 '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' [9박 보기], 원인 '103~110박 인사 판정 실패: 이른 인사 1회(103박 이전 시작)' — 따르면 인사 1회·이른 0회·끝까지 성공"],
+    },
+    {
+      // 합법 후보 없음(사실 단서 — 명령 없음): 6박 막내가 인사 래치(맏이 작업대 도구 — NO_TOOL). 같은 배우의 다른 빈 박으로 옮겨도 모두 거부(브라우저로 4·7·9·12박 다시 계산)
+      id: 'NOLEGAL', item: 'N-34', spec: 'pixel7', level: 'main', plan: PLANS15.NOLEGAL, at: 109, failBeat: 110, first: '110박 BOW', rej: ['6:maknae:attach:NO_TOOL'],
+      lead: { go: 6, actor: 'maknae', text: '6박 인사 래치 연결은 같은 배우의 다른 빈 박으로 옮겨도 받아들여지지 않음(계산해 봄) (인사 래치는 맏이 작업대 도구)' },
+      leadNot: [/다시 계산해 확인/, /옮기기|바꾸기/],
+      lines: [{ kind: 'cause', go: 6, actor: 'maknae', text: '6박 인사 래치 연결이 거부됨 — 작업대에 그 도구가 없음' }],
+      items2: 1,
+      absent: [/‘설치 → 인사 래치’/],
+      acts: [
+        { label: '사실 확인 — 막내 4박으로 옮김', plan: PLANS15.NOLEGAL_AT(4), beat: 4, actor: 'maknae', want: 'REQUIRED_BEAT_CONFLICT' },
+        { label: '사실 확인 — 막내 7박으로 옮김', plan: PLANS15.NOLEGAL_AT(7), beat: 7, actor: 'maknae', want: 'NO_TOOL' },
+        { label: '사실 확인 — 막내 9박으로 옮김', plan: PLANS15.NOLEGAL_AT(9), beat: 9, actor: 'maknae', want: 'NO_TOOL' },
+        { label: '사실 확인 — 막내 12박으로 옮김(퇴장 뒤)', plan: PLANS15.NOLEGAL_AT(12), beat: 12, actor: 'maknae', want: 'EXITED' },
+      ],
+    },
+    {
+      // V3 묶음(UI latchPairStage — 묶음 몫 Q): V_4 = 이른 겹하품 해법 + 7박 막내 하품 캠 → 날개 바퀴·머리 경첩 + 9박 래치 동력원 날개 바퀴.
+      //   7박만 빼면(J5 '빼기') 래치는 받아들여지지만 날개 바퀴라 이른 인사 → 110 BOW, 값만 바꾸면 7박 연결이 막아 거부(반증 줄) → 둘 다면 해법 그대로.
+      //   배우가 달라 '함께 고칠 것' 줄 [9박·맏이]은 V6 로 첫 고칠 것 바로 다음(1280×800 창 안)
+      id: 'V_4', item: 'N-34', spec: '1280', level: 'main', plan: PLANS15.V_4, at: 109, failBeat: 110, first: '110박 BOW', rej: ['9:mat:attach:ACTUATOR_ALREADY_LINKED'],
+      lead: {
+        go: 7, actor: 'maknae',
+        text: '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 7박 하품 캠 연결을 빼기 · 9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 날개 바퀴 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)',
+      },
+      srLead: true,
+      lines: [
+        { kind: 'fix', go: 9, actor: 'mat', next: true, text: '함께 고칠 것(7박 하품 캠 연결 빼기와 함께) — 맏이: 9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 날개 바퀴 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)' },
+        { kind: 'fix', go: 7, actor: 'maknae', text: '7박 막내의 하품 캠 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)' },
+        { kind: 'fix', go: 9, actor: 'mat', text: '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꿔도 9박 인사 래치 연결이 거부됨(계산해 봄) (7박 막내의 하품 캠 연결이 머리 경첩에 이미 신호를 걸었음)' },
+      ],
+      fit: { go: [7, 9, 9], partner: '함께 고칠 것(7박 하품 캠 연결 빼기와 함께) — 맏이: 9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 날개 바퀴 — 거부됨: 그 작동기에는 이미 신호가 연결돼 있음)', tab: true },
+      items2: 1,
+      absent: [/다른 작동기로/, /‘설치 → 인사 래치’/, M4_TAIL_RE],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 인사 래치', plan: PLANS15.V_4, beat: 9, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
+        { label: '하나만(7박 빼기) — 9박 맏이 인사 래치(받아들여짐 — J5 줄대로)', plan: PLANS15.V_4_1, beat: 9, actor: 'mat', want: 'ok' },
+        { label: '하나만(9박 동력원 → 커튼콜 큐) — 9박 맏이 인사 래치(반증 줄대로 거부)', plan: PLANS15.V_4_2, beat: 9, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
+        { label: '묶음대로 — 9박 맏이 인사 래치', plan: PLANS15.V_4P, beat: 9, actor: 'mat', want: 'ok' },
+      ],
+      hos: [
+        { label: '묶음대로 — 8박 턱 유지', plan: PLANS15.V_4P, beat: 8, role: 'jaw', ok: true },
+        { label: '묶음대로 — 19박 꼬리 유지', plan: PLANS15.V_4P, beat: 19, role: 'tail', ok: true },
+        { label: '묶음대로 — 39박 날개 유지', plan: PLANS15.V_4P, beat: 39, role: 'wing', ok: true },
+      ],
+      outs: [
+        { label: "하나만(7박 빼기 — 14단계 첫 고칠 것 '빼거나 다른 작동기로'의 빼기) — 인사 0·이른 1로 여전히 110박 실패", plan: PLANS15.V_4_1, success: false, first: '110박 BOW', bow: 0, early: 1 },
+        { label: '묶음대로 고친 계획(= 이른 겹하품 해법) — 인사 1·이른 0', plan: PLANS15.V_4P, success: true, bow: 1, early: 0 },
+      ],
+      shot: ['91-N34-래치값묶음-막는연결빼기와값바꾸기-함께고칠것-V_4-1280x800', "(15단계 V3 묶음·V6, 검토관 14단계 (v) V_4 — 1280×800) 이른 겹하품 해법 + 7박 막내 하품 캠 → 날개 바퀴·머리 경첩 + 9박 래치 동력원 날개 바퀴: 110박 인사 실패 패널 첫 고칠 것 '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 7박 하품 캠 연결을 빼기 · 9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(…) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)' [7박 보기] + 바로 다음 '함께 고칠 것(7박 하품 캠 연결 빼기와 함께) — 맏이: …' [9박 보기](V6), J5 '빼기' 줄·반증 줄은 그다음 — 7박만 빼면 이른 인사로 110박 실패, 둘 다면 끝까지 성공"],
+    },
+    // ── N-35 (15단계 V4 — 설치 빠뜨림: 설치 넣기 + 연결 작동기 바꾸기 묶음, 원인 줄 끝 '…창 안에 설치된 장치 없음(…설치 예약 없음)' 계산 사실) ──
+    {
+      // O2_10(검토관 14단계 (o)): 막내 작업대의 빨래집게를 설치하지 않고 2박 턱 캠을 날개 회전팔(1박 맏이 설치)에 — 8박 턱 창 안에 장치 없음(IoU 0·0) → 20박 막차 놓침.
+      //   14단계는 '…8박에 턱 창에 그림자가 닿는 연결된 장치가 바퀴 위상을 바꿔도 없음 — 계산해 봄'뿐(묶음 없음) → 15단계 첫 고칠 것 = 묶음(같은 배우 — 함께 고칠 것 줄 없음), 14단계 줄은 그다음
+      id: 'O2_10', item: 'N-35', spec: 'pixel7', level: 'main', plan: PLANS15.O2_10, at: 19, failBeat: 20, first: '20박 MISSED_BUS', rej: ['4:mat:attach:ACTUATOR_ALREADY_LINKED', '20:maknae:move:REQUIRED_BEAT_CONFLICT'],
+      lead: {
+        go: 1, actor: 'maknae',
+        text: '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 막내가 빨래집게를 2레일·1열에 설치(그 박 빈 칸에 넣기) · 2박 하품 캠 연결 작동기를 빨래집게로 바꾸기(지금 날개 회전팔) — 그러면 8박 턱 교대 성공(다시 계산해 확인) (그러면 4박 맏이 쌍못 연결이 새로 받아들여짐)',
+      },
+      srLead: true,
+      lines: [
+        { kind: 'cause', go: 8, actor: 'maknae', text: '8박 막내 교대 실패 — 턱: 장치 그림자 q1 IoU 0.00 < 0.80, 장치 그림자 q3 IoU 0.00 < 0.80 · 턱 창 안에 설치된 장치 없음(막내 작업대의 빨래집게·턱 부채 설치 예약 없음)' },
+        { kind: 'fix', go: 8, actor: 'maknae', next: true, text: `${HO_JAW}장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인 (8박에 턱 창에 그림자가 닿는 연결된 장치가 바퀴 위상을 바꿔도 없음 — 계산해 봄)` },
+      ],
+      items2: 1,
+      absentGo: [2],
+      absent: [/^함께 고칠 것\(/],
+      bench: [{ label: '원래 계획', plan: PLANS15.O2_10, beat: 8, actor: 'maknae', tools: ['clamp', 'jawFan'] }],
+      acts: [
+        { label: '원래 계획 — 4박 맏이 쌍못 연결', plan: PLANS15.O2_10, beat: 4, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
+        { label: '묶음대로 — 1박 막내 빨래집게 설치', plan: PLANS15.O2_10P, beat: 1, actor: 'maknae', type: 'install', want: 'ok' },
+        { label: '묶음대로 — 4박 맏이 쌍못 연결(꼬리가 밝힌 대로 새로 받아들여짐)', plan: PLANS15.O2_10P, beat: 4, actor: 'mat', want: 'ok' },
+        { label: '하나만(연결 작동기 → 빨래집게) — 2박 막내 연결(빨래집게가 무대에 없음)', plan: PLANS15.O2_10_2, beat: 2, actor: 'maknae', want: 'NO_SUCH_ACTUATOR' },
+      ],
+      hos: [
+        { label: '원래 계획 — 8박 턱(창 안 장치 없음 — 장치 IoU 모두 0)', plan: PLANS15.O2_10, beat: 8, role: 'jaw', ok: false, dev0: true },
+        { label: '묶음대로(1박 설치 넣기 + 2박 작동기 → 빨래집게) — 8박 턱', plan: PLANS15.O2_10P, beat: 8, role: 'jaw', ok: true },
+        { label: '하나만(1박 설치만 — 신호 없음) — 8박 턱', plan: PLANS15.O2_10_1, beat: 8, role: 'jaw', ok: false },
+        { label: '하나만(2박 작동기만) — 8박 턱', plan: PLANS15.O2_10_2, beat: 8, role: 'jaw', ok: false },
+        { label: '묶음대로 — 19박 꼬리 유지', plan: PLANS15.O2_10P, beat: 19, role: 'tail', ok: true },
+      ],
+      outs: [{ label: '묶음대로 고친 계획 — 인사 1·이른 0', plan: PLANS15.O2_10P, success: true, bow: 1, early: 0 }],
+      shot: ['92-N35-설치빠뜨림-설치넣기와작동기바꾸기-창안장치없음-O2_10-pixel7', "(15단계 V4, 검토관 14단계 (o) O2_10) 마감 박 정각 해법 − 1박 막내 빨래집게 설치 + 2박 하품 캠 → 턱 바퀴·날개 회전팔: 20박 막차 놓침 패널 첫 고칠 것 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 막내가 빨래집게를 2레일·1열에 설치(그 박 빈 칸에 넣기) · 2박 하품 캠 연결 작동기를 빨래집게로 바꾸기(지금 날개 회전팔) — …' [1박 보기], 원인 줄 끝 '· 턱 창 안에 설치된 장치 없음(막내 작업대의 빨래집게·턱 부채 설치 예약 없음)' — 하나씩은 8박 실패, 둘 다면 끝까지 성공"],
+    },
+    {
+      // O2_4: 같은 꼴(날개 회전팔 빠뜨림). 1회차(Q 80)에는 묶음이 서지 않아(필요 Q 82.0) 사실만이었고, 15단계 보완 Q 96 에서 설치 넣기 묶음이 첫 고칠 것(같은 배우 — 함께 고칠 것 없음),
+      //   14단계 첫 고칠 것은 그다음, 원인 줄 끝 사실은 그대로(39박 시작 상태로 대조)
+      id: 'O2_4', item: 'N-35', spec: '1280', level: 'main', plan: PLANS15.O2_4, at: 44, failBeat: 45, first: '45박 MISSED_BUS', rej: ['9:mat:attach:ACTUATOR_ALREADY_LINKED', '45:mat:move:STILL_BOUND'],
+      lead: {
+        go: 1, actor: 'mat',
+        text: '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 맏이가 날개 회전팔을 1레일·2열에 설치(그 박 빈 칸에 넣기) · 4박 쌍못 연결 작동기를 날개 회전팔로·바퀴를 날개 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — 그러면 39박 날개 교대 성공(다시 계산해 확인) (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐) (그러면 인사 1회·이른 인사 0회가 됨 — 계산해 봄)',
+      },
+      srLead: true,
+      lines: [
+        { kind: 'cause', go: 39, actor: 'mat', text: '39박 맏이 교대 실패 — 날개: 장치 그림자 q0 IoU 0.00 < 0.80, 장치 그림자 q1 IoU 0.00 < 0.80 · 날개 창 안에 설치된 장치 없음(맏이 작업대의 날개 회전팔·날개 부채·큰 우산 설치 예약 없음)' },
+        { kind: 'fix', go: 39, actor: 'mat', next: true, text: `${HO9('맏이', '날개')}장치 레일(조명 쪽일수록 그림자가 큼)·위상·가동을 확인 (39박에 날개 창에 그림자가 닿는 연결된 장치가 바퀴 위상을 바꿔도 없음 — 계산해 봄)` },
+      ],
+      items2: 1,
+      absent: [/^함께 고칠 것\(/],
+      bench: [{ label: '원래 계획', plan: PLANS15.O2_4, beat: 39, actor: 'mat', tools: ['wingArm', 'wingFan', 'umbrella'] }],
+      acts: [
+        { label: '원래 계획 — 9박 맏이 인사 래치', plan: PLANS15.O2_4, beat: 9, actor: 'mat', want: 'ACTUATOR_ALREADY_LINKED' },
+        { label: '묶음대로 — 1박 맏이 날개 회전팔 설치', plan: PLANS15.O2_4P, beat: 1, actor: 'mat', type: 'install', want: 'ok' },
+        { label: '묶음대로 — 9박 맏이 인사 래치(꼬리가 밝힌 대로 새로 받아들여짐)', plan: PLANS15.O2_4P, beat: 9, actor: 'mat', want: 'ok' },
+        { label: '하나만(연결만) — 4박 맏이 쌍못 연결(날개 회전팔이 무대에 없음)', plan: PLANS15.O2_4_2, beat: 4, actor: 'mat', want: 'NO_SUCH_ACTUATOR' },
+      ],
+      hos: [
+        { label: '원래 계획 — 39박 날개(창 안 장치 없음 — 장치 IoU 모두 0)', plan: PLANS15.O2_4, beat: 39, role: 'wing', ok: false, dev0: true },
+        { label: '묶음대로(1박 설치 넣기 + 4박 작동기·바퀴 바꾸기) — 39박 날개', plan: PLANS15.O2_4P, beat: 39, role: 'wing', ok: true },
+        { label: '하나만(1박 설치만 — 신호 없음) — 39박 날개', plan: PLANS15.O2_4_1, beat: 39, role: 'wing', ok: false },
+        { label: '하나만(4박 연결만) — 39박 날개', plan: PLANS15.O2_4_2, beat: 39, role: 'wing', ok: false },
+      ],
+      outs: [{ label: '묶음대로 고친 계획 — 인사 1·이른 0(꼬리가 밝힌 대로 — 원래 2·24)', plan: PLANS15.O2_4P, success: true, bow: 1, early: 0 }],
+    },
+    // ── N-36 (15단계 V5 — O-83: G7 한도 표지 힌트가 짚은 빼기가 원래 성공하던 교대를 잃게 하면 명령 없는 사실 단서 '…을 빼면 {H}박 {부위} 교대를 잃음(계산해 봄)') ──
+    {
+      // OO44 3단계(처방 따라하기 14단계 D 결과 — 2단계 묶음이 바꾼 24박 조정): 14단계 힌트 '24박 조정을 빼거나 바퀴 주기·위상을 다시 맞추기(… · 그 전 값 주기 4·위상 0)'는 따르면 39박 날개 교대를 잃음
+      //   → 15단계 '…24박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(…)'(빼기 명령·'그 전 값' 없음 — tune 은 절대값이라 그 전 값 = 빼기와 같은 박 시작 상태)
+      id: 'OO44S3', item: 'N-36', spec: '1280', level: 'main', plan: PLANS15.OO44S3, at: 43, failBeat: 44, first: '44박 POST_EXIT_CUE jaw', rej: [],
+      lead: {
+        go: 24, actor: 'dul',
+        text: '턱 장치는 필수 박(●)마다 움직이고 빈 박(○)엔 그 자세를 지켜야 함 — 24박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(필수 박 동작이 빠지지 않게) (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — 26박 앞 장치 행동들을 함께 확인)',
+      },
+      srLead: true,
+      leadNot: [/빼거나/, /그 전 값/, /다시 계산해 확인/],
+      lines: [{ kind: 'cause', go: 24, actor: 'dul', text: '24박 둘째: 턱 바퀴를 주기 4·위상 2로 조정 — 그 뒤 26박(○) 턱 제자리부터 어긋남 (이 행동을 빼면 26박(○) 턱 제자리는 통과하지만 39박 날개 교대를 잃음 — 계산해 봄)' }],
+      items2: 1,
+      absent: [/24박 조정을 빼거나/, /그 전 값/],
+      hos: [
+        { label: '원래 계획 — 39박 날개(원래 성공)', plan: PLANS15.OO44S3, beat: 39, role: 'wing', ok: true },
+        { label: '24박 조정을 뺀 계획 — 39박 날개(잃음 — 단서대로)', plan: PLANS15.OO44S3_NO24, beat: 39, role: 'wing', ok: false },
+        { label: "14단계 힌트의 '그 전 값 주기 4·위상 0'대로 — 39박 날개(잃음)", plan: PLANS15.OO44S3_40, beat: 39, role: 'wing', ok: false },
+      ],
+      outs: [{ label: '24박 조정을 뺀 계획 — 첫 실패가 45박 맏이 막차 놓침으로 바뀜(39박 날개 교대를 잃어서)', plan: PLANS15.OO44S3_NO24, success: false, first: '45박 MISSED_BUS' }],
+      shot: ['93-N36-힌트대신잃음사실-24박조정을빼면39박날개교대를잃음-OO44s3-1280x800', "(15단계 V5 — O-83, 처방 따라하기 D:OO44 3단계 — 1280×800) 해법 A + 4박 맏이 날개 캠 → 턱 바퀴·날개 회전팔 + 5박 날개 바퀴 4·0 + 24박 둘째 턱 바퀴 4·2: 44박 턱 퇴장 뒤 큐 패널 첫 고칠 것 '턱 장치는 … — 24박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(필수 박 동작이 빠지지 않게) (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — …)' [24박 보기] — 14단계의 '24박 조정을 빼거나 …(… · 그 전 값 주기 4·위상 0)'(따르면 39박 날개 교대를 잃음) 없음"],
+    },
+    {
+      // W2_2 2단계(검토관 14단계 corpus14c): 같은 꼴 — 33박 맏이 조정(해법 항목)을 빼면 39박 날개 교대를 잃음. 15단계 보완(되살리기 묶음 blameRestorePair — V9 막는 결함 2):
+      //   그 빼기 + 잃은 교대를 되살리는 편집(4박 쌍못 동력원 → 턱 바퀴 — 날개 장치가 날개 바퀴 조정에 기대지 않음)이 패널 박(44)까지 실패 없음으로 확인돼 첫 고칠 것 [4박 보기],
+      //   V5 사실 단서는 그다음 고칠 것 [33박 보기](같은 배우 — 함께 고칠 것 없음). 1회차는 V5 단서가 첫 고칠 것이라 연쇄가 멈췄음
+      id: 'W2_2S2', item: 'N-36', spec: 'pixel7', level: 'main', plan: PLANS15.W2_2S2, at: 43, failBeat: 44, first: '44박 POST_EXIT_CUE jaw', rej: ['5:mat:tune:CAM_PERIOD_MISMATCH', '9:mat:start:BAD_ACTION'],
+      lead: {
+        go: 4, actor: 'mat',
+        text: '턱 장치는 필수 박(●)마다 움직이고 빈 박(○)엔 그 자세를 지켜야 함 — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) · 33박 조정을 빼기 — 그러면 39박 날개 교대 성공 · 44박까지 실패 없음(다시 계산해 확인)',
+      },
+      srLead: true,
+      leadNot: [/빼거나/, /그 전 값/],
+      lines: [
+        {
+          kind: 'fix', go: 33, actor: 'mat', next: true, not: [/빼거나/, /그 전 값/, /다시 계산해 확인/],
+          text: '턱 장치는 필수 박(●)마다 움직이고 빈 박(○)엔 그 자세를 지켜야 함 — 33박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(필수 박 동작이 빠지지 않게) (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — 34박 앞 장치 행동들을 함께 확인)',
+        },
+      ],
+      items2: 1,
+      absent: [/33박 조정을 빼거나/, /그 전 값/, /^함께 고칠 것\(/],
+      hos: [
+        { label: '원래 계획 — 39박 날개(원래 성공)', plan: PLANS15.W2_2S2, beat: 39, role: 'wing', ok: true },
+        { label: '33박 조정을 뺀 계획 — 39박 날개(잃음 — 단서대로)', plan: PLANS15.W2_2S2_NO33, beat: 39, role: 'wing', ok: false },
+        { label: '묶음대로(33박 빼기 + 4박 동력원 → 턱 바퀴) — 39박 날개(되살아남 — 묶음이 단정한 대로)', plan: PLANS15.W2_2S2P, beat: 39, role: 'wing', ok: true },
+        { label: '묶음대로 — 8박 턱 유지', plan: PLANS15.W2_2S2P, beat: 8, role: 'jaw', ok: true },
+        { label: '묶음대로 — 19박 꼬리 유지', plan: PLANS15.W2_2S2P, beat: 19, role: 'tail', ok: true },
+      ],
+      outs: [
+        { label: '묶음대로 고친 계획 — 44박까지 실패 0(묶음이 단정한 대로)·끝까지 성공·인사 1·이른 0', plan: PLANS15.W2_2S2P, upto: 44, failsUpto: 0, success: true, bow: 1, early: 0 },
+        { label: '하나만(33박 조정 빼기) — 첫 실패 45박 맏이 막차 놓침', plan: PLANS15.W2_2S2_NO33, success: false, first: '45박 MISSED_BUS' },
+        { label: '하나만(4박 동력원만) — 44박 턱 퇴장 뒤 큐 그대로', plan: PLANS15.W2_2S2_R, success: false, first: '44박 POST_EXIT_CUE jaw' },
+      ],
+      shot: ['94-N36-되살리기묶음-33박조정빼기와4박쌍못바퀴바꾸기-W2_2s2-pixel7', "(15단계 보완 — 되살리기 묶음, 검토관 W2_2 2단계) 날개 퍼덕 해법 + 2박 막내 하품 캠 → 날개 바퀴·빨래집게 + 3박 턱 바퀴 4·2 + 7박 날개 바퀴 가동: 44박 턱 퇴장 뒤 큐 패널 첫 고칠 것 '턱 장치는 … — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) · 33박 조정을 빼기 — 그러면 39박 날개 교대 성공 · 44박까지 실패 없음(다시 계산해 확인)' [4박 보기], 그다음 V5 사실 단서 '…33박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — …' [33박 보기] — 하나씩은 실패(45박 막차 놓침·44박 턱 큐), 둘 다면 끝까지 성공"],
     },
   ].filter((c) => [].concat(c.item).some((i) => items.has(i)));
   // 12단계: 말뭉치 계획(검토관 corpus·처방 따라하기 850)은 항목 전체(full)로 넣는다 — 저장 해법을 고친 꼴이 아닌 것
@@ -5893,7 +6270,45 @@ async function scenarioBlame10(items) {
             },
             c.failBeat,
           );
+          // 15단계 V6(O-82): '함께 고칠 것' 줄 화면 위치 — 첫 항목의 둘째 줄(class fix partner)·전문·[N박 보기] 순서·줄과 버튼이 창 안·창과 조상 요소 스크롤 0
+          let fit = null;
+          if (c.fit) {
+            fit = await g(page, () => {
+              const p = document.querySelector('[data-testid=fail-panel]');
+              const rows = [...(p?.querySelectorAll('.fail-list > li:first-child .diag') ?? [])];
+              const r1 = rows[1] ?? null;
+              const btn = r1?.querySelector('[data-testid^=diag-go-]') ?? null;
+              const rr = r1?.getBoundingClientRect();
+              const br = btn?.getBoundingClientRect();
+              const scrolled = [];
+              for (let e = r1; e; e = e.parentElement) if (e.scrollTop > 0) scrolled.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')}:${Math.round(e.scrollTop)}`);
+              const ae = document.activeElement;
+              return {
+                cls: r1 ? [...r1.classList].join(' ') : null,
+                text: r1?.querySelector('.dtext')?.textContent?.trim() ?? null,
+                go: rows
+                  .map((li) => li.querySelector('[data-testid^=diag-go-]')?.getAttribute('data-testid') ?? null)
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((t) => Number(t.replace('diag-go-', ''))),
+                row: rr ? [Math.round(rr.top), Math.round(rr.bottom)] : null,
+                btn: br ? [Math.round(br.top), Math.round(br.bottom)] : null,
+                vh: innerHeight,
+                winY: Math.round(scrollY),
+                scrolled,
+                focus: `${ae?.getAttribute('data-testid') ?? ae?.tagName ?? '-'}${ae?.closest?.('.diag.partner') ? '*' : ''}`,
+              };
+            });
+          }
           if (c.shot) await shot(page, c.shot[0], c.shot[1]);
+          // V6: Tab 순서(첫 고칠 것 버튼 초점에서 Tab 두 번 — '*' = 함께 고칠 것 줄 안의 버튼)
+          if (c.fit?.tab && fit) {
+            fit.tabs = [fit.focus];
+            for (let i = 0; i < 2; i++) {
+              await page.keyboard.press('Tab');
+              fit.tabs.push(await g(page, () => `${document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? '-'}${document.activeElement?.closest?.('.diag.partner') ? '*' : ''}`));
+            }
+          }
           const lead = fp.diag[0] ?? null;
           const pointed = [...new Set(fp.diag.map((d) => Number((d.go ?? '').replace('diag-go-', ''))).filter((n) => n > 0))];
           const nItems = await g(page, () => document.querySelectorAll('[data-testid=fail-panel] .fail-list > li').length);
@@ -5920,7 +6335,31 @@ async function scenarioBlame10(items) {
           for (const x of c.hos ?? []) {
             await setPlan10(page, x.plan);
             const got = await g(page, ({ beat, role }) => window.__game.report(beat)?.handovers.find((h) => h.roleId === role) ?? null, { beat: x.beat, role: x.role });
-            hos.push({ ...x, got: got ? { ok: got.ok, dev: got.deviceIoU } : null, pass: !!got && got.ok === x.ok });
+            // 15단계 V4: dev0 = 그 교대의 장치 IoU 가 모두 0(창에 그림자가 닿는 장치 없음 — '창 안에 설치된 장치 없음' 사실 대조)
+            hos.push({ ...x, got: got ? { ok: got.ok, dev: got.deviceIoU } : null, pass: !!got && got.ok === x.ok && (!x.dev0 || got.deviceIoU.every((v) => v === 0)) });
+          }
+          // 15단계 V4: 원인 줄 사실 '…창 안에 설치된 장치 없음({배우} 작업대의 {장치…} 설치 예약 없음)' — 그 박 시작 상태(goto(T−1))에서 그 장치들이 모두 작업대에 남아 있고(설치되지 않음)
+          //   무대에 없으며 계획에 그 장치 설치 항목이 없음(브라우저 엔진 상태·계획으로 대조)
+          const benches = [];
+          for (const x of c.bench ?? []) {
+            await setPlan10(page, x.plan);
+            const got = await g(
+              page,
+              ({ beat, actor, tools }) => {
+                window.__game.goto(beat - 1);
+                const st = window.__game.state();
+                const plan = window.__game.plan();
+                return {
+                  onBench: tools.filter((t) => (st.workbench[actor] ?? []).includes(t)),
+                  onStage: Object.entries(st.actuators)
+                    .filter(([, a]) => !a.fixed)
+                    .map(([k, a]) => `${k}(${a.cell.r + 1}레일·${a.cell.c + 1}열)`),
+                  planned: plan.entries.filter((e) => e.action.type === 'install' && tools.includes(e.action.tool)).length,
+                };
+              },
+              { beat: x.beat, actor: x.actor, tools: x.tools },
+            );
+            benches.push({ ...x, got, pass: got.onBench.length === x.tools.length && got.planned === 0 && !got.onStage.some((d) => x.tools.some((t) => d.startsWith(`${t}(`))) });
           }
           const acts = [];
           for (const x of c.acts ?? []) {
@@ -5960,11 +6399,23 @@ async function scenarioBlame10(items) {
           });
           const m4Lines = fp.diag.filter((d) => M4_TAIL_RE.test(d.text)).length;
           const budgetOk = !c.budget || budgetSeen === c.budget;
+          // 15단계 V6: 함께 고칠 것 줄 위치
+          const fitOk =
+            !c.fit ||
+            (!!fit &&
+              /(^| )fix( |$)/.test(fit.cls ?? '') &&
+              /(^| )partner( |$)/.test(fit.cls ?? '') &&
+              fit.text === c.fit.partner &&
+              JSON.stringify(fit.go) === JSON.stringify(c.fit.go) &&
+              !!fit.row && fit.row[0] >= 0 && fit.row[1] <= fit.vh &&
+              !!fit.btn && fit.btn[0] >= 0 && fit.btn[1] <= fit.vh &&
+              fit.winY === 0 && fit.scrolled.length === 0 &&
+              (!c.fit.tab || JSON.stringify(fit.tabs) === JSON.stringify(c.fit.go.map((n, i) => `diag-go-${n}${i === 1 ? '*' : ''}`))));
           const ok =
             info.ok && fp.panel && fp.beat === c.failBeat && eng.first === c.first && JSON.stringify(eng.rej) === JSON.stringify(c.rej ?? eng.rej) &&
-            (c.items2 === undefined || nItems === c.items2) && leadOk && goOk && absentOk && linesOk && textsOk && unmarked.length === 0 && srOk && onlyLeadOk && budgetOk &&
-            hos.every((x) => x.pass) && acts.every((x) => x.pass) && outs.every((x) => x.ok) && !/undefined|NaN/.test(fp.diag.map((d) => d.text).join(' '));
-          rows.push({ c, ok, info, ms, fp, eng, lead, leadOk, go, goOk, absentOk, lines, linesOk, texts, textsOk, unmarked, nItems, hos, acts, outs, sr, srOk, onlyLeadOk, m4Lines, budgetSeen, budgetOk, env: envLabel(spec) });
+            (c.items2 === undefined || nItems === c.items2) && leadOk && goOk && absentOk && linesOk && textsOk && unmarked.length === 0 && srOk && onlyLeadOk && budgetOk && fitOk &&
+            hos.every((x) => x.pass) && benches.every((x) => x.pass) && acts.every((x) => x.pass) && outs.every((x) => x.ok) && !/undefined|NaN/.test(fp.diag.map((d) => d.text).join(' '));
+          rows.push({ c, ok, info, ms, fp, eng, lead, leadOk, go, goOk, absentOk, lines, linesOk, texts, textsOk, unmarked, nItems, hos, benches, acts, outs, sr, srOk, onlyLeadOk, m4Lines, budgetSeen, budgetOk, fit, fitOk, env: envLabel(spec) });
         } catch (e) {
           if (c.budget) await g(page, () => window.__game.diagBudget(null)).catch(() => {});
           rows.push({ c, ok: false, err: `[${stage}] ${String(e.message).split('\n')[0]}`, env: envLabel(spec) });
@@ -5991,6 +6442,8 @@ async function scenarioBlame10(items) {
         `${r.c.onlyLead ? `; 꼬리 꼴이 첫 고칠 것 한 줄에만 ${r.onlyLeadOk ? '예' : '아니오 ✕'}` : ''}` +
         `${r.m4Lines ? `; 인사 꼬리 줄 ${r.m4Lines}개` : ''}` +
         `${r.unmarked?.length ? `; 표지 없는 다른 부위 줄 ${r.unmarked.length}개 ✕` : ''}` +
+        `${r.c.fit ? `; 함께 고칠 것 줄 위치(V6) ${r.fit ? `둘째 줄 class「${r.fit.cls}」·[N박 보기] 순서 ${r.fit.go.join('→')}·줄 ${r.fit.row?.join('~')}px·버튼 ${r.fit.btn?.join('~')}px / 창 ${r.fit.vh}px·창 스크롤 ${r.fit.winY}·조상 스크롤 ${r.fit.scrolled.length ? r.fit.scrolled.join(',') : '0'}${r.fit.tabs ? `·Tab 순서 ${r.fit.tabs.join(' → ')}` : `·초점 ${r.fit.focus}`}` : '없음'}${r.fitOk ? '' : ' ✕'}` : ''}` +
+        `${r.benches?.length ? `; 작업대 사실(V4) ${r.benches.map((x) => `${x.label} → ${x.beat}박 시작 ${x.actor} 작업대에 ${x.got.onBench.join('·') || '없음'}·무대의 이동 장치 ${x.got.onStage.join('·') || '없음'}·계획의 그 장치 설치 ${x.got.planned}건${x.pass ? '' : ' ✕'}`).join(', ')}` : ''}` +
         `${r.hos.length ? `; 교대 다시 계산 ${r.hos.map((x) => `${x.label} → ${x.beat}박 ${x.role} 교대 ${x.got ? `${x.got.ok ? '성공' : '실패'}(장치 IoU ${x.got.dev.map(fix2).join('/')})` : '없음'}${x.pass ? '' : ' ✕'}`).join(', ')}` : ''}` +
         `${r.acts.length ? `; 행동 다시 계산 ${r.acts.map((x) => `${x.label} → ${x.got}${x.pass ? '' : ' ✕'}`).join(', ')}` : ''}` +
         `${r.outs.length ? `; ${r.outs.map((x) => `${x.label} → ${x.o.success ? '성공' : `실패(첫 ${x.o.first})`}·의심 ${x.o.susp}${x.failsUpto !== undefined ? `·${x.upto}박까지 실패 ${x.o.failsUpto}건` : ''}${x.suspAt !== undefined ? `·${x.upto}박 의심 ${x.o.suspAt}` : ''}${x.board ? `·${x.board[0]} 퇴장 ${x.o.exitBeats?.[x.board[0]] ?? '없음'}박(탑승 ${x.o.boarded?.[x.board[0]]})` : ''}${x.bow !== undefined ? `·인사 ${x.o.bowCount}회` : ''}${x.early !== undefined ? `·이른 인사 ${x.o.earlyBows}회` : ''}${x.ok ? '' : ' ✕'}`).join(', ')}` : ''}` +
@@ -6009,7 +6462,7 @@ async function scenarioBlame10(items) {
   rec(
     'N-19',
     5,
-    "(10단계 J5·J6 — topGap 5·6) wheelsrc A 꼬리 바퀴(손이 닿지 않아 거부) → 닿지 않는 바퀴를 처방하지 않음·버튼 = 거부된 연결 박 [2박 보기] → 막내·2(따르면 성공) / Z119 I-g 줄 '(4박 막내의 못 연결이 거부됨 — …)' [4박 보기] → 막내·4(9단계 [7박]) — 14단계 N2 로 그다음 고칠 것(첫 고칠 것 = 묶음 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 4박 못 연결을 3박으로 옮기기(…) · 7박에 막내가 턱 바퀴를 주기 4·위상 0으로 조정(그 박 빈 칸에 넣기) — …'[3박 보기] → 막내·3, 하나씩은 8박 실패·둘 다면 끝까지 성공) / R109 인사 래치 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 …(빼면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'[6박 보기] → 막내·6, 빼면 래치 받아들여짐·끝까지 성공 / R24 둘째 항목에 꼬리 줄 되풀이 없음(첫 고칠 것 꼬리는 12단계 예산 64 에서 '…따로 고침') / R186 둘째 단계 첫 고칠 것 [4박 보기] → 맏이(첫 편집 배우)·'함께 확인할 것 — 막내:' [4박 보기] → 막내",
+    "(10단계 J5·J6 — topGap 5·6) wheelsrc A 꼬리 바퀴(손이 닿지 않아 거부) → 닿지 않는 바퀴를 처방하지 않음·버튼 = 거부된 연결 박 [2박 보기] → 막내·2(따르면 성공) / Z119 I-g 줄 '(4박 막내의 못 연결이 거부됨 — …)' [4박 보기] → 막내·4(9단계 [7박]) — 14단계 N2 로 그다음 고칠 것(첫 고칠 것 = 묶음 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 4박 못 연결을 3박으로 옮기기(…) · 7박에 막내가 턱 바퀴를 주기 4·위상 0으로 조정(그 박 빈 칸에 넣기) — …'[3박 보기] → 막내·3, 하나씩은 8박 실패·둘 다면 끝까지 성공) / R109 인사 래치 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 … — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'(15단계 V2 — '다른 작동기로' 없음)[6박 보기] → 막내·6, 빼면 래치 받아들여짐·끝까지 성공 / R24 둘째 항목에 꼬리 줄 되풀이 없음(첫 고칠 것 꼬리는 12단계 예산 64 에서 '…따로 고침') / R186 둘째 단계 첫 고칠 것 [4박 보기] → 맏이(첫 편집 배우)·'함께 확인할 것 — 막내:' [4박 보기] → 막내",
   );
   rec(
     'N-20',
@@ -6064,7 +6517,7 @@ async function scenarioBlame10(items) {
   rec(
     'N-30',
     9,
-    "(13단계 M5·M6 — topGap 8d·6, O-63) M5 해법 B + 6박 막내 못 → 머리 경첩 + 8박 둘째 꼬리 못 → 머리 경첩: 110박 인사 패널 13단계 줄 '6박 막내의 못 연결이 머리 경첩에 … — 그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄)'[6박 보기](표지 없는 '…다른 작동기로' 없음) — 14단계 N6 로 끝에 '(빼면 8박 둘째의 꼬리 못 연결이 새로 받아들여져 머리 경첩을 다시 막음)', N2 로 첫 고칠 것 = 인사 래치 묶음 '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 6박 못 연결을 빼기 · 8박 꼬리 못 연결을 빼기 — …'[6박 보기]·'함께 고칠 것(6박 못 연결 빼기와 함께) — 둘째: 8박 꼬리 못 연결을 빼기'[8박 보기] → 둘째·8 — 6박만 빼면 8박 둘째 연결이 받아들여지고 9박 래치는 여전히 거부, 8박만 빼도 거부, 둘 다 빼면 9박 래치 ok·끝까지 성공(인사 1·이른 0) / R177 + __game.diagBudget(2) → '…빼거나 다른 작동기로(빼면 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함)'(기본 예산에선 도달 불가인 방어 경로) / M6 말뭉치에 없던 꼴 — DEP3 '…32박 맏이 날개 부채 옮기기·33박 맏이 날개 부채 옮기기 외 1개도 대상이 없어 거부됨'·DEP4(1280×800) '외 2개 이상도 …'(따르면 NO_SUCH_ACTUATOR·성공), L2_BLOCKED '…39박 날개 교대를 고칠 길이 막힘(계산해 봄)'(원래도 실패)·대조 L2_LOST(1280×800) '…교대를 잃음(계산해 봄)'(원래 성공), FRESH 잔여 예고 freshFailure '(이것만 고치면 45박 퇴장 뒤 부위 큐 실패(꼬리)로 다시 멈춤 — …)'(따르면 예고대로 45박 꼬리), K5_REJECT '…그 연결을 래치로 바꿔도 7박 인사 래치 연결이 거부됨(계산해 봄)'(NO_TOOL)·K5_LOST(1280×800) '…래치로 바꾸면 9박 인사 래치 연결은 받아들여지지만 17박 꼬리 교대를 잃음(계산해 봄)'(따르면 17박 꼬리 교대 실패). 각 사실을 처음부터 브라우저 엔진으로 다시 계산해 대조",
+    "(13단계 M5·M6 — topGap 8d·6, O-63) M5 해법 B + 6박 막내 못 → 머리 경첩 + 8박 둘째 꼬리 못 → 머리 경첩: 110박 인사 패널 13단계 줄 '6박 막내의 못 연결이 머리 경첩에 … — 그 연결을 빼도 9박 인사 래치 연결이 거부됨(계산해 봄)'[6박 보기](표지 없는 '…다른 작동기로' 없음) — 14단계 N6 로 끝에 '(빼면 8박 둘째의 꼬리 못 연결이 새로 받아들여져 머리 경첩을 다시 막음)', N2 로 첫 고칠 것 = 인사 래치 묶음 '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 6박 못 연결을 빼기 · 8박 꼬리 못 연결을 빼기 — …'[6박 보기]·'함께 고칠 것(6박 못 연결 빼기와 함께) — 둘째: 8박 꼬리 못 연결을 빼기'[8박 보기] → 둘째·8 — 6박만 빼면 8박 둘째 연결이 받아들여지고 9박 래치는 여전히 거부, 8박만 빼도 거부, 둘 다 빼면 9박 래치 ok·끝까지 성공(인사 1·이른 0) (15단계 V6 — '함께 고칠 것' 줄이 첫 고칠 것 바로 다음·Pixel 7 창 안) / R177 + __game.diagBudget(2) → 15단계 V2 '…그 연결을 빼면 9박 인사 래치 연결이 받아들여지는지는 다시 계산 한도를 넘어 확인하지 못함'(명령·'다른 작동기로' 없음 — 기본 예산에선 도달 불가인 방어 경로) / M6 말뭉치에 없던 꼴 — DEP3 '…32박 맏이 날개 부채 옮기기·33박 맏이 날개 부채 옮기기 외 1개도 대상이 없어 거부됨'·DEP4(1280×800) '외 2개 이상도 …'(따르면 NO_SUCH_ACTUATOR·성공), L2_BLOCKED '…39박 날개 교대를 고칠 길이 막힘(계산해 봄)'(원래도 실패)·대조 L2_LOST(1280×800) '…교대를 잃음(계산해 봄)'(원래 성공), FRESH 잔여 예고 freshFailure '(이것만 고치면 45박 퇴장 뒤 부위 큐 실패(꼬리)로 다시 멈춤 — …)'(따르면 예고대로 45박 꼬리), K5_REJECT '…그 연결을 래치로 바꿔도 7박 인사 래치 연결이 거부됨(계산해 봄)'(NO_TOOL)·K5_LOST(1280×800) '…래치로 바꾸면 9박 인사 래치 연결은 받아들여지지만 17박 꼬리 교대를 잃음(계산해 봄)'(따르면 17박 꼬리 교대 실패). 각 사실을 처음부터 브라우저 엔진으로 다시 계산해 대조",
   );
   rec(
     'N-31',
@@ -6073,8 +6526,28 @@ async function scenarioBlame10(items) {
   );
   rec(
     'N-32',
+    3,
+    "(14단계 N2 — 13단계 검토관 topGap 1, O-73) 두 편집 묶음: WW13(Pixel 7, 같은 배우 두 실수) 20박 막차 놓침 패널 첫 고칠 것 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 못 연결 작동기를 빨래집게로 바꾸기(지금 날개 회전팔) · 3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인) (그러면 4박 맏이 쌍못 연결이 새로 받아들여짐)'[2박 보기] → 막내·2·낭독 '고칠 것: …'(같은 배우 — 함께 고칠 것 줄·[3박] 없음), 13단계 I-g 힌트는 그다음 [7박 보기] — 하나씩만 고치면 8박 턱 교대 실패·둘 다면 성공·4박 쌍못 새로 받아들여짐(꼬리대로)·끝까지 성공(인사 1·이른 0) / YY42 3단계(1280×800, 배우가 다른 꼴) '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 하품 캠 연결을 빼기 · 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(…) — 그러면 39박 날개 교대 성공(다시 계산해 확인)'[2박 보기] → 막내·2 + 다음 줄 '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: …'[4박 보기] → 맏이·4 — 하나씩은 39박 실패(2박만 빼면 12박 래치 NO_TOOL), 둘 다면 끝까지 성공 / (15단계 V6 — O-82) 화면에서 함께 고칠 것 줄이 첫 고칠 것 바로 다음 둘째 줄(class fix partner)·1280×800 창 안·창과 패널 스크롤 0·[N박 보기]·Tab 순서 2 → 4 → 39 / (15단계 보완 — 묶음 몫 Q 96, 검수 2회차) OO37(Pixel 7, 처방 따라하기 D:OO37 — 1회차 Q 80 에서 잃은 묶음) 45박 맏이 막차 놓침 패널 첫 고칠 것 '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 날개 바퀴로 바꾸기(지금 턱 바퀴) · 5박 조정을 주기 4·위상 2로 바꾸기(지금 주기 8·위상 5 — 거부됨: 허용 주기: 2·4) — 그러면 39박 날개 교대 성공(다시 계산해 확인)'[4박 보기] → 맏이·4(같은 배우 — 함께 고칠 것 없음) — 하나씩은 39박 실패(바퀴만 고치면 31박 의심 한도), 둘 다면 해법 A(끝까지 성공·인사 1·이른 0)",
+  );
+  rec(
+    'N-33',
+    1,
+    "(15단계 V2 — 14단계 O-81, 검토관 j5other) J5 받아들여지는 갈래는 계산한 편집만: R177(Pixel 7) 110박 인사 패널 첫 고칠 것 '6박 막내의 못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 연결할 수 없음 — 그 연결을 빼기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'[6박 보기] → 막내·6·낭독 '고칠 것: …', 14단계 '…빼거나 다른 작동기로' 없음·인사 꼬리 없음 — 따르면 9박 래치 ok·8·15·31박 교대 유지·끝까지 성공(인사 1·이른 0), 대조 14단계 '다른 작동기로'대로 꼬리 부채로 옮기면 35박 의심 한도",
+  );
+  rec(
+    'N-34',
+    5,
+    "(15단계 V3 — 검토관 14단계 topGap 3·n1sweep, O-79) 래치 연결 예약이 있으면 거부 사유와 무관하게 래치 자신의 값·박: RB(Pixel 7, 필수 박 충돌) '7박 인사 래치 연결을 9박으로 옮기기(지금 7박에서는 거부됨: 7박은 날개 필수 박 — …) — 그러면 9박 인사 래치 연결이 받아들여짐(다시 계산해 확인)'[9박 보기] → 맏이·9 / NSA(1280×800, 없는 작동기) '9박 인사 래치 연결 작동기를 머리 경첩으로 바꾸기(지금 턱 부채 — 거부됨: 설치된 작동기가 없음) — …' / EARLY(Pixel 7, 받아들여졌지만 이른 인사) '9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(지금 턱 바퀴) — 그러면 인사 1회·이른 인사 0회가 됨(다시 계산해 확인)' — 셋 다 14단계 일반 문구 '맏이가 퇴장 전 빈 박에 ‘설치 → 인사 래치’를 …' 없음, 따르면 래치 받아들여짐·교대 유지·끝까지 성공(인사 1·이른 0) / NOLEGAL(6박 막내가 래치 — NO_TOOL) 명령 없는 사실 '6박 인사 래치 연결은 같은 배우의 다른 빈 박으로 옮겨도 받아들여지지 않음(계산해 봄) (인사 래치는 맏이 작업대 도구)' — 4·7·9·12박으로 옮겨도 거부(사실대로) / V_4 묶음(1280×800) '9박 인사 래치 연결 거부 — 두 곳을 함께 고치기: 7박 하품 캠 연결을 빼기 · 9박 인사 래치 연결 동력원을 커튼콜 큐로 바꾸기(…) — …'[7박 보기] → 막내·7 + 바로 다음 '함께 고칠 것(…) — 맏이: …'[9박 보기](V6 창 안·Tab 순서) — 7박만 빼면 이른 인사로 110박 실패·값만 바꾸면 거부, 둘 다면 끝까지 성공",
+  );
+  rec(
+    'N-35',
     2,
-    "(14단계 N2 — 13단계 검토관 topGap 1, O-73) 두 편집 묶음: WW13(Pixel 7, 같은 배우 두 실수) 20박 막차 놓침 패널 첫 고칠 것 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 못 연결 작동기를 빨래집게로 바꾸기(지금 날개 회전팔) · 3박 조정을 주기 4·위상 0으로 바꾸기(지금 주기 2·위상 1) — 그러면 8박 턱 교대 성공(다시 계산해 확인) (그러면 4박 맏이 쌍못 연결이 새로 받아들여짐)'[2박 보기] → 막내·2·낭독 '고칠 것: …'(같은 배우 — 함께 고칠 것 줄·[3박] 없음), 13단계 I-g 힌트는 그다음 [7박 보기] — 하나씩만 고치면 8박 턱 교대 실패·둘 다면 성공·4박 쌍못 새로 받아들여짐(꼬리대로)·끝까지 성공(인사 1·이른 0) / YY42 3단계(1280×800, 배우가 다른 꼴) '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 하품 캠 연결을 빼기 · 4박 인사 래치 연결 도구를 쌍못으로 바꾸기(…) — 그러면 39박 날개 교대 성공(다시 계산해 확인)'[2박 보기] → 막내·2 + 다음 줄 '함께 고칠 것(2박 하품 캠 연결 빼기와 함께) — 맏이: …'[4박 보기] → 맏이·4 — 하나씩은 39박 실패(2박만 빼면 12박 래치 NO_TOOL), 둘 다면 끝까지 성공",
+    "(15단계 V4 — 검토관 14단계 topGap 4a, o2probe) 설치 빠뜨림: O2_10(Pixel 7) 20박 막차 놓침 패널 첫 고칠 것 '턱 8박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 막내가 빨래집게를 2레일·1열에 설치(그 박 빈 칸에 넣기) · 2박 하품 캠 연결 작동기를 빨래집게로 바꾸기(지금 날개 회전팔) — 그러면 8박 턱 교대 성공(다시 계산해 확인) (그러면 4박 맏이 쌍못 연결이 새로 받아들여짐)'[1박 보기] → 막내·1(같은 배우 — 함께 고칠 것 줄 없음), 원인 줄 끝 '· 턱 창 안에 설치된 장치 없음(막내 작업대의 빨래집게·턱 부채 설치 예약 없음)'(8박 시작 상태 — 두 장치가 작업대에 남고 무대·계획에 없음·장치 IoU 0/0), 14단계 줄은 그다음 — 설치만·연결만은 8박 실패, 둘 다면 끝까지 성공(4박 쌍못 받아들여짐 — 꼬리대로) / O2_4(1280×800 — 1회차 Q 80 에서는 묶음 없이 사실만, 15단계 보완 Q 96(필요 Q 82)에서 묶음) 첫 고칠 것 '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 1박에 맏이가 날개 회전팔을 1레일·2열에 설치(그 박 빈 칸에 넣기) · 4박 쌍못 연결 작동기를 날개 회전팔로·바퀴를 날개 바퀴로 바꾸기(지금 머리 경첩·턱 바퀴) — … (그러면 9박 맏이 인사 래치 연결이 새로 받아들여짐) (그러면 인사 1회·이른 인사 0회가 됨 — 계산해 봄)'[1박 보기] → 맏이·1, 14단계 줄은 그다음, 원인 줄 끝 '· 날개 창 안에 설치된 장치 없음(맏이 작업대의 날개 회전팔·날개 부채·큰 우산 설치 예약 없음)'(39박 시작 상태로 사실대로) — 설치만·연결만은 39박 실패(연결만은 NO_SUCH_ACTUATOR), 둘 다면 9박 래치 받아들여짐·끝까지 성공(인사 1·이른 0 — 원래 2·24)",
+  );
+  rec(
+    'N-36',
+    2,
+    "(15단계 V5 — O-83, 검토관 14단계 topGap 5) 힌트가 교대를 잃게 하지 않기: OO44 3단계(1280×800) 44박 턱 퇴장 뒤 큐 패널 첫 고칠 것 '턱 장치는 … — 24박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — 바퀴 주기·위상을 다시 맞추기(필수 박 동작이 빠지지 않게) (다시 계산 한도를 넘어 고칠 행동을 확인하지 못함 — 26박 앞 장치 행동들을 함께 확인)'[24박 보기] → 둘째·24·낭독, 14단계 '24박 조정을 빼거나 …(… · 그 전 값 주기 4·위상 0)' 없음 — 24박을 빼면(또는 그 전 값 4·0 이면) 39박 날개 교대 실패·원래 성공(사실대로) / W2_2 2단계(Pixel 7) — 15단계 보완(되살리기 묶음, 검수 2회차): 첫 고칠 것 '턱 장치는 … — 두 곳을 함께 고치기: 4박 쌍못 연결 바퀴를 턱 바퀴로 바꾸기(지금 날개 바퀴) · 33박 조정을 빼기 — 그러면 39박 날개 교대 성공 · 44박까지 실패 없음(다시 계산해 확인)'[4박 보기] → 맏이·4·낭독, V5 사실 단서 '…33박 조정을 빼면 39박 날개 교대를 잃음(계산해 봄) — …'는 그다음 고칠 것 [33박 보기] → 맏이·33 — 빼면 39박 실패(사실대로), 묶음대로면 39박 교대·44박까지 실패 0·끝까지 성공(인사 1·이른 0), 빼기만 45박 막차 놓침·바꾸기만 44박 턱 큐",
   );
 }
 
@@ -8783,6 +9256,9 @@ async function main() {
       // 14단계(N1·N2): N-31 은 hold(N-30 과 같은 인사 래치 꼴), N-32 는 bound 묶음에 들고 blame 으로 모두
       if (want('hold') || want('blame')) b10.add('N-31');
       if (want('bound') || want('blame')) b10.add('N-32');
+      // 15단계(V2~V5): N-33·N-34(인사 래치 꼴)·N-36(퇴장 뒤 큐 힌트)은 hold, N-35(교대 실패)는 bound 묶음에 들고 blame 으로 모두
+      if (want('hold') || want('blame')) b10.add('N-33').add('N-34').add('N-36');
+      if (want('bound') || want('blame')) b10.add('N-35');
       if (b10.size) await scenarioBlame10(b10);
     }
     if (want('reh2')) await scenarioReh2();

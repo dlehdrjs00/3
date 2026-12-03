@@ -3354,3 +3354,309 @@ export const N2_M5_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [], [
   [6, 'maknae', { type: 'attach', tool: 'jawNail', source: 'wingWheel', actuator: 'headHinge' }],
   [8, 'dul', { type: 'attach', tool: 'tailNail', source: 'jawWheel', actuator: 'headHinge' }],
 ]);
+
+// ───────────── 15단계 (엔진) V4 설치 빠뜨림·V3 보조 래치 값 묶음 고정물 — 14단계 검토관 새 적대 말뭉치(phase14 critic corpus14c.json (o)·(v))를 손으로 옮겨 적음 ─────────────
+
+/**
+ * V4 설치 빠뜨림 + 연결 값 실수(검토관 (o) — 같은 배우의 '빠뜨림 하나 + 값 실수 하나'): 그 역할 배우가 처음 작업대의 장치(그 부위 창에 그림자가 닿을 수 있음 — R-5.8·R-10)를
+ * 설치하지 않고, 그 장치에 걸 연결을 다른 장치에 걸었다. blameHandover(역할, T)의 단일 편집으로는 교대가 서지 않는다 — 설치만 넣으면 그 장치에 신호가 없어 장치로 치지 않고(R-5.8),
+ * 연결 작동기만 그 장치로 바꾸면 그 박에 무대에 없는 장치라 NO_SUCH_ACTUATOR(R-5.5). 14단계까지는 후보에 '설치 넣기'가 없어(그 장치를 쓰는 계획 항목이 없으므로 (4a) 빠진 설치가
+ * 아님) 진전 편집도 없었다. 15단계 [V4] 후보 무리 (7) 'bench'(교대 전 그 역할 몫 첫 연결 박 앞 빈 칸에 설치 넣기)가 진전 편집(다가감 고리 0 → 1)이 되고, 그 위 둘째 편집(연결 작동기
+ * 바꾸기)으로 묶음이 선다. install = 진전 편집(빠진 설치 — 넣기), relink = 둘째 편집(그 연결 항목의 새 값). 둘 다 처음부터 적용하면 T 박 교대 성공·끝까지 성공(인사 1회·이른 0회).
+ * 칸 표기는 (레일 r, 열 c) 0부터.
+ */
+export interface V4Case {
+  id: string;
+  title: string;
+  items: Item[];
+  roleId: 'jaw' | 'tail' | 'wing';
+  T: number;
+  panel: { beat: number; reason: FailReason; actor: string | null };
+  /** 빠뜨린 작업대 장치(엔진 사실 missingBench 의 첫 장치) */
+  device: string;
+  install: { beat: number; actor: string; action: Action };
+  relink: { beat: number; actor: string; action: Action };
+  /** 둘 다 적용했을 때 T 박 교대 장치 IoU(소수 둘째 자리) */
+  iou2: number[];
+  why: string[];
+}
+export const V4_CASES: readonly V4Case[] = [
+  {
+    id: 'O2_10',
+    title: '마감 박 정각 해법 − 1박 막내 빨래집게 설치 + 2박 막내 연결을 턱 캠·턱 바퀴·날개 회전팔에(해법 턱 못·빨래집게)',
+    items: editItems(solItems('main-deadline-exact'), [[1, 'maknae'], [2, 'maknae']], [[2, 'maknae', { type: 'attach', tool: 'jawCam', source: 'jawWheel', actuator: 'wingArm' }]]),
+    roleId: 'jaw',
+    T: 8,
+    panel: { beat: 20, reason: 'MISSED_BUS', actor: 'maknae' },
+    device: 'clamp',
+    install: { beat: 1, actor: 'maknae', action: { type: 'install', tool: 'clamp', cell: { r: 1, c: 0 } } },
+    relink: { beat: 2, actor: 'maknae', action: { type: 'attach', tool: 'jawCam', source: 'jawWheel', actuator: 'clamp' } },
+    iou2: [0.87, 0.94],
+    why: [
+      '원래: 막내 작업대의 빨래집게(턱 창에 닿을 수 있는 장치)가 무대에 없다. 2박 턱 캠은 날개 회전팔(1박 맏이 설치)에 받아들여져 4박 맏이 날개 못 연결이 ACTUATOR_ALREADY_LINKED(R-5.5).' +
+        ' 8박 턱 창 안에 설치된 장치가 없어 장치 IoU 0·0 → 20박 막내 MISSED_BUS.',
+      '하나만: 1박 빨래집게 2레일·1열 설치만 → 집게는 창 안이지만 신호가 없어 장치로 치지 않음(R-5.8) → IoU 0·0. 2박 연결 작동기만 빨래집게로 → 그 박에 집게가 무대에 없어' +
+        ' NO_SUCH_ACTUATOR → IoU 0·0. 어느 하나로도 8박 교대가 서지 않는다.',
+      '둘 다: 집게가 턱 캠(턱 바퀴 — 3박 조정 4·0, 5박 가동)으로 움직여 8박 IoU 0.87·0.94 → 교대 성공, 날개 회전팔이 비어 4박 날개 못도 받아들여짐 → 끝까지 성공(인사 1회·이른 0회).',
+    ],
+  },
+  {
+    id: 'O2_4',
+    title: '마감 박 정각 해법 − 1박 맏이 날개 회전팔 설치 + 4박 맏이 날개 못을 턱 바퀴·머리 경첩에(해법 날개 바퀴·날개 회전팔)',
+    items: editItems(solItems('main-deadline-exact'), [[1, 'mat'], [4, 'mat']], [[4, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' }]]),
+    roleId: 'wing',
+    T: 39,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    device: 'wingArm',
+    install: { beat: 1, actor: 'mat', action: { type: 'install', tool: 'wingArm', cell: { r: 0, c: 1 } } },
+    relink: { beat: 4, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'wingArm' } },
+    iou2: [0.95, 0.94],
+    why: [
+      '원래: 맏이 작업대의 날개 회전팔이 무대에 없고, 날개 못은 턱 바퀴로 머리 경첩에 걸려 9박 인사 래치가 ACTUATOR_ALREADY_LINKED. 39박 날개 창 안에 설치된 장치가 없어 IoU 0·0 → 45박 맏이 MISSED_BUS.',
+      '하나만: 1박 회전팔 1레일·2열 설치만 → 신호 없음(R-5.8) → IoU 0·0. 4박 연결을 날개 바퀴·회전팔로만 → 회전팔이 무대에 없어 NO_SUCH_ACTUATOR → IoU 0·0.',
+      '둘 다(연결은 동력원·작동기 두 칸 바꾸기): 회전팔이 날개 바퀴(5박 4·2, 8박 가동)로 움직여 39박 IoU 0.95·0.94 → 교대 성공, 머리 경첩이 비어 9박 래치 받아들여짐 → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'O2_16',
+    title: '쉬며 걷기 해법 − 4박 둘째 꼬리 팔 설치 + 6박 둘째 꼬리 못을 머리 경첩에(해법 꼬리 팔)',
+    items: editItems(solItems('main-rest-walk'), [[4, 'dul'], [6, 'dul']], [[6, 'dul', { type: 'attach', tool: 'tailNail', source: 'tailWheel', actuator: 'headHinge' }]]),
+    roleId: 'tail',
+    T: 19,
+    panel: { beat: 35, reason: 'MISSED_BUS', actor: 'dul' },
+    device: 'tailArm',
+    install: { beat: 4, actor: 'dul', action: { type: 'install', tool: 'tailArm', cell: { r: 0, c: 4 } } },
+    relink: { beat: 6, actor: 'dul', action: { type: 'attach', tool: 'tailNail', source: 'tailWheel', actuator: 'tailArm' } },
+    iou2: [0.91, 0.9],
+    why: [
+      '원래: 둘째 작업대의 꼬리 팔이 무대에 없고 꼬리 못이 머리 경첩에 걸려 9박 인사 래치가 막힘. 19박 꼬리 창 안에 설치된 장치가 없어 IoU 0·0 → 35박 둘째 MISSED_BUS.',
+      '하나만: 4박 꼬리 팔 1레일·5열 설치만 → 신호 없음 → IoU 0·0. 6박 작동기만 꼬리 팔로 → NO_SUCH_ACTUATOR → IoU 0·0. 설치는 그 역할 몫 첫 연결(6박) 앞 빈 칸(4박)에 넣는다.',
+      '둘 다: 꼬리 팔이 꼬리 바퀴로 움직여 19박 IoU 0.91·0.90 → 교대 성공, 머리 경첩이 비어 9박 래치 받아들여짐 → 끝까지 성공.',
+    ],
+  },
+  {
+    id: 'O2_17',
+    title: '해법 B − 1박 막내 턱 부채 설치 + 3박 막내 연결을 턱 못·턱 바퀴·머리 경첩에(해법 턱 캠·턱 부채)',
+    items: editItems(MAIN_B_ITEMS, [[1, 'maknae'], [3, 'maknae']], [[3, 'maknae', { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'headHinge' }]]),
+    roleId: 'jaw',
+    T: 8,
+    panel: { beat: 20, reason: 'MISSED_BUS', actor: 'maknae' },
+    device: 'clamp',
+    install: { beat: 1, actor: 'maknae', action: { type: 'install', tool: 'clamp', cell: { r: 1, c: 0 } } },
+    relink: { beat: 3, actor: 'maknae', action: { type: 'attach', tool: 'jawNail', source: 'jawWheel', actuator: 'clamp' } },
+    iou2: [0.87, 0.94],
+    why: [
+      '원래: 막내 작업대의 빨래집게·턱 부채가 모두 무대에 없고 턱 못이 머리 경첩에 걸려 인사 래치가 막힘. 8박 턱 창 안에 설치된 장치가 없어 IoU 0·0 → 20박 막내 MISSED_BUS.',
+      '빠뜨린 장치는 둘(빨래집게·턱 부채 — 엔진 사실 missingBench 는 level.tools 순). 해법은 턱 부채 + 턱 캠이지만, 설치 넣기 후보는 빨래집게(턱 정본 장치)부터이고 연결 값 바꾸기는 한 칸(작동기)만으로' +
+        ' 턱 못을 빨래집게에 거는 편집이 먼저 확인된다 — 해법과 다른 합법 묶음.',
+      '하나만: 빨래집게 설치만 → 신호 없음 → IoU 0·0. 3박 작동기만 빨래집게로 → NO_SUCH_ACTUATOR. 둘 다: 집게가 턱 못(턱 바퀴 2박 조정 4·0 — 턱 필수 박 n ≡ 0 mod 4 에 발화)으로' +
+        ' 8박 IoU 0.87·0.94 → 교대 성공, 머리 경첩이 비어 9박 래치 받아들여짐 → 끝까지 성공.',
+    ],
+  },
+];
+/**
+ * V4 묶음을 찾지 못하는 설치 빠뜨림(이유): 그 역할 몫 연결 항목 자체가 인사 래치로 바뀌어(도구·동력원·작동기 세 칸 — 연결 값 바꾸기 후보는 1~2칸만) 둘째 편집으로 되돌릴 수 없다.
+ *  - O2_11: 이른 겹하품 해법 − 1박 맏이 날개 회전팔 설치 + 4박 맏이 연결을 인사 래치·커튼콜 큐·머리 경첩에(해법 날개 못·날개 바퀴·회전팔).
+ *  - O2_12: 해법 A − 같은 꼴(4박 인사 래치·턱 바퀴·머리 경첩).
+ *  둘 다 엔진 사실은 참이다(39박 날개 창 안에 설치된 장치 없음 · 빠뜨린 작업대 장치 회전팔).
+ */
+export const V4_O2_11_ITEMS: Item[] = editItems(solItems('main-early-double-yawn'), [[1, 'mat'], [4, 'mat']], [[4, 'mat', { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' }]]);
+export const V4_O2_12_ITEMS: Item[] = editItems(MAIN_A_ITEMS, [[1, 'mat'], [4, 'mat']], [[4, 'mat', { type: 'attach', tool: 'bowLatch', source: 'jawWheel', actuator: 'headHinge' }]]);
+
+/**
+ * V3 보조 인사 래치 값 묶음(blameLatchPair opts.values — '막는 연결 빼기 + 래치 값 바꾸기', 검토관 (v) 래치 값 변형 + 둘째 실수):
+ *  해법의 인사 래치 동력원을 바퀴로 바꾸고(R-6.3 — 래치는 바퀴면 카운터 0 박에 발화해 커튼콜 박이 아님) 다른 배우의 연결 하나를 머리 경첩에 더 건 계획.
+ *  - 원래: 더한 연결이 머리 경첩을 먼저 막아 래치 연결이 ACTUATOR_ALREADY_LINKED → 인사 없음(110박 BOW).
+ *  - 더한 연결만 빼면(J5): 래치가 받아들여지지만 동력원이 바퀴라 인사가 커튼콜 박에 나지 않음 → 여전히 110박 BOW.
+ *  - 래치 값만 커튼콜 큐로(N1 a): 더한 연결이 그대로 막아 거부(계산해 봄 — 반증).
+ *  - 둘 다: 해법 그대로 → 끝까지 성공(인사 1회·이른 0회).
+ */
+export interface V3PairCase {
+  id: string;
+  title: string;
+  items: Item[];
+  latch: { beat: number; actor: string };
+  blocker: { beat: number; actor: string };
+  value: Action;
+  why: string;
+}
+export const V3_PAIR_CASES: readonly V3PairCase[] = [
+  {
+    id: 'V_4',
+    title: '이른 겹하품 해법 + 7박 막내 턱 캠을 날개 바퀴·머리 경첩에 + 9박 래치 동력원 날개 바퀴',
+    items: editItems(solItems('main-early-double-yawn'), [[9, 'mat']], [
+      [7, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'headHinge' }],
+      [9, 'mat', { type: 'attach', tool: 'bowLatch', source: 'wingWheel', actuator: 'headHinge' }],
+    ]),
+    latch: { beat: 9, actor: 'mat' },
+    blocker: { beat: 7, actor: 'maknae' },
+    value: { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' },
+    why: '7박 턱 캠이 머리 경첩을 막아 9박 래치 거부. 7박만 빼면 래치는 날개 바퀴로 받아들여져 인사가 커튼콜 박에 없음, 값만 바꾸면 여전히 막힘 — 둘 다면 해법 그대로.',
+  },
+  {
+    id: 'V_37',
+    title: '날개 퍼덕 해법 + 10박 둘째 꼬리 캠을 턱 바퀴·머리 경첩에 + 12박 래치 동력원 날개 바퀴',
+    items: editItems(solItems('main-flap-wing'), [[12, 'mat']], [
+      [10, 'dul', { type: 'attach', tool: 'tailCam', source: 'jawWheel', actuator: 'headHinge' }],
+      [12, 'mat', { type: 'attach', tool: 'bowLatch', source: 'wingWheel', actuator: 'headHinge' }],
+    ]),
+    latch: { beat: 12, actor: 'mat' },
+    blocker: { beat: 10, actor: 'dul' },
+    value: { type: 'attach', tool: 'bowLatch', source: 'curtainCue', actuator: 'headHinge' },
+    why: '10박 꼬리 캠이 머리 경첩을 막아 12박 래치 거부(인사 래치가 앞선 연결 뒤 박). 둘 다 고치면 해법 그대로.',
+  },
+];
+
+/**
+ * 15단계 보완 [결함 1 — 연쇄 성공 감소] 14단계(묶음 몫 Q 64 옛 눈금 — 새 눈금으로 약 96)에 첫 고칠 것이 두 편집 묶음이던 계획 가운데 15단계 Q 80(새 눈금)에서 묶음을 잃은 다섯
+ * (처방 따라하기 검증 — 첫 고칠 것이 일반 문구로 바뀌어 적용 불가로 멈춤). 15단계 보완 Q 96 이면 다시 같은 묶음이 첫 고칠 것이다. 모두 같은 배우(맏이)의 날개 교대 사슬에서
+ * 두 곳을 틀린 꼴 — 하나만 고쳐서는 교대가 서지 않는다. first·second = 묶음의 두 편집(박 순), need = 묶음 줄이 나오는 가장 작은 Q(1/8 단위 — 15단계 보완 보고, 반올림),
+ * next = 두 편집을 처음부터 적용한 결과('성공' 또는 남은 첫 실패 — 연쇄가 한 단계 더). 근거는 why(해법·규칙에서 손으로 셈).
+ * 날개 사슬 규칙: R-4.4 날개 필수 박 n ≡ 2,3 (mod 4) · R-6.2 c = (n + 위상) mod 주기 · R-6.3 쌍못 pins [0,1] — 주기 4·위상 2 면 c ∈ {0,1} ⇔ n ≡ 2,3 · R-6.1 날개 바퀴 허용 주기 2·4
+ * · R-5.8 신호가 걸린 장치만 교대 장치 · R-5.5 무대에 없는 작동기·이미 신호가 걸린 작동기에는 연결 거부.
+ */
+export interface Q15LostCase {
+  id: string;
+  title: string;
+  items: Item[];
+  /** 그 교대(역할·박)와 패널 실패 */
+  roleId: 'wing';
+  T: number;
+  panel: { beat: number; reason: FailReason; actor: string };
+  first: { beat: number; actor: string; action: Action | null };
+  second: { beat: number; actor: string; action: Action | null };
+  need: number;
+  next: string;
+  why: string;
+}
+export const Q15_LOST_CASES: readonly Q15LostCase[] = [
+  {
+    id: 'OO37',
+    title: '해법 A + 4박 맏이 쌍못 동력원을 턱 바퀴로 + 5박 날개 바퀴 조정 주기 8·위상 5(허용 밖)',
+    items: editItems(solItems('main-A'), [[4, 'mat'], [5, 'mat']], [
+      [4, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'wingArm' }],
+      [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 8, phase: 5 }],
+    ]),
+    roleId: 'wing',
+    T: 39,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    first: { beat: 4, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'wingArm' } },
+    second: { beat: 5, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 } },
+    need: 91,
+    next: '성공',
+    why:
+      '날개 회전팔이 턱 바퀴(턱 박자 주기 4·위상 0 — c ∈ {0,1} ⇔ n ≡ 0,1)로 움직여 날개 필수 박과 어긋나고, 5박 조정은 주기 8 이 허용 밖이라 거부(날개 바퀴는 기본값 그대로).' +
+      ' 동력원만 날개 바퀴로 → 날개 바퀴가 조정되지 않아 위상이 어긋남, 조정만 4·2 로 → 회전팔은 여전히 턱 바퀴. 둘 다 → 해법 A 그대로(39박 교대·끝까지 성공).',
+  },
+  {
+    id: 'W2_30',
+    title: '곧장 달리기 해법 + 1박 맏이 날개 회전팔을 2레일·1열(이미 장치 있음)에 + 4박 쌍못을 턱 바퀴·머리 경첩에',
+    items: editItems(solItems('main-run-straight'), [[1, 'mat'], [4, 'mat']], [
+      [1, 'mat', { type: 'install', tool: 'wingArm', cell: { r: 1, c: 0 } }],
+      [4, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' }],
+    ]),
+    roleId: 'wing',
+    T: 39,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    first: { beat: 1, actor: 'mat', action: { type: 'install', tool: 'wingArm', cell: { r: 0, c: 1 } } },
+    second: { beat: 4, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'wingWheel', actuator: 'wingArm' } },
+    need: 82,
+    next: '성공',
+    why:
+      '1박 설치 칸에 이미 장치가 있어 거부 → 회전팔이 무대에 없고, 쌍못은 머리 경첩에(9박 래치를 막음). 칸만 고치면 회전팔에 신호가 없어 장치로 치지 않음(R-5.8), 연결만 회전팔로 고치면' +
+      ' 무대에 없는 작동기라 거부(R-5.5). 둘 다 → 해법 그대로(39박 교대 성공, 머리 경첩이 비어 래치 받아들여짐 → 끝까지 성공).',
+  },
+  {
+    id: 'O2_48',
+    title: '해법 B − 1박 맏이 날개 부채 설치 + 5박 날개 바퀴 조정 위상 0(해법 2)',
+    items: editItems(solItems('main-B'), [[1, 'mat'], [5, 'mat']], [[5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }]]),
+    roleId: 'wing',
+    T: 31,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    first: { beat: 1, actor: 'mat', action: { type: 'install', tool: 'wingFan', cell: { r: 2, c: 1 } } },
+    second: { beat: 5, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 } },
+    need: 88.7,
+    next: '성공',
+    why:
+      '날개 부채가 무대에 없어 4박 날개 캠 연결이 거부(R-5.5), 날개 바퀴 위상 0 은 c = n mod 4 라 캠 자세가 날개 필수 박과 두 박 어긋남. 설치만 넣으면 위상이 어긋나고, 위상만 고치면' +
+      ' 장치가 없다. 둘 다 → 해법 B 그대로(31박 교대·끝까지 성공).',
+  },
+  {
+    id: 'T3_40',
+    title: '해법 A − 4박 맏이 쌍못 + 5박 조정 주기 8·위상 6(허용 밖) + 9박 인사 래치 자리에 날개 캠을 턱 바퀴·머리 경첩에',
+    items: editItems(solItems('main-A'), [[4, 'mat'], [5, 'mat'], [9, 'mat']], [
+      [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 8, phase: 6 }],
+      [9, 'mat', { type: 'attach', tool: 'wingCam', source: 'jawWheel', actuator: 'headHinge' }],
+    ]),
+    roleId: 'wing',
+    T: 39,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    first: { beat: 5, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 } },
+    second: { beat: 9, actor: 'mat', action: { type: 'attach', tool: 'wingCam', source: 'wingWheel', actuator: 'wingArm' } },
+    need: 81,
+    next: '110 BOW',
+    why:
+      '회전팔에 신호가 없고(4박 쌍못 빠짐, 9박 캠은 머리 경첩에) 5박 조정은 허용 밖이라 거부. 9박 캠을 회전팔·날개 바퀴로 + 조정 4·2 → 날개 캠(절대 자세)이 날개 필수 박에 맞아' +
+      ' 39박 교대 성공. 9박 인사 래치 자리를 날개 캠이 차지해 인사 래치가 없으므로 110박 인사 실패가 남는다(연쇄 다음 단계 — 래치 넣기).',
+  },
+  {
+    id: 'D_2s2',
+    title: '쉬며 걷기 해법 − 1박 맏이 설치(14단계 첫 단계 처방을 따른 2단계 계획) + 5박 날개 바퀴 조정 위상 3',
+    items: editItems(solItems('main-rest-walk'), [[1, 'mat'], [5, 'mat']], [[5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 3 }]]),
+    roleId: 'wing',
+    T: 39,
+    panel: { beat: 45, reason: 'MISSED_BUS', actor: 'mat' },
+    first: { beat: 1, actor: 'mat', action: { type: 'install', tool: 'wingArm', cell: { r: 0, c: 1 } } },
+    second: { beat: 5, actor: 'mat', action: { type: 'tune', wheel: 'wingWheel', period: 4, phase: 2 } },
+    need: 93.75,
+    next: '성공',
+    why:
+      '회전팔 설치가 없어 4박 쌍못 연결이 거부되고(R-5.5), 위상 3 은 c = (n+3) mod 4 ∈ {0,1} ⇔ n ≡ 1,2 로 날개 필수 박과 한 박 어긋남. 설치만 넣으면 위상이, 위상만 고치면 장치가 없다.' +
+      ' 둘 다 → 해법 그대로(39박 교대·끝까지 성공).',
+  },
+];
+
+/**
+ * 15단계 보완 [결함 2 — 되살리기 묶음] G7 힌트가 짚은 빼기 하나가 원래 성공하던 교대를 잃게 하는 계획(V5 — '…을 빼면 {H}박 {부위} 교대를 잃음(계산해 봄)'). 그 빼기를 넣은 계획에서
+ * 잃은 교대를 되살리는 편집 하나를 묶음 몫으로 찾는다(blameRestorePair). drop = 힌트가 짚은 빼기, lost = 잃는 교대, restore = 되살리는 편집(없으면 null — 2단계 후보 16번 안에 없음).
+ */
+export interface RestoreCase {
+  id: string;
+  title: string;
+  items: Item[];
+  drop: { beat: number; actor: string };
+  lost: { roleId: 'wing'; beat: number };
+  restore: { beat: number; actor: string; action: Action } | null;
+  why: string;
+}
+export const RESTORE_CASES: readonly RestoreCase[] = [
+  {
+    id: 'W2_2s2',
+    title: '날개 퍼덕 해법 + 2박 막내 하품 캠을 날개 바퀴·빨래집게에 + 3박 턱 바퀴 조정 4·2 + 7박 막내 날개 바퀴 가동(검토관 W2_2 의 14단계 2단계 계획)',
+    items: editItems(solItems('main-flap-wing'), [[2, 'maknae'], [3, 'maknae'], [7, 'maknae']], [
+      [2, 'maknae', { type: 'attach', tool: 'jawCam', source: 'wingWheel', actuator: 'clamp' }],
+      [3, 'maknae', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 2 }],
+      [7, 'maknae', { type: 'start', wheel: 'wingWheel' }],
+    ]),
+    drop: { beat: 33, actor: 'mat' },
+    lost: { roleId: 'wing', beat: 39 },
+    restore: { beat: 4, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'wingArm' } },
+    why:
+      '턱 장치(빨래집게)가 날개 바퀴로 움직이므로 33박 맏이의 날개 바퀴 조정 4·2 가 턱 자세를 34박(○)부터 어긋나게 해 44박 턱 퇴장 뒤 큐 실패. 그 조정을 빼면 턱은 지켜지지만' +
+      ' 날개 회전팔(4박 쌍못 — 날개 바퀴)의 박자가 바뀌어 39박 날개 교대를 잃는다. 쌍못의 동력원을 턱 바퀴(턱 박자와 같은 주기 4 — 3박 4·2)로 옮기면 날개 장치가 날개 바퀴 조정에' +
+      ' 기대지 않아 33박 조정을 빼도 39박 교대가 선다. 빼기만·바꾸기만은 각각 45박 막차 놓침·44박 턱 큐 실패, 둘 다 → 끝까지 성공(인사 1회·이른 0회).',
+  },
+  {
+    id: 'OO44s3',
+    title: '해법 A + 4박 날개 캠을 턱 바퀴·회전팔에 + 5박 날개 바퀴 조정 4·0 + 24박 둘째 턱 바퀴 조정 4·2(D:OO44 의 14단계 3단계 계획)',
+    items: editItems(solItems('main-A'), [[4, 'mat'], [5, 'mat'], [24, 'dul']], [
+      [4, 'mat', { type: 'attach', tool: 'wingCam', source: 'jawWheel', actuator: 'wingArm' }],
+      [5, 'mat', { type: 'tune', wheel: 'wingWheel', period: 4, phase: 0 }],
+      [24, 'dul', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 2 }],
+    ]),
+    drop: { beat: 24, actor: 'dul' },
+    lost: { roleId: 'wing', beat: 39 },
+    restore: null,
+    why: '24박 턱 바퀴 조정을 빼면 턱은 지켜지지만 날개 캠(턱 바퀴)의 박자가 바뀌어 39박 날개 교대를 잃는다. 2단계 후보(16번) 안에 그 교대를 되살리는 단일 편집이 없다(음성 대조).',
+  },
+];

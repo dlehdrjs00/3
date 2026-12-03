@@ -17,6 +17,8 @@ import {
   DIAG_PENDING_TEXT,
   DIAG_WORKER_TIMEOUT_MS,
   diagDisplayOrder,
+  DIAG_PARTNER_HEAD,
+  isPartnerLine,
   diagReadyText,
   diagResponseAction,
   diagResponseValid,
@@ -262,6 +264,38 @@ describe('E3-9 실패 원인 줄 표시 순서(O-16): 첫 고칠 것 → 원인�
     const o = diagDisplayOrder(kinds);
     expect([...o].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(kinds[o[0]!]).toBe('fix');
+  });
+
+  // 15단계 [V6] (O-82): 첫 고칠 것이 배우가 다른 묶음(두 편집)이면 그 '함께 고칠 것' 줄을 첫 고칠 것 바로 다음에(원인들 앞) — 첫 고칠 것은 그대로 맨 앞
+  it('V6: 첫 고칠 것 바로 뒤(줄 순)에 이어진 함께 고칠 것 줄은 첫 고칠 것 바로 다음 — 원인·나머지 고칠 것의 상대 순서는 그대로', () => {
+    const L = (kind: 'cause' | 'fix', text: string) => ({ kind, text });
+    const yy42 = [
+      L('cause', '45박 맏이 퇴장 거부'),
+      L('cause', '39박 맏이 교대 실패'),
+      L('fix', '날개 39박(●) 교대 실패 — 두 곳을 함께 고치기: 2박 … · 4박 … — 그러면 39박 날개 교대 성공(다시 계산해 확인)'),
+      L('fix', '함께 고칠 것(2박 하품 캠 연결 바꾸기와 함께) — 맏이: 4박 …'),
+      L('fix', '맏이: 날개 필수 박(●)에 ‘교대’가 성공해야 …'),
+      L('fix', '맏이: 45박까지 출구에 닿도록 …'),
+    ];
+    expect(diagDisplayOrder(yy42)).toEqual([2, 3, 0, 1, 4, 5]);
+    // kind 만 주면 예전 순서(함께 고칠 것을 알 수 없음)
+    expect(diagDisplayOrder(yy42.map((l) => l.kind))).toEqual([2, 0, 1, 3, 4, 5]);
+    // 여러 줄 이어지면 모두, 이어지지 않은(첫 고칠 것 뒤 다른 고칠 것 다음에 온) 함께 고칠 것은 제자리
+    const two = [L('cause', 'c'), L('fix', 'f0'), L('fix', '함께 고칠 것(a와 함께) — x'), L('fix', '함께 고칠 것(b와 함께) — y'), L('fix', 'f1'), L('fix', '함께 고칠 것(f1과 함께) — z')];
+    expect(diagDisplayOrder(two)).toEqual([1, 2, 3, 0, 4, 5]);
+    // 함께 고칠 것이 첫 고칠 것 바로 뒤가 아니면(사이에 원인 줄) 제자리 — 원인은 그 처방의 줄이 아님
+    const gap = [L('fix', 'f0'), L('cause', 'c'), L('fix', '함께 고칠 것(a와 함께) — x')];
+    expect(diagDisplayOrder(gap)).toEqual([0, 1, 2]);
+    // '함께 확인할 것'·'또는 —' 줄은 함께 고칠 것이 아님
+    const other = [L('cause', 'c'), L('fix', 'f0'), L('fix', '함께 확인할 것 — 둘째: …'), L('fix', '또는 — 4박 둘째: …')];
+    expect(diagDisplayOrder(other)).toEqual([1, 0, 2, 3]);
+    expect(isPartnerLine('함께 고칠 것(7박 하품 캠 연결 빼기와 함께) — 맏이: 9박 …')).toBe(true);
+    expect(isPartnerLine('함께 확인할 것 — 둘째: …')).toBe(false);
+    expect(DIAG_PARTNER_HEAD).toBe('함께 고칠 것(');
+    // 낭독(diagReadyText)은 첫 표시 줄 = 첫 고칠 것 그대로
+    expect(diagReadyText(yy42)).toBe(`고칠 것: ${yy42[2]!.text}`);
+    // 줄 수 그대로
+    for (const ls of [yy42, two, gap, other]) expect([...diagDisplayOrder(ls)].sort((a, b) => a - b)).toEqual(ls.map((_, i) => i));
   });
 });
 

@@ -2566,6 +2566,10 @@ h2[tabindex='-1']:focus {
 .diag.fix.lead .dtext {
   font-weight: 600;
 }
+/* 15단계 V6(O-82): 첫 고칠 것 바로 다음의 '함께 고칠 것'(같은 처방의 다른 배우 편집)도 첫 고칠 것과 같은 굵기로 — 한 처방임을 보이게 */
+.diag.fix.partner .dtext {
+  font-weight: 600;
+}
 
 /* 10단계 J7(O-39·O-44): 실패 원인 패널은 먼저 뜨고, 원인·고칠 것 줄은 다음 작업에서 채운다 — 그 사이 줄 자리(aria-busy="true")의 '원인 계산 중…' */
 .diag-wait {

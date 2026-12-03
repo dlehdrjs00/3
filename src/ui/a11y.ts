@@ -314,14 +314,28 @@ export function exitDesc(desc: string, boarded: boolean): string {
 /**
  * 실패 원인 줄의 표시 순서(E3-9, O-16): 첫 '고칠 것'을 맨 앞에, 그다음 원인들, 나머지 고칠 것.
  * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게. 원인끼리·고칠 것끼리의 상대 순서는 그대로.
+ * 15단계 [V6]: 줄(kind·text)을 주면 첫 고칠 것 바로 뒤에 이어진 '함께 고칠 것' 줄(그 처방의 다른 배우 편집 — isPartnerLine)도 첫 고칠 것 바로 다음에 둔다
+ * (원인들 앞 — 배우가 다른 묶음 처방도 첫 화면에서 두 편집이 함께 보이게). kind 만 주면 예전과 같다.
  * 반환: 원래 줄 번호의 새 순서.
  */
-export function diagDisplayOrder(kinds: ReadonlyArray<'cause' | 'fix'>): number[] {
+export function diagDisplayOrder(lines: ReadonlyArray<'cause' | 'fix'> | ReadonlyArray<{ kind: 'cause' | 'fix'; text?: string }>): number[] {
+  const kinds = lines.map((l) => (typeof l === 'string' ? l : l.kind));
+  const texts = lines.map((l) => (typeof l === 'string' ? '' : l.text ?? ''));
   const firstFix = kinds.indexOf('fix');
   if (firstFix < 0) return kinds.map((_, i) => i);
+  // 15단계 [V6] (O-82): 첫 고칠 것 바로 뒤(줄 순)에 이어진 '함께 고칠 것' 줄(J6 — 그 처방의 배우가 다른 편집)은 첫 고칠 것 바로 다음에(처방 하나를 한눈에 — 첫 고칠 것은 그대로 맨 앞)
+  const partners: number[] = [];
+  for (let i = firstFix + 1; i < kinds.length && kinds[i] === 'fix' && isPartnerLine(texts[i]!); i++) partners.push(i);
+  const lead = new Set([firstFix, ...partners]);
   const causes = kinds.map((k, i) => (k === 'cause' ? i : -1)).filter((i) => i >= 0);
-  const fixes = kinds.map((k, i) => (k === 'fix' && i !== firstFix ? i : -1)).filter((i) => i >= 0);
-  return [firstFix, ...causes, ...fixes];
+  const fixes = kinds.map((k, i) => (k === 'fix' && !lead.has(i) ? i : -1)).filter((i) => i >= 0);
+  return [firstFix, ...partners, ...causes, ...fixes];
+}
+
+/** 15단계 [V6] '함께 고칠 것' 줄(10단계 J6 — 한 처방에 배우가 다른 편집이 함께 들어가 둘째 배우의 편집을 다음 고칠 것 줄로 낸 것: '함께 고칠 것({앞 편집}와 함께) — …')의 머리 */
+export const DIAG_PARTNER_HEAD = '함께 고칠 것(';
+export function isPartnerLine(text: string): boolean {
+  return text.startsWith(DIAG_PARTNER_HEAD);
 }
 
 // ───────────────────────────── 8단계 G8: 안내·패널 흐름 ─────────────────────────────
@@ -491,7 +505,7 @@ export function fillKeepFocusVisible(focusOnCard: boolean, focusInCard: boolean)
  */
 export function diagReadyText(lines: ReadonlyArray<{ kind: 'cause' | 'fix'; text: string }>): string {
   if (!lines.length) return '';
-  const d = lines[diagDisplayOrder(lines.map((l) => l.kind))[0]!]!;
+  const d = lines[diagDisplayOrder(lines)[0]!]!;
   return `${d.kind === 'fix' ? '고칠 것' : '원인'}: ${d.text}`;
 }
 

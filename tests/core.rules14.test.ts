@@ -52,6 +52,11 @@ const one = (s: { beat: number; actor: string; action: Action | null }): PlanEdi
 /** 후보가 기대 편집 하나와 같은가(빼기 = removed, 아니면 그 행동) */
 const sameStep = (c: HandoverCandidate, s: N2Case['first']) =>
   c.beat === s.beat && c.actor === s.actor && (s.action ? !c.removed && JSON.stringify(c.action) === JSON.stringify(s.action) : c.removed);
+/**
+ * 15단계 [V1]: 묶음 몫은 묶음 단계 눈금(PAIR_COST — 가중 박 × 3/2 + 진전 편집마다 1/2 + 2단계 교대 보존 검사마다 1/2)으로 센다. 고정물을 모두 끝까지 확인하는 몫
+ * (YY42 3단계 86.13 · WW5 80.08 — 14단계 눈금으로는 57·53). 결과(두 편집·잔여)는 몫이 충분하면 14단계와 같다 — 바뀐 것은 찾는 데 드는 몫뿐.
+ */
+const Q_FIX = 96;
 /** UI 와 같은 꼴: 본 계산(패널 예산 64, 꼬리 끔)의 blameHandover → 묶음 몫 Q 로 blameHandoverPair */
 function pairOf(x: Run, c: N2Case, Q: number, tails = false) {
   const first = blameHandover(x.level, x.plan, x.sim, c.roleId, c.T, { budget: createBlameBudget(64), tails: false });
@@ -76,8 +81,8 @@ describe('N2 교대 두 편집 묶음 — 고정물(같은 배우 두 실수·�
       const ha = hoAt(a, c.roleId, c.T);
       expect([ha.ok, r2(ha.deviceIoU)]).toEqual([false, c.iou1]);
       expect(hoAt(simulate(x.level, applyPlanEdit(x.plan, one(c.second))), c.roleId, c.T).ok).toBe(false);
-      // 묶음(UI 꼴 — 본 계산 64, 몫 64): 기대 두 편집
-      const { pb } = pairOf(x, c, 64);
+      // 묶음(UI 꼴 — 본 계산 64, 몫 Q_FIX — 15단계 [V1] 눈금): 기대 두 편집
+      const { pb } = pairOf(x, c, Q_FIX);
       expect(pb!.single).toBe(false);
       const p = pb!.pair!;
       expect(p, `${c.id} 묶음 없음`).not.toBeNull();
@@ -107,7 +112,7 @@ describe('N2 교대 두 편집 묶음 — 고정물(같은 배우 두 실수·�
   it('YY42 3단계: 둘째 편집(4박 맏이 연결)은 원래 판정에서 거부된 항목 — rejectedReason 은 원래 판정(ACTUATOR_ALREADY_LINKED)', () => {
     const c = N2_CASES.find((y) => y.id === 'YY42s3')!;
     const x = run(c.items);
-    const p = pairOf(x, c, 64).pb!.pair!;
+    const p = pairOf(x, c, Q_FIX).pb!.pair!;
     expect([p.second.beat, p.second.actor, p.second.rejectedReason]).toEqual([4, 'mat', 'ACTUATOR_ALREADY_LINKED']);
     expect(x.r.reports[3]!.actions.find((a) => a.actorId === 'mat' && !a.auto)!.reason).toBe('ACTUATOR_ALREADY_LINKED');
     expect(p.first.removed).toBe(true);
@@ -132,11 +137,11 @@ describe('N2 묶음 몫·결정성·적용 범위', () => {
     for (const id of ['WW5', 'YY42s3', 'Y250s2']) {
       const c = N2_CASES.find((y) => y.id === id)!;
       const x = run(c.items);
-      const a = pairOf(x, c, 64);
-      const b = pairOf(x, c, 64);
+      const a = pairOf(x, c, Q_FIX);
+      const b = pairOf(x, c, Q_FIX);
       expect(JSON.stringify(a.pb)).toBe(JSON.stringify(b.pb));
       expect(a.budget.used).toBe(b.budget.used);
-      expect(a.budget.used).toBeLessThanOrEqual(64);
+      expect(a.budget.used).toBeLessThanOrEqual(Q_FIX);
       const small = pairOf(x, c, 16);
       expect(small.pb!.pair).toBeNull();
       expect(small.pb!.exhausted).toBe(true);
@@ -144,15 +149,15 @@ describe('N2 묶음 몫·결정성·적용 범위', () => {
     }
   });
 
-  it('필요한 몫(본 계산 64): 끝까지 확인(잔여·의심 앞당김 (iv) 까지)에 YY42 3단계 57 · WW5 53 — 몫 56 이면 YY42 3단계는 패널 박까지 확인하지 못하고(residualExhausted) 찾음, 48 이면 못 찾음', () => {
+  it('필요한 몫(본 계산 64, 15단계 [V1] 묶음 눈금): 끝까지 확인(잔여·의심 앞당김 (iv) 까지)에 YY42 3단계 87 · WW5 81 — 몫 82 이면 YY42 3단계는 패널 박까지 확인하지 못하고(residualExhausted) 찾음, 72 이면 못 찾음(14단계 눈금 57·56·48·53)', () => {
     const c = N2_CASES.find((y) => y.id === 'YY42s3')!;
     const x = run(c.items);
-    expect(pairOf(x, c, 57).pb!.pair!.residualExhausted).toBe(false);
-    expect(pairOf(x, c, 56).pb!.pair!.residualExhausted).toBe(true);
-    expect(pairOf(x, c, 48).pb!.pair).toBeNull();
+    expect(pairOf(x, c, 87).pb!.pair!.residualExhausted).toBe(false);
+    expect(pairOf(x, c, 82).pb!.pair!.residualExhausted).toBe(true);
+    expect(pairOf(x, c, 72).pb!.pair).toBeNull();
     const w = N2_CASES.find((y) => y.id === 'WW5')!;
     const xw = run(w.items);
-    expect(pairOf(xw, w, 53).pb!.pair!.residualExhausted).toBe(false);
+    expect(pairOf(xw, w, 81).pb!.pair!.residualExhausted).toBe(false);
   });
 
   it('단일 편집 지목이 있으면 묶음을 찾지 않음(single — 단일 처방이 먼저): YY42 1단계(L1_YY42 — 7박 못 연결 넣기)', () => {
@@ -229,14 +234,14 @@ describe('N2 인사 래치를 막는 연결 둘 — blameLatchPair(M5_PLAN)', ()
   it('6박 막내 연결을 빼면 8박 둘째 연결이 새로 받아들여져 머리 경첩을 다시 막음 → 둘 다 빼면 9박 래치 받아들여짐·교대 그대로 → 처음부터 성공(인사 1회)', () => {
     const x = run(N2_M5_ITEMS);
     expect([x.Fp, x.r.outcome.failures[0]!.reason]).toEqual([110, 'BOW']);
-    const budget = createBlameBudget(4);
+    const budget = createBlameBudget(6); // 15단계 [V1]: 판정 없는 109박 × 3/64 = 5.109375(14단계 눈금 3.40625)
     const lp = blameLatchPair(x.level, x.plan, x.sim, { beat: 9, actor: 'mat' }, { budget })!;
     expect([lp.blocker.beat, lp.blocker.actor, lp.blocker.tool]).toEqual([6, 'maknae', 'jawNail']);
     expect(lp.reblock).toMatchObject({ beat: 8, actor: 'dul', tool: 'tailNail', newly: true });
     expect(x.plan.entries[lp.reblock!.entryIndex]!).toMatchObject({ beat: 8, actor: 'dul' });
     expect(lp.pair!.edit).toEqual({ drop: [{ beat: 6, actor: 'maknae' }, { beat: 8, actor: 'dul' }], put: [] });
     expect([lp.lost, lp.stillRejected, lp.exhausted]).toEqual([null, null, false]);
-    expect(budget.used).toBeLessThanOrEqual(4);
+    expect(budget.used).toBe(5.109375);
     const b = simulate(x.level, applyPlanEdit(x.plan, lp.pair!.edit));
     expect([b.outcome.success, b.outcome.bowCount, b.outcome.earlyBows]).toEqual([true, 1, 0]);
     // 하나만: 6박만 빼면 래치 거부(8박이 다시 막음), 8박만 빼면 6박이 그대로 막음
