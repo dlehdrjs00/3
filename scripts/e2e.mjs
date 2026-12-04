@@ -171,6 +171,13 @@
  *   22박 실패 결과 창 btn-result-failpanel '✕ 16박 실패 원인 보기' → 16박 패널 → '계속 보기' → 결과 창(이어하기 뒤에도). N-46(RV6 보강 result-reopen.cjs A~E): 결과 창을
  *   Esc·바깥 탭으로 닫으면 마지막 박 진행 조작 줄 '재생' 자리에 '🏁 결과'(btn-result-reopen — 화면 안·44px·Tab 으로 닿음) → 같은 결과 창 → '다음 무대', 실패 결과·비모달 패널 중에도,
  *   마지막 박 전·모달·결과 창 열림에서는 숨김. 기준 빌드(1864b0b, E2E_BASE)에서는 N-41~N-46 FAIL·N-37~N-40·D3-UI-4 PASS. 스크린샷 100~105.
+ * 재재검수(a97aae9 외부 재재검수 O-112·O-115 — 팀장 결정 1~8):
+ *   N-47(O-112 locked-guidance.py·impl/o112.cjs, 1280×800·Pixel 7): main-late-dul 50박(43박 마지막 퇴장 뒤 잠김)에서 다시 연 35박 실패 패널 꼬리 '(기본 34박)'·패널 복원 34 →
+ *   '취소' → '35박 보기' = 잠금 칩 '↺ 34박으로 복원…'·안내 '…고치려면 ‘34박으로 복원…’'·칩 복원 창 기본 34(빠른 칸 '잠기기 전(42박)'·잠금 이유 본문 '…42박 이전으로' 그대로), 같은 커서의
+ *   다음 박·타임라인에서 유지·메뉴 복원은 42, 결과 창 첫 실패 줄 '35박 보기'도 34 → 확정하면 34박에서 35박 둘째 편집, 되감기·무대 다시 불러오기·실패 맥락 없는 타임라인 보기는 42,
+ *   RV9 계획 '9박 보기'는 34 그대로. N-48(O-115 focus.py·impl/o115.cjs): 잠긴 커서 '9박 보기'(110박 인사 실패)·'35박 보기'(50박) 뒤 250ms 초점 = 잠금 칩 btn-lock-restore
+ *   (1280×800 Enter·클릭, Pixel 7 탭 — 5.5초 뒤에도), 칩 aria-label ⊇ 보이는 글 '34박으로 복원…'·'리허설 복원'·'{박}박 {배우}'·'고칠 수 있'(맥락 없으면 '42박으로 복원…'·보던 박),
+ *   잠기지 않은 키보드 보기 = 분류 버튼, 배우 없는 줄 = 진행 조작 줄. 기준 빌드(a97aae9, E2E_BASE)에서는 N-47·N-48 FAIL·N-37~N-46·D3-UI-4 PASS. 스크린샷 106·107.
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
@@ -190,7 +197,8 @@
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
  *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
  *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, N-40 은 hold·blame, D3-UI-4 는 judge, 새 묶음 rv = N-37~N-40·D3-UI-4.
- *                  재검수: N-41·N-42·N-44·N-45·N-46 은 d5, N-43 은 hold·blame 에 들고, rv = N-37~N-46·D3-UI-4)
+ *                  재검수: N-41·N-42·N-44·N-45·N-46 은 d5, N-43 은 hold·blame 에 들고, rv = N-37~N-46·D3-UI-4.
+ *                  재재검수: N-47 은 d5, N-48 은 d5·a11y 에 들고, rv = N-37~N-48·D3-UI-4)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -8928,6 +8936,436 @@ async function scenarioResultReopenN46() {
   );
 }
 
+// ───────────────────────────── 재재검수(a97aae9) O-112·O-115: N-47·N-48 ─────────────────────────────
+
+/** 1280×800 데스크톱(터치 없음 — 검수 locked-guidance.py·focus.py 의 1280×800: 마우스 클릭·키보드) */
+const W1280_KBD = { name: '1280×800', custom: KBD_SPECS[0].custom };
+const lockChipText = (D) => `↺ ${D}박으로 복원…`;
+/** main-late-dul(둘째 35박 막차 놓침 — 43박 마지막 퇴장 뒤 잠김) 행동 바 잠금 이유 본문(cursorLockText — O-112 수정 전후 같음, D ≤ L−1 이라 참) */
+const LOCK_BODY_L43 = '43박 마지막 퇴장 뒤라 지난 박 계획도 읽기만 할 수 있습니다. 고치려면 ⏮ 되감기·‘리허설 복원’으로 42박 이전으로 돌아가세요';
+
+/** 잠긴 커서 관측(review17 impl/o112.cjs SNAP + 잠금 이유 본문·복원 창 빠른 칸·창 목록·분류 버튼 수) */
+const O112_SNAP = () => {
+  const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+  const G = window.__game;
+  const st = G.state();
+  const ui = G.ui() ?? {};
+  const chip = q('btn-lock-restore');
+  const lr = q('lock-reason');
+  const rp = q('restore-panel');
+  const fp = q('fail-panel');
+  const ae = document.activeElement;
+  return {
+    beat: G.beat(),
+    planBeat: ui.planBeat ?? null,
+    actor: ui.selectedActor ?? null,
+    locked: st?.locked ?? null,
+    lastExit: st?.lastExitBeat ?? null,
+    chip: chip ? chip.textContent.trim() : null,
+    chipLabel: chip?.getAttribute('aria-label') ?? null,
+    lockBody: lr ? lr.textContent.replace(chip?.textContent ?? '', '').trim() : null,
+    entry: q('entry-line')?.innerText ?? null,
+    restore: !!rp,
+    restoreValue: q('restore-range')?.value ?? null,
+    quick: rp ? [...rp.querySelectorAll('.row.wrap .chip')].map((b) => b.textContent) : null,
+    failPanel: fp ? (fp.querySelector('h2')?.innerText ?? '') : null,
+    tail: fp ? (fp.querySelector('[data-testid=fail-tail]')?.innerText ?? null) : null,
+    result: !!q('result'),
+    modals: [...document.querySelectorAll('[role=dialog]')].map((x) => x.dataset.testid),
+    cats: document.querySelectorAll('.ap-cats .btn.cat').length,
+    focus: ae && ae !== document.body ? (ae.dataset?.testid ?? ae.tagName) : 'BODY',
+  };
+};
+
+/**
+ * 잠긴 커서의 'N박 보기' 공통 조작(N-47·N-48). 터치 문맥은 탭, 아니면 마우스 클릭. hit(loc, 'kbd') 는 검수 focus.py 처럼 Tab 한 번(키보드 모달리티) → 그 버튼에 초점 → Enter.
+ * viewLocked = 누른 뒤 잠금 이유(lock-reason)가 그려지고 250ms(검수 focus.py·locked-guidance.py 와 같은 관측 시점).
+ */
+function o112Tools(page, spec) {
+  const touch = !!ctxOptions(spec).hasTouch;
+  const tid = (id) => page.locator(`[data-testid="${id}"]`).first();
+  const pressLoc = (loc) => (touch ? loc.tap() : loc.click());
+  const press = (id) => pressLoc(tid(id));
+  const snap = () => g(page, O112_SNAP);
+  const panelGo = (n) => page.locator(`[data-testid=fail-panel] [data-testid=diag-go-${n}]`).first();
+  const hit = async (loc, how) => {
+    await loc.waitFor({ timeout: 20000 });
+    if (how === 'kbd' || how === 'space') {
+      await page.keyboard.press('Tab');
+      await loc.focus();
+      await page.keyboard.press(how === 'space' ? 'Space' : 'Enter');
+    } else await pressLoc(loc);
+  };
+  const viewLocked = async (loc, how) => {
+    await hit(loc, how);
+    await tid('lock-reason').waitFor({ timeout: 8000 });
+    await sleep(250);
+  };
+  const openChipRestore = async () => {
+    await press('btn-lock-restore');
+    await tid('restore-panel').waitFor();
+    await sleep(100);
+    return snap();
+  };
+  const cancelRestore = async () => {
+    await press('btn-restore-cancel');
+    await sleep(250);
+  };
+  /** 검수 locked-guidance.py·focus.py 'earlier' 경로: main-late-dul 34 → 한 박(35박 실패 패널) → 계속 보기 → 50박(검수 훅) → 타임라인 50박 머리 → '35박 실패 원인 다시 보기' */
+  const lateDul50Panel35 = async () => {
+    await rvPrep(page, 'main', 'main-late-dul', 34);
+    await press('btn-step');
+    await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+    await press('btn-fail-continue');
+    await g(page, () => window.__game.goto(50));
+    await page.waitForFunction(() => window.__game.beat() === 50, null, { timeout: 20000 });
+    await sleep(200);
+    await press('tl-head-50');
+    await press('btn-fail-reopen');
+    await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+    await panelGo(35).waitFor({ timeout: 20000 });
+  };
+  return { touch, tid, press, pressLoc, snap, panelGo, hit, viewLocked, openChipRestore, cancelRestore, lateDul50Panel35 };
+}
+
+/**
+ * N-47 (재재검수 O-112 — 검수 locked-guidance.py, 담당 재현 review17/impl/o112.cjs A~E 단언 + 계약 3(무대 다시 불러오기)·4(메뉴 복원)) — 1280×800(마우스·키보드)·Pixel 7(탭):
+ *  A main-late-dul 34 → 한 박 → 35박 실패 → 계속 보기 → 50박(43박 마지막 퇴장 뒤 잠김) → 타임라인 50박 → '35박 실패 원인 다시 보기' = 꼬리 '(기본 34박)'·패널 '↺ 리허설 복원…' 기본 34 →
+ *    '취소'(그 패널) → '35박 보기'(1280 Enter·Pixel 탭) = 잠금 칩 '↺ 34박으로 복원…'·잠금 이유 본문 '…42박 이전으로 돌아가세요' 그대로·안내 '35박 둘째: … 고치려면 ‘34박으로 복원…’' →
+ *    칩 → 복원 창 기본 34·빠른 칸 '잠기기 전(42박)' → '취소' = 닫기만(칩 34) → 같은 커서 다음 박(36)·타임라인 둘째 30박 = 칩 34 → 메뉴 '↺ 리허설 복원…' 기본 42(L−1 그대로) → 닫은 뒤 칩 34
+ *  C 같은 커서 50·같은 계획으로 무대 다시 불러오기(검수 훅) → 타임라인 둘째 35박(실패 맥락 없음) = 칩 '↺ 42박으로 복원…'·창 기본 42(RV2 그대로)
+ *  B 109 → 한 박 → 110박 결과 창 '↺ 리허설 복원…' 기본 34 → '취소' → 결과 창 첫 실패 줄 '35박 보기' = 칩 34·안내 34·칩 복원 창 기본 34(빠른 칸 '잠기기 전(42박)') →
+ *    되감기(109 — 아직 잠김) → 타임라인 둘째 35박 = 칩 42·창 기본 42·안내에 '34박으로 복원' 없음(커서가 바뀌면 실패 맥락 지워짐)
+ *  E 한 박 → 110박 결과 창 '35박 보기' → 칩 → 기본값 그대로 확정 = 34박(잠기지 않음)·둘째 35박 분류 버튼(그 실패 박을 고칠 수 있음)
+ *  D N-43·N-44 STOPPED 계획 109 → 한 박 → 110박(35박 마지막 퇴장 뒤) 꼬리 '(기본 34박)'·패널 복원 34 → '취소' → '9박 보기' = 칩 34·안내 '9박 맏이: … ‘34박으로 복원…’'·칩 복원 34(D = L−1 — 수정 전후 같음)
+ *  a97aae9: '35박 보기' 뒤 칩·안내·칩 복원 창이 42(같은 실패에 패널 34 ↔ 칩 42) → FAIL. 스크린샷 106(1280×800 — '35박 보기' 뒤 잠금 칩 34).
+ */
+async function scenarioLockedFailN47() {
+  console.log("\n[N-47] (재재검수 O-112) 잠긴 커서의 실패 'N박 보기' 뒤 잠금 칩·안내·칩 복원 창 = 그 패널 복원 기본 박 — 1280×800·Pixel 7");
+  const specs = [W1280_KBD, PIXEL7];
+  const all = await rvRun(specs, 'n47', async ({ page, spec, check, first }) => {
+    const T = o112Tools(page, spec);
+    const C34 = lockChipText(34);
+    const C42 = lockChipText(42);
+    const flashHas = (s, D) => (s.entry ?? '').includes(`고치려면 ‘${D}박으로 복원…’`);
+    const short = (s) => `${s.beat}박·계획 박 ${s.planBeat} ${s.actor ?? '-'}·잠김 ${s.locked}·칩 「${s.chip ?? '없음'}」`;
+    const quickStr = (s) => `[${(s.quick ?? []).join(', ')}]`;
+    // ── A 검수 절차(50박에서 다시 연 35박 패널) + 같은 커서 유지·메뉴 복원 ──
+    try {
+      await T.lateDul50Panel35();
+      const a0 = await T.snap();
+      await T.press('btn-fail-restore');
+      await T.tid('restore-panel').waitFor();
+      const a1 = await T.snap();
+      await T.press('btn-restore-cancel');
+      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
+      const a1b = await T.snap();
+      check(
+        "A 50박(43박 마지막 퇴장 뒤 잠김) 35박 패널 꼬리 '(기본 34박)'·패널 '↺ 리허설 복원…' 기본 34 → '취소' = 그 패널",
+        a0.beat === 50 && a0.locked === true && a0.lastExit === 43 && /35박/.test(a0.failPanel ?? '') && (a0.tail ?? '').includes('(기본 34박)') && a1.restoreValue === '34' && a1b.failPanel === a0.failPanel && !a1b.restore,
+        `${a0.beat}박 잠김 ${a0.locked}·L ${a0.lastExit} 패널 「${a0.failPanel}」 꼬리 「${a0.tail}」 → 패널 복원 기본 ${a1.restoreValue} → 취소 뒤 「${a1b.failPanel}」`,
+      );
+      await T.viewLocked(T.panelGo(35), T.touch ? 'ptr' : 'kbd');
+      const a2 = await T.snap();
+      if (first) await shot(page, '106-N47-잠긴50박-35박보기-잠금칩34-1280', "(재재검수 O-112) main-late-dul 50박(43박 마지막 퇴장 뒤 잠김)에서 다시 연 35박 실패 패널의 '35박 보기'(Enter) 뒤 행동 바 잠금 칩 '↺ 34박으로 복원…'·안내 '…고치려면 ‘34박으로 복원…’' = 패널 꼬리 '(기본 34박)'(a97aae9 '↺ 42박으로 복원…')");
+      check(`A '35박 보기'(${T.touch ? '탭' : 'Enter'}) → 둘째 35박 읽기 전용·잠금 칩 '↺ 34박으로 복원…'`, a2.planBeat === 35 && a2.actor === 'dul' && a2.locked === true && a2.chip === C34, short(a2));
+      check("A 잠금 이유 본문 그대로 '…43박 마지막 퇴장 … 42박 이전으로 돌아가세요'(cursorLockText)", (a2.lockBody ?? '').includes(LOCK_BODY_L43), `「${a2.lockBody}」`);
+      check(
+        "A 안내 '35박 둘째: 43박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’'",
+        (a2.entry ?? '').includes('35박 둘째: 43박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’'),
+        `「${a2.entry}」`,
+      );
+      const a3 = await T.openChipRestore();
+      await T.cancelRestore();
+      const a4 = await T.snap();
+      check("A 칩 → 복원 창 기본 34·빠른 칸 '잠기기 전(42박)' 그대로", a3.restoreValue === '34' && (a3.quick ?? []).includes('잠기기 전(42박)'), `기본 ${a3.restoreValue} 빠른 칸 ${quickStr(a3)}`);
+      check(
+        "A 칩 복원 '취소' = 닫기만(RV6 'lock') — 칩 34 그대로",
+        !a4.restore && a4.modals.length === 0 && a4.failPanel === null && !a4.result && a4.beat === 50 && a4.chip === C34,
+        `창 [${a4.modals}] 패널 ${a4.failPanel ?? '없음'} ${short(a4)}`,
+      );
+      await T.press('btn-planbeat-next');
+      await sleep(250);
+      const a5 = await T.snap();
+      await T.press('tl-dul-30');
+      await sleep(250);
+      const a6 = await T.snap();
+      check(
+        'A 같은 커서에서 행동 바 다음 박(36)·타임라인 둘째 30박 → 칩 34 그대로(실패 맥락 유지)',
+        a5.planBeat === 36 && a5.chip === C34 && a6.planBeat === 30 && a6.actor === 'dul' && a6.chip === C34,
+        `다음 박 ${short(a5)} / 타임라인 ${short(a6)}`,
+      );
+      await T.press('btn-menu');
+      await T.press('menu-restore');
+      await T.tid('restore-panel').waitFor();
+      const a7 = await T.snap();
+      await T.cancelRestore();
+      const a8 = await T.snap();
+      check(
+        "A 메뉴 '↺ 리허설 복원…' 기본 42(L−1 그대로 — 계약 4)·닫은 뒤 칩 34",
+        a7.restoreValue === '42' && (a7.quick ?? []).includes('잠기기 전(42박)') && a8.modals.length === 0 && a8.chip === C34,
+        `메뉴 복원 기본 ${a7.restoreValue} 빠른 칸 ${quickStr(a7)} → 취소 뒤 창 [${a8.modals}] 칩 「${a8.chip}」`,
+      );
+    } catch (e) {
+      check('A 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── C 같은 커서 50·같은 계획으로 무대 다시 불러오기 → 실패 맥락 없는 타임라인 보기 = L−1 ──
+    try {
+      await rvPrep(page, 'main', 'main-late-dul', 50);
+      await T.press('tl-dul-35');
+      await T.tid('lock-reason').waitFor({ timeout: 8000 });
+      await sleep(250);
+      const c0 = await T.snap();
+      const c1 = await T.openChipRestore();
+      await T.cancelRestore();
+      check(
+        "C 같은 커서 50·같은 계획을 다시 불러온 뒤 타임라인 둘째 35박(실패 맥락 없음) → 칩 '↺ 42박으로 복원…'·창 기본 42(RV2 그대로)",
+        c0.beat === 50 && c0.locked === true && c0.planBeat === 35 && c0.chip === C42 && c1.restoreValue === '42',
+        `${short(c0)} → 창 기본 ${c1.restoreValue}`,
+      );
+    } catch (e) {
+      check('C 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── B 결과 창 첫 실패 줄 → 되감기로 맥락 지워짐 / E 그 맥락으로 확정 ──
+    try {
+      await rvPrep(page, 'main', 'main-late-dul', 109);
+      await T.press('btn-step');
+      await T.tid('result').waitFor({ timeout: 30000 });
+      await T.press('btn-result-fix');
+      await T.tid('restore-panel').waitFor();
+      const b0 = await T.snap();
+      await T.press('btn-restore-cancel');
+      await T.tid('result').waitFor({ timeout: 8000 });
+      const goR = page.locator('[data-testid=result] [data-testid^="diag-go-"]').first();
+      await goR.waitFor({ timeout: 20000 });
+      const goId = await goR.getAttribute('data-testid');
+      await T.viewLocked(goR, 'ptr');
+      const b1 = await T.snap();
+      const b2 = await T.openChipRestore();
+      await T.cancelRestore();
+      check(
+        "B 110박 결과 창 '↺ 리허설 복원…' 기본 34 → 첫 실패 줄 '35박 보기' → 칩 34·안내 '…‘34박으로 복원…’'",
+        b0.restoreValue === '34' && goId === 'diag-go-35' && b1.planBeat === 35 && b1.chip === C34 && flashHas(b1, 34),
+        `결과 창 복원 기본 ${b0.restoreValue} → ${goId} → ${short(b1)} 안내 「${b1.entry}」`,
+      );
+      check("B 칩 → 복원 창 기본 34·빠른 칸 '잠기기 전(42박)'", b2.restoreValue === '34' && (b2.quick ?? []).includes('잠기기 전(42박)'), `기본 ${b2.restoreValue} 빠른 칸 ${quickStr(b2)}`);
+      await T.press('btn-rewind');
+      await page.waitForFunction(() => window.__game.beat() === 109, null, { timeout: 8000 });
+      await sleep(250);
+      const b3 = await T.snap();
+      await T.press('tl-dul-35');
+      await sleep(250);
+      const b4 = await T.snap();
+      const b5 = await T.openChipRestore();
+      await T.cancelRestore();
+      check(
+        "B 되감기(109 — 아직 잠김)로 커서가 바뀌면 실패 맥락 지워짐: 타임라인 둘째 35박 칩 42·창 기본 42·안내에 '34박으로 복원' 없음",
+        b3.beat === 109 && b3.locked === true && !(b3.entry ?? '').includes('34박으로 복원') && (b3.chip === null || b3.chip === C42) && b4.planBeat === 35 && b4.chip === C42 && b5.restoreValue === '42',
+        `되감기 ${short(b3)} 안내 「${b3.entry ?? ''}」 → 타임라인 ${short(b4)} → 창 기본 ${b5.restoreValue}`,
+      );
+      // E: 다시 110박 결과 창 → '35박 보기' → 칩 → 기본값 그대로 확정
+      await T.press('btn-step');
+      await T.tid('result').waitFor({ timeout: 30000 });
+      await T.viewLocked(page.locator('[data-testid=result] [data-testid=diag-go-35]').first(), 'ptr');
+      const e0 = await T.snap();
+      await T.press('btn-lock-restore');
+      await T.tid('restore-panel').waitFor();
+      const e1 = await T.snap();
+      await T.press('btn-restore-ok');
+      await page.waitForFunction(() => window.__game.beat() <= 42, null, { timeout: 20000 }).catch(() => {});
+      await sleep(400);
+      const e2 = await T.snap();
+      check(
+        "E 결과 창 '35박 보기' → 칩 → 기본값 그대로 확정 = 34박(잠기지 않음)·둘째 35박 분류 버튼(그 실패 박을 고칠 수 있음)",
+        e0.chip === C34 && e1.restoreValue === '34' && e2.beat === 34 && e2.locked === false && e2.chip === null && e2.planBeat === 35 && e2.actor === 'dul' && e2.cats > 0,
+        `칩 「${e0.chip}」 → 창 기본 ${e1.restoreValue} → 확정 ${short(e2)} 분류 ${e2.cats}개 (기록: 안내 「${e2.entry ?? ''}」 초점 ${e2.focus})`,
+      );
+    } catch (e) {
+      check('B·E 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── D RV9 계획(지금 실패 박의 패널 — D = L−1, 수정 전후 같음) ──
+    try {
+      await rvPrep(page, 'main', 'main-B', 109, RV8_STOPPED_EDIT);
+      await T.press('btn-step');
+      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+      const d0 = await T.snap();
+      await T.press('btn-fail-restore');
+      await T.tid('restore-panel').waitFor();
+      const d1 = await T.snap();
+      await T.press('btn-restore-cancel');
+      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 8000 });
+      await T.viewLocked(T.panelGo(9), 'ptr');
+      const d2 = await T.snap();
+      const d3 = await T.openChipRestore();
+      await T.cancelRestore();
+      check(
+        "D RV9 계획 110박(35박 마지막 퇴장 뒤) 꼬리 '(기본 34박)'·패널 복원 34 → '9박 보기' → 칩 34·안내 '9박 맏이: 35박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’'·칩 복원 34",
+        d0.beat === 110 &&
+          d0.lastExit === 35 &&
+          (d0.tail ?? '').includes('(기본 34박)') &&
+          d1.restoreValue === '34' &&
+          d2.planBeat === 9 &&
+          d2.actor === 'mat' &&
+          d2.chip === C34 &&
+          (d2.entry ?? '').includes('9박 맏이: 35박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’') &&
+          d3.restoreValue === '34',
+        `${d0.beat}박 L ${d0.lastExit} 꼬리 「${d0.tail}」 패널 복원 ${d1.restoreValue} → ${short(d2)} 안내 「${d2.entry}」 → 칩 복원 ${d3.restoreValue}`,
+      );
+    } catch (e) {
+      check('D 예외', false, String(e.message).split('\n')[0]);
+    }
+  });
+  record(
+    'N-47',
+    "(재재검수 O-112) 잠긴 커서에서 실패 패널·결과 창 첫 실패 줄의 'N박 보기' 뒤 잠금 칩 '↺ {D}박으로 복원…'·안내 '…고치려면 ‘{D}박으로 복원…’'·칩 복원 창 기본값 = 그 패널 꼬리 '(기본 D박)'(main-late-dul 50박 35박 패널: 34, 예전 42) — 같은 커서의 다른 박에서도 유지, 되감기·무대 다시 불러오기·실패 맥락 없는 보기에서는 L−1(42), 메뉴 복원 42·잠금 이유 본문·'잠기기 전(42박)' 그대로",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
+/** N-48 초점·잠금 칩 이름 관측(검수 focus.py active() + 잠금 칩 글·이름·스크롤) */
+const N48_ACT = () => {
+  const e = document.activeElement || document.body;
+  const chip = document.querySelector('[data-testid="btn-lock-restore"]');
+  return {
+    tag: e.tagName,
+    id: e.dataset?.testid ?? null,
+    label: e.getAttribute?.('aria-label') ?? null,
+    inCats: !!e.closest?.('.ap-cats'),
+    chip: chip ? chip.textContent.trim() : null,
+    chipLabel: chip?.getAttribute('aria-label') ?? null,
+    failPanel: !!document.querySelector('[data-testid=fail-panel]'),
+    scrollY: Math.round(window.scrollY),
+    beat: window.__game?.beat?.() ?? null,
+    focusVisible: !!e.matches?.(':focus-visible'),
+  };
+};
+
+/**
+ * N-48 (재재검수 O-115 — 검수 focus.py 다섯 경우, 담당 재현 review17/impl/o115.cjs 단언 + 계약 6~8 갈래) — 경우마다 새 문맥:
+ *  end     = N-43·N-44 STOPPED 계획 109 → 한 박 → 110박 인사 실패 패널(35박 마지막 퇴장 뒤 잠김) '9박 보기'
+ *  earlier = main-late-dul 50박(43박 마지막 퇴장 뒤 잠김)에서 다시 연 35박 패널 '35박 보기'(N-47 A 와 같은 길)
+ *  1280×800 Enter(Tab → 그 버튼 초점 → Enter)·클릭(end·earlier), Pixel 7 탭(end): 잠금 이유가 그려지고 250ms 뒤 초점 = 잠금 칩 btn-lock-restore,
+ *    칩 aria-label ⊇ 보이는 글('34박으로 복원…' — WCAG 2.5.3)·'리허설 복원'·'{박}박 {배우}'·'고칠 수 있', 클릭·탭은 5.5초 뒤(안내가 끝나 행동 바를 다시 그린 뒤)에도 칩. 다음 Tab 대상은 기록만.
+ *  unlocked = 리허설 1 reh1-small-clamp 16박 실패 패널(잠기지 않음) '7박 보기' Enter → 초점 = 분류 버튼(.ap-cats cat-* — 계약 8 그대로, 수정 전후 같음)
+ *  noactor  = main-late-dul − 9박 맏이 인사 래치, 110박 실패 패널(43박 잠김)의 배우 없는 줄 '105박 보기' 클릭 → 초점 BODY 아님(진행 조작 줄 버튼 — 계약 6 대체, 수정 전후 같음)
+ *  noctx    = main-late-dul 50박 타임라인 둘째 35박(실패 맥락 없음 — 초점 계약 없음) → 칩 aria-label ⊇ '42박으로 복원…'·'리허설 복원'·'35박 둘째', 다음 박 → '36박 둘째'(보던 박 = 계획 박)
+ *             → 타임라인 막내 21박(막내 11박 퇴장 — O-123) → 이름 ⊇ '막내 퇴장 전'·'이미 퇴장', '21박 막내 계획을 고칠 수 있' 없음
+ *  earlier Space = earlier 를 Space 로(전역 Space '한 박'과 겹치지 않음 — 박 그대로·:focus-visible)
+ *  a97aae9: 보기 뒤 초점 btn-rewind·btn-fail-reopen·BODY, 칩 aria-label 없음 → FAIL. 스크린샷 107(1280×800 end Enter — 보기 뒤 초점 테두리가 잠금 칩).
+ */
+async function scenarioLockFocusN48() {
+  console.log("\n[N-48] (재재검수 O-115) 잠긴 커서 'N박 보기' 뒤 초점 = 잠금 칩(이름 ⊇ 보이는 글) — 1280×800 키보드·마우스·Pixel 7 탭");
+  const cases = [
+    { name: '1280×800 end Enter', base: W1280_KBD, sc: 'end', how: 'kbd' },
+    { name: '1280×800 end 클릭', base: W1280_KBD, sc: 'end', how: 'ptr', later: true },
+    { name: 'Pixel 7 end 탭', base: PIXEL7, sc: 'end', how: 'ptr', later: true },
+    { name: '1280×800 earlier Enter', base: W1280_KBD, sc: 'earlier', how: 'kbd' },
+    { name: '1280×800 earlier 클릭', base: W1280_KBD, sc: 'earlier', how: 'ptr' },
+    { name: '1280×800 earlier Space', base: W1280_KBD, sc: 'earlier', how: 'space' },
+    { name: '1280×800 unlocked Enter', base: W1280_KBD, sc: 'unlocked', how: 'kbd' },
+    { name: '1280×800 noactor 클릭', base: W1280_KBD, sc: 'noactor', how: 'ptr' },
+    { name: '1280×800 noctx 타임라인', base: W1280_KBD, sc: 'noctx', how: 'ptr' },
+  ];
+  const specs = cases.map((c) => ({ ...c.base, name: c.name, n48: c }));
+  const all = await rvRun(specs, 'n48', async ({ page, spec, check, first }) => {
+    const c = spec.n48;
+    const T = o112Tools(page, spec);
+    const actStr = (a) => `${a.id ?? a.tag}${a.label ? ` 「${a.label}」` : ''}`;
+    if (c.sc === 'noctx') {
+      await rvPrep(page, 'main', 'main-late-dul', 50);
+      await T.press('tl-dul-35');
+      await T.tid('lock-reason').waitFor({ timeout: 8000 });
+      await sleep(250);
+      const n0 = await g(page, N48_ACT);
+      await T.press('btn-planbeat-next');
+      await sleep(250);
+      const n1 = await g(page, N48_ACT);
+      const l0 = n0.chipLabel ?? '';
+      const l1 = n1.chipLabel ?? '';
+      check(
+        "실패 맥락 없는 타임라인 둘째 35박: 칩 '↺ 42박으로 복원…' 이름 ⊇ 보이는 글·'리허설 복원'·'35박 둘째', 다음 박 → '36박 둘째'",
+        n0.chip === lockChipText(42) && l0.includes('42박으로 복원…') && l0.includes('리허설 복원') && l0.includes('35박 둘째') && n1.chip === lockChipText(42) && l1.includes('42박으로 복원…') && l1.includes('36박 둘째'),
+        `35박 칩 「${n0.chip}」 이름 「${l0 || '없음'}」 / 36박 이름 「${l1 || '없음'}」`,
+      );
+      // O-123: 그 박에 그 배우가 이미 퇴장했으면(막내 11박 퇴장 — 21박) 이름이 그 박 계획을 고칠 수 있다고 약속하지 않음
+      await T.press('tl-maknae-21');
+      await T.tid('lock-reason').waitFor({ timeout: 8000 });
+      await sleep(250);
+      const n2 = await g(page, N48_ACT);
+      const l2 = n2.chipLabel ?? '';
+      check(
+        "이미 퇴장한 배우의 박(타임라인 막내 21박): 칩 이름 ⊇ '42박으로 복원…'·'막내 퇴장 전'·'이미 퇴장', '21박 막내 계획을 고칠 수 있' 없음",
+        n2.chip === lockChipText(42) && l2.includes('42박으로 복원…') && l2.includes('막내 퇴장 전') && l2.includes('이미 퇴장') && !l2.includes('21박 막내 계획을 고칠 수 있'),
+        `21박 막내 칩 「${n2.chip}」 이름 「${l2 || '없음'}」`,
+      );
+      return;
+    }
+    let go;
+    let want = null;
+    if (c.sc === 'end') {
+      await rvPrep(page, 'main', 'main-B', 109, RV8_STOPPED_EDIT);
+      await T.press('btn-step');
+      go = T.panelGo(9);
+      want = { D: 34, who: '9박 맏이' };
+    } else if (c.sc === 'earlier') {
+      await T.lateDul50Panel35();
+      go = T.panelGo(35);
+      want = { D: 34, who: '35박 둘째' };
+    } else if (c.sc === 'unlocked') {
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 15);
+      await T.press('btn-step');
+      go = T.panelGo(7);
+    } else {
+      await rvPrep(page, 'main', 'main-late-dul', 109, { remove: [[9, 'mat']], add: [] });
+      await T.press('btn-step');
+      go = T.panelGo(105);
+    }
+    await go.waitFor({ timeout: 30000 });
+    const y0 = await g(page, () => Math.round(window.scrollY));
+    const b0 = await g(page, () => window.__game?.beat?.() ?? null);
+    await T.hit(go, c.how);
+    if (want) await T.tid('lock-reason').waitFor({ timeout: 8000 });
+    else await page.waitForFunction(() => !document.querySelector('[data-testid=fail-panel]'), null, { timeout: 8000 });
+    await sleep(want ? 250 : 350);
+    const a = await g(page, N48_ACT);
+    if (first) await shot(page, '107-N48-잠긴110박-9박보기-Enter-초점-잠금칩-1280', "(재재검수 O-115) 110박 인사 실패(35박 마지막 퇴장 뒤 잠김) '9박 보기'를 Enter 로 누른 뒤 초점 = 행동 바 잠금 칩 '↺ 34박으로 복원…'(a97aae9 '⏮ 되감기')");
+    let later = null;
+    if (c.later) {
+      await sleep(5500);
+      later = await g(page, N48_ACT);
+    }
+    await page.keyboard.press('Tab');
+    await sleep(60);
+    const nx = await g(page, N48_ACT);
+    const rec = `초점 ${actStr(a)} (scrollY ${y0}→${a.scrollY}) · 다음 Tab ${nx.id ?? nx.tag}`;
+    if (want) {
+      const vis = (a.chip ?? '').replace(/^↺\s*/, '');
+      const lab = a.chipLabel ?? '';
+      check('보기 뒤 250ms 초점 = 잠금 칩 btn-lock-restore', a.id === 'btn-lock-restore', rec);
+      check(
+        `잠금 칩 '↺ ${want.D}박으로 복원…' 이름 ⊇ 보이는 글·'리허설 복원'·'${want.who}'·'고칠 수 있'`,
+        a.chip === lockChipText(want.D) && vis !== '' && lab.includes(vis) && lab.includes('리허설 복원') && lab.includes(want.who) && lab.includes('고칠 수 있'),
+        `칩 「${a.chip}」 이름 「${lab || '없음'}」`,
+      );
+      if (later) check('5.5초 뒤(안내가 끝나 행동 바를 다시 그린 뒤)에도 초점 = 잠금 칩', later.id === 'btn-lock-restore', `초점 ${actStr(later)}`);
+      if (c.how === 'space') check("Space 로 보기: 커서 그대로(전역 Space '한 박'이 같이 돌지 않음)·초점 테두리(:focus-visible)", a.beat === b0 && a.focusVisible, `박 ${b0}→${a.beat} · focus-visible ${a.focusVisible}`);
+    } else if (c.sc === 'unlocked') {
+      check("잠기지 않은 커서의 키보드 보기 → 초점 = 분류 버튼(.ap-cats — 계약 8 그대로)·잠금 칩 없음", a.inCats && /^cat-/.test(a.id ?? '') && a.chip === null, rec);
+    } else {
+      check('잠긴 커서의 배우 없는 줄 보기 → 초점 BODY 아님(진행 조작 줄 버튼 — 계약 6 대체)', a.tag !== 'BODY' && /^btn-/.test(a.id ?? '') && !a.failPanel, `${rec} · 칩 ${a.chip ?? '없음'}`);
+    }
+  });
+  record(
+    'N-48',
+    "(재재검수 O-115) 잠긴 커서에서 배우 줄의 'N박 보기' 뒤 초점 = 행동 바 잠금 칩 btn-lock-restore(1280×800 Enter·Space·클릭, Pixel 7 탭 — 안내가 끝나 다시 그려도 유지, Space 는 박 그대로), 칩 이름 ⊇ 보이는 글 '{D}박으로 복원…'·'리허설 복원'·'{박}박 {배우} … 고칠 수 있'(그 배우가 이미 퇴장한 박이면 '퇴장 전 박' — O-123); 잠기지 않은 키보드 보기 = 분류 버튼, 배우 없는 줄 = 진행 조작 줄(BODY 아님)",
+    [...new Set(specs.map(envLabel))].join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
 /** L-*: 세로/가로 레이아웃 — 가로 스크롤·44px 미만·도면 칸 크기·첫 화면 패널 */
 async function scenarioLayouts() {
   console.log('\n[L] 레이아웃');
@@ -11268,6 +11706,8 @@ async function main() {
     if (want('d5') || want('rv')) await scenarioLockTailN44(); // 재검수 RV9(잠긴 실패 패널 꼬리)
     if (want('d5') || want('rv')) await scenarioResumeFailN45(); // 재검수 RV10(실패 중 이어하기)
     if (want('d5') || want('rv')) await scenarioResultReopenN46(); // 재검수 RV6 보강 ui-c('🏁 결과')
+    if (want('d5') || want('rv')) await scenarioLockedFailN47(); // 재재검수 O-112(잠긴 실패 'N박 보기' 복원 박 — N-44 와 같은 d5 묶음)
+    if (want('d5') || want('a11y') || want('rv')) await scenarioLockFocusN48(); // 재재검수 O-115(잠긴 보기 뒤 초점·칩 이름 — a11y 에도)
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) {
       await scenarioKeys();

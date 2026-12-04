@@ -7,7 +7,8 @@
 ## 기술 기본값
 
 TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(localStorage) · Vitest · tsx(스크립트) · 실패 진단 모듈 Web Worker(11단계 — `vite.config.ts` `worker: { format: 'es' }`).
-빌드(재검수 수정 트리 — 검수 값): 주 JS 448.86kB(gzip 159.06) · 진단 Worker 청크 `diagWorker-*.js` 250.38kB(`gzip -c` 90,350바이트 — 같은 스크립트로 Worker 둘 — 패널 Worker·미리 진단 Worker) · CSS 36.64kB(gzip 8.64).
+빌드(재재검수 수정 최종 트리 — 팀장 값): 주 JS 450.78kB(gzip 159.75) · 진단 Worker 청크 `diagWorker-*.js` 250.38kB(`gzip -c` 90,350바이트 — 그대로) · CSS 36.64kB(gzip 8.64)(검수 담당 값 450.70kB 는 O-123 칩 이름 고침 전. 재검수 수정 트리 448.86kB 보다 늘어난 것은 재재검수 O-112·O-115 의 a11y 순수 함수와 play.ts 잠금 칩·실패 맥락·초점, 주 JS 만).
+재검수 수정 트리(검수 값): 주 JS 448.86kB(gzip 159.06) · 진단 Worker 청크 `diagWorker-*.js` 250.38kB(`gzip -c` 90,350바이트 — 같은 스크립트로 Worker 둘 — 패널 Worker·미리 진단 Worker) · CSS 36.64kB(gzip 8.64).
 독립 검수 수정 작업 트리 444.05kB(gzip 157.40) / 249.06kB(`gzip -c` 89,789바이트) / CSS 36.52kB(gzip 8.62) 에서 늘어난 것은 재검수 RV6·RV7·RV9·RV10·RV6 보강(주 JS, CSS `.result-reopen`·`.result-failpanel`)과 RV8 `bowSignalFlow`(진단 코드라 두 청크 모두)이다.
 15단계 최종 트리(검수 2회차·검토관 같은 값) 439.56kB(gzip 155.47) / 246.24kB 에서 주 JS +4.49kB(gzip +1.93)·Worker +2.82kB 는 RV3 인사 판정 줄·RV1 노출 처방(진단 코드라 두 청크 모두)과 RV2 잠금 읽기 전용·RV5 결과 창(주 JS)이다.
 15단계 기록: 14단계 423.08 / 229.84 / 36.50kB 에서 늘어난 것은 엔진 V1 묶음 눈금·V4 bench·V3 보조와 UI 진단 V2·V3(래치 값·박·묶음 (2′))·V4 창 사실·V5 힌트 확인(검수 1회차 보완 전 빌드 436.12 / 242.79kB — 주 JS·Worker 모두 약 +13kB)·V6 `.diag.fix.partner`(CSS +0.02kB), 그리고 15단계 보완(엔진 `blameRestorePair`·`origSame`, UI 되살리기 묶음 (1′)·Q 96 — 주 JS +3.44·Worker +3.45kB)이다. 진단 코드는 동기 폴백·`__game.diagnose()` 때문에 주 JS 에도 남는다.
@@ -36,8 +37,8 @@ TypeScript(strict) · Vite 5 · Canvas 2D · 클라이언트 로컬 저장(local
 | `src/ui/*`, `index.html`, `public/*` | 화면·입력·렌더·저장 | UI |
 | `tests/core.*.test.ts` | 엔진 단위 테스트(감사 회귀 `core.audit`, 4~14단계 규칙 고정 `core.rules4`~`core.rules14` 포함 — rules9 94개·rules10 89개·rules11 106개·rules12 85개·rules13 19개·rules14 19개·rules15 18개 — rules14 는 15단계 V1 묶음 눈금으로 몫 기대만 바꿈(`Q_FIX` 96·M5 몫 6)) | 엔진 |
 | `tests/fixtures/*` | 엔진 테스트 고정물(미니 레벨 `miniLevel.ts`, 걸쇠 유지·장치 마스크 독립 판정기 `holdOracle.ts`, 지목 재현 계획·F·기대 지목 `o12Plans.ts`·`blamePlans.ts`(7단계 `BLAME_CASES`, 8단계 `BLAME8_CASES`·`RELINK_PHASE_CASES`, 보완 `B1_*`·`B2_*`·`IC`·손 셈 근거 `SUPP8_WHY`, 9단계 `R144_ITEMS`·`R155_ITEMS`·`R31_ITEMS`·`B1_PHASE_CASES`·`HANDOVER9_CASES`·`PHASEFIXAT_CASES`·`HOLD_MOVED_CASES`·`LATENCY9_CASES`, 9단계 보완 `R211_ITEMS`·`R211_CASE`, 10단계 `WHEELSRC10_CASES`·`PHASEFIX10_CASES`·`VALUE10_CASES`·`R80_ITEMS`·`R80_CASE`·`WHEELSRC10_J2`·`WHY_WHEELSRC10_J2`·`J2_CASES`, 11단계 `K3_CASES`·`K4_CASES`·`K6_CASES`·`K7_O47_ITEMS`·`K7_X46_ITEMS`·`WHY_K7`·도우미 `solItems`, 11단계 보완 `K7P_CASES`·`K7P_MEANS_ITEMS`, 12단계 `L1_YY42_ITEMS`·`L1_YY42_OLD_EDIT`·`WHY_L1_YY42`·`L2_CASES`(`L2Case`)·`L3_CASES`·`L3_RUN_EXIT`·`L5_X89_ITEMS`·`WHY_L5_X89`, 13단계 M4 `M4_CASES`(`M4Case` — Y117·YY65)·`M4_R185_EXPECT`, M6 `M6_DEP3_ITEMS`·`M6_DEP4_ITEMS`·`M6_L2_LOST_ITEMS`·`M6_L2_BLOCKED_ITEMS`·`WHY_M6_L2`·`M6_K5_REJECT_ITEMS`·`M6_K5_LOST_ITEMS`·`M6_LATCH_ACTION`·`M6_FRESH_ITEMS`, 14단계 N2 `N2_CASES`(`N2Case` — WW0·WW5·WW13·WW16·YY42s3·T19·Y33s2·Y250s2, 진전·둘째 편집·장치 IoU 손 셈 why)·못 찾는 꼴 `N2_WW2_ITEMS`·`N2_WW29_ITEMS`·`N2_WW29S2_ITEMS`·인사 래치 묶음 `N2_M5_ITEMS`, 15단계 V4 `V4_CASES`(`V4Case` — O2_10·O2_4·O2_16·O2_17, 빠진 장치·묶음·손 셈 why)·못 찾는 꼴 `V4_O2_11_ITEMS`·`V4_O2_12_ITEMS`, V3 보조 `V3_PAIR_CASES`(`V3PairCase` — V_4·V_37), 보완 `Q15_LOST_CASES`(`Q15LostCase` — Q 96 으로 되찾은 묶음 다섯 OO37·W2_30·O2_48·T3_40·D_2s2)·`RESTORE_CASES`(`RestoreCase` — W2_2s2 되살리기·OO44s3 음성)), 교대 처방 T1·경계 계획 `o9Plans.ts`). UI 테스트도 import 하므로 고치면 UI 테스트도 함께 돌린다(e2e 는 같은 항목을 스크립트 안에 다시 적음) | 엔진 |
-| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트(진단 테스트는 엔진 고정물 `tests/fixtures/*Plans.ts` 를 읽음 — `diagnose.test` 315개·`a11y.test` 88개) | UI |
-| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트(`acceptance.D6` 159개 — 14단계 135 + 15단계 D6-t 24개(검수 1회차 17 + 2회차 7))·검수 기록·스크린샷 | 검수 |
+| `src/ui/*.test.ts` | UI 순수 함수 단위 테스트(진단 테스트는 엔진 고정물 `tests/fixtures/*Plans.ts` 를 읽음 — `diagnose.test` 329개·`a11y.test` 121개(재재검수 O-112 5·O-115 5 포함)) | UI |
+| `tests/acceptance.*.test.ts`, `scripts/e2e.mjs`, `docs/QA.md`, `docs/qa/*.png` | 인수 테스트(`acceptance.D6` 161개 — 14단계 135 + 15단계 D6-t 24개(검수 1회차 17 + 2회차 7) + 재검수 RV8 2)·검수 기록·스크린샷 | 검수 |
 | `README.md` | 설치·실행·재현·테스트 | 팀장 |
 
 ## 공개 API (`src/core/index.ts` 에서 재수출)
@@ -490,13 +491,13 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
 - 조작: 한 박 진행, 연속 재생/정지, 직전 박 되감기, 배속(1×/2×/4×), 실패 시 원인 패널 + '리허설 복원'.
   - (독립 검수 RV2 — R-5.10 UI) 편집 막음은 **지금 커서 상태**로 정한다: `PlayScreen.planningBlocked` → a11y `planEditBlock({loading, playing, cursorLocked, lastExitBeat, planBeatLocked})`(불러오는 중 > 재생 중 > 잠긴 커서 `cursorLockText(L)` > 계획 박 잠김 `PLAN_BEAT_LOCK_TEXT`).
     잠긴 커서(`state.locked` — 마지막 퇴장 박 L 뒤)에서는 계획 박 이전·다음·초상·타임라인·무대 뒤 탭·끌어 놓기·키보드·행동 바·실패 패널 [N박 보기] 어느 길로 지난 박을 열어도 읽기 전용이다
-    (행동 바 '🔒 예약(읽기 전용): …'/'🔒 예약 없음(읽기 전용)', 잠금 이유 `data-testid=lock-reason`, 칩 '↺ {L−1}박으로 복원…' `btn-lock-restore` → `openRestore(L, 'lock')`, 타임라인 지난 박 탭은 플래시 '{b}박 {배우}: {L}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘{L−1}박으로 복원…’').
-    명시적 시간 조작(⏮ 되감기·리허설 복원·처음부터 관람)은 그대로다. 잠긴 커서에서 연 복원 창(실패 패널 '리허설 복원…' 포함)의 기본값은 L−1 을 넘지 않고(지금 박에서 열었거나 지금 실패 박의 패널이면 L−1, 그보다 앞선 실패 박 b 의 패널이면 min(b−1, L−1) — a11y `restoreDefaultBeat`, 재검수 RV9) 빠른 칩 '잠기기 전({L−1}박)'이 있으며, 고른 박이 L 이상이면 출력(`restore-out`)에 '— 🔒 {L}박 마지막 퇴장 뒤라 계획은 읽기만'을 붙인다.
+    (행동 바 '🔒 예약(읽기 전용): …'/'🔒 예약 없음(읽기 전용)', 잠금 이유 `data-testid=lock-reason`, 칩 '↺ {D}박으로 복원…' `btn-lock-restore` → `openRestore(from, 'lock')`(실패 맥락이 없으면 from = L·D = L−1, 있으면 아래 재재검수 O-112), 실패 패널·결과 창의 [N박 보기](`jumpTo`)로 연 배우 박은 플래시 '{b}박 {배우}: {L}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘{D}박으로 복원…’' — 타임라인·초상·이전/다음 박으로 연 박에는 이 플래시가 없다).
+    명시적 시간 조작(⏮ 되감기·리허설 복원·처음부터 관람)은 그대로다. 잠긴 커서에서 연 복원 창(실패 패널 '리허설 복원…' 포함)의 기본값은 L−1 을 넘지 않고(지금 박에서 열었거나 지금 실패 박의 패널이면 L−1, 그보다 앞선 실패 박 b 의 패널이면 min(b−1, L−1) — a11y `restoreDefaultBeat`, 재검수 RV9 — 잠금 칩은 실패 맥락이 있으면 그 패널과 같은 값, 재재검수 O-112) 빠른 칩 '잠기기 전({L−1}박)'이 있으며, 고른 박이 L 이상이면 출력(`restore-out`)에 '— 🔒 {L}박 마지막 퇴장 뒤라 계획은 읽기만'을 붙인다.
     세션 층 `Session.schedule` 과 훅 `__game.setPlan`·`__game.schedule` 은 막지 않는다(QA O-98 — D5-UI-5 가 훅으로 LOCKED 문제를 만듦).
   - (독립 검수 RV5) 결과 창: 마지막 박에 닿으면 `resultDue(cursor, total, resultShown, freshFailure)` 일 때 띄운다(새 실패가 있으면 실패 원인 패널이 먼저). 커서가 마지막 박 아래로 내려가면(어느 길이든) `resultRearm` 으로 `resultShown` 을 푼다.
     새로고침 뒤 '계속하기' 복원도 마지막 박이면 결과 창을 띄운다(실패로 끝난 계획이면 그 결과 창에 '✕ {b}박 실패 원인 보기' — 재검수 RV10, 아래). `__game.goto(total)` 훅은 결과 창을 띄우지 않는다(대신 RV6 보강 '🏁 결과'가 이름 '결과 보기'로 나타남).
   - (재검수 RV6 — 리허설 복원 창이 돌아갈 곳) `openRestore(defaultBeat, why)` 는 여는 순간 떠 있던 창으로 연 화면을 정한다: a11y `restoreOrigin({failBeat, resultOpen, why})` → `RestoreOrigin`
-    {kind:'fail', beat}(비모달 실패 원인 패널이 떠 있음)·{kind:'result'}(결과 창)·{kind:'lock'}(잠금 이유 칩 `btn-lock-restore`)·{kind:'menu'}. 떠 있던 창이 먼저다 — 실패 패널을 둔 채 뒤 화면의 잠금 이유 칩으로 열어도 'fail'.
+    {kind:'fail', beat}(비모달 실패 원인 패널이 떠 있음)·{kind:'result'}(결과 창)·{kind:'lock'}(잠금 이유 칩 `btn-lock-restore`)·{kind:'menu'}. 떠 있던 창이 먼저다 — 실패 패널을 둔 채 뒤 화면의 잠금 이유 칩으로 열어도 'fail'(재재검수 O-112 뒤에도 그대로 — 칩이 넘기는 박만 실패 맥락을 따름).
     '취소'(`btn-restore-cancel`)·Esc·모달 바깥 탭은 같은 `back()` 이다: `overlay(card, modal, fallback, focusEl, dismiss)` 의 다섯째 인자가 `overlayDismiss` 로 남고, Esc·바깥 탭은 `dismissOverlay()`(dismiss 가 있으면 그것, 없으면 `closeOverlay`)를 부른다.
     `restoreReturn(origin, {confirmed: false, cursor, total})` → 'result'(결과 창에서 열었고 커서가 아직 마지막 박 — `showResult`)·'fail'(실패 패널에서 열었고 `failPanelStale` 아님 — `showFailure(beat)`, 진단 캐시로 바로 채움)·null(`closeOverlay` — 초점은 연 요소로).
     확정('↺ 이 박으로 복원' `btn-restore-ok`)은 `restoreReturn(…, {confirmed: true})` 가 'result'(복원한 커서가 마지막 박 — `resultDue(cursor, total, false)`)면 결과 창을 다시 띄우고 `overlayReturn` 을 복원 창을 연 요소로 되돌린다.
@@ -514,6 +515,22 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
     panel = 커서가 끝 박 전(0 < C < total)이고 C 박에 실패가 있으면 C. 마지막 박이면 결과 창(RV5)이 먼저이고, 아니면 panel 이 있고 모달(불러오는 동안 연 메뉴·소개 카드)이 없을 때 `showFailure(panel)`(진단 Worker 가 아직 적재 중이면 동기 줄 채우기).
     결과 창의 첫 실패 줄 아래 `failPanelOpener(b)` '✕ {b}박 실패 원인 보기'(`btn-result-failpanel`, `.fail-list .result-failpanel`) → `showFailure(b)`. 그 패널의 '계속 보기'는 마지막 박이면 결과 창으로 돌아온다.
     한 박·재생으로 닿은 결과 창과 '계속하기'로 연 결과 창이 같은 `showResult` 라 둘 다 같다.
+  - (재재검수 O-112 — R-5.10 UI·R-9, 잠긴 'N박 보기'의 복원 박) [N박 보기] 버튼은 자기가 놓인 실패의 박을 안다: `diagItems(lines, failBeat)`·`diagListOf(lines, failBeat)` — `showFailure`·`fillDiag` 는 그 패널 박(`openFail.beat`), 결과 창 `diagList(f)` 는 첫 실패 박 `f.beat` 를 넘기고,
+    버튼은 `jumpTo(d.beat, d.actorId, failBeat)` 를 부른다(누르는 순간 `openFail` 을 다시 읽지 않는다 — 버튼을 만든 패널의 박).
+    `jumpTo(beat, actorId, failBeat = null)` 는 `closeOverlay` 뒤 잠금 박 lockAt(`cursorLocked()` 면 `state.lastExitBeat`, 아니면 null)을 구하고, `setPlanBeat` 뒤 `lockFail = lockedFailContext(failBeat, cursor, lockAt)` 를 둔다
+    (a11y `LockedFailContext` {failBeat F, cursor, lockAt L, restoreBeat D = `restoreDefaultBeat(F, C, L)`} — 실패 박이 없거나 잠기지 않았으면 null. 그래서 실패 맥락 없는 jumpTo 는 맥락을 지우고, 다른 패널의 [N박 보기]는 그 F 로 바꾼다. 지금 화면에서 jumpTo 를 부르는 곳은 diagItems 하나뿐이라 늘 failBeat 를 넘긴다).
+    맥락은 a11y `lockRestoreTarget(ctx, cursor, L)` → {from, beat, fromFail} 로만 쓴다: `lockedFailContextValid`(같은 커서·같은 L)면 from = F, 아니면 from = L, beat = `restoreDefaultBeat(from, cursor, L)`(맥락이 없으면 L−1 — RV2 그대로). 새 식은 없다(패널 꼬리 `failTailText`·패널 '↺ 리허설 복원…'과 같은 `restoreDefaultBeat`).
+    행동 바 잠금 칩 글은 `lockRestoreText(beat)` = '↺ {D}박으로 복원…', 클릭은 누르는 순간 `lockRestoreTarget(…)` 를 다시 구해 `openRestore(from, 'lock')`(openRestore 본문·빠른 칸 '잠기기 전({L−1}박)'·RV6 'lock' 취소 = 닫기만·O-118(1) 겹침 정책 그대로 — 창 기본값만 D),
+    잠긴 커서의 배우 박 플래시는 `lockedJumpText({beat, actorName, lockAt, restoreBeat: D})`(RV9 글 모양 그대로 — `showFlash(text, 5000, 'info', lockJump = true)`). 잠금 이유 본문 `cursorLockText(L)`('…{L−1}박 이전으로 돌아가세요')는 그대로다(D ≤ L−1 이라 참).
+    지우는 곳: 세션 변경 구독에서 `c.cursor || c.plan` 이면 `lockFail = null` 이고, 떠 있는 플래시가 lockJump 면 함께 지운다(복원·되감기·goto·한 박·setPlan·계획 가져오기·해법 불러오기·truncate 복원이 모두 이 알림 — 복원을 확정한 뒤 낡은 '…읽기만 — 고치려면 …' 이 남지 않는다).
+    `setPlanBeat` 는 빈 알림({})이라 같은 커서에서 '이전/다음 박'·타임라인·초상으로 다른 박을 열어도 맥락이 남는다(D 로 복원하면 커서 잠금은 풀린다 — `planEditBlock` 은 잠기지 않은 커서의 지난 박을 막지 않는다. 다만 L 뒤 박은 `PLAN_BEAT_LOCK_TEXT`, 그 박에 이미 퇴장한 배우는 '이미 퇴장'으로 막혀, 잠금 칩 이름 `lockRestoreLabel` 이 planBeat > L 과 gone(행동 바 `gone` — 그 박 시작에 퇴장) 을 따로 말한다: O-123·O-124). 무대가 바뀌면 `app.ts` 가 PlayScreen 을 새로 만들어 함께 사라진다. 메뉴 '↺ 리허설 복원…'(`openRestore(cursor+1)` — 기본 L−1)은 맥락을 쓰지 않는다.
+  - (재재검수 O-115 — 잠긴 'N박 보기' 뒤 초점·잠금 칩 이름) `jumpTo` 는 a11y `jumpFocusPlan({locked, hasActor, keyboard})` → {intent, guard} 로 초점을 정한다: 잠긴 커서 + 배우 줄이면 `focusIntent = 'lockRestore'`(키보드·마우스·터치 모두), 잠기지 않은 커서는 키보드 + 배우 줄일 때만 'cats'(분류 버튼 — 전과 같음), guard = 잠긴 커서.
+    새 `FocusIntent` 'lockRestore' 의 `intentSelectors` 는 `[LOCK_RESTORE_SELECTOR]`(`[data-testid="btn-lock-restore"]` 하나 — 분류·후보로 넘어가지 않음)라, 다시 그린 행동 바에서 `applyIntent` 가 칩에 `focus({preventScroll: true})` 를 준다.
+    `captureFocus` 는 `keepFocusOnRedraw({keyboard, intent, testid})`(= 키보드 초점 ∨ 다음 단계 의도 ∨ testid 'btn-lock-restore')로 거른다 — 마우스·터치로 받은 칩 초점도 기억해, 5초 플래시가 끝나거나 다른 알림으로 행동 바를 다시 그려도 새로 만든 같은 testid 칩으로 돌려준다.
+    `renderNow` 는 `restoreFocus` 뒤 `jumpFocusFallback()` 을 부른다 — guard 가 켜져 있고 겹침 창이 없고 초점이 BODY·플레이 화면 밖이면 `controlButton()`(한 박 → 재생/정지 → 되감기 → 메뉴)에 `preventScroll` 초점(배우 없는 줄·칩을 못 찾은 경우의 안전장치 — 재현한 배우 없는 줄은 기존 rescue 가 이미 진행 조작 줄 버튼으로 보냄).
+    칩 `aria-label` = `lockRestoreLabel({restoreBeat: D, planBeat, actorName, lockAt})` = '{D}박으로 복원… — 리허설 복원 창을 엽니다. 복원하면 {planBeat}박 {배우} 계획을 고칠 수 있습니다'(보이는 글의 낱말로 시작 — WCAG 2.5.3 이름 속 라벨, 아이콘 '↺' 는 뺌. 맥락이 없으면 D = L−1, 보던 박은 행동 바 계획 박).
+    planBeat > L 이면 '… 복원하면 {L}박 마지막 퇴장 전 계획을 고칠 수 있습니다(보던 {b}박 {배우} — 그 퇴장 뒤 박)'(그 박은 D 로 복원해도 예측 잠금 `PLAN_BEAT_LOCK_TEXT`). 보던 박이 배우 퇴장으로 막히는 경우는 가르지 않는다(README '알려진 한계').
+    칩으로 연 복원 창을 확정해 칩이 사라지면 초점은 `rescueOrder` 로 행동 바 '◀ 이전 박'(`btn-planbeat-prev`)에 간다(키보드·마우스 같음).
 - 입력: 탭 선택→대상 탭(설치) **과** 드래그(작업대 도구→칸, 배우→칸, 장치→칸) 둘 다.
   (독립 검수 RV4) 끌어 놓아 행동을 예약하면 탭 경로처럼 그 배우를 고른다(`selectedActor !== actorId && !planningBlocked()` 이면 `selectActor(actorId)`) — 그래서 첫 리허설 4/7 안내의 '설치' 버튼이 끌어 놓은 뒤에도 있다.
 - 키보드(`a11y.ts`·`play.ts`):
@@ -534,6 +551,7 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
     자동으로 넘긴다(`plannedStepSatisfied`, 마지막 단계 제외, 힌트 `autoPassNote`).
   - 타임라인은 로빙 tabindex(←→↑↓·Home/End·PageUp/Down 10박)다.
   - 모달 창(소개·메뉴·결과·복원·내보내기)은 aria-modal, Tab 가두기, Esc, 연 요소로 초점 복원을 한다. 초점 요소가 비활성·숨김이 되면 `a11y.ts` `rescueOrder`·`controlFallback` 순서로 옮긴다.
+  - 실패 패널·결과 창의 [N박 보기](`jumpTo`) 뒤: 잠기지 않은 커서는 키보드일 때만 그 배우의 분류 버튼, 잠긴 커서(마지막 퇴장 뒤)는 입력과 상관없이 행동 바 잠금 칩 '↺ {D}박으로 복원…'(배우 없는 줄은 진행 조작 줄 버튼 — 재재검수 O-115, 위 UI 구성).
   - 겹침 창 호스트의 DOM 자리: 모달이면 플레이 화면 맨 끝, 비모달 실패 패널이면 진행 조작 줄(nav.controls) 바로 앞(도크 안에서는 `display: contents`). 보이는 자리는 position:fixed 로 같다.
 - 접근성 구조:
   - 제목: 첫 화면 h1(`title-heading`, tabindex −1). 무대 h1(`play-heading` = 무대 이름) 아래 h2 6개(관객 스크린·무대 뒤·박자 타임라인, 시각적으로 숨긴 배우·행동·진행 조작).
@@ -768,7 +786,7 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
   13단계 M3 `diagRace(ms?|null)`(경합 기본 기한 덮어쓰기 — 측정용, null = 기본 `PREFETCH_RACE_MS`, 14단계부터 miss 경합에도 같은 값·못 믿는 Worker 면 이 값과 무관하게 0, 어느 결과를 쓸지만 바뀌고 줄은 같음),
   `diagBudget(n?)`(패널 예산 덮어쓰기 — 예산 측정용, n > 0 만 받고 0·음수·null 은 기본 예산으로 되돌림 — QA O-70), `longTasks(reset?)`(PerformanceObserver longtask 기록) 등.
   e2e 는 관측·준비에 쓰고 조작 단언은 실제 탭·키로 한다. 주요 testid: `title-heading`·`play-heading`·`sr-live`·`skip-action`·`judge-preview`·`menu-keys`·`inspect-q-0~3`·`fail-panel`·`diag-go-N`·`btn-fail-rewind`·`btn-fail-restore`·`btn-fail-continue`·`diag-list`·`diag-pending`(채우기 전 대기 줄 — 목록 `aria-busy`)·`tutorial`·`btn-tut-next`·`btn-tut-skip`·`tut-hold`(보류 중), 클래스 `.diag.fix.lead`·`.diag.fix.partner`(15단계 V6)·`.held`,
-  독립 검수 수정 RV2 `lock-reason`(잠긴 커서의 잠금 이유)·`btn-lock-restore`('↺ {L−1}박으로 복원…')·`restore-out`(복원 창 출력 — 잠긴 박이면 '— 🔒 …읽기만'),
+  독립 검수 수정 RV2 `lock-reason`(잠긴 커서의 잠금 이유)·`btn-lock-restore`('↺ {D}박으로 복원…' — 실패 맥락이 없으면 D = L−1. 재재검수 O-112·O-115 부터 글이 실패 맥락을 따르고 `aria-label` 이 있다, 새 testid 는 없음)·`restore-out`(복원 창 출력 — 잠긴 박이면 '— 🔒 …읽기만'),
   재검수 수정: 기존 `btn-restore-ok`·`restore-panel` 에 더해 새로 `btn-restore-cancel`(복원 창 '취소' — RV6)·`fail-tail`(실패 패널 꼬리 문구 — RV9)·`btn-result-failpanel`(결과 창 '✕ {b}박 실패 원인 보기' — RV10)·`btn-fail-reopen`(검사 막대 '{b}박 실패 원인 다시 보기' — RV10 이어하기가 되살림)·`btn-result-reopen`(진행 조작 줄 '🏁 결과' — RV6 보강).
   훅 주의(독립 검수 수정): `__game.setPlan`·`__game.schedule` 은 잠긴 커서에서도 계획을 바꾸고(RV2 UI 막음 밖 — QA O-98), `__game.goto(total)` 은 결과 창을 띄우지 않는다(RV5 결과 창은 한 박·재생·처음부터 관람·계속하기·마지막 박으로 리허설 복원 확정(재검수 RV6) 길 — 대신 '🏁 결과'가 이름 '결과 보기'로 나타나 누르면 결과 창).
 - 휴대폰 세로·가로·태블릿 반응형. DOM 터치 대상 ≥ 44px. 무대 뒤 캔버스 칸은 좁은 폭(320·360px)에서 44px 보다 작을 수 있어 탭 스냅(가장 가까운 후보 칸)으로 보정한다.
@@ -777,7 +795,13 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
 
 - `npm test` — 엔진·UI 단위 + 인수(D1–D6) + 해법 회귀
 - `npm run verify` — 저장된 해법을 헤드리스 재생해 기대(통과/실패)와 비교, 박별 요약
-- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다(118항목, 스크린샷 105장 — 재검수 수정). FAIL 이 있으면 종료 1.
+- `npm run e2e` — 빌드 미리보기(4173)를 Playwright(Chromium)로 열어 단언하고 스크린샷을 `docs/qa/` 에 덮어쓴다(120항목, 스크린샷 107장 — 재재검수 수정). FAIL 이 있으면 종료 1.
+  - 재재검수 수정(`a97aae9` 재재검수 O-112·O-115 — 코드 커밋 `b966bf6`): 120항목(118 + N-47·N-48), 스크린샷 106·107 새로(모두 107장). 전체 실행 PASS 117·WARN 2(L-3·L-4)·FAIL 0·INFO 1(W-1) — 검수 담당 스크린샷 포함 1590.8초·`--no-shots` 1500.9초, 팀장 최종 트리(O-123 고침·N-48 보강 뒤) `--no-shots` 1477.2초(콘솔 오류 0).
+    묶음 `rv` 는 `a97aae9` 빌드 PASS 14·FAIL 2(N-47 단언 12/30·N-48 12/28 통과 — 칩·안내·칩 복원 창 42, 보기 뒤 초점 btn-rewind·btn-fail-reopen·BODY, 칩 이름 없음), 재재검수 수정 최종 트리 PASS 16(N-47 30/30·N-48 28/28, 257.5초 — N-48 은 팀장 보강 earlier Space·O-123 이름 포함).
+    같은 트리 `--only=a11y,keys,d5,fail,blame,hold,reh2 --no-build` 77항목 PASS 76·WARN 1(D5-UI-4 — 구조상)·FAIL 0(1424.6초) — 기존 단언은 바꾸지 않았다(N-37·N-41 S6 은 칩을 ◀ 로 열어 실패 맥락이 없고, N-44 는 F = C = 110 이라 D = L−1 = 34 로 같음).
+    새 항목: N-47(O-112 — main-late-dul 50박(43박 잠김)에서 다시 연 35박 패널 꼬리 '(기본 34박)'·패널 복원 34 → '35박 보기' = 잠금 칩 '↺ 34박으로 복원…'·안내 '…고치려면 ‘34박으로 복원…’'·칩 복원 창 기본 34(빠른 칸 '잠기기 전(42박)'·잠금 이유 본문 '…42박 이전으로' 그대로),
+    같은 커서의 다음 박·타임라인에서 유지·메뉴 복원 42, 결과 창 첫 실패 줄 '35박 보기'도 34 → 기본값대로 확정하면 34박·35박 둘째 편집, 되감기·무대 다시 불러오기·실패 맥락 없는 타임라인 보기는 42, RV9 계획 '9박 보기'는 34 — 1280×800·Pixel 7, 단언 30),
+    N-48(O-115 — 잠긴 '9박 보기'(110박 인사 실패)·'35박 보기'(50박) 뒤 250ms 초점 = 잠금 칩(1280×800 Enter·클릭, Pixel 7 탭 — 5.5초 뒤 안내가 끝나도), 칩 이름 ⊇ 보이는 글·'리허설 복원'·'{박}박 {배우}'·'고칠 수 있', 잠기지 않은 키보드 보기 = 분류 버튼, 배우 없는 줄 = 진행 조작 줄 버튼, 실패 맥락 없는 타임라인 보기 = 칩 42 — 단언 23).
   - 재검수 수정(`1864b0b` 기준 RV6~RV10·RV6 보강 — 커밋 `56e668a`·`bcc01a7`·`1ba1c57` + 보강 `0212af7`): 118항목(112 + N-41~N-46), 스크린샷 105장(100~105 새로 · 바뀐 기존 13장 다시 찍음: 38·41·46·59·65·76·81·85·88·89·90·91·98). 전체 실행 PASS 115·WARN 2(L-3·L-4)·FAIL 0·INFO 1(W-1) — 스크린샷 포함 1532.4초, 깨끗한 전체 실행 `--no-shots` 1507.9초(판정 118/118 같음), `--only=lat` 단독 8/8 PASS(676.9초).
     묶음 `rv` 는 `1864b0b` 빌드 PASS 8·FAIL 6(N-41~N-46), 재검수 수정 트리 PASS 14. 같은 트리 `--only=a11y,keys,d5,fail,blame,hold,reh2` 75항목 PASS 74·WARN 1(D5-UI-4 — 구조상)·FAIL 0 — 기존 단언은 바꾸지 않았다.
     새 항목: N-41(RV6 — 결과 창(성공·실패)·실패 패널(리허설 1 16박·잠긴 46박)에서 연 복원 창의 취소·Esc·바깥 탭은 연 화면으로, 마지막 박으로 확정하면 결과 창, 잠금 이유에서 연 창은 닫기만 — Pixel 7·1280×800 터치),
@@ -810,4 +834,4 @@ export const SOLUTIONS: SolutionSpec[];           // main-A(집게/회전축, �
     (b) P-13 코드로 미리 진단 Worker 멈춤 판정·복구 뒤 case174 를 넣고 200ms 뒤 한 박: `raceLimit` 0·`raceAt` < 100ms·< 1.5초 — 줄은 모두 P-12 (b) 동기 줄과 같음, 멈춤 판정 뒤 600ms 이상은 관측)
   - 대상: 입력(I-*). 키보드·접근성 I-3~I-3j 는 1280×800·iPad Pro 11 가로에서 본다(I-3i 는 Pixel 7 터치도).
   - 대상: 세로/가로 레이아웃(L-*), 콘솔 오류(E-1)
-  - 옵션: `--no-shots`, `--no-build`, `--only=d6,drag,d2,main,fail,judge,bound,hold,reh2,d5,layout,keys,a11y,blame,lat,webkit,rv`(13단계: P-13 은 fail·lat, N-28·N-29 는 bound·blame, N-30 은 hold·blame 묶음. 14단계: P-14 는 fail·lat, N-31 은 hold·blame, N-32 는 bound·blame 묶음. 15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame 묶음. 독립 검수 수정: N-37·N-39 계열은 d5·rv, N-38 은 drag·rv, N-40 은 hold·blame·rv, D3-UI-4 는 judge·rv. 재검수 수정: N-41·N-42·N-44·N-45·N-46 은 d5·rv, N-43 은 hold·blame·rv)
+  - 옵션: `--no-shots`, `--no-build`, `--only=d6,drag,d2,main,fail,judge,bound,hold,reh2,d5,layout,keys,a11y,blame,lat,webkit,rv`(13단계: P-13 은 fail·lat, N-28·N-29 는 bound·blame, N-30 은 hold·blame 묶음. 14단계: P-14 는 fail·lat, N-31 은 hold·blame, N-32 는 bound·blame 묶음. 15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame 묶음. 독립 검수 수정: N-37·N-39 계열은 d5·rv, N-38 은 drag·rv, N-40 은 hold·blame·rv, D3-UI-4 는 judge·rv. 재검수 수정: N-41·N-42·N-44·N-45·N-46 은 d5·rv, N-43 은 hold·blame·rv. 재재검수 수정: N-47 은 d5·rv, N-48 은 d5·a11y·rv)
