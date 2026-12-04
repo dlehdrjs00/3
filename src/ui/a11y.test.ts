@@ -92,6 +92,8 @@ import {
 } from './a11y';
 // 재검수(1864b0b) RV6·RV7
 import { overlayPauses, restoreOrigin, restoreReturn, type RestoreOrigin } from './a11y';
+// 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 '🏁 결과'
+import { resultReopenVisible } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
 import { Session } from './session';
@@ -1784,5 +1786,114 @@ describe('RV6·RV7 — 리허설 복원 창: 취소는 연 화면으로, 마지�
     expect(overlayPauses(true, false)).toBe(false);
     expect(overlayPauses(false, true)).toBe(false);
     expect(overlayPauses(false, false)).toBe(false);
+  });
+});
+
+// ───────────────────────────── 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 '🏁 결과'(btn-result-reopen) ─────────────────────────────
+
+describe("RV6 보강 — 결과 창을 Esc·바깥 탭으로 닫아도 마지막 박에서 '🏁 결과'로 다시 연다(resultReopenVisible)", () => {
+  it('순수 함수: 마지막 박 · 결과 창 없음 · 다른 모달 없음일 때만 보인다(비모달 실패 패널은 막지 않음)', () => {
+    expect(resultReopenVisible(22, 22, false, false)).toBe(true);
+    // 결과 창이 떠 있으면(모달) 숨김
+    expect(resultReopenVisible(22, 22, true, true)).toBe(false);
+    expect(resultReopenVisible(22, 22, true, false)).toBe(false);
+    // 다른 모달(메뉴·리허설 복원·내보내기·소개)이 떠 있으면 숨김
+    expect(resultReopenVisible(22, 22, false, true)).toBe(false);
+    // 마지막 박 전이면 숨김(한 박·재생이 결과로 가는 길)
+    expect(resultReopenVisible(21, 22, false, false)).toBe(false);
+    expect(resultReopenVisible(0, 22, false, false)).toBe(false);
+    expect(resultReopenVisible(110, 110, false, false)).toBe(true);
+    expect(resultReopenVisible(109, 110, false, false)).toBe(false);
+    // 박이 없는 무대(가정)는 결과 창도 없다
+    expect(resultReopenVisible(0, 0, false, false)).toBe(false);
+  });
+
+  // play.ts 흐름을 세션으로 흉내: 박 뒤 resultDue 면 결과 창(모달) 열기, Esc·바깥 탭 = 닫기, '🏁 결과' = showResult(같은 outcome)
+  const drive = (levelId: string, solId: string) => {
+    const sol = SOLUTIONS.find((x) => x.id === solId);
+    expect(sol, solId).toBeTruthy();
+    const s = new Session(getLevel(levelId), sol!.plan);
+    let shown = false;
+    let open = false;
+    s.on((c) => {
+      if (c.cursor && resultRearm(s.cursor, s.total)) shown = false;
+    });
+    const visible = (modal = open) => resultReopenVisible(s.cursor, s.total, open, modal);
+    const stepToEnd = () => {
+      while (s.cursor < s.total) {
+        s.step();
+        if (resultDue(s.cursor, s.total, shown)) {
+          shown = true;
+          open = true;
+        }
+      }
+    };
+    return {
+      s,
+      visible,
+      stepToEnd,
+      open: () => open,
+      dismiss: () => {
+        open = false;
+      },
+      reopen: () => {
+        expect(visible()).toBe(true);
+        shown = true;
+        open = true;
+      },
+      shown: () => shown,
+    };
+  };
+
+  for (const [levelId, solId, total, success] of [
+    ['rehearsal1', 'reh1-A', 22, true],
+    ['main', 'main-A', 110, true],
+    ['rehearsal1', 'reh1-small-clamp', 22, false],
+  ] as const) {
+    it(`${solId}: ${total}박 결과 → Esc·바깥 탭 → 갇힘(한 박·재생 비활성, 결과 창 다시 안 뜸) 대신 '🏁 결과' → 같은 결과 창`, () => {
+      const d = drive(levelId, solId);
+      d.stepToEnd();
+      expect(d.s.cursor).toBe(total);
+      expect(d.s.outcome().success).toBe(success);
+      if (!success) expect(d.s.outcome().failures[0]?.beat).toBe(16);
+      // 결과 창이 떠 있는 동안은 숨김
+      expect(d.open()).toBe(true);
+      expect(d.visible()).toBe(false);
+      // Esc·바깥 탭으로 닫으면: 한 박·재생 비활성 · 결과 창은 이미 띄웠으므로 박으로는 다시 안 뜬다(1864b0b·1ba1c57 의 갇힘) → '🏁 결과'가 보인다
+      d.dismiss();
+      const dis = controlDisabled({ cursor: d.s.cursor, total: d.s.total, playing: false, loading: false });
+      expect(dis.step && dis.play).toBe(true);
+      expect(resultDue(d.s.cursor, d.s.total, d.shown())).toBe(false);
+      expect(d.visible()).toBe(true);
+      // 메뉴 등 다른 모달을 열면 숨김, 닫으면 다시 보임
+      expect(d.visible(true)).toBe(false);
+      expect(d.visible(false)).toBe(true);
+      // 누르면 결과 창(같은 outcome) — 떠 있는 동안 다시 숨김, 또 닫으면 다시 보임
+      d.reopen();
+      expect(d.open()).toBe(true);
+      expect(d.visible()).toBe(false);
+      d.dismiss();
+      expect(d.visible()).toBe(true);
+      // 되감으면(마지막 박 아래) 숨김 — 다시 '한 박'으로 마지막 박에 닿으면 결과 창이 저절로 뜬다(RV5)
+      d.s.rewind();
+      expect(d.visible()).toBe(false);
+      d.stepToEnd();
+      expect(d.open()).toBe(true);
+      expect(d.visible()).toBe(false);
+    });
+  }
+
+  it("리허설 복원 창(모달)이 떠 있는 동안 숨김 · 결과 창에서 연 복원 '취소'는 결과 창으로(RV6 restoreReturn) — 버튼 없이도 결과가 보임", () => {
+    const d = drive('rehearsal1', 'reh1-A');
+    d.stepToEnd();
+    d.dismiss();
+    expect(d.visible()).toBe(true);
+    // 메뉴 → '↺ 리허설 복원…' 창(모달)
+    expect(d.visible(true)).toBe(false);
+    // 결과 창에서 연 복원 창의 취소 = 결과 창(그때도 숨김)
+    expect(restoreReturn({ kind: 'result' }, { confirmed: false, cursor: d.s.cursor, total: d.s.total })).toBe('result');
+    // 메뉴에서 연 복원 창의 취소 = 닫기만 → 마지막 박이면 '🏁 결과'가 다시 보인다
+    expect(restoreReturn({ kind: 'menu' }, { confirmed: false, cursor: d.s.cursor, total: d.s.total })).toBeNull();
+    expect(d.visible(false)).toBe(true);
   });
 });

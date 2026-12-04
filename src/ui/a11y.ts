@@ -1074,3 +1074,18 @@ export function restoreReturn(origin: RestoreOrigin, o: { confirmed: boolean; cu
 export function overlayPauses(modal: boolean, playing: boolean): boolean {
   return modal && playing;
 }
+
+// ───────────────────────────── 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 '🏁 결과' 다시 열기 ─────────────────────────────
+
+/**
+ * (RV6 보강) 진행 조작 줄의 '🏁 결과'(결과 다시 보기, btn-result-reopen)를 보일지.
+ * 결과 창은 모달이라 Esc·바깥 탭으로 닫힌다(접근성 — 그 길은 그대로). 닫으면 커서는 마지막 박에 남고 한 박·재생은 비활성이라
+ * 결과·'다음 무대'로 돌아갈 화면 길이 없었다(1864b0b·1ba1c57 — 휴대폰은 카드 바깥을 탭하기 쉽다). 그 상태에서만 보인다:
+ * 커서가 마지막 박이고(total > 0), 결과 창이 떠 있지 않고, 다른 모달 창(메뉴·리허설 복원·내보내기·소개)도 없을 때.
+ * 비모달 실패 원인 패널은 막지 않는다(마지막 박 실패 패널·결과 창 '✕ {b}박 실패 원인 보기'로 연 패널에서도 결과로 돌아갈 수 있게).
+ * 누르면 showResult() — 한 박·재생으로 닿은 것과 같은 결과 창(성공이면 '다음 무대', 실패면 첫 실패 원인·'✕ {b}박 실패 원인 보기'), 초점은 그 창의 첫 버튼.
+ * 보이는 동안 play.ts 는 그때 늘 비활성인 '재생'을 숨기고 그 자리에 둔다(진행 조작 줄 대상 수 그대로 — 360px 에서도 한 줄).
+ */
+export function resultReopenVisible(cursor: number, total: number, resultOpen: boolean, modalOpen: boolean): boolean {
+  return total > 0 && cursor >= total && !resultOpen && !modalOpen;
+}

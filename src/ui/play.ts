@@ -167,6 +167,8 @@ import {
 } from './a11y';
 // 재검수(1864b0b) RV6·RV7: 리허설 복원 창을 닫은 뒤 돌아갈 창·모달 창을 열면 재생 멈춤
 import { overlayPauses, restoreOrigin, restoreReturn } from './a11y';
+// 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 진행 조작 줄 '🏁 결과'로 다시 열기
+import { resultReopenVisible } from './a11y';
 
 export interface PlayHost {
   store: SaveStore;
@@ -771,6 +773,8 @@ export class PlayScreen {
   private btnStep!: HTMLButtonElement;
   private btnRewind!: HTMLButtonElement;
   private btnMenu!: HTMLButtonElement;
+  /** (RV6 보강) 마지막 박에서 결과 창을 닫은 뒤 다시 여는 '🏁 결과'(btn-result-reopen) — 보일 때만(a11y.ts resultReopenVisible) */
+  private btnResultReopen!: HTMLButtonElement;
   private btnGuides!: HTMLButtonElement;
   private speedBtns: HTMLButtonElement[] = [];
   private timeline!: Timeline;
@@ -1013,6 +1017,15 @@ export class PlayScreen {
     this.btnRewind.addEventListener('click', () => this.rewind());
     this.btnStep.addEventListener('click', () => this.userStep());
     this.btnPlay.addEventListener('click', () => (this.playing ? this.pause() : this.userPlay()));
+    // RV6 보강: 마지막 박에서 결과 창을 Esc·바깥 탭으로 닫으면(한 박·재생 비활성) 여기서 결과 창을 다시 연다. 평소에는 숨김(자리 차지 없음),
+    // 보이는 동안은 비활성 '재생' 대신 그 자리(syncResultReopen)
+    this.btnResultReopen = h(
+      'button',
+      { class: 'btn ctl result-reopen', type: 'button', 'data-testid': 'btn-result-reopen', 'aria-label': '결과 다시 보기', hidden: true },
+      h('span', { class: 'ico' }, '🏁'),
+      h('span', null, '결과'),
+    );
+    this.btnResultReopen.addEventListener('click', () => this.reopenResult());
     const speeds = h('div', { class: 'seg', role: 'group', 'aria-label': '배속' });
     const SPEEDS = [1, 2, 4];
     for (const sp of SPEEDS) {
@@ -1040,6 +1053,7 @@ export class PlayScreen {
       this.btnRewind,
       this.btnStep,
       this.btnPlay,
+      this.btnResultReopen,
       speeds,
       menu,
     );
@@ -1673,6 +1687,7 @@ export class PlayScreen {
     }
     this.btnPlay.classList.toggle('on', this.playing);
     this.btnPlay.setAttribute('aria-pressed', this.playing ? 'true' : 'false');
+    this.syncResultReopen();
     replaceChildren(
       this.btnPlay,
       h('span', { class: 'ico' }, this.playing ? '⏸' : '⏵⏵'),
@@ -3490,6 +3505,8 @@ export class PlayScreen {
     this.setBackgroundInert(false);
     this.failPanelBeat = null;
     this.openFail = null;
+    // RV6 보강: 결과 창을 닫았으면 '🏁 결과'를 초점 되돌리기 전에 보이게(결과 창을 그 버튼으로 열었으면 초점이 그 버튼으로 돌아감)
+    this.syncResultReopen();
     // 12단계 L7 (a): 패널이 떠 있는 동안 미룬 미리 진단('계속 보기'로 받아들인 실패·지난 예측)을 다시 본다
     if (had) this.prefetchCheck();
     const ret = this.overlayReturn;
@@ -3510,6 +3527,36 @@ export class PlayScreen {
     const f = this.overlayDismiss;
     if (f) f();
     else this.closeOverlay();
+  }
+
+  /** 결과 창이 지금 떠 있나 */
+  private resultOpen(): boolean {
+    return !!this.elOverlay.querySelector('[data-testid="result"]');
+  }
+
+  /**
+   * 재검수 RV6 보강: 진행 조작 줄 '🏁 결과'(btn-result-reopen)를 보일지 맞춘다(a11y.ts resultReopenVisible) — 커서가 마지막 박이고 결과 창·다른 모달이 없을 때만.
+   * 다시 그리기(renderControls)·겹침 창 열기/닫기(overlay·closeOverlay — 다시 그리기를 기다리지 않고 바로)에서 부른다.
+   * 결과 창을 본 뒤면 이름은 '결과 다시 보기', 아직 못 봤으면(마지막 박 새 실패로 실패 패널이 먼저 뜬 경우) '결과 보기'.
+   * 보이는 동안은 '재생'(마지막 박에서는 늘 비활성)을 숨기고 그 자리에 둔다 — 진행 조작 줄 대상 수가 그대로라 좁은 폭(360px: 44px 대상 8개가
+   * 한 줄에 안 들어가 '메뉴'가 화면 밖으로 밀림)에서도 버튼 폭·줄 높이·도크 높이가 바뀌지 않는다. 되감아 마지막 박을 떠나면 '재생'이 돌아온다.
+   */
+  private syncResultReopen(): void {
+    const b = this.btnResultReopen;
+    if (!b) return;
+    const s = this.session;
+    const show = resultReopenVisible(s.cursor, s.total, this.resultOpen(), this.modalOpen());
+    if (b.hidden === show) b.hidden = !show;
+    if (this.btnPlay.hidden !== show) this.btnPlay.hidden = show;
+    const name = this.resultShown ? '결과 다시 보기' : '결과 보기';
+    if (b.getAttribute('aria-label') !== name) b.setAttribute('aria-label', name);
+  }
+
+  /** '🏁 결과': 한 박·재생으로 마지막 박에 닿은 것과 같은 결과 창(showResult — 초점은 그 창의 첫 버튼, 닫으면 이 버튼으로) */
+  private reopenResult(): void {
+    const s = this.session;
+    if (!resultReopenVisible(s.cursor, s.total, this.resultOpen(), this.modalOpen())) return;
+    this.showResult();
   }
 
   /**
@@ -3549,6 +3596,7 @@ export class PlayScreen {
       });
     }
     this.elOverlay.appendChild(wrap);
+    this.syncResultReopen();
     const f = focusEl ?? card.querySelector<HTMLElement>('button, textarea, input');
     (f ?? card).focus({ preventScroll: true });
   }

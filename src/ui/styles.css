@@ -1310,6 +1310,11 @@ kbd {
 .controls .seg-btn {
   min-height: 50px;
 }
+/* 재검수 RV6 보강: 마지막 박에서 결과 창을 닫은 뒤에만 보이는 '🏁 결과'(결과 다시 보기) — 비활성 '재생' 자리에 같은 크기로, 테두리·글자만 강조 */
+.controls .btn.ctl.result-reopen {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* ───────── 키보드: 맨 앞 '행동 바로 건너뛰기'(키보드 초점일 때만 화면에 나옴, 배치에 자리 차지 없음) ───────── */
 .skip-link {
