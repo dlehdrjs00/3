@@ -130,6 +130,7 @@ import {
   type WorkerHealth,
   type WorkerHealthEvent,
   failPanelStaleReason,
+  failTailText,
   fillFocusMove,
   FOCUSABLE,
   fillKeepFocusVisible,
@@ -145,6 +146,7 @@ import {
   plannedStepSatisfied,
   repeatBlocked,
   rescueOrder,
+  restoreDefaultBeat,
   resultDue,
   resultRearm,
   shortcutOf,
@@ -155,6 +157,7 @@ import {
   tutorialHoldsBeat,
   tutorialHoldText,
   tutorialReplayFrom,
+  resumeFailBeats,
   type ControlId,
   type DiagRoute,
   type DiagSlotLike,
@@ -841,6 +844,7 @@ export class PlayScreen {
         // RV5(독립 검수): 커서가 마지막 박 아래로 내려가면(처음부터 관람·되감기·복원·검수 훅 goto 등 어느 길이든) 다음에 마지막 박에 닿을 때 결과 창을 다시 띄운다
         if (c.cursor && resultRearm(this.session.cursor, this.session.total)) this.resultShown = false;
         this.checkStalePanel(!!c.plan);
+        this.syncFailTail();
         // 12단계 L7 (a): 계획이 바뀌면(편집·복원·검수 훅) 미리 진단을 다시(디바운스), 커서만 움직였으면 예측이 낡았을 때만
         if (c.plan) {
           this.pf.pred = null;
@@ -861,8 +865,14 @@ export class PlayScreen {
         .then((ok) => {
           this.loading = null;
           if (ok) this.session.goto(target);
+          // RV10: 저장 커서 이하에서 가장 늦게 실패한 박을 '실패 원인 다시 보기'(검사 막대)로 되살리고, 끝 박 전 실패 박이면 그 실패 패널을 다시 띄운다
+          const rf = ok && !this.disposed ? resumeFailBeats(this.session.cursor, this.session.total, (b) => !!this.session.report(b)?.failures.length) : null;
+          if (rf?.last != null) this.lastFailBeat = rf.last;
           // RV5: 완주한 무대를 '계속하기'로 열어 저장 커서가 마지막 박이면 결과 창('다음 무대')을 다시 띄운다(한 박·재생으로 닿은 것과 같게)
           if (ok && !this.disposed && resultDue(this.session.cursor, this.session.total, this.resultShown)) this.showResult();
+          // RV10: 끝 박 전 실패 박에서 저장했으면 그 박에서 '한 박'으로 실패에 닿았을 때와 같은 패널(진단 Worker 가 아직 적재 중이면 동기 줄 채우기).
+          // 불러오는 동안 사용자가 연 모달(메뉴·소개 카드)은 덮지 않는다 — 그때는 검사 막대의 '다시 보기'로 연다
+          else if (rf?.panel != null && !this.modalOpen()) this.showFailure(rf.panel);
           this.invalidate(true);
         });
     }
@@ -3728,7 +3738,8 @@ export class PlayScreen {
       { class: 'card fail-card', role: 'alertdialog', 'aria-label': '실패 원인', 'data-testid': 'fail-panel' },
       h('h2', null, `${beat}박에서 멈춤 — 실패`),
       h('ul', { class: 'fail-list' }, items),
-      h('p', { class: 'muted small' }, '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.'),
+      // RV9: 잠긴 커서(마지막 퇴장 뒤)면 '원인 확인 → 복원 → 수정' 순서(그 패널 복원 창 기본 박) — 커서가 움직이면 syncFailTail 이 맞춘다
+      h('p', { class: 'muted small', 'data-testid': 'fail-tail' }, this.failTail(beat)),
       h('div', { class: 'row' }, rw, rs, cont),
     );
     const settled = diagSettled(slots.map((x) => this.slotLike(x)));
@@ -3759,6 +3770,42 @@ export class PlayScreen {
     st.workerStructMs = null;
     if (st.deferred) this.startDiagFill(card, slots, tc, settled.line === null, reqId, src, pf?.key ?? null, ready, pfSentAt, sentAt);
     else if (reqId !== null && src === 'panel') this.dropDiagRequest(reqId);
+  }
+
+  /**
+   * (RV9) beat 박 실패 패널의 꼬리 문구 — 지금 커서가 잠겼으면 그 패널 '↺ 리허설 복원…'이 여는 창의 기본 박(openRestore(beat) 와 같은 식 —
+   * a11y.ts restoreDefaultBeat)을 넣은 '원인 확인 → 복원 → 수정' 안내, 아니면 지금 문구 그대로
+   */
+  private failTail(beat: number): string {
+    const s = this.session;
+    const locked = this.cursorLocked();
+    const lockAt = locked ? s.state.lastExitBeat : null;
+    return failTailText({ locked, lastExitBeat: lockAt, restoreBeat: restoreDefaultBeat(beat, s.cursor, lockAt) });
+  }
+
+  /** (RV9) 떠 있는 실패 패널의 꼬리 문구를 지금 커서 잠김에 맞춘다(패널은 비모달 — 패널을 둔 채 한 박·되감기로 잠김이 바뀔 수 있음) */
+  private syncFailTail(): void {
+    if (!this.openFailShown() || this.staleClose) return;
+    const p = this.openFail!.card.querySelector<HTMLElement>('[data-testid="fail-tail"]');
+    if (!p) return;
+    const t = this.failTail(this.openFail!.beat);
+    if (p.textContent !== t) p.textContent = t;
+  }
+
+  /**
+   * (RV10 c) 결과 창의 첫 실패 줄 아래 '✕ {b}박 실패 원인 보기' — 그 박 실패 원인 패널(showFailure)을 연다. 결과 창에는 이미 첫 실패의 원인·고칠 것 줄
+   * ('N박 보기')이 있으므로 패널로 가는 버튼 한 줄만 더한다. 패널의 '계속 보기'는 마지막 박이면 결과 창으로 돌아온다.
+   * 한 박·재생으로 닿은 결과 창과 '계속하기'로 다시 연 결과 창이 같은 showResult 를 쓰므로 둘 다 같다. 그 박 보고서에 실패가 없으면 없음
+   */
+  private failPanelOpener(beat: number): HTMLElement | null {
+    if (!this.session.report(beat)?.failures.length) return null;
+    const b = h(
+      'button',
+      { class: 'btn small danger', type: 'button', 'data-testid': 'btn-result-failpanel', 'aria-label': `${beat}박 실패 원인 보기` },
+      `✕ ${beat}박 실패 원인 보기`,
+    );
+    b.addEventListener('click', () => this.showFailure(beat, performance.now()));
+    return h('div', { class: 'row result-failpanel' }, b);
   }
 
   /** 줄 채우기 판단용 자리 모양(a11y.ts diagSettled) — 버튼 수는 diagListOf 가 [N박 보기]를 만드는 규칙과 같다 */
@@ -4786,11 +4833,10 @@ export class PlayScreen {
       why,
     });
     const max = Math.max(0, s.cursor);
-    let pickB = Math.max(0, Math.min(max, (defaultBeat ?? s.cursor) - 1));
     // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박 이후로 복원해도 여전히 읽기 전용 — 고를 박이 잠긴 박인지 알리고 '잠기기 전' 빠른 칸을 둔다
     const lockAt = s.state.locked ? s.state.lastExitBeat : null;
-    // 잠긴 커서에서 연 복원 창의 기본값은 잠기기 전 박까지(복원한 뒤 바로 고칠 수 있게 — '실패 직전'이 잠긴 박이면 그보다 앞)
-    if (lockAt !== null) pickB = Math.min(pickB, Math.max(0, lockAt - 1));
+    // 기본값 = 직전 박(커서 이하), 잠긴 커서면 잠기기 전 박까지 — 실패 패널 꼬리 문구(RV9 failTail)의 '기본 N박'과 같은 식(a11y.ts restoreDefaultBeat)
+    let pickB = restoreDefaultBeat(defaultBeat, s.cursor, lockAt);
     const out = h('output', { class: 'restore-out', 'data-testid': 'restore-out' });
     const range = h('input', { type: 'range', min: '0', max: String(max), value: String(pickB), 'aria-label': '되돌릴 박', 'data-testid': 'restore-range' }) as HTMLInputElement;
     const trunc = h('input', { type: 'checkbox', id: 'restore-trunc', 'data-testid': 'restore-trunc' }) as HTMLInputElement;
@@ -4899,7 +4945,7 @@ export class PlayScreen {
     const title = h('button', { class: 'btn ghost', type: 'button', 'data-testid': 'btn-result-title' }, '처음 화면');
     title.addEventListener('click', () => this.host.goTitle());
     const fails = o.failures.slice(0, 6).map((f, i) =>
-      h('li', null, h('div', null, `✕ ${f.beat}박 ${failLabel(L, f.reason)} — ${f.message}`), i === 0 ? this.diagList(f) : null),
+      h('li', null, h('div', null, `✕ ${f.beat}박 ${failLabel(L, f.reason)} — ${f.message}`), i === 0 ? [this.diagList(f), this.failPanelOpener(f.beat)] : null),
     );
     const card = h(
       'div',

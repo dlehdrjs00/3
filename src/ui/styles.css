@@ -1446,6 +1446,10 @@ kbd {
   font-size: 13px;
   margin-top: 2px;
 }
+/* RV10 (c): 결과 창 첫 실패 줄 아래 '✕ N박 실패 원인 보기'(실패 원인 패널로) */
+.fail-list .result-failpanel {
+  margin-top: 6px;
+}
 .hint {
   color: #ffe3a3;
   font-size: 13px;

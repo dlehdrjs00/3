@@ -85,6 +85,10 @@ import {
   PLAN_BEAT_LOCK_TEXT,
   resultDue,
   resultRearm,
+  restoreDefaultBeat,
+  FAIL_TAIL_TEXT,
+  failTailText,
+  resumeFailBeats,
 } from './a11y';
 // 재검수(1864b0b) RV6·RV7
 import { overlayPauses, restoreOrigin, restoreReturn, type RestoreOrigin } from './a11y';
@@ -1530,6 +1534,117 @@ describe('RV2 — 잠긴 커서에서 지난 박을 열어도 계획 편집을 �
     let asked = 0;
     expect(planEditBlock({ loading: null, playing: false, cursorLocked: false, lastExitBeat: null, planBeatLocked: () => (asked++, false) })).toBeNull();
     expect(asked).toBe(1);
+  });
+});
+
+// ───────────────────────────── 재검수(1864b0b) RV9·RV10: 잠긴 실패 화면 안내·실패 중 이어하기 ─────────────────────────────
+
+describe('RV9 — 잠긴 커서의 실패 패널 꼬리 문구는 원인 확인 → 복원 → 수정(failTailText·restoreDefaultBeat)', () => {
+  /** 검수자 webkit-cue.py 계획: main-B 에서 9박 맏이 = 쌍못 턱 바퀴→머리 경첩 연결, 12박 맏이 = 턱 바퀴 정지(35박 마지막 퇴장으로 잠김) */
+  const stoppedSignalPlan = (): Plan => {
+    const plan = structuredClone(SOLUTIONS.find((x) => x.id === 'main-B')!.plan);
+    plan.entries = plan.entries.filter((e) => !(e.beat === 9 && e.actor === 'mat'));
+    plan.entries.push(
+      { beat: 9, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' } },
+      { beat: 12, actor: 'mat', action: { type: 'stop', wheel: 'jawWheel' } },
+    );
+    return plan;
+  };
+
+  it('restoreDefaultBeat = play.ts openRestore 기본값 식: 직전 박(커서 이하), 잠긴 커서면 잠기기 전 박(L−1)까지', () => {
+    // 잠기지 않음: 실패 패널(실패 박 16) → 15, 메뉴(커서+1) → 커서, 기본(없음) → 커서−1
+    expect(restoreDefaultBeat(16, 16, null)).toBe(15);
+    expect(restoreDefaultBeat(17, 16, null)).toBe(16);
+    expect(restoreDefaultBeat(undefined, 16, null)).toBe(15);
+    expect(restoreDefaultBeat(undefined, 0, null)).toBe(0);
+    expect(restoreDefaultBeat(1, 0, null)).toBe(0);
+    // 잠긴 커서(110박, 마지막 퇴장 35박): 실패 패널(110)·메뉴(111)·잠금 칩(35) 모두 34
+    for (const d of [110, 111, 35]) expect(restoreDefaultBeat(d, 110, 35), `${d}`).toBe(34);
+    // 잠긴 커서에서 다시 연 더 이른 실패 패널(16박, 마지막 퇴장 20박) — 실패 직전 15박이 잠기기 전 19박보다 앞이면 15
+    expect(restoreDefaultBeat(16, 22, 20)).toBe(15);
+    // 마지막 퇴장 0·1박이어도 음수가 아님
+    expect(restoreDefaultBeat(5, 5, 1)).toBe(0);
+  });
+
+  it('잠기지 않은 커서는 15단계까지의 문구 그대로, 잠긴 커서는 L박·복원 기본 박·버튼 순서를 담는다', () => {
+    expect(FAIL_TAIL_TEXT).toBe('‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.');
+    expect(failTailText({ locked: false, lastExitBeat: null, restoreBeat: 15 })).toBe(FAIL_TAIL_TEXT);
+    // 잠기지 않았으면 lastExitBeat 가 있어도(앞서 퇴장했지만 마지막 퇴장 전) 그대로
+    expect(failTailText({ locked: false, lastExitBeat: 10, restoreBeat: 15 })).toBe(FAIL_TAIL_TEXT);
+    const t = failTailText({ locked: true, lastExitBeat: 35, restoreBeat: 34 });
+    expect(t).toBe('🔒 35박 마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 34박)으로 돌아가 그 박 계획을 고치세요.');
+    expect(t).not.toContain('바로 고칠 수 있습니다');
+    // 순서: N박 보기 → 리허설 복원 → 고치세요
+    expect(t.indexOf('‘N박 보기’')).toBeLessThan(t.indexOf('‘↺ 리허설 복원…’'));
+    expect(t.indexOf('‘↺ 리허설 복원…’')).toBeLessThan(t.indexOf('고치세요'));
+    expect(failTailText({ locked: true, lastExitBeat: null, restoreBeat: 7 })).toBe(
+      '🔒 마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 7박)으로 돌아가 그 박 계획을 고치세요.',
+    );
+  });
+
+  it('검수자 계획(main-B 9박 쌍못·12박 정지) 110박: 잠김(35박) → 꼬리 기본 34박 = 잠금 안내·잠금 칩의 34박', () => {
+    const s = new Session(getLevel('main'), stoppedSignalPlan());
+    s.goto(110);
+    expect(s.report(110)!.failures.length).toBeGreaterThan(0);
+    expect(s.state.locked).toBe(true);
+    expect(s.state.lastExitBeat).toBe(35);
+    const L = s.state.lastExitBeat!;
+    // 실패 패널 '↺ 리허설 복원…' = openRestore(110), 행동 바 잠금 칩 = openRestore(35, 'lock'), 메뉴 = openRestore(커서+1)
+    const fromPanel = restoreDefaultBeat(110, s.cursor, L);
+    expect(fromPanel).toBe(34);
+    expect(restoreDefaultBeat(L, s.cursor, L)).toBe(fromPanel);
+    expect(restoreDefaultBeat(s.cursor + 1, s.cursor, L)).toBe(fromPanel);
+    const tail = failTailText({ locked: s.state.locked, lastExitBeat: L, restoreBeat: fromPanel });
+    expect(tail).toContain('35박 마지막 퇴장');
+    expect(tail).toContain('(기본 34박)');
+    // '9박 보기' 뒤 행동 바 잠금 안내(cursorLockText)와 같은 박 — 35박 퇴장, 34박 이전으로
+    expect(cursorLockText(L)).toContain('35박 마지막 퇴장');
+    expect(cursorLockText(L)).toContain('34박 이전으로');
+    // 34박으로 복원하면 잠기지 않아 그 박 계획을 고칠 수 있음 → 꼬리는 원래 문구
+    s.goto(fromPanel);
+    expect(s.state.locked).toBe(false);
+    expect(failTailText({ locked: s.state.locked, lastExitBeat: s.state.lastExitBeat, restoreBeat: 0 })).toBe(FAIL_TAIL_TEXT);
+  });
+});
+
+describe('RV10 — 실패 중 이어하기: 끝 박 전 실패 박은 패널, 다시 보기 박은 저장 커서 이하 가장 늦은 실패(resumeFailBeats)', () => {
+  it('합성: 실패 3·7박, 끝 10박', () => {
+    const fails = new Set([3, 7]);
+    const f = (b: number) => fails.has(b);
+    expect(resumeFailBeats(0, 10, f)).toEqual({ panel: null, last: null });
+    expect(resumeFailBeats(2, 10, f)).toEqual({ panel: null, last: null });
+    expect(resumeFailBeats(3, 10, f)).toEqual({ panel: 3, last: 3 });
+    expect(resumeFailBeats(5, 10, f)).toEqual({ panel: null, last: 3 });
+    expect(resumeFailBeats(7, 10, f)).toEqual({ panel: 7, last: 7 });
+    expect(resumeFailBeats(9, 10, f)).toEqual({ panel: null, last: 7 });
+    // 끝 박은 결과 창이 먼저(RV5) — 끝 박에 실패가 있어도 패널 아님, 다시 보기 박은 끝 박
+    expect(resumeFailBeats(10, 10, f)).toEqual({ panel: null, last: 7 });
+    expect(resumeFailBeats(10, 10, (b) => b === 10 || f(b))).toEqual({ panel: null, last: 10 });
+    // 범위 밖 커서는 끝 박으로 자름
+    expect(resumeFailBeats(99, 10, f)).toEqual({ panel: null, last: 7 });
+  });
+
+  it('리허설 1 reh1-small-clamp(16박 MISSED_BUS): 16박 저장 → 패널 16, 18박 → 다시 보기 16, 22박(끝) → 결과 창·다시 보기 16', () => {
+    const L = getLevel('rehearsal1');
+    const sol = SOLUTIONS.find((x) => x.id === 'reh1-small-clamp')!;
+    // play.ts 이어하기와 같게: 새 세션이 저장 커서까지 계산(goto) 뒤 판정 캐시의 보고서로 본다
+    const at = (c: number) => {
+      const s = new Session(L, sol.plan);
+      s.goto(c);
+      return { s, rf: resumeFailBeats(s.cursor, s.total, (b) => !!s.report(b)?.failures.length) };
+    };
+    const r16 = at(16);
+    expect(r16.s.report(16)!.failures.map((x) => x.reason)).toEqual(['MISSED_BUS']);
+    expect(r16.rf).toEqual({ panel: 16, last: 16 });
+    // 15박까지는 실패 없음
+    expect(at(15).rf).toEqual({ panel: null, last: null });
+    expect(at(18).rf).toEqual({ panel: null, last: 16 });
+    const end = at(L.totalBeats);
+    expect(end.s.total).toBe(22);
+    expect(end.rf).toEqual({ panel: null, last: 16 });
+    // 끝 박은 결과 창(실패 결과의 첫 실패 = 16박 — 결과 창 '✕ 16박 실패 원인 보기'가 여는 패널 박)
+    expect(resultDue(end.s.cursor, end.s.total, false)).toBe(true);
+    expect(end.s.outcome().failures[0]!.beat).toBe(16);
   });
 });
 

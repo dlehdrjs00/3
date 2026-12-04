@@ -971,6 +971,54 @@ export function planEditBlock(o: {
   return null;
 }
 
+// ───────────────────────────── 재검수(1864b0b) RV9·RV10: 잠긴 실패 화면 안내·실패 중 이어하기 ─────────────────────────────
+
+/**
+ * (RV9) 리허설 복원 창이 처음 고르는 박 — play.ts openRestore 의 기본값 계산과 같은 식.
+ * defaultBeat = 창을 연 곳이 넘긴 박(실패 패널 = 그 실패 박, 메뉴 = 커서+1, 잠금 칩 = 마지막 퇴장 박; 없으면 커서) → 그 직전 박(커서 이하).
+ * 지금 커서가 잠겼으면(lockAt = 마지막 퇴장 박) 잠기기 전 박(lockAt−1)을 넘지 않는다(RV2 — 복원한 뒤 바로 고칠 수 있게).
+ */
+export function restoreDefaultBeat(defaultBeat: number | undefined, cursor: number, lockAt: number | null): number {
+  const max = Math.max(0, cursor);
+  let pick = Math.max(0, Math.min(max, (defaultBeat ?? cursor) - 1));
+  if (lockAt !== null) pick = Math.min(pick, Math.max(0, lockAt - 1));
+  return pick;
+}
+
+/** 실패 원인 패널 꼬리 문구(잠기지 않은 커서 — 'N박 보기'에서 그 박 계획을 바로 고칠 수 있음) */
+export const FAIL_TAIL_TEXT = '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.';
+
+/**
+ * (RV9) 실패 원인 패널 꼬리 문구. 지금 커서가 잠겼으면(마지막 퇴장 뒤 — RV2) 'N박 보기'는 그 박 계획을 읽기만 하므로(jumpTo 안내 '…읽기만 — 고치려면
+ * ‘{L−1}박으로 복원…’', 행동 바 잠금 칩 '↺ {L−1}박으로 복원…') 실제 버튼 순서 '원인 확인(N박 보기) → 복원(↺ 리허설 복원…) → 수정'을 알린다.
+ * restoreBeat = 이 패널의 '↺ 리허설 복원…'이 여는 창의 기본 박(restoreDefaultBeat(패널 박, 커서, 마지막 퇴장 박)) — 지금 실패 박의 패널이면 L−1.
+ * 잠기지 않았으면 15단계까지의 문구 그대로(FAIL_TAIL_TEXT).
+ */
+export function failTailText(o: { locked: boolean; lastExitBeat: number | null; restoreBeat: number }): string {
+  if (!o.locked) return FAIL_TAIL_TEXT;
+  const L = o.lastExitBeat !== null && Number.isFinite(o.lastExitBeat) ? `${o.lastExitBeat}박 ` : '';
+  return `🔒 ${L}마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 ${Math.max(0, o.restoreBeat)}박)으로 돌아가 그 박 계획을 고치세요.`;
+}
+
+/**
+ * (RV10) '계속하기'로 저장 커서 C 에 이어 열 때 되살릴 실패 표시. failedAt(b) = b박 보고에 실패가 있나(판정 캐시 — C 까지 계산된 뒤).
+ * - panel: C 가 끝 박 전(0 < C < total)이고 C 박에 실패가 있으면 C — 그 박에서 '한 박'으로 실패에 닿았을 때와 같은 실패 원인 패널을 다시 띄운다.
+ *   끝 박(C = total)은 결과 창이 먼저다(RV5 resultDue — 결과 창의 '✕ {첫 실패 박}박 실패 원인 보기'로 패널에 간다).
+ * - last: C 이하에서 가장 늦게 실패한 박(검사 막대의 '{b}박 실패 원인 다시 보기' — 세션 안에서는 실패 패널을 띄울 때 정해진다). 없으면 null.
+ * 새로고침하면 실패 확인 집합(failAck)은 비므로 C 박 패널은 그 박 실패 전부로 다시 뜬다(세션 안 '한 박'으로 처음 닿았을 때와 같음).
+ */
+export function resumeFailBeats(cursor: number, total: number, failedAt: (beat: number) => boolean): { panel: number | null; last: number | null } {
+  const c = Math.max(0, Math.min(Math.floor(cursor), total));
+  let last: number | null = null;
+  for (let b = c; b >= 1; b--) {
+    if (failedAt(b)) {
+      last = b;
+      break;
+    }
+  }
+  return { panel: c >= 1 && c < total && last === c ? c : null, last };
+}
+
 // ───────────────────────────── 독립 검수 수정(15단계 뒤): RV5 마지막 박의 결과 창·'다음 무대' ─────────────────────────────
 
 /**
