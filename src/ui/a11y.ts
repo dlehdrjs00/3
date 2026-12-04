@@ -986,3 +986,43 @@ export function resultDue(cursor: number, total: number, resultShown: boolean, f
 export function resultRearm(cursor: number, total: number): boolean {
   return cursor < total;
 }
+
+// ───────────────────────────── 재검수(1864b0b) RV6·RV7: 리허설 복원 창을 닫은 뒤 돌아갈 곳·모달 창과 재생 ─────────────────────────────
+
+/**
+ * (RV6) 리허설 복원 창을 연 화면. 결과 창('↺ 리허설 복원…')·실패 원인 패널(그 박 — '↺ 리허설 복원…')·메뉴('↺ 리허설 복원…')·
+ * 잠금 이유('↺ N박으로 복원…' — 겹침 창 없이 연 곳).
+ */
+export type RestoreOrigin = { kind: 'result' } | { kind: 'fail'; beat: number } | { kind: 'menu' } | { kind: 'lock' };
+
+/**
+ * (RV6) 복원 창을 여는 순간 떠 있던 창으로 연 화면을 정한다: 실패 원인 패널이 떠 있으면(failBeat ≠ null) 그 박의 패널,
+ * 결과 창이 떠 있으면 결과 창, 그 밖에는 잠금 이유 버튼(why='lock')이면 'lock', 아니면 'menu'.
+ * 떠 있던 창이 먼저다 — 비모달 실패 패널을 연 채 뒤 화면의 잠금 이유 버튼으로 열어도 취소하면 그 패널로 돌아간다(연 화면 그대로).
+ */
+export function restoreOrigin(o: { failBeat: number | null; resultOpen: boolean; why: 'fail' | 'lock' }): RestoreOrigin {
+  if (o.failBeat !== null) return { kind: 'fail', beat: o.failBeat };
+  if (o.resultOpen) return { kind: 'result' };
+  return o.why === 'lock' ? { kind: 'lock' } : { kind: 'menu' };
+}
+
+/**
+ * (RV6) 복원 창을 닫은 뒤 다시 띄울 창.
+ * - 확정('↺ 이 박으로 복원'): 복원한 커서가 마지막 박이면 결과 창(resultDue 와 같은 기준 — 한 박·재생으로 닿은 것과 같은 창), 아니면 없음.
+ * - 취소('취소'·Esc·바깥 탭): 연 화면으로 — 결과 창에서 열었으면 그 결과 창(커서가 아직 마지막 박일 때), 실패 패널에서 열었으면 그 박의 패널
+ *   (커서가 아직 그 박 이상일 때 — 낡은 패널은 다시 열지 않음, failPanelStale), 메뉴·잠금 이유에서 열었으면 없음(닫기만 — 초점은 연 요소로).
+ */
+export function restoreReturn(origin: RestoreOrigin, o: { confirmed: boolean; cursor: number; total: number }): 'result' | 'fail' | null {
+  if (o.confirmed || origin.kind === 'result') return resultDue(o.cursor, o.total, false) ? 'result' : null;
+  if (origin.kind === 'fail') return failPanelStale(origin.beat, false, o.cursor) ? null : 'fail';
+  return null;
+}
+
+/**
+ * (RV7) 겹침 창을 열 때 연속 재생을 멈출지: 모달 창(메뉴·리허설 복원·내보내기·소개·결과)은 연 동안 시계를 세운다 — 박을 고르거나 읽는 동안
+ * 박이 넘어가 마지막 박 결과 창·실패 패널이 그 창을 덮지 않게. 닫아도 재생을 다시 시작하지 않는다(사용자가 '재생'을 다시 누름).
+ * 비모달 실패 원인 패널은 재생이 이미 멈춘 뒤에 뜨므로 해당 없음.
+ */
+export function overlayPauses(modal: boolean, playing: boolean): boolean {
+  return modal && playing;
+}

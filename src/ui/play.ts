@@ -162,6 +162,8 @@ import {
   type StaleReason,
   type FocusZone,
 } from './a11y';
+// 재검수(1864b0b) RV6·RV7: 리허설 복원 창을 닫은 뒤 돌아갈 창·모달 창을 열면 재생 멈춤
+import { overlayPauses, restoreOrigin, restoreReturn } from './a11y';
 
 export interface PlayHost {
   store: SaveStore;
@@ -814,6 +816,8 @@ export class PlayScreen {
   private detailKey = '';
   /** 겹침 창을 연 요소(닫으면 초점 복원) — 창 안에서 다른 창을 열면 처음 연 요소를 유지 */
   private overlayReturn: { el: HTMLElement | null; testid: string | null; fallback: 'skip' | 'step' } | null = null;
+  /** 떠 있는 겹침 창을 Esc·바깥 탭으로 닫을 때 부를 것(RV6 — 리허설 복원 창은 '취소'와 같게 연 화면으로 돌아감). null 이면 closeOverlay */
+  private overlayDismiss: (() => void) | null = null;
 
   constructor(host: PlayHost, level: LevelData, opts: { plan?: Plan | null; cursor?: number; tutorial?: boolean; briefing?: boolean }) {
     this.host = host;
@@ -3349,7 +3353,7 @@ export class PlayScreen {
     if (k === 'Escape') {
       if (this.elOverlay.firstChild) {
         e.preventDefault();
-        this.closeOverlay();
+        this.dismissOverlay();
         return;
       }
       if (this.inspect) {
@@ -3471,6 +3475,7 @@ export class PlayScreen {
     // 실패 패널의 남은 줄 채우기 취소(10단계 J7) — 닫힌 패널의 결과를 계산하지도, 다른 패널에 넣지도 않는다
     this.cancelDiagFill();
     clear(this.elOverlay);
+    this.overlayDismiss = null;
     // inert 는 반드시 먼저 푼다 — 남으면 뒤 화면 전체가 막히고, 초점을 되돌릴 버튼도 inert 라 초점이 BODY 로 떨어진다
     this.setBackgroundInert(false);
     this.failPanelBeat = null;
@@ -3490,14 +3495,24 @@ export class PlayScreen {
     (t ?? this.skipLink).focus({ preventScroll: true });
   }
 
+  /** Esc·모달 바깥 탭: 창이 정한 닫기 길(RV6 — 리허설 복원 창은 '취소'와 같음)이 있으면 그것, 없으면 closeOverlay */
+  private dismissOverlay(): void {
+    const f = this.overlayDismiss;
+    if (f) f();
+    else this.closeOverlay();
+  }
+
   /**
    * 겹침 창 열기. 모달(소개·메뉴·결과·복원·내보내기 — role=dialog, aria-modal=true): 뒤 화면 inert, Tab 은 창 안에서만(trapTab).
    * 비모달(실패 원인 패널 — role=alertdialog, aria-modal 없음, 7단계 E3-2): 뒤 화면을 그대로 두고 Tab 도 가두지 않는다.
    * 둘 다 여는 순간 초점은 창 안 첫 버튼, Esc 로 닫으며, 닫으면 연 요소로 초점을 되돌린다(뒤 화면에 나가 있었으면 그 자리).
    * fallback: 연 요소가 없을 때(자동으로 뜬 창) 초점을 돌려줄 곳 — 'skip'(맨 앞 건너뛰기) / 'step'(한 박·재생·되감기)
    * focusEl: 여는 순간 초점을 둘 곳(10단계 J7 — 줄을 채우기 전 실패 패널은 첫 버튼을 아직 몰라 패널 자체). 없으면 창 안 첫 버튼
+   * dismiss: Esc·모달 바깥 탭으로 닫을 때 부를 것(RV6 — 리허설 복원 창의 '취소'). 없으면 closeOverlay
+   * 재검수 RV7: 연속 재생 중에 모달 창을 열면 재생을 멈춘다(a11y.ts overlayPauses) — 고르는 동안 박이 넘어가 결과 창이 덮지 않게. 닫아도 다시 재생하지 않음
    */
-  private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip', focusEl?: HTMLElement): void {
+  private overlay(card: HTMLElement, modal = true, fallback: 'skip' | 'step' = 'skip', focusEl?: HTMLElement, dismiss?: () => void): void {
+    if (overlayPauses(modal, this.playing)) this.pause();
     const ae = document.activeElement as HTMLElement | null;
     const opener = ae && ae !== document.body && this.root.contains(ae) && !this.elOverlay.contains(ae) ? ae : null;
     // 창이 없을 때, 또는 비모달 실패 패널이 떠 있는 동안 뒤 화면의 버튼(예: 메뉴)으로 새 창을 열면 그 버튼이 '연 요소'.
@@ -3509,6 +3524,7 @@ export class PlayScreen {
     this.cancelDiagFill();
     clear(this.elOverlay);
     this.openFail = null;
+    this.overlayDismiss = dismiss ?? null;
     this.placeOverlayHost(modal);
     // 모달(배경이 어두워지는 창)이면 뒤 화면을 inert 로(스크린리더 가상 커서·클릭·Tab 모두 막힘), 닫으면 해제(O-18).
     // 실패 패널(modal=false)은 뒤 화면을 그대로 둔다 — 터치로 뒤 화면을 보고 만질 수 있게. 그래서 aria-modal 도 붙이지 않는다(E3-2)
@@ -3519,7 +3535,7 @@ export class PlayScreen {
     const wrap = h('div', { class: `overlay${modal ? ' modal' : ''}` }, card);
     if (modal) {
       wrap.addEventListener('click', (e) => {
-        if (e.target === wrap) this.closeOverlay();
+        if (e.target === wrap) this.dismissOverlay();
       });
     }
     this.elOverlay.appendChild(wrap);
@@ -4754,9 +4770,21 @@ export class PlayScreen {
     this.invalidate(true);
   }
 
-  /** 리허설 복원 창. why = 'lock' 이면 잠긴 커서의 행동 바에서 연 것(RV2 — 기본값 = 마지막 퇴장 직전 박, 빠른 칸 이름 '잠기기 전') */
+  /**
+   * 리허설 복원 창. why = 'lock' 이면 잠긴 커서의 행동 바에서 연 것(RV2 — 기본값 = 마지막 퇴장 직전 박, 빠른 칸 이름 '잠기기 전').
+   * 재검수 RV6: 여는 순간 떠 있던 창으로 연 화면을 기억한다(a11y.ts restoreOrigin). '취소'·Esc·바깥 탭은 그 화면으로 돌아가고
+   * (결과 창 → 같은 결과 창, 실패 원인 패널 → 그 박의 패널 — 진단 캐시로 바로 채움, 메뉴·잠금 이유 → 닫기만), 확정한 커서가 마지막 박이면
+   * 결과 창을 다시 연다(restoreReturn — resultDue 와 같은 기준). RV7: 재생 중에 열면(메뉴 경유 포함) 먼저 멈추고, 취소해도 다시 재생하지 않는다.
+   */
   openRestore(defaultBeat?: number, why: 'fail' | 'lock' = 'fail'): void {
     const s = this.session;
+    if (this.playing) this.pause();
+    // 연 화면은 overlay() 가 창을 바꾸기 전에 본다(지금 떠 있는 실패 패널·결과 창)
+    const origin = restoreOrigin({
+      failBeat: this.openFailShown() ? this.openFail!.beat : null,
+      resultOpen: !!this.elOverlay.querySelector('[data-testid="result"]'),
+      why,
+    });
     const max = Math.max(0, s.cursor);
     let pickB = Math.max(0, Math.min(max, (defaultBeat ?? s.cursor) - 1));
     // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박 이후로 복원해도 여전히 읽기 전용 — 고를 박이 잠긴 박인지 알리고 '잠기기 전' 빠른 칸을 둔다
@@ -4789,6 +4817,7 @@ export class PlayScreen {
     }
     const ok = h('button', { class: 'btn primary', type: 'button', 'data-testid': 'btn-restore-ok' }, '↺ 이 박으로 복원');
     ok.addEventListener('click', () => {
+      const ret = this.overlayReturn;
       this.closeOverlay();
       this.inspect = null;
       this.pause();
@@ -4797,10 +4826,22 @@ export class PlayScreen {
       this.failPanelBeat = null;
       this.resultShown = false;
       toast(`${pickB}박으로 리허설 복원${trunc.checked ? ' — 이후 계획 지움' : ''}`);
+      // RV6: 마지막 박으로 복원했으면 그 결과 창(한 박·재생으로 닿은 것과 같은 창 — 성공이면 '다음 무대'). 닫으면 초점은 복원 창을 연 요소로
+      if (restoreReturn(origin, { confirmed: true, cursor: s.cursor, total: s.total }) === 'result') {
+        this.showResult();
+        if (ret) this.overlayReturn = ret;
+      }
       this.invalidate(true);
     });
-    const cancel = h('button', { class: 'btn ghost', type: 'button' }, '취소');
-    cancel.addEventListener('click', () => this.closeOverlay());
+    // RV6: 취소('취소'·Esc·바깥 탭) = 연 화면으로. 창을 바꿔 열므로(overlay — 창 안에서 다른 창) 초점 되돌릴 곳은 처음 연 요소 그대로
+    const back = () => {
+      const to = restoreReturn(origin, { confirmed: false, cursor: s.cursor, total: s.total });
+      if (to === 'result') this.showResult();
+      else if (to === 'fail' && origin.kind === 'fail') this.showFailure(origin.beat, performance.now());
+      else this.closeOverlay();
+    };
+    const cancel = h('button', { class: 'btn ghost', type: 'button', 'data-testid': 'btn-restore-cancel' }, '취소');
+    cancel.addEventListener('click', back);
     this.overlay(
       h(
         'div',
@@ -4813,6 +4854,10 @@ export class PlayScreen {
         h('label', { class: 'check', for: 'restore-trunc' }, trunc, ' 그 박 이후 계획 지우기'),
         h('div', { class: 'row' }, ok, cancel),
       ),
+      true,
+      'skip',
+      undefined,
+      back,
     );
   }
 

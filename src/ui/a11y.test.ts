@@ -86,6 +86,8 @@ import {
   resultDue,
   resultRearm,
 } from './a11y';
+// 재검수(1864b0b) RV6·RV7
+import { overlayPauses, restoreOrigin, restoreReturn, type RestoreOrigin } from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
 import { Session } from './session';
@@ -1591,5 +1593,81 @@ describe('RV5 — 마지막 박에 어느 길로 닿아도 결과 창을 다시 
     expect(resultRearm(0, 22)).toBe(true);
     expect(resultRearm(21, 22)).toBe(true);
     expect(resultRearm(22, 22)).toBe(false);
+  });
+});
+
+// ───────────────────────────── 재검수(1864b0b) RV6·RV7: 리허설 복원 창을 닫은 뒤 돌아갈 곳·재생 중 모달 창 ─────────────────────────────
+
+describe('RV6·RV7 — 리허설 복원 창: 취소는 연 화면으로, 마지막 박 확정은 결과 창, 모달 창은 재생을 멈춤(restoreOrigin·restoreReturn·overlayPauses)', () => {
+  it('연 화면: 떠 있던 실패 패널 > 결과 창 > 잠금 이유 / 메뉴', () => {
+    expect(restoreOrigin({ failBeat: 16, resultOpen: false, why: 'fail' })).toEqual({ kind: 'fail', beat: 16 });
+    // 비모달 실패 패널을 연 채 뒤 화면의 잠금 이유 버튼으로 열어도 그 패널로 돌아간다(연 화면 그대로)
+    expect(restoreOrigin({ failBeat: 46, resultOpen: false, why: 'lock' })).toEqual({ kind: 'fail', beat: 46 });
+    expect(restoreOrigin({ failBeat: null, resultOpen: true, why: 'fail' })).toEqual({ kind: 'result' });
+    expect(restoreOrigin({ failBeat: null, resultOpen: false, why: 'lock' })).toEqual({ kind: 'lock' });
+    expect(restoreOrigin({ failBeat: null, resultOpen: false, why: 'fail' })).toEqual({ kind: 'menu' });
+  });
+
+  it('취소: 결과 창 → 결과 창, 실패 패널 → 그 박 패널, 메뉴·잠금 이유 → 닫기만(낡은 창은 다시 열지 않음)', () => {
+    expect(restoreReturn({ kind: 'result' }, { confirmed: false, cursor: 22, total: 22 })).toBe('result');
+    expect(restoreReturn({ kind: 'fail', beat: 16 }, { confirmed: false, cursor: 16, total: 22 })).toBe('fail');
+    expect(restoreReturn({ kind: 'fail', beat: 46 }, { confirmed: false, cursor: 46, total: 110 })).toBe('fail');
+    expect(restoreReturn({ kind: 'menu' }, { confirmed: false, cursor: 108, total: 110 })).toBeNull();
+    expect(restoreReturn({ kind: 'lock' }, { confirmed: false, cursor: 43, total: 110 })).toBeNull();
+    // 메뉴·잠금 이유에서 열었으면 마지막 박이어도 결과 창을 새로 띄우지 않는다(닫기만 — 초점은 연 요소로)
+    expect(restoreReturn({ kind: 'menu' }, { confirmed: false, cursor: 22, total: 22 })).toBeNull();
+    expect(restoreReturn({ kind: 'lock' }, { confirmed: false, cursor: 22, total: 22 })).toBeNull();
+    // 복원 창이 떠 있는 동안 커서가 움직였으면(검수 훅 등) 낡은 결과 창·실패 패널은 다시 열지 않는다
+    expect(restoreReturn({ kind: 'result' }, { confirmed: false, cursor: 21, total: 22 })).toBeNull();
+    expect(restoreReturn({ kind: 'fail', beat: 16 }, { confirmed: false, cursor: 15, total: 22 })).toBeNull();
+  });
+
+  it('확정: 복원한 커서가 마지막 박이면 연 화면과 무관하게 결과 창(resultDue(cursor, total, false) 와 같은 판단), 아니면 없음', () => {
+    const origins: RestoreOrigin[] = [{ kind: 'result' }, { kind: 'fail', beat: 22 }, { kind: 'fail', beat: 16 }, { kind: 'menu' }, { kind: 'lock' }];
+    for (const o of origins) {
+      for (const c of [0, 15, 16, 21, 22]) {
+        const to = restoreReturn(o, { confirmed: true, cursor: c, total: 22 });
+        expect(to === 'result', `${o.kind} → ${c}박`).toBe(resultDue(c, 22, false));
+        // 확정은 실패 패널을 다시 열지 않는다(마지막 박이 아니면 그 박 — 지금처럼)
+        expect(to === 'fail').toBe(false);
+      }
+    }
+  });
+
+  it('세션 흐름(리허설 1 reh1-A): 22박 성공 결과 → 복원 창 취소 = 결과 창, 22박 확정 = 결과 창, 21박 확정 = 없음', () => {
+    const sol = SOLUTIONS.find((x) => x.id === 'reh1-A')!;
+    const s = new Session(getLevel('rehearsal1'), sol.plan);
+    while (s.cursor < s.total) s.step();
+    expect(s.cursor).toBe(22);
+    expect(s.outcome().success).toBe(true);
+    const origin = restoreOrigin({ failBeat: null, resultOpen: true, why: 'fail' });
+    expect(restoreReturn(origin, { confirmed: false, cursor: s.cursor, total: s.total })).toBe('result');
+    s.goto(22);
+    expect(restoreReturn(origin, { confirmed: true, cursor: s.cursor, total: s.total })).toBe('result');
+    s.goto(21);
+    expect(restoreReturn(origin, { confirmed: true, cursor: s.cursor, total: s.total })).toBeNull();
+  });
+
+  it('세션 흐름(리허설 1 reh1-small-clamp): 16박 MISSED_BUS 실패 패널 → 복원 창 취소 = 16박 패널, 15박 확정 = 없음', () => {
+    const sol = SOLUTIONS.find((x) => x.id === 'reh1-small-clamp')!;
+    const s = new Session(getLevel('rehearsal1'), sol.plan);
+    let failBeat: number | null = null;
+    while (s.cursor < s.total && failBeat === null) {
+      const rep = s.step();
+      if (rep?.failures.length) failBeat = rep.beat;
+    }
+    expect(failBeat).toBe(16);
+    expect(s.report(16)?.failures.map((f) => f.reason)).toEqual(['MISSED_BUS']);
+    const origin = restoreOrigin({ failBeat, resultOpen: false, why: 'fail' });
+    expect(restoreReturn(origin, { confirmed: false, cursor: s.cursor, total: s.total })).toBe('fail');
+    s.goto(15);
+    expect(restoreReturn(origin, { confirmed: true, cursor: s.cursor, total: s.total })).toBeNull();
+  });
+
+  it('RV7: 모달 창(메뉴·복원·내보내기·소개·결과)을 재생 중에 열면 멈춤 — 비모달 실패 패널·멈춘 상태는 그대로', () => {
+    expect(overlayPauses(true, true)).toBe(true);
+    expect(overlayPauses(true, false)).toBe(false);
+    expect(overlayPauses(false, true)).toBe(false);
+    expect(overlayPauses(false, false)).toBe(false);
   });
 });
