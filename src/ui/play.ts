@@ -169,6 +169,17 @@ import {
 import { overlayPauses, restoreOrigin, restoreReturn } from './a11y';
 // 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 진행 조작 줄 '🏁 결과'로 다시 열기
 import { resultReopenVisible } from './a11y';
+// 재재검수(a97aae9) O-112·O-115: 잠긴 커서의 'N박 보기' — 실패 맥락 복원 박·잠금 칩 글·이름·초점
+import {
+  jumpFocusPlan,
+  keepFocusOnRedraw,
+  lockedFailContext,
+  lockedJumpText,
+  lockRestoreLabel,
+  lockRestoreTarget,
+  lockRestoreText,
+  type LockedFailContext,
+} from './a11y';
 
 export interface PlayHost {
   store: SaveStore;
@@ -794,8 +805,11 @@ export class PlayScreen {
   private fitRaf = 0;
   private fitRo: ResizeObserver | null = null;
   private listOpen = false;
-  /** 예약 확인 문구(도크 머리줄에 잠깐 표시 — 화면을 가리는 알림 대신) */
-  private flash: { text: string; until: number; kind: 'ok' | 'info' } | null = null;
+  /**
+   * 예약 확인 문구(도크 머리줄에 잠깐 표시 — 화면을 가리는 알림 대신).
+   * lockJump = 잠긴 커서의 'N박 보기' 안내(재재검수 O-112 — 커서·계획이 바뀌면 실패 맥락과 함께 지운다)
+   */
+  private flash: { text: string; until: number; kind: 'ok' | 'info'; lockJump?: boolean } | null = null;
   private goalsMemo: { v: number; items: GoalItem[] } | null = null;
   /** 마지막으로 실패 패널을 띄운 박(검사 막대에서 '실패 원인' 다시 열기) */
   private lastFailBeat: number | null = null;
@@ -825,6 +839,15 @@ export class PlayScreen {
   private overlayReturn: { el: HTMLElement | null; testid: string | null; fallback: 'skip' | 'step' } | null = null;
   /** 떠 있는 겹침 창을 Esc·바깥 탭으로 닫을 때 부를 것(RV6 — 리허설 복원 창은 '취소'와 같게 연 화면으로 돌아감). null 이면 closeOverlay */
   private overlayDismiss: (() => void) | null = null;
+  /**
+   * 재재검수 O-112: 잠긴 커서에서 실패 원인 패널(패널 박 F)·결과 창 첫 실패 줄(그 실패 박 F)의 'N박 보기'로 연 실패 맥락(a11y.ts lockedFailContext —
+   * F·그 패널 복원 기본 박 D·만든 커서·잠금 박). 있는 동안 행동 바 잠금 칩·그 칩이 여는 복원 창 기본값·보기 안내가 D 를 쓴다(lockRestoreTarget).
+   * 커서·계획이 바뀌는 알림(복원·되감기·goto·한 박·setPlan·가져오기·해법 불러오기·truncate 복원)과 실패 맥락 없는 jumpTo 에서 지운다.
+   * 무대가 바뀌면 PlayScreen 을 새로 만들므로 함께 사라진다. 같은 커서에서 '이전/다음 박'·타임라인으로 다른 박을 열어도 그대로다.
+   */
+  private lockFail: LockedFailContext | null = null;
+  /** 재재검수 O-115: 잠긴 커서의 'N박 보기' 뒤 다음 그리기에서 초점이 BODY 로 떨어졌으면 진행 조작 줄 버튼으로(잠금 칩을 못 찾았거나 배우 없는 줄) */
+  private jumpFocusGuard = false;
 
   constructor(host: PlayHost, level: LevelData, opts: { plan?: Plan | null; cursor?: number; tutorial?: boolean; briefing?: boolean }) {
     this.host = host;
@@ -847,6 +870,12 @@ export class PlayScreen {
         }
         // RV5(독립 검수): 커서가 마지막 박 아래로 내려가면(처음부터 관람·되감기·복원·검수 훅 goto 등 어느 길이든) 다음에 마지막 박에 닿을 때 결과 창을 다시 띄운다
         if (c.cursor && resultRearm(this.session.cursor, this.session.total)) this.resultShown = false;
+        // 재재검수 O-112: 커서·계획이 바뀌면 'N박 보기'의 실패 맥락을 지운다(잠금 칩은 다시 마지막 퇴장 직전 박 L−1).
+        // 그 보기의 안내('…읽기만 — 고치려면 ‘{D}박으로 복원…’')가 아직 떠 있으면 함께 지운다 — 복원·되감기 뒤에 낡은 복원 박·'읽기만'을 보이지 않게
+        if (c.cursor || c.plan) {
+          this.lockFail = null;
+          if (this.flash?.lockJump) this.flash = null;
+        }
         this.checkStalePanel(!!c.plan);
         this.syncFailTail();
         // 12단계 L7 (a): 계획이 바뀌면(편집·복원·검수 훅) 미리 진단을 다시(디바운스), 커서만 움직였으면 예측이 낡았을 때만
@@ -1413,6 +1442,7 @@ export class PlayScreen {
       this.timeline.update(this.session, ts);
       if (this.mode !== 'wide') this.mini.update(this.session, ts);
       this.restoreFocus(keep);
+      this.jumpFocusFallback();
     }
     this.renderScreen();
     this.renderBackstage();
@@ -1426,11 +1456,14 @@ export class PlayScreen {
     return ev.detail === 0 && !!t && keyboardFocused(t);
   }
 
-  /** 다시 그리기 전 키보드 초점 기억: testid 와 칸(행동 바·초상·세부 자세 막대·진행 조작 줄·그 밖) */
+  /**
+   * 다시 그리기 전 키보드 초점 기억: testid 와 칸(행동 바·초상·세부 자세 막대·진행 조작 줄·그 밖).
+   * 재재검수 O-115: 잠금 칩(btn-lock-restore)은 마우스·터치로 받은 초점도 기억한다(a11y.ts keepFocusOnRedraw — 다시 그린 행동 바의 같은 버튼으로)
+   */
   private captureFocus(): { el: HTMLElement; testid: string | null; zone: HTMLElement | null; kind: FocusZone } | null {
     const ae = document.activeElement as HTMLElement | null;
     if (!ae || ae === document.body || !this.root.contains(ae) || this.elOverlay.contains(ae)) return null;
-    if (!keyboardFocused(ae) && !this.focusIntent) return null;
+    if (!keepFocusOnRedraw({ keyboard: keyboardFocused(ae), intent: !!this.focusIntent, testid: ae.getAttribute('data-testid') })) return null;
     const zones: Array<[HTMLElement, FocusZone]> = [
       [this.elAction, 'action'],
       [this.elPortraits, 'portraits'],
@@ -1531,6 +1564,18 @@ export class PlayScreen {
     if (!t) return;
     t.focus({ preventScroll: true });
     if (keep.el === this.btnStep && t === this.btnPlay) this.parkedStep = true;
+  }
+
+  /**
+   * 재재검수 O-115: 잠긴 커서의 'N박 보기'(jumpTo) 뒤 첫 그리기에서 초점이 BODY(또는 플레이 화면 밖)로 떨어졌으면 진행 조작 줄 버튼으로 —
+   * 잠금 칩으로 옮기지 못한 경우(배우 없는 줄·칩 없음). 겹침 창이 떠 있으면 그 창이 초점을 다룬다
+   */
+  private jumpFocusFallback(): void {
+    if (!this.jumpFocusGuard) return;
+    this.jumpFocusGuard = false;
+    const ae = document.activeElement;
+    if (this.elOverlay.firstChild || (ae && ae !== document.body && this.root.contains(ae))) return;
+    this.controlButton()?.focus({ preventScroll: true });
   }
 
   /** 진행 조작 줄에서 지금 쓸 수 있는 첫 버튼(한 박 → 재생/정지 → 되감기 → 메뉴) */
@@ -2237,9 +2282,22 @@ export class PlayScreen {
       const why = h('div', { class: 'ap-reason lock', 'data-testid': readOnly ? 'lock-reason' : null }, blocked.startsWith('무대') ? '🔒 ' + blocked : blocked);
       const lastExit = readOnly ? s.state.lastExitBeat : null;
       if (lastExit !== null) {
-        // 잠기기 전 박으로 돌아가는 명시적 길(리허설 복원 창 — 기본값 = 마지막 퇴장 직전 박)
-        const rs = h('button', { class: 'chip go', type: 'button', 'data-testid': 'btn-lock-restore' }, `↺ ${Math.max(0, lastExit - 1)}박으로 복원…`);
-        rs.addEventListener('click', () => this.openRestore(lastExit, 'lock'));
+        // 잠기기 전 박으로 돌아가는 명시적 길(리허설 복원 창 — 기본값 = 마지막 퇴장 직전 박).
+        // 재재검수 O-112: 같은 커서에서 실패 패널·결과 창의 'N박 보기'로 왔으면 그 패널 복원 기본 박 D(꼬리 '(기본 D박)'과 같은 식 — lockRestoreTarget).
+        // O-115: 이름은 보이는 글 '{D}박으로 복원…'으로 시작하고, 복원 창을 연다는 것·복원하면 보던 박·배우를 고칠 수 있다는 것을 담는다
+        const t = lockRestoreTarget(this.lockFail, s.cursor, lastExit);
+        const rs = h(
+          'button',
+          {
+            class: 'chip go',
+            type: 'button',
+            'data-testid': 'btn-lock-restore',
+            'aria-label': lockRestoreLabel({ restoreBeat: t.beat, planBeat: beat, actorName: spec.name, lockAt: lastExit, gone }),
+          },
+          lockRestoreText(t.beat),
+        );
+        // 누를 때 다시 본다(그린 뒤 맥락이 지워졌으면 L−1 — 그때는 다시 그려 글도 L−1)
+        rs.addEventListener('click', () => this.openRestore(lockRestoreTarget(this.lockFail, this.session.cursor, this.session.state.lastExitBeat ?? lastExit).from, 'lock'));
         why.appendChild(rs);
       }
       el.appendChild(why);
@@ -2682,8 +2740,8 @@ export class PlayScreen {
     this.invalidate(true);
   }
 
-  private showFlash(text: string, ms = 3200, kind: 'ok' | 'info' = 'ok'): void {
-    this.flash = { text, until: performance.now() + ms, kind };
+  private showFlash(text: string, ms = 3200, kind: 'ok' | 'info' = 'ok', lockJump = false): void {
+    this.flash = { text, until: performance.now() + ms, kind, lockJump };
     hideToast();
     announce(text);
     window.clearTimeout(this.flashTimer);
@@ -3746,7 +3804,7 @@ export class PlayScreen {
       if (!slot.lines) slot.list = this.diagPendingList();
       // 미리 진단으로 연 순간 채운 목록은 줄 채우기를 거친 목록과 같은 DOM(aria-busy="false" — 11단계 K1 채운 뒤와 같음)
       else if (slot.pre) {
-        slot.list = this.diagListOf(slot.lines);
+        slot.list = this.diagListOf(slot.lines, beat);
         slot.list?.setAttribute('aria-busy', 'false');
       }
       return h(
@@ -3760,7 +3818,7 @@ export class PlayScreen {
           h('span', null, ` · ${an ? an.name + ' · ' : ''}${f.roleId ? roleName(L, f.roleId) + ' · ' : ''}${f.beat}박 ${clockLabel(L, f.beat)}`),
         ),
         h('div', { class: 'msg' }, f.message),
-        slot.lines && !slot.pre ? this.diagListOf(slot.lines) : slot.list,
+        slot.lines && !slot.pre ? this.diagListOf(slot.lines, beat) : slot.list,
       );
     });
     const rw = h('button', { class: 'btn', type: 'button', 'data-testid': 'btn-fail-rewind' }, '⏮ 직전 박');
@@ -4268,7 +4326,7 @@ export class PlayScreen {
       slot.lines = lines;
       const list = slot.list!;
       if (lines.length) {
-        replaceChildren(list, this.diagItems(lines));
+        replaceChildren(list, this.diagItems(lines, this.openFail!.beat));
         list.setAttribute('aria-busy', 'false');
       } else list.remove();
     }
@@ -4792,23 +4850,27 @@ export class PlayScreen {
     this.schedulePrefetch();
   }
 
-  /** 원인·고칠 것 줄(박 보기 버튼 포함) — 결과 창의 첫 실패 줄은 지금처럼 바로 계산해 그린다 */
+  /**
+   * 원인·고칠 것 줄(박 보기 버튼 포함) — 결과 창의 첫 실패 줄은 지금처럼 바로 계산해 그린다.
+   * 재재검수 O-112: 이 줄의 'N박 보기'는 그 실패 박(결과 창 첫 실패 F)을 실패 맥락으로 넘긴다(결과 창 '↺ 리허설 복원…' 기본값과 같은 F)
+   */
   private diagList(f: FailRecord): HTMLElement | null {
-    return this.diagListOf(this.diag(f));
+    return this.diagListOf(this.diag(f), f.beat);
   }
 
-  /** 줄 목록(줄이 없으면 null) */
-  private diagListOf(all: DiagLine[]): HTMLElement | null {
+  /** 줄 목록(줄이 없으면 null). failBeat = 이 줄이 놓인 실패 패널의 박·결과 창 첫 실패 박('N박 보기'의 실패 맥락 — O-112) */
+  private diagListOf(all: DiagLine[], failBeat: number | null): HTMLElement | null {
     if (!all.length) return null;
-    return h('ul', { class: 'diag-list', 'data-testid': 'diag-list' }, this.diagItems(all));
+    return h('ul', { class: 'diag-list', 'data-testid': 'diag-list' }, this.diagItems(all, failBeat));
   }
 
   /**
    * 원인·고칠 것 줄 항목(박 보기 버튼 포함). 표시 순서(E3-9, O-16): 첫 '고칠 것' → 원인들 → 나머지 고칠 것 —
    * 세로 휴대폰에서 첫 고칠 것과 그 [N박 보기]가 패널 스크롤 없이 보이게(DOM 순서 = 읽기·Tab 순서도 같음).
    * 15단계 [V6]: 첫 고칠 것의 '함께 고칠 것' 줄(배우가 다른 둘째 편집)은 첫 고칠 것 바로 다음(diagDisplayOrder — 원인들 앞).
+   * 재재검수 O-112: failBeat = 이 줄이 놓인 실패 원인 패널의 박(또는 결과 창 첫 실패 박) — [N박 보기]가 jumpTo 에 실패 맥락으로 넘긴다.
    */
-  private diagItems(all: DiagLine[]): HTMLElement[] {
+  private diagItems(all: DiagLine[], failBeat: number | null): HTMLElement[] {
     const lines = diagDisplayOrder(all).map((i) => all[i]!);
     const lead = all.find((d) => d.kind === 'fix') ?? null;
     // 15단계 [V6]: 첫 고칠 것 바로 다음에 놓인 '함께 고칠 것' 줄(그 처방의 다른 배우 편집)은 첫 고칠 것과 같은 처방임을 보이게(partner)
@@ -4823,21 +4885,32 @@ export class PlayScreen {
       );
       if (d.beat !== null && d.beat >= 1 && d.beat <= this.level.totalBeats) {
         const b = h('button', { class: 'chip go', type: 'button', 'data-testid': `diag-go-${d.beat}` }, `${d.beat}박 보기`);
-        b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId));
+        b.addEventListener('click', () => this.jumpTo(d.beat!, d.actorId, failBeat));
         li.appendChild(b);
       }
       return li;
     });
   }
 
-  /** 원인 박으로 가기: 진행한 박이면 세부 자세 검사, 그 배우를 골라 그 박 계획을 연다 */
-  jumpTo(beat: number, actorId: ActorId | null): void {
+  /**
+   * 원인 박으로 가기: 진행한 박이면 세부 자세 검사, 그 배우를 골라 그 박 계획을 연다.
+   * failBeat = [N박 보기]가 놓인 실패 원인 패널의 박·결과 창 첫 실패 박(재재검수 O-112 실패 맥락 — 없으면 null).
+   * 지금 커서가 잠겼으면(마지막 퇴장 뒤 — RV2) 그 박은 읽기만이고, 실패 맥락을 기억해 잠금 칩·안내·복원 창 기본값을 그 패널 기본 박 D 로 맞춘다(O-112).
+   * 초점(O-115): 잠긴 커서에서 배우의 행동 바를 열면 키보드·마우스·터치 모두 잠금 칩 '↺ {D}박으로 복원…'으로(a11y.ts jumpFocusPlan),
+   * 잠기지 않은 커서는 지금 그대로(키보드면 분류 버튼).
+   */
+  jumpTo(beat: number, actorId: ActorId | null, failBeat: number | null = null): void {
     const s = this.session;
     const kb = keyboardFocused(document.activeElement);
     this.pause();
     this.closeOverlay();
-    // 키보드로 [N박 보기]를 눌렀으면 그 배우의 행동 바(분류 버튼)로 초점을 옮긴다 — 없으면 창을 연 요소에 남음
-    if (kb && actorId) this.focusIntent = 'cats';
+    // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박은 읽기만 — 고치려면 먼저 잠기기 전 박으로 복원
+    const lockAt = this.cursorLocked() ? s.state.lastExitBeat : null;
+    // 키보드로 [N박 보기]를 눌렀으면 그 배우의 행동 바(분류 버튼)로 초점을 옮긴다 — 없으면 창을 연 요소에 남음.
+    // O-115: 잠긴 커서면 입력과 상관없이 잠금 칩으로(못 찾거나 배우 없는 줄이면 BODY 대신 진행 조작 줄 버튼)
+    const fp = jumpFocusPlan({ locked: lockAt !== null, hasActor: !!actorId, keyboard: kb });
+    if (fp.intent) this.focusIntent = fp.intent;
+    this.jumpFocusGuard = fp.guard;
     s.ensure(Math.min(beat, s.total));
     const rep = s.report(beat);
     this.inspect = rep && beat <= s.cursor ? { beat, q: this.worstQ(rep) } : null;
@@ -4852,11 +4925,13 @@ export class PlayScreen {
       this.listOpen = false;
     }
     s.setPlanBeat(beat);
+    // O-112: 실패 맥락(그 패널 박 F·복원 기본 박 D) — 잠긴 커서에서 실패 패널·결과 창의 [N박 보기]일 때만. 실패 맥락 없는 보기는 지운다
+    this.lockFail = lockedFailContext(failBeat, s.cursor, lockAt);
     const nm = actorId ? this.level.actors.find((a) => a.id === actorId)?.name ?? '' : '';
-    // RV2: 지금 커서가 잠겼으면(마지막 퇴장 뒤) 그 박은 읽기만 — 고치려면 먼저 잠기기 전 박으로 복원
-    const lockAt = this.cursorLocked() ? s.state.lastExitBeat : null;
-    if (actorId && lockAt !== null) this.showFlash(`${beat}박 ${nm}: ${lockAt}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘${Math.max(0, lockAt - 1)}박으로 복원…’`, 5000, 'info');
-    else if (actorId) this.showFlash(`${beat}박 ${nm}: 이 박 계획을 고친 뒤 ‘한 박’으로 다시 확인`, 5000, 'info');
+    if (actorId && lockAt !== null) {
+      const d = lockRestoreTarget(this.lockFail, s.cursor, lockAt).beat;
+      this.showFlash(lockedJumpText({ beat, actorName: nm, lockAt, restoreBeat: d }), 5000, 'info', true);
+    } else if (actorId) this.showFlash(`${beat}박 ${nm}: 이 박 계획을 고친 뒤 ‘한 박’으로 다시 확인`, 5000, 'info');
     else toast(`${beat}박 — 세부 자세(누락·돌출·노출)를 확인하세요`, 3000);
     if (!this.isWide()) {
       const r = this.panels.screen.getBoundingClientRect();
@@ -4867,6 +4942,7 @@ export class PlayScreen {
 
   /**
    * 리허설 복원 창. why = 'lock' 이면 잠긴 커서의 행동 바에서 연 것(RV2 — 기본값 = 마지막 퇴장 직전 박, 빠른 칸 이름 '잠기기 전').
+   * 재재검수 O-112: 잠금 칩은 같은 커서의 실패 맥락이 있으면 defaultBeat = 그 실패 박 F 를 넘긴다(기본값 = 그 패널 복원 기본 박 D, 빠른 칸 '잠기기 전(L−1박)'은 그대로).
    * 재검수 RV6: 여는 순간 떠 있던 창으로 연 화면을 기억한다(a11y.ts restoreOrigin). '취소'·Esc·바깥 탭은 그 화면으로 돌아가고
    * (결과 창 → 같은 결과 창, 실패 원인 패널 → 그 박의 패널 — 진단 캐시로 바로 채움, 메뉴·잠금 이유 → 닫기만), 확정한 커서가 마지막 박이면
    * 결과 창을 다시 연다(restoreReturn — resultDue 와 같은 기준). RV7: 재생 중에 열면(메뉴 경유 포함) 먼저 멈추고, 취소해도 다시 재생하지 않는다.

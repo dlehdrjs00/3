@@ -94,6 +94,19 @@ import {
 import { overlayPauses, restoreOrigin, restoreReturn, type RestoreOrigin } from './a11y';
 // 재검수(1864b0b) RV6 보강: 결과 창을 Esc·바깥 탭으로 닫은 뒤 '🏁 결과'
 import { resultReopenVisible } from './a11y';
+// 재재검수(a97aae9) O-112·O-115: 잠긴 커서의 'N박 보기' — 실패 맥락 복원 박·잠금 칩·초점
+import {
+  intentSelectors,
+  jumpFocusPlan,
+  keepFocusOnRedraw,
+  LOCK_RESTORE_SELECTOR,
+  lockedFailContext,
+  lockedFailContextValid,
+  lockedJumpText,
+  lockRestoreLabel,
+  lockRestoreTarget,
+  lockRestoreText,
+} from './a11y';
 import { diagnoseFailure, errorCauses, type DiagLine } from './diagnose';
 import { computeDiag, computePrefetch, nextPending, nextPrefetch, prefetchSteps, type DiagPrefetchRequest, type DiagRequest, type DiagWorkerIn } from './diagWorker';
 import { Session } from './session';
@@ -1895,5 +1908,178 @@ describe("RV6 보강 — 결과 창을 Esc·바깥 탭으로 닫아도 마지막
     // 메뉴에서 연 복원 창의 취소 = 닫기만 → 마지막 박이면 '🏁 결과'가 다시 보인다
     expect(restoreReturn({ kind: 'menu' }, { confirmed: false, cursor: d.s.cursor, total: d.s.total })).toBeNull();
     expect(d.visible(false)).toBe(true);
+  });
+});
+
+describe("재재검수 O-112 — 잠긴 커서에서 실패 패널·결과 창의 'N박 보기'를 거친 복원 박 = 그 패널 기본 박(lockedFailContext·lockRestoreTarget)", () => {
+  const lateDul = () => SOLUTIONS.find((x) => x.id === 'main-late-dul')!.plan;
+  const stoppedSignalPlan = (): Plan => {
+    const plan = JSON.parse(JSON.stringify(SOLUTIONS.find((x) => x.id === 'main-B')!.plan)) as Plan;
+    plan.entries = plan.entries.filter((e) => !(e.beat === 9 && e.actor === 'mat'));
+    plan.entries.push(
+      { beat: 9, actor: 'mat', action: { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' } },
+      { beat: 12, actor: 'mat', action: { type: 'stop', wheel: 'jawWheel' } },
+    );
+    return plan;
+  };
+
+  it('검수자 재현(main-late-dul 50박, 43박 잠김, 35박 패널): 패널 꼬리·패널 복원 34 = 보기 뒤 잠금 칩·칩 복원 창·안내 34, 일반 길 잠기기 전 42는 그대로', () => {
+    const s = new Session(getLevel('main'), lateDul());
+    s.goto(50);
+    expect(s.state.locked).toBe(true);
+    const L = s.state.lastExitBeat!;
+    expect(L).toBe(43);
+    expect(s.report(35)!.failures.length).toBeGreaterThan(0);
+    // 35박 패널: 꼬리 '(기본 D박)'·'↺ 리허설 복원…' = openRestore(35) → restoreDefaultBeat(35, 50, 43)
+    const panelD = restoreDefaultBeat(35, s.cursor, L);
+    expect(panelD).toBe(34);
+    expect(failTailText({ locked: true, lastExitBeat: L, restoreBeat: panelD })).toContain('(기본 34박)');
+    // 'diag-go-35' → 실패 맥락(F 35) — 칩·칩 복원 창·안내 모두 같은 D
+    const ctx = lockedFailContext(35, s.cursor, L)!;
+    expect(ctx).toEqual({ failBeat: 35, cursor: 50, lockAt: 43, restoreBeat: 34 });
+    const t = lockRestoreTarget(ctx, s.cursor, L);
+    expect(t).toEqual({ from: 35, beat: 34, fromFail: true });
+    // 칩이 여는 복원 창 = openRestore(t.from, 'lock') → restoreDefaultBeat(t.from, 커서, L) — 같은 식
+    expect(restoreDefaultBeat(t.from, s.cursor, L)).toBe(panelD);
+    expect(lockRestoreText(t.beat)).toBe('↺ 34박으로 복원…');
+    expect(lockedJumpText({ beat: 35, actorName: '둘째', lockAt: L, restoreBeat: t.beat })).toBe('35박 둘째: 43박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’');
+    // 잠금 이유 본문은 그대로(L−1 이전으로 — D ≤ L−1 이라 참)
+    expect(cursorLockText(L)).toContain('42박 이전으로 돌아가세요');
+    expect(t.beat).toBeLessThanOrEqual(L - 1);
+    // 실패 맥락 없는 잠금 칩(타임라인으로 연 지난 박)·메뉴 = L−1(RV2 그대로 — 예전 칩 식 Math.max(0, L−1))
+    expect(lockRestoreTarget(null, s.cursor, L)).toEqual({ from: 43, beat: 42, fromFail: false });
+    expect(lockRestoreText(lockRestoreTarget(null, s.cursor, L).beat)).toBe('↺ 42박으로 복원…');
+    expect(restoreDefaultBeat(s.cursor + 1, s.cursor, L)).toBe(42);
+    // D 로 복원하면 잠기지 않아 35박 둘째 계획을 고칠 수 있다(planEditBlock null)
+    s.goto(t.beat);
+    expect(s.state.locked).toBe(false);
+    expect(planEditBlock({ loading: null, playing: false, cursorLocked: s.state.locked, lastExitBeat: s.state.lastExitBeat, planBeatLocked: () => s.lockedAt(35) })).toBeNull();
+  });
+
+  it('결과 창 첫 실패 줄(110박 결과, 첫 실패 35박): 결과 창 복원 기본값 = 보기 뒤 칩 34', () => {
+    const s = new Session(getLevel('main'), lateDul());
+    s.goto(110);
+    const o = simulate(getLevel('main'), lateDul()).outcome;
+    const F = o.failures[0]!.beat;
+    expect(F).toBe(35);
+    const L = s.state.lastExitBeat!;
+    // 결과 창 '↺ 리허설 복원…' = openRestore(첫 실패 박)
+    const resultD = restoreDefaultBeat(F, s.cursor, L);
+    expect(resultD).toBe(34);
+    expect(lockRestoreTarget(lockedFailContext(F, s.cursor, L), s.cursor, L).beat).toBe(resultD);
+  });
+
+  it('RV9 계획(110박 인사 실패, 35박 잠김): 9박 보기 뒤 칩은 34 그대로(D = L−1)', () => {
+    const s = new Session(getLevel('main'), stoppedSignalPlan());
+    s.goto(110);
+    const L = s.state.lastExitBeat!;
+    expect(L).toBe(35);
+    const ctx = lockedFailContext(110, s.cursor, L);
+    expect(lockRestoreTarget(ctx, s.cursor, L)).toEqual({ from: 110, beat: 34, fromFail: true });
+    expect(lockRestoreTarget(null, s.cursor, L).beat).toBe(34);
+    expect(lockedJumpText({ beat: 9, actorName: '맏이', lockAt: L, restoreBeat: 34 })).toBe('9박 맏이: 35박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘34박으로 복원…’');
+  });
+
+  it('맥락은 같은 커서·같은 잠금 박에서만 쓴다 — 커서가 바뀌면(되감기·goto·한 박·복원) L−1 로, 잠기지 않았거나 실패 박이 없으면 맥락 없음', () => {
+    const s = new Session(getLevel('main'), lateDul());
+    s.goto(50);
+    const L = s.state.lastExitBeat!;
+    const ctx = lockedFailContext(35, s.cursor, L);
+    expect(lockedFailContextValid(ctx, s.cursor, L)).toBe(true);
+    // 같은 커서에서 다른 박을 열어도(planBeat 만 바뀜) 그대로
+    s.setPlanBeat(36);
+    expect(lockedFailContextValid(ctx, s.cursor, s.state.lastExitBeat)).toBe(true);
+    // 되감기: 커서 49(여전히 잠김) → 맥락 무효 → 칩 42
+    s.rewind();
+    expect(s.state.locked).toBe(true);
+    expect(lockedFailContextValid(ctx, s.cursor, s.state.lastExitBeat)).toBe(false);
+    expect(lockRestoreTarget(ctx, s.cursor, s.state.lastExitBeat!)).toEqual({ from: 43, beat: 42, fromFail: false });
+    // 잠금 박이 다르면 무효(계획이 바뀌어 퇴장이 옮겨진 경우)
+    expect(lockedFailContextValid(ctx, 50, 44)).toBe(false);
+    expect(lockedFailContextValid(ctx, 50, null)).toBe(false);
+    expect(lockedFailContextValid(null, 50, 43)).toBe(false);
+    // 잠기지 않은 커서·실패 맥락 없는 보기 → null
+    expect(lockedFailContext(35, 30, null)).toBeNull();
+    expect(lockedFailContext(null, 50, 43)).toBeNull();
+    expect(lockedFailContext(undefined, 50, 43)).toBeNull();
+    expect(lockedFailContext(Number.NaN, 50, 43)).toBeNull();
+    // 다른 실패 패널(F 16, 커서 22, 잠금 20)의 보기 → 그 F 의 D(15)
+    expect(lockedFailContext(16, 22, 20)!.restoreBeat).toBe(15);
+  });
+
+  it('식은 restoreDefaultBeat 하나: 모든 F·C·L 에서 D = restoreDefaultBeat(F, C, L) ≤ L−1, 맥락 없으면 예전 칩 식 max(0, L−1)', () => {
+    for (let C = 1; C <= 24; C++) {
+      for (let L = 1; L <= C; L++) {
+        expect(lockRestoreTarget(null, C, L).beat, `C${C} L${L}`).toBe(Math.max(0, L - 1));
+        for (let F = 1; F <= C + 1; F++) {
+          const ctx = lockedFailContext(F, C, L)!;
+          expect(ctx.restoreBeat).toBe(restoreDefaultBeat(F, C, L));
+          const t = lockRestoreTarget(ctx, C, L);
+          expect(t.beat).toBe(ctx.restoreBeat);
+          expect(t.beat).toBeLessThanOrEqual(Math.max(0, L - 1));
+          expect(lockRestoreText(t.beat)).toBe(`↺ ${t.beat}박으로 복원…`);
+        }
+      }
+    }
+  });
+});
+
+describe("재재검수 O-115 — 잠긴 커서의 'N박 보기' 뒤 초점은 잠금 칩, 이름에 복원할 박·보던 박(jumpFocusPlan·lockRestoreLabel·keepFocusOnRedraw)", () => {
+  it('잠긴 커서 + 배우 줄: 키보드·마우스·터치 모두 잠금 칩(lockRestore), BODY 대체 켬 · 잠기지 않은 커서는 키보드만 분류 버튼(cats) 그대로', () => {
+    for (const keyboard of [true, false]) {
+      expect(jumpFocusPlan({ locked: true, hasActor: true, keyboard })).toEqual({ intent: 'lockRestore', guard: true });
+      expect(jumpFocusPlan({ locked: true, hasActor: false, keyboard })).toEqual({ intent: null, guard: true });
+      expect(jumpFocusPlan({ locked: false, hasActor: false, keyboard })).toEqual({ intent: null, guard: false });
+    }
+    expect(jumpFocusPlan({ locked: false, hasActor: true, keyboard: true })).toEqual({ intent: 'cats', guard: false });
+    expect(jumpFocusPlan({ locked: false, hasActor: true, keyboard: false })).toEqual({ intent: null, guard: false });
+  });
+
+  it("intentSelectors('lockRestore') = 잠금 칩 하나(분류·후보로 넘어가지 않음) · 'cats' 는 그대로", () => {
+    expect(LOCK_RESTORE_SELECTOR).toBe('[data-testid="btn-lock-restore"]');
+    for (const [hasSub, cat] of [[false, null], [true, 'install'], [false, 'move']] as Array<[boolean, string | null]>) {
+      expect(intentSelectors('lockRestore', hasSub, cat)).toEqual([LOCK_RESTORE_SELECTOR]);
+    }
+    expect(intentSelectors('cats', false, null)).toEqual(['.ap-cats .btn.cat.on:not(.off)', '.ap-cats .btn.cat:not(.off)']);
+  });
+
+  it('잠금 칩 이름: 보이는 글(아이콘 말고)로 시작(WCAG 2.5.3) · 복원 창을 엶 · 복원하면 보던 박·배우를 고칠 수 있음', () => {
+    const visible = lockRestoreText(34);
+    const label = lockRestoreLabel({ restoreBeat: 34, planBeat: 35, actorName: '둘째', lockAt: 43 });
+    expect(label).toBe('34박으로 복원… — 리허설 복원 창을 엽니다. 복원하면 35박 둘째 계획을 고칠 수 있습니다');
+    expect(label.startsWith(visible.replace(/^↺\s*/, ''))).toBe(true);
+    expect(label).toContain('34박으로 복원');
+    expect(lockRestoreLabel({ restoreBeat: 34, planBeat: 9, actorName: '맏이', lockAt: 35 })).toBe('34박으로 복원… — 리허설 복원 창을 엽니다. 복원하면 9박 맏이 계획을 고칠 수 있습니다');
+    // 맥락 없음(D = L−1, 보던 박 = 계획 박) — 마지막 퇴장 박 그 자체도 L−1 로 복원하면 고칠 수 있음
+    expect(lockRestoreLabel({ restoreBeat: 42, planBeat: 43, actorName: '둘째', lockAt: 43 })).toContain('복원하면 43박 둘째 계획을 고칠 수 있습니다');
+    // 보던 박이 마지막 퇴장 뒤(planBeat > L)면 복원해도 그 박은 예측 잠금 — 퇴장 전 계획을 고친다고 밝힘
+    const after = lockRestoreLabel({ restoreBeat: 42, planBeat: 50, actorName: '둘째', lockAt: 43 });
+    expect(after.startsWith('42박으로 복원…')).toBe(true);
+    expect(after).toContain('43박 마지막 퇴장 전 계획을 고칠 수 있습니다');
+    // O-123: 그 박에 그 배우가 이미 퇴장했으면(main-late-dul 막내 11박 퇴장 — 21박) 복원해도 그 박 계획은 못 고침 — 퇴장 전 박을 고친다고 밝힘
+    const gone = lockRestoreLabel({ restoreBeat: 42, planBeat: 21, actorName: '막내', lockAt: 43, gone: true });
+    expect(gone).toBe('42박으로 복원… — 리허설 복원 창을 엽니다. 복원하면 막내 퇴장 전 박의 계획을 고칠 수 있습니다(보던 21박 막내 — 이미 퇴장한 뒤)');
+    expect(gone.startsWith('42박으로 복원…')).toBe(true);
+    expect(gone).not.toContain('21박 막내 계획을 고칠 수 있습니다');
+    expect(lockRestoreLabel({ restoreBeat: 34, planBeat: 35, actorName: '둘째', lockAt: 43, gone: false })).toBe(label);
+    expect(after).toContain('50박 둘째');
+    expect(after).not.toContain('복원하면 50박 둘째 계획을 고칠 수 있습니다');
+  });
+
+  it('보던 박이 퇴장 뒤면 복원해도 그 박은 예측 잠금(main-late-dul: 42박 복원 → 43박은 편집 가능, 50박은 PLAN_BEAT_LOCK_TEXT)', () => {
+    const s = new Session(getLevel('main'), SOLUTIONS.find((x) => x.id === 'main-late-dul')!.plan);
+    s.goto(42);
+    expect(s.state.locked).toBe(false);
+    const block = (b: number) => planEditBlock({ loading: null, playing: false, cursorLocked: false, lastExitBeat: s.state.lastExitBeat, planBeatLocked: () => s.lockedAt(b) });
+    expect(block(43)).toBeNull();
+    expect(block(50)).toBe(PLAN_BEAT_LOCK_TEXT);
+  });
+
+  it('다시 그릴 때 지킬 초점: 키보드 초점·다음 단계 의도는 지금처럼, 마우스·터치로 받은 초점은 잠금 칩만', () => {
+    expect(keepFocusOnRedraw({ keyboard: true, intent: false, testid: 'btn-step' })).toBe(true);
+    expect(keepFocusOnRedraw({ keyboard: false, intent: true, testid: null })).toBe(true);
+    expect(keepFocusOnRedraw({ keyboard: false, intent: false, testid: 'btn-step' })).toBe(false);
+    expect(keepFocusOnRedraw({ keyboard: false, intent: false, testid: null })).toBe(false);
+    expect(keepFocusOnRedraw({ keyboard: false, intent: false, testid: 'btn-lock-restore' })).toBe(true);
   });
 });

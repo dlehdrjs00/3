@@ -126,13 +126,22 @@ export function keyboardFocused(el: Element | null): boolean {
   }
 }
 
-/** 행동 바 안 키보드 선택 뒤 초점이 갈 '다음 단계' 후보(앞에서부터 처음 찾은 것) */
-export type FocusIntent = 'cats' | 'afterCat' | 'afterSub' | 'afterCand';
+/**
+ * 행동 바 안 키보드 선택 뒤 초점이 갈 '다음 단계' 후보(앞에서부터 처음 찾은 것).
+ * 재재검수 O-115: 'lockRestore' = 잠긴 커서에서 'N박 보기'로 연 읽기 전용 행동 바의 잠금 칩 '↺ {D}박으로 복원…'(btn-lock-restore) —
+ * 그 박을 고치는 유일한 다음 단계라 키보드·마우스·터치 모두 그 버튼으로(LOCK_RESTORE_SELECTOR). 없으면 다른 후보 없이 false(부른 쪽이 대체).
+ */
+export type FocusIntent = 'cats' | 'afterCat' | 'afterSub' | 'afterCand' | 'lockRestore';
+
+/** (O-115) 행동 바 잠금 칩(잠긴 커서의 '↺ {D}박으로 복원…') */
+export const LOCK_RESTORE_SELECTOR = '[data-testid="btn-lock-restore"]';
 
 export function intentSelectors(intent: FocusIntent, hasSub: boolean, category: string | null): string[] {
   const cats = ['.ap-cats .btn.cat.on:not(.off)', '.ap-cats .btn.cat:not(.off)'];
   const cands = ['.ap-cands .cand.pend', '.ap-cands .cand', '[data-testid="btn-list"]'];
   switch (intent) {
+    case 'lockRestore':
+      return [LOCK_RESTORE_SELECTOR];
     case 'cats':
     case 'afterCand':
       return cats;
@@ -975,7 +984,8 @@ export function planEditBlock(o: {
 
 /**
  * (RV9) 리허설 복원 창이 처음 고르는 박 — play.ts openRestore 의 기본값 계산과 같은 식.
- * defaultBeat = 창을 연 곳이 넘긴 박(실패 패널 = 그 실패 박, 메뉴 = 커서+1, 잠금 칩 = 마지막 퇴장 박; 없으면 커서) → 그 직전 박(커서 이하).
+ * defaultBeat = 창을 연 곳이 넘긴 박(실패 패널 = 그 실패 박, 메뉴 = 커서+1, 잠금 칩 = 마지막 퇴장 박 — 재재검수 O-112: 실패 패널·결과 창의 'N박 보기'로
+ * 연 같은 커서면 그 실패 박(lockRestoreTarget); 없으면 커서) → 그 직전 박(커서 이하).
  * 지금 커서가 잠겼으면(lockAt = 마지막 퇴장 박) 잠기기 전 박(lockAt−1)을 넘지 않는다(RV2 — 복원한 뒤 바로 고칠 수 있게).
  */
 export function restoreDefaultBeat(defaultBeat: number | undefined, cursor: number, lockAt: number | null): number {
@@ -990,7 +1000,8 @@ export const FAIL_TAIL_TEXT = '‘N박 보기’를 누르면 그 박의 세부 
 
 /**
  * (RV9) 실패 원인 패널 꼬리 문구. 지금 커서가 잠겼으면(마지막 퇴장 뒤 — RV2) 'N박 보기'는 그 박 계획을 읽기만 하므로(jumpTo 안내 '…읽기만 — 고치려면
- * ‘{L−1}박으로 복원…’', 행동 바 잠금 칩 '↺ {L−1}박으로 복원…') 실제 버튼 순서 '원인 확인(N박 보기) → 복원(↺ 리허설 복원…) → 수정'을 알린다.
+ * ‘{D}박으로 복원…’', 행동 바 잠금 칩 '↺ {D}박으로 복원…' — 재재검수 O-112: 이 패널에서 'N박 보기'를 거치면 D 는 이 꼬리의 기본 박과 같다, lockRestoreTarget)
+ * 실제 버튼 순서 '원인 확인(N박 보기) → 복원(↺ 리허설 복원…) → 수정'을 알린다.
  * restoreBeat = 이 패널의 '↺ 리허설 복원…'이 여는 창의 기본 박(restoreDefaultBeat(패널 박, 커서, 마지막 퇴장 박)) — 지금 실패 박의 패널이면 L−1.
  * 잠기지 않았으면 15단계까지의 문구 그대로(FAIL_TAIL_TEXT).
  */
@@ -1088,4 +1099,103 @@ export function overlayPauses(modal: boolean, playing: boolean): boolean {
  */
 export function resultReopenVisible(cursor: number, total: number, resultOpen: boolean, modalOpen: boolean): boolean {
   return total > 0 && cursor >= total && !resultOpen && !modalOpen;
+}
+
+// ───────────────────────────── 재재검수(a97aae9) O-112·O-115: 잠긴 커서의 'N박 보기' — 실패 맥락 복원 박·잠금 칩·초점 ─────────────────────────────
+
+/**
+ * (O-112) 실패 맥락: 잠긴 커서 C(마지막 퇴장 L)에서 실패 원인 패널(패널 박 F) 또는 결과 창 첫 실패 줄(그 실패 박 F)의 'N박 보기'로 박을 열었을 때 기억하는 것.
+ * restoreBeat D = restoreDefaultBeat(F, C, L) — 그 패널 꼬리 '(기본 D박)'·패널 '↺ 리허설 복원…'(결과 창이면 결과 창 '↺ 리허설 복원…') 기본값과 같은 식.
+ * 같은 실패에 패널은 D, 보기 뒤 잠금 칩은 L−1 로 두 숫자를 보이던 것(main-late-dul 50박 35박 패널: 34 ↔ 42)을 한 숫자로 맞춘다.
+ */
+export interface LockedFailContext {
+  /** 'N박 보기'를 누른 실패 패널의 박(결과 창이면 첫 실패 박) */
+  failBeat: number;
+  /** 맥락을 만든 커서 */
+  cursor: number;
+  /** 그때 마지막 퇴장 박(잠금 박) */
+  lockAt: number;
+  /** 그 패널 복원 기본 박 D */
+  restoreBeat: number;
+}
+
+/**
+ * (O-112) 'N박 보기'를 누른 순간의 실패 맥락. 실패 박이 없거나(실패 맥락 없는 보기) 커서가 잠기지 않았으면(lockAt null) null —
+ * 잠기지 않은 커서는 그 박을 바로 고칠 수 있어 기억할 것이 없다.
+ */
+export function lockedFailContext(failBeat: number | null | undefined, cursor: number, lockAt: number | null): LockedFailContext | null {
+  if (failBeat === null || failBeat === undefined || !Number.isFinite(failBeat)) return null;
+  if (lockAt === null || !Number.isFinite(lockAt) || !Number.isFinite(cursor)) return null;
+  return { failBeat, cursor, lockAt, restoreBeat: restoreDefaultBeat(failBeat, cursor, lockAt) };
+}
+
+/**
+ * (O-112) 기억한 실패 맥락을 지금도 쓸 수 있나: 같은 커서·같은 잠금 박일 때만(커서가 바뀌면 — 복원·되감기·goto·한 박 — 쓰지 않음).
+ * play.ts 는 커서·계획이 바뀌는 알림마다 맥락을 지우고, 쓸 때마다 이 비교로 한 번 더 막는다.
+ */
+export function lockedFailContextValid(ctx: LockedFailContext | null, cursor: number, lockAt: number | null): ctx is LockedFailContext {
+  return !!ctx && lockAt !== null && ctx.cursor === cursor && ctx.lockAt === lockAt;
+}
+
+/**
+ * (O-112) 행동 바 잠금 칩 '↺ {D}박으로 복원…'(btn-lock-restore)이 여는 리허설 복원 창.
+ * - from: openRestore(from, 'lock') 에 넘길 박 — 쓸 수 있는 실패 맥락이 있으면 그 실패 박 F, 없으면 마지막 퇴장 박 L(RV2 그대로)
+ * - beat: 창 기본값 D = restoreDefaultBeat(from, 커서, L) — 맥락이 있으면 그 패널 꼬리 '(기본 D박)'과 같고, 없으면 L−1
+ * - fromFail: 실패 맥락을 썼나
+ * 잠금 이유 본문 cursorLockText('…{L−1}박 이전으로 돌아가세요')는 그대로다(D ≤ L−1 이라 참).
+ */
+export function lockRestoreTarget(ctx: LockedFailContext | null, cursor: number, lockAt: number): { from: number; beat: number; fromFail: boolean } {
+  const fromFail = lockedFailContextValid(ctx, cursor, lockAt);
+  const from = fromFail ? ctx.failBeat : lockAt;
+  return { from, beat: restoreDefaultBeat(from, cursor, lockAt), fromFail };
+}
+
+/** (O-112) 잠금 칩 보이는 글 — '↺ {D}박으로 복원…' */
+export function lockRestoreText(restoreBeat: number): string {
+  return `↺ ${Math.max(0, restoreBeat)}박으로 복원…`;
+}
+
+/**
+ * (O-115) 잠금 칩의 접근 가능한 이름. 보이는 글의 낱말('{D}박으로 복원…' — 아이콘 ↺ 말고)을 맨 앞에 그대로 두고(WCAG 2.5.3 이름 속 라벨 — 음성 조작 '34박으로 복원'),
+ * 리허설 복원 창을 연다는 것과 복원하면 보던 박(행동 바의 계획 박 planBeat)·배우의 계획을 고칠 수 있다는 것을 담는다.
+ * 보던 박이 마지막 퇴장 박 L 뒤면(planBeat > L) D 로 복원해도 그 박은 예측 잠금(PLAN_BEAT_LOCK_TEXT)이라 바로 고칠 수 없으므로 L 박 퇴장 전 계획을 고친다고 밝힌다.
+ * gone(그 박 시작에 그 배우가 이미 퇴장 — 행동 바 '이미 퇴장했습니다'와 같은 판단)이면 복원해도 그 박 계획은 고칠 수 없으므로 퇴장 전 박을 고친다고 밝힌다(O-123).
+ */
+export function lockRestoreLabel(o: { restoreBeat: number; planBeat: number; actorName: string; lockAt: number; gone?: boolean }): string {
+  const d = Math.max(0, o.restoreBeat);
+  const who = `${o.planBeat}박 ${o.actorName}`.trim();
+  const head = `${d}박으로 복원… — 리허설 복원 창을 엽니다.`;
+  if (o.planBeat > o.lockAt) return `${head} 복원하면 ${o.lockAt}박 마지막 퇴장 전 계획을 고칠 수 있습니다(보던 ${who} — 그 퇴장 뒤 박)`;
+  // O-123: 그 박 시작에 그 배우가 이미 퇴장했으면(복원해도 계획은 그대로라 여전히 퇴장 뒤) 그 박 계획을 고친다고 약속하지 않는다
+  if (o.gone) return `${head} 복원하면 ${o.actorName} 퇴장 전 박의 계획을 고칠 수 있습니다(보던 ${who} — 이미 퇴장한 뒤)`;
+  return `${head} 복원하면 ${who} 계획을 고칠 수 있습니다`;
+}
+
+/**
+ * (O-112) 잠긴 커서에서 'N박 보기'로 배우의 박을 열었을 때 행동 바 머리줄 안내(flash) — '{b}박 {배우}: {L}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘{D}박으로 복원…’'.
+ * D 는 잠금 칩과 같은 박(lockRestoreTarget — 실패 맥락이 있으면 그 패널 기본값, 없으면 L−1). 글 모양은 RV9 그대로.
+ */
+export function lockedJumpText(o: { beat: number; actorName: string; lockAt: number; restoreBeat: number }): string {
+  return `${o.beat}박 ${o.actorName}: ${o.lockAt}박 마지막 퇴장 뒤라 읽기만 — 고치려면 ‘${Math.max(0, o.restoreBeat)}박으로 복원…’`;
+}
+
+/**
+ * (O-115) 다시 그리기 전 초점을 기억해 다시 그린 뒤 돌려줄지(play.ts captureFocus). 지금까지는 키보드 초점(:focus-visible)이거나 다음 단계 의도가 있을 때만이었다.
+ * 잠금 칩(btn-lock-restore)은 마우스·터치로 'N박 보기'를 눌러 초점을 받았어도 지킨다 — 안내 flash 가 끝나거나 다른 알림으로 행동 바를 다시 그리면
+ * 그 버튼이 새로 만들어져 초점이 BODY 로 떨어지기 때문(같은 testid 로 다시 둠).
+ */
+export function keepFocusOnRedraw(o: { keyboard: boolean; intent: boolean; testid: string | null }): boolean {
+  return o.keyboard || o.intent || o.testid === 'btn-lock-restore';
+}
+
+/**
+ * (O-115) 잠긴 커서에서 'N박 보기'(jumpTo) 뒤 다시 그린 행동 바에서 초점을 둘 곳.
+ * - 배우가 있는 줄(행동 바를 읽기 전용으로 엶): 'lockRestore'(잠금 칩) — 키보드·마우스·터치 모두
+ * - 잠기지 않은 커서: 키보드면 'cats'(분류 버튼 — 지금 그대로), 아니면 없음
+ * - 배우 없는 줄: 없음
+ * guard = 잠긴 커서의 보기라 다시 그린 뒤 초점이 BODY 면 진행 조작 줄 버튼(controlButton)으로 대체할지 — 칩을 못 찾았거나 배우 없는 줄.
+ */
+export function jumpFocusPlan(o: { locked: boolean; hasActor: boolean; keyboard: boolean }): { intent: FocusIntent | null; guard: boolean } {
+  if (o.locked) return { intent: o.hasActor ? 'lockRestore' : null, guard: true };
+  return { intent: o.keyboard && o.hasActor ? 'cats' : null, guard: false };
 }
