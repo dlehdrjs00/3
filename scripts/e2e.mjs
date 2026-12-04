@@ -159,6 +159,18 @@
  *   D3-UI-4(RV1 cover.mjs): 해법 A + 40박 날개 정지 42박 맏이·날개 가동 지연 10박 막내 = 노출 141/383·'◉ 노출 최대 37%'·+10, 해법 A 같은 박 +0. 스크린샷 99.
  *   바뀐 기존 단언(계약 변경 RV2): I-3i (4a) — 잠긴 M6 44박 패널의 둘째 24박 🗑 는 이제 없음(읽기 전용) → G8-3 '계획이 바뀌어 …'는 잠기지 않은 main-late-mat 45박 패널에서
  *   맏이 45박 🗑 로 본다(staleDeleteRV2). D3-UI-2 는 단언 그대로(≤ 0.10·+0)이고 42박 값만 0.010 → 0.023(목표 윤곽을 엄폐물로 세지 않음).
+ * 재검수(1864b0b 외부 재검수 RV6~RV10 — 56e668a·bcc01a7·1ba1c57, RV6 보강 ui-c):
+ *   N-41(RV6 restore.cjs S1·S2·S3·S6): 결과 창(성공·실패)에서 연 '↺ 리허설 복원…'을 '취소'·Esc·바깥 탭으로 닫으면 같은 결과 창·'다음 무대'·처음 초점, 마지막 박(22)으로
+ *   확정하면 그 결과 창(21박 확정은 결과 없이 21박), 실패 패널(리허설 1 16박·잠긴 46박)에서 연 '취소'·Esc 는 그 박 패널(같은 줄·진단 계측 그대로), 잠금 이유 '취소'는 닫기만.
+ *   N-42(RV7 S4·S5): main-A 108박 재생 중 메뉴 → '↺ 리허설 복원…' 3.8초 동안 박·복원 창 그대로(110박 결과 창이 덮지 않음)·취소해도 다시 재생 안 함, 메뉴만·내보내기도 멈춤.
+ *   N-43(RV8 stopped-signal): 해법 B 9박 쌍못(턱 바퀴→머리 경첩)·12박 턱 바퀴 정지 → 110박 래치 줄 '…턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어
+ *   신호가 오지 않음'('신호를 받음' 없음)·판정 관측 줄·처방 줄 1864b0b 그대로, 가동 안 된 바퀴(IDLE)·가동 중 발화 없음(QUIET — M6 K5 LOST) 갈래도 엔진 기록(R-6.2·6.3 다시 셈)과 같음.
+ *   N-40 은 래치 줄 정규식을 RV8 갈래 전체로 넓히고('…신호를 받음' 끝만 → rv8CheckLatch) 갈래마다 엔진 기록(바퀴 가동·가동 이력·멈춘 박·배우)과 대조한다(NAIL = 받음).
+ *   N-44(RV9, iPad Pro 11 프로필은 Chromium — W-1): 같은 계획 110박(35박 퇴장 뒤 잠김) 패널 꼬리 fail-tail '🔒 35박 … ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 34박)…'
+ *   = 패널·잠금 칩 복원 창 기본값 34·'9박 보기' 뒤 잠금 안내. N-45(RV10): 리허설 1 작은 집게 16박 실패 → 새로고침 → '계속하기' = 16박 패널·btn-fail-reopen(Worker 3초 늦춰도 같은 줄),
+ *   22박 실패 결과 창 btn-result-failpanel '✕ 16박 실패 원인 보기' → 16박 패널 → '계속 보기' → 결과 창(이어하기 뒤에도). N-46(RV6 보강 result-reopen.cjs A~E): 결과 창을
+ *   Esc·바깥 탭으로 닫으면 마지막 박 진행 조작 줄 '재생' 자리에 '🏁 결과'(btn-result-reopen — 화면 안·44px·Tab 으로 닿음) → 같은 결과 창 → '다음 무대', 실패 결과·비모달 패널 중에도,
+ *   마지막 박 전·모달·결과 창 열림에서는 숨김. 기준 빌드(1864b0b, E2E_BASE)에서는 N-41~N-46 FAIL·N-37~N-40·D3-UI-4 PASS. 스크린샷 100~105.
  * 결과 표를 stdout 에 내고, FAIL 이 하나라도 있으면 종료 코드 1. 띄운 서버는 끝날 때 반드시 종료한다.
  *
  * 옵션
@@ -177,7 +189,8 @@
  *                  13단계: P-13 은 fail·lat(P-12 와 같은 실행), N-28·N-29 는 bound·blame, N-30 은 hold·blame.
  *                  14단계: P-14 는 fail·lat(P-13 과 같은 실행), N-31·N-30 은 hold·blame, N-32 는 bound·blame.
  *                  15단계: N-33·N-34·N-36 은 hold·blame, N-35 는 bound·blame.
- *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, N-40 은 hold·blame, D3-UI-4 는 judge, 새 묶음 rv = N-37~N-40·D3-UI-4)
+ *                  독립 검수 수정: N-37·N-39 는 d5, N-38 은 drag, N-40 은 hold·blame, D3-UI-4 는 judge, 새 묶음 rv = N-37~N-40·D3-UI-4.
+ *                  재검수: N-41·N-42·N-44·N-45·N-46 은 d5, N-43 은 hold·blame 에 들고, rv = N-37~N-46·D3-UI-4)
  *
  * 스크린샷: 기기 이름 에뮬레이션(Pixel 7·iPad 등)은 그 기기의 배율로 찍고, 장당 500KB 를 넘으면
  *   브라우저 캔버스로 CSS 2배 크기로 다시 표본화하고, 그래도 크면 채널당 색 단계를 64→32 로 줄인 PNG,
@@ -7384,6 +7397,10 @@ async function scenarioResultN39() {
  *  NOLATCH(main-no-latch — 0회), EARLY(해법 A 9박 래치 동력원 턱 바퀴 — 이른 인사 1회·창 안 0회). NAIL 은 관측 줄의 [105박 보기]를 눌러 105박으로 간다.
  *  15단계 빌드: NAIL 패널 '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리가 숙여지지 않음'(105박 X·X·B·B 인데)·인사 판정 줄 없음 → FAIL.
  *  스크린샷 98(NAIL 110박 패널).
+ *  재검수 RV8(56e668a): 래치 줄 신호 출처 정규식('…연결로 {동력원} 신호를 받음$' 하나)을 갈래 여섯(받음·멈춤·가동 안 됨·가동 중 발화 없음·큐 발화 없음·이어져 있음, rv8CheckLatch —
+ *  각 전문 일치·정확히 하나)으로 넓히고 갈래마다 엔진 기록(bowSignalRecord — 105박 시작 상태의 머리 경첩 신호 연결·동력원 바퀴 running·0..104박 가동 이력·멈춘 박·그 박 정지 배우,
+ *  발화는 R-6.2·R-6.3 다시 셈)과 대조한다. NAIL 은 받음(턱 바퀴 4·3 가동, 105박 c=0 — 쌍못 자리), NOLATCH 는 신호 없음, EARLY 는 래치 예약이 있어 래치 줄 없음 — 세 사례 모두 갈래가
+ *  1864b0b 와 같다(새 갈래 사례는 N-43).
  */
 const RV3_BOW_CASES = [
   {
@@ -7405,6 +7422,158 @@ const RV3_BOW_CASES = [
   { id: 'EARLY', what: '해법 A 9박 래치 동력원 턱 바퀴(이른 인사 1회)', sol: 'main-A', remove: [[9, 'mat']], add: [[9, 'mat', ATT('bowLatch', 'jawWheel', 'headHinge')]] },
 ];
 const BOW_WORD = { N: '안 숙임', B: '숙임', X: '어긋남' };
+
+/**
+ * 재검수 RV8(1864b0b 외부 재검수 '진단에서 연결과 신호 수신을 혼동') — 래치 줄('인사 래치 연결 예약이 없음 — …') 신호 갈래를 엔진 기록과 대조하는 공용 검사(N-40·N-43).
+ * 이름은 레벨 데이터(src/levels/main.ts·stage.ts)와 같게 여기 다시 적는다(.mjs 는 TS 를 읽지 않음). 못 자리(pins)·커튼콜 큐 박도 같다.
+ */
+const RV8_NAMES = {
+  actor: { maknae: '막내', dul: '둘째', mat: '맏이' },
+  tool: { jawNail: '못', jawCam: '하품 캠', tailNail: '꼬리 못', tailCam: '꼬리 캠', wingNail: '쌍못', wingCam: '날개 캠', bowLatch: '인사 래치' },
+  src: { jawWheel: '턱 바퀴', tailWheel: '꼬리 바퀴', wingWheel: '날개 바퀴', curtainCue: '커튼콜 큐' },
+};
+const RV8_PINS = { jawNail: [0], tailNail: [1], wingNail: [0, 1] };
+const RV8_CUE_BEATS = { curtainCue: [105] };
+const RV8_KIND_WORD = { fires: '받음', stopped: '멈춤', idle: '가동 안 됨', 'quiet-wheel': '가동 중 발화 없음', 'quiet-cue': '큐 발화 없음', unknown: '이어져 있음', none: '신호 없음' };
+/** 래치 줄 꼬리 갈래 — RV3 '…신호를 받음' 하나만 받던 N-40 정규식을 RV8 갈래 다섯으로 넓힘(각 갈래 전문 일치, 정확히 하나만 맞아야 함) */
+const RV8_TAILS = [
+  ['fires', /^(.+) 신호를 받음$/],
+  ['stopped', /^(.+?)에 이어져 있지만 (.+?)[이가] (?:(\d+)박 (\S+)의 정지로 )?멈춰 있어 신호가 오지 않음$/],
+  ['idle', /^(.+?)에 이어져 있지만 (.+?)[이가] 가동되지 않아 신호가 오지 않음$/],
+  ['quiet-wheel', /^(.+?)에 이어져 있고 (.+?)[은는] 가동 중이지만 (\d+)박에는 (.+?)[이가] (발화|구동)하지 않아 신호가 오지 않음$/],
+  ['quiet-cue', /^(.+?)에 이어져 있지만 (\d+)박에는 (.+?)[이가] (발화|구동)하지 않아 신호가 오지 않음$/],
+  ['unknown', /^(.+?)에 이어져 있음$/],
+];
+
+/**
+ * 엔진 기록(같은 페이지 엔진 — 훅은 읽기만): 0..C−1 박 끝 상태(goto(n)·state())의 바퀴 가동 열, C 박 시작 상태(states[C−1])의 머리 경첩 신호 연결·그 동력원 바퀴,
+ * 마지막 가동 → 멈춤 박 s(states[s−1] 가동·states[s] 멈춤)와 그 박 보고서에서 받아들여진 그 바퀴 '정지'의 배우, C 박 보고서의 이벤트·세부 자세 인사 분류.
+ * 커서를 옮기므로(goto) 패널을 다 읽은 뒤 부르고, 끝나면 원래 박으로 돌린다.
+ */
+async function bowSignalRecord(page, C) {
+  return g(
+    page,
+    (C) => {
+      const G = window.__game;
+      const back = G.beat();
+      const run = {};
+      let prev = null;
+      for (let n = 0; n <= C - 1; n++) {
+        G.goto(n);
+        const s = G.state();
+        for (const [id, w] of Object.entries(s.wheels)) run[id] = (run[id] ?? '') + (w.running ? '1' : '0');
+        if (n === C - 1) prev = s;
+      }
+      const sig = prev ? (Object.values(prev.signals).find((x) => x.actuatorId === 'headHinge') ?? null) : null;
+      const wheel = sig ? (prev.wheels[sig.sourceId] ?? null) : null;
+      let stop = null;
+      if (sig && wheel && !wheel.running) {
+        const r = run[sig.sourceId];
+        let s = 0;
+        for (let b = C - 1; b >= 1 && !s; b--) if (r[b - 1] === '1' && r[b] === '0') s = b;
+        if (s) {
+          const by = (G.report(s)?.actions ?? []).find((a) => a.ok && !a.auto && a.action.type === 'stop' && a.action.wheel === sig.sourceId);
+          stop = { beat: s, actor: by?.actorId ?? null };
+        }
+      }
+      const rep = G.report(C);
+      G.goto(back);
+      return { C, sig, wheel, run: sig && wheel ? run[sig.sourceId] : null, stop, events: rep?.events ?? [], poses: (rep?.subposes ?? []).map((x) => x.bowClass) };
+    },
+    C,
+  );
+}
+
+/** 기록에서 기대 갈래 — 발화는 R-6.2·R-6.3 대로 다시 셈(카운터 c = (C+위상) mod 주기, 못 자리·캠 구동·래치 c=0/큐 박 — core/resolve.ts 신호 단계와 같은 식, 진단 코드와 무관) */
+function rv8Expect(rec) {
+  const { sig, wheel, C } = rec;
+  if (!sig) return { kind: 'none' };
+  const mod = (a, m) => ((a % m) + m) % m;
+  const running = !!wheel && wheel.running && wheel.period >= 1;
+  const c = running ? mod(C + wheel.phase, wheel.period) : -1;
+  let fires = false;
+  if (sig.type === 'nail') fires = running && (RV8_PINS[sig.toolId] ?? []).some((p) => mod(p, wheel.period) === c);
+  else if (sig.type === 'cam') fires = running && c >= 0 && c < 4;
+  else if (sig.type === 'latch') fires = !sig.spent && (wheel ? running && c === 0 : (RV8_CUE_BEATS[sig.sourceId] ?? []).includes(C));
+  if (fires) return { kind: 'fires', c };
+  if (wheel) {
+    if (running) return { kind: 'quiet-wheel', c };
+    if ((rec.run ?? '').includes('1')) return { kind: 'stopped', beat: rec.stop?.actor ? rec.stop.beat : null, actor: rec.stop?.actor ?? null };
+    return { kind: 'idle' };
+  }
+  if (RV8_CUE_BEATS[sig.sourceId]) return { kind: 'quiet-cue' };
+  return { kind: 'unknown' };
+}
+const rv8RecStr = (rec, exp) => {
+  if (!rec.sig) return `${rec.C - 1}박 끝 머리 경첩 신호 연결 없음`;
+  const w = rec.wheel;
+  return (
+    `${rec.C - 1}박 끝 머리 경첩 ← ${RV8_NAMES.tool[rec.sig.toolId] ?? rec.sig.toolId}(${rec.sig.type}·${rec.sig.attachedAtBeat}박)·${RV8_NAMES.src[rec.sig.sourceId] ?? rec.sig.sourceId}` +
+    (w ? ` ${w.running ? '가동' : '멈춤'}(주기 ${w.period}·위상 ${w.phase}${exp.c !== undefined && exp.c >= 0 ? `·${rec.C}박 c=${exp.c}` : ''})·가동 이력 ${rec.run.includes('1') ? `있음(${rec.run.indexOf('1')}~${rec.run.lastIndexOf('1')}박 끝)` : '없음'}` : '') +
+    (rec.stop ? `·멈춘 박 ${rec.stop.beat}(${rec.stop.actor ? RV8_NAMES.actor[rec.stop.actor] : '정지 기록 없음'})` : '') +
+    ` → 기대 갈래 ${RV8_KIND_WORD[exp.kind]}`
+  );
+};
+
+/**
+ * 래치 줄 글 t 를 엔진 기록 rec 와 대조: 머리('{C}박 커튼콜에 머리 경첩은 {b}박 {배우}의 {도구} 연결로') = C 박 시작 상태의 머리 경첩 신호 연결(도구·연결 박)과 계획의 머리 경첩 연결(박·배우·도구·동력원),
+ * 꼬리 갈래 = rv8Expect(받음 / 멈춤 {s}박 {배우} / 가동 안 됨 / 가동 중 발화 없음 {C}박·도구·동사 / 큐 / 이어져 있음), 꼬리의 동력원 이름 = 신호 연결의 동력원.
+ * 반환 { kind(글의 갈래), want(기대 갈래), bad[] }.
+ */
+function rv8CheckLatch(t, rec, hinge) {
+  const bad = [];
+  const exp = rv8Expect(rec);
+  const C = rec.C;
+  if (!rec.sig) {
+    if (t !== `인사 래치 연결 예약이 없음 — ${C}박 커튼콜에 머리 경첩에 걸린 신호가 없음`) bad.push(`신호 연결이 없는데 '걸린 신호가 없음' 꼴 아님 「${t}」`);
+    return { kind: /걸린 신호가 없음$/.test(t) ? 'none' : '?', want: 'none', bad };
+  }
+  const m = /^인사 래치 연결 예약이 없음 — (\d+)박 커튼콜에 머리 경첩은 (?:(\d+)박 (\S+)의 (.+?) 연결로|(\d+)박에 걸린 (.+?) 연결로|처음부터 걸린 (.+?)(?:으로|로)) (.+)$/.exec(t);
+  if (!m) {
+    bad.push(`래치 줄 머리 꼴이 다름 「${t}」`);
+    return { kind: '?', want: exp.kind, bad };
+  }
+  const [, cb, lb, lactor, ltool, lb2, ltool2, ptool, tail] = m;
+  const toolName = RV8_NAMES.tool[rec.sig.toolId] ?? rec.sig.toolId;
+  const srcName = RV8_NAMES.src[rec.sig.sourceId] ?? rec.sig.sourceId;
+  if (Number(cb) !== C) bad.push(`커튼콜 박 ${cb} ≠ 엔진 ${C}`);
+  if (ptool !== undefined) bad.push(`'처음부터 걸린' 꼴인데 종합 무대에 사전 연결 없음 「${t}」`);
+  else {
+    const b = Number(lb ?? lb2);
+    const tn = ltool ?? ltool2;
+    const h = hinge.find((x) => x.beat === b && x.tool === rec.sig.toolId && x.source === rec.sig.sourceId);
+    if (b !== rec.sig.attachedAtBeat || tn !== toolName) bad.push(`연결 ${b}박 ${tn} ≠ 엔진 ${C - 1}박 끝 신호 ${rec.sig.attachedAtBeat}박 ${toolName}`);
+    if (!h) bad.push(`계획에 ${b}박 ${toolName}(${srcName} → 머리 경첩) 연결 없음 — 계획 ${hinge.map((x) => `${x.beat}박 ${x.actor} ${x.tool}←${x.source}`).join(', ') || '없음'}`);
+    else if (lactor !== undefined && lactor !== RV8_NAMES.actor[h.actor]) bad.push(`연결 배우 ${lactor} ≠ 계획 ${RV8_NAMES.actor[h.actor]}`);
+  }
+  const hits = RV8_TAILS.map(([k, re]) => [k, re.exec(tail)]).filter(([, x]) => x);
+  if (hits.length !== 1) {
+    bad.push(`꼬리 갈래 ${hits.length}개 맞음(기대 1) 「${tail}」`);
+    return { kind: hits.map(([k]) => k).join('+') || '?', want: exp.kind, bad };
+  }
+  const [kind, x] = hits[0];
+  if (kind !== exp.kind) bad.push(`갈래 '${RV8_KIND_WORD[kind]}' ≠ 엔진 '${RV8_KIND_WORD[exp.kind]}'`);
+  if (x[1] !== srcName) bad.push(`동력원 ${x[1]} ≠ 엔진 ${srcName}`);
+  if (kind === 'stopped' || kind === 'idle') {
+    if (x[2] !== srcName) bad.push(`멈춘 바퀴 ${x[2]} ≠ 엔진 ${srcName}`);
+  }
+  if (kind === 'stopped' && exp.kind === 'stopped') {
+    const wb = x[3] !== undefined ? Number(x[3]) : null;
+    const wa = x[4] ?? null;
+    const eb = exp.beat;
+    const ea = exp.actor ? RV8_NAMES.actor[exp.actor] : null;
+    if (wb !== eb || wa !== ea) bad.push(`멈춘 박·배우 ${wb ?? '-'}박 ${wa ?? '-'} ≠ 엔진 ${eb ?? '-'}박 ${ea ?? '-'}`);
+  }
+  if (kind === 'quiet-wheel' || kind === 'quiet-cue') {
+    const [qb, qt, qv] = kind === 'quiet-wheel' ? [x[3], x[4], x[5]] : [x[2], x[3], x[4]];
+    if (kind === 'quiet-wheel' && x[2] !== srcName) bad.push(`가동 중 바퀴 ${x[2]} ≠ 엔진 ${srcName}`);
+    if (Number(qb) !== C) bad.push(`'${qb}박에는' ≠ 커튼콜 ${C}박`);
+    if (qt !== toolName) bad.push(`도구 ${qt} ≠ 엔진 ${toolName}`);
+    if (qv !== (rec.sig.type === 'cam' ? '구동' : '발화')) bad.push(`동사 '${qv}' ≠ ${rec.sig.type === 'cam' ? '구동(캠)' : '발화'}`);
+  }
+  return { kind, want: exp.kind, bad };
+}
+
 async function scenarioBowN40() {
   console.log('\n[N-40] 인사 실패 패널의 인사 관측 = 엔진 기록(래치 유무·창 안·이른 인사·커튼콜 자세) — Pixel 7');
   const env = envLabel(PIXEL7);
@@ -7523,16 +7692,9 @@ async function scenarioBowN40() {
         // 래치 유무(계획 사실) — 래치 연결이 없을 때만 '예약이 없음' 줄, 그 줄의 신호 출처 = 계획의 머리 경첩 연결
         if (rec.latch.length && latchNone.length) bad(`계획에 래치 연결(${rec.latch.join('·')}박)이 있는데 '예약이 없음' 줄`);
         if (!rec.latch.length && latchNone.length !== 1) bad(`계획에 래치 연결이 없는데 '예약이 없음' 줄 ${latchNone.length}개`);
-        if (!rec.latch.length && latchNone.length === 1 && C !== null) {
-          const t = latchNone[0].text;
-          if (!rec.hinge.length) {
-            if (t !== `인사 래치 연결 예약이 없음 — ${C}박 커튼콜에 머리 경첩에 걸린 신호가 없음`) bad(`신호 없음 꼴 아님 「${t}」`);
-          } else {
-            const sm = /— (\d+)박 커튼콜에 머리 경첩은 (\d+)박 (\S+)의 (\S+) 연결로 (.+) 신호를 받음$/.exec(t);
-            const h0 = rec.hinge.find((x) => sm && x.beat === Number(sm[2]));
-            if (!sm || Number(sm[1]) !== C || !h0) bad(`신호 출처 줄이 계획의 머리 경첩 연결(${rec.hinge.map((x) => `${x.beat}박 ${x.actor} ${x.tool}←${x.source}`).join(', ')})과 다름 「${t}」`);
-          }
-        }
+        // 래치 줄 신호 출처·갈래(재검수 RV8 — '…신호를 받음'만 받던 정규식을 갈래 다섯으로 넓히고 갈래마다 엔진 기록과 대조): 엔진 기록을 읽으려면 커서를 옮기므로
+        // 패널·[105박 보기]를 다 본 뒤(아래) rv8CheckLatch 로 본다
+        const latchT = !rec.latch.length && latchNone.length === 1 && C !== null ? latchNone[0].text : null;
         row.obs =
           `${rec.beat}박 「${panel.head}」 엔진: 창 ${ws}~${we} 안 ${inWin.length}회(${inWin.map((b) => `${b.startBeat}~${b.endBeat}`).join('·') || '-'})·이른 ${early.length}회${early.length ? `(첫 ${Math.min(...early)}박)` : ''}·` +
           `outcome 인사 ${rec.bowCount}·이른 ${rec.earlyBows}·${C ?? '?'}박 자세 ${cls.join(',') || '-'}·래치 연결 ${rec.latch.length ? `${rec.latch.join('·')}박` : '없음'}·첫 실패 ${rec.first}·탑승 ${rec.boarded}/3 → ` +
@@ -7547,6 +7709,12 @@ async function scenarioBowN40() {
           const after = await g(page, () => ({ ...window.__game.ui(), overlay: !!document.querySelector('[data-testid=fail-panel]') }));
           row.obs += ` → [${C}박 보기] 탭 → 계획 박 ${after.planBeat}·커서 ${after.cursor}·패널 ${after.overlay ? '남음' : '닫힘'}`;
           if (after.planBeat !== C || after.overlay) bad(`[${C}박 보기] → 계획 박 ${after.planBeat}·패널 ${after.overlay ? '남음' : '닫힘'}`);
+        }
+        if (latchT !== null) {
+          const sr = await bowSignalRecord(page, C);
+          const v = rv8CheckLatch(latchT, sr, rec.hinge);
+          for (const m of v.bad) bad(`래치 줄 ${m}`);
+          row.obs += ` · 래치 줄 갈래 '${RV8_KIND_WORD[v.kind] ?? v.kind}' / 엔진 ${rv8RecStr(sr, rv8Expect(sr))}`;
         }
       } catch (e) {
         bad(`예외 ${String(e.message).split('\n')[0]}`);
@@ -7696,6 +7864,1067 @@ async function scenarioCoverD3UI4() {
           `판정 줄 「${(r.judge ?? '').slice(0, 110)}」; 머리 「${r.head ?? ''}」; 게이지 「${r.gauge ?? ''}」; 끝까지 ${r.success === undefined ? '-' : r.success ? '성공' : '실패'}(의심 ${r.susp ?? '-'})${r.err ? ` · 예외 ${r.err}` : ''}${r.ok ? '' : ' ✕'}`,
       )
       .join(' / '),
+  );
+}
+
+// ───────────────────────────── 재검수(1864b0b) RV6~RV10·RV6 보강: N-41~N-46 ─────────────────────────────
+
+/** 1280×800 터치(재검수 재현 스크립트 restore.cjs·failpanel.cjs·result-reopen.cjs 의 '1280×800 터치' — 데스크톱 UA·터치 켬) */
+const W1280_TOUCH = {
+  name: '1280×800 터치',
+  custom: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: true, userAgent: devices['Desktop Chrome'].userAgent },
+};
+const IPADPRO11 = { name: 'iPad Pro 11(Chromium)', device: 'iPad Pro 11' };
+const PIXEL7_LAND = { name: 'Pixel 7 가로', device: 'Pixel 7 landscape' };
+const devName = (spec) => spec.name ?? spec.device;
+
+/**
+ * 재검수 항목 공통 틀: 기기마다 새 문맥·새 저장(fresh)에서 body 를 돌려 단언(check)을 모으고 끝에 '페이지 오류 없음'(pageerror)을 더한다.
+ * 단언 문구·조건은 재현 스크립트(review16 ui-a/restore.cjs·ui-b/failpanel.cjs·ui-c/result-reopen.cjs)와 같다 — 시작 박·계획은 검수 훅으로 준비하고 그 뒤 조작은 화면 터치·키.
+ * 기준 빌드(1864b0b)에서 없는 버튼을 기다리다 30초씩 서지 않게 문맥 기본 시한 8초.
+ */
+async function rvRun(specs, tag, body) {
+  const all = [];
+  for (const spec of specs) {
+    const { ctx, page } = await openPage(spec, `${tag}-${devName(spec)}`);
+    page.setDefaultTimeout(8000);
+    const perrs = [];
+    page.on('pageerror', (e) => perrs.push(String(e.message || e).split('\n')[0]));
+    const check = (id, ok, obs) => all.push({ dev: devName(spec), id, ok: !!ok, obs });
+    try {
+      await fresh(page);
+      await body({ page, ctx, spec, check, first: spec === specs[0] });
+    } catch (e) {
+      check('예외', false, String(e.message).split('\n')[0]);
+    } finally {
+      check('페이지 오류 없음', perrs.length === 0, perrs.length ? perrs.slice(0, 3).join(' | ') : '없음');
+      await closePage(ctx, page);
+    }
+  }
+  return all;
+}
+const rvVerdict = (all) => (all.length && all.every((c) => c.ok) ? 'PASS' : 'FAIL');
+const rvObs = (all) => {
+  const bad = all.filter((c) => !c.ok);
+  return `${all.length - bad.length}/${all.length} 단언 통과${bad.length ? ` · 실패: ${bad.map((c) => `${c.dev} ${c.id}`).join(', ')}` : ''} — ${all.map((c) => `${c.dev} ${c.ok ? '✓' : '✕'} ${c.id}: ${c.obs}`).join(' / ')}`;
+};
+/** 무대·계획·커서 준비(검수 훅) — edit 가 있으면 해법에서 빼고 더한 계획 */
+async function rvPrep(page, level, sol, k, edit = null) {
+  await g(
+    page,
+    ({ level, sol, k, edit }) => {
+      const G = window.__game;
+      G.load(level);
+      if (sol) {
+        const p = G.solutions().find((s) => s.id === sol).plan;
+        if (edit) {
+          p.entries = p.entries.filter((e) => !edit.remove.some(([b, a]) => e.beat === b && e.actor === a));
+          p.entries.push(...edit.add.map(([beat, actor, action]) => ({ beat, actor, action })));
+        }
+        G.setPlan(p);
+      }
+      G.goto(k);
+    },
+    { level, sol, k, edit },
+  );
+  await page.waitForFunction((k) => window.__game.beat() === k, k, { timeout: 20000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(200);
+}
+/** 검수 stopped-signal 계획(재검수 RV8·RV9 — 해법 B 9박 맏이 래치 → 쌍못(턱 바퀴 → 머리 경첩), 12박 맏이 턱 바퀴 정지; tests/fixtures RV8_STOPPED_SIGNAL_ITEMS) */
+const RV8_STOPPED_EDIT = {
+  remove: [[9, 'mat']],
+  add: [
+    [9, 'mat', ATT('wingNail', 'jawWheel', 'headHinge')],
+    [12, 'mat', A8.stop('jawWheel')],
+  ],
+};
+
+/** restore.cjs SNAP — 박·잠김·재생·복원 창·결과 창 제목·'다음 무대'·메뉴·내보내기·실패 패널(제목·줄·대기)·한 박/재생 활성·초점·열린 창·inert */
+const RV6_SNAP = () => {
+  const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+  const G = window.__game;
+  const ui = G.ui();
+  const fp = q('fail-panel');
+  const ae = document.activeElement;
+  return {
+    beat: G.beat(),
+    lv: G.levelId(),
+    locked: G.state()?.locked ?? null,
+    playing: ui ? ui.playing : null,
+    restore: !!q('restore-panel'),
+    restoreValue: q('restore-range')?.value ?? null,
+    result: q('result')?.querySelector('h2')?.innerText ?? null,
+    next: !!q('btn-result-next'),
+    menu: !!q('menu'),
+    exportPanel: !!q('export-panel'),
+    failPanel: fp ? (fp.querySelector('h2')?.innerText ?? '') : null,
+    failLines: fp ? [...fp.querySelectorAll('[data-testid=diag-list] li')].map((li) => li.textContent) : null,
+    failPending: !!fp?.querySelector('[data-testid=diag-pending]'),
+    stepEnabled: !q('btn-step')?.disabled,
+    playEnabled: !q('btn-play')?.disabled,
+    focus: ae && ae !== document.body ? (ae.dataset?.testid ?? ae.tagName) : 'BODY',
+    modals: [...document.querySelectorAll('[role=dialog]')].map((x) => x.dataset.testid),
+    inert: G.inertCount(),
+  };
+};
+const RV6_STATS = () => {
+  const st = window.__game.diagStats();
+  return st ? { calls: st.calls, hits: st.hits, syncCalls: st.syncCalls, workerCalls: st.workerCalls, deferred: st.deferred, pf: st.pf } : null;
+};
+/** 복원 창 공통 조작(restore.cjs) — '취소'는 이름으로 찾는다(1864b0b 에는 btn-restore-cancel testid 가 없음) */
+function rv6Tools(page) {
+  const tap = (id) => page.locator(`[data-testid="${id}"]`).first().tap();
+  const tapIf = async (loc) => {
+    if ((await loc.count()) === 0) return false;
+    await loc.first().tap({ timeout: 2000 }).catch(() => false);
+    return true;
+  };
+  const cancelBtn = () => page.locator('[data-testid=restore-panel]').getByRole('button', { name: '취소', exact: true });
+  const waitResult = () => page.waitForSelector('[data-testid=result]', { timeout: 8000 }).catch(() => null);
+  const waitPanelFilled = (ms) =>
+    page.waitForFunction(
+      () => {
+        const fp = document.querySelector('[data-testid=fail-panel]');
+        return !!fp && !fp.querySelector('[data-testid=diag-pending]');
+      },
+      null,
+      { timeout: ms },
+    );
+  const snap = () => g(page, RV6_SNAP);
+  const sameResult = (a, b) => a.result !== null && a.result === b.result && a.next === b.next;
+  return { tap, tapIf, cancelBtn, waitResult, waitPanelFilled, snap, sameResult };
+}
+
+/**
+ * N-41 (재검수 RV6 — 검수 dragon-rv-cancel.py·dragon-rv-boundary.py restore_at_end, 담당 재현 ui-a/restore.cjs S1·S2·S3·S6 단언 그대로) — Pixel 7·1280×800 터치:
+ *  S1 리허설 1 reh1-A 21박 → '한 박' → 22박 성공 결과 → '↺ 리허설 복원…' → '취소' / Esc / 바깥 탭 = 같은 결과 창('다음 무대'·처음 초점)·창 [result];
+ *     reh1-small-clamp 22박 '✕ 실패' 결과 → 복원 → '취소' = 같은 결과 창
+ *  S2 결과 창 → 복원 → End(22박) 확정 = 22박 그 결과 창·'다음 무대'·초점 btn-result-next / 21박 확정 = 결과 없이 21박(한 박·재생 활성) → 한 박 → 22박 결과
+ *  S3 reh1-small-clamp 15박 → 한 박 → 16박 실패 패널 → 복원 → '취소' / Esc = 그 박 패널(같은 줄·대기 없음·진단 계측 calls·sync·worker 그대로·deferred 0·처음 초점);
+ *     main-double-yawn 45 → 46박(잠김) 패널 → 복원(기본 42) → '취소' = 그 패널
+ *  S6 해법 A 43박(잠김) 맏이 ◀ → '↺ 42박으로 복원…' → '취소' = 닫기만(초점 그 버튼·inert 0) — 1864b0b 와 같아야 함.
+ *  1864b0b: 취소·확정 뒤 결과 창·실패 패널이 사라지고 한 박·재생 비활성(갇힘) → FAIL. 스크린샷 100(Pixel 7 — 결과 창 복원 '취소' 뒤 같은 결과 창).
+ */
+async function scenarioRestoreN41() {
+  console.log("\n[N-41] (재검수 RV6) 복원 창 '취소'·Esc·바깥 탭은 연 화면으로·마지막 박 확정은 결과 창 — Pixel 7·1280×800 터치");
+  const specs = [PIXEL7, W1280_TOUCH];
+  const all = await rvRun(specs, 'n41', async ({ page, check, first }) => {
+    const { tap, cancelBtn, waitResult, waitPanelFilled, snap, sameResult } = rv6Tools(page);
+    // ── S1 결과 창 → 복원 → '취소' / Esc / 바깥 탭 = 같은 결과 창 ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await tap('btn-step');
+      await waitResult();
+      const r0 = await snap();
+      await tap('btn-result-fix');
+      const r1 = await snap();
+      await cancelBtn().tap();
+      await sleep(330);
+      const r2 = await snap();
+      if (first) await shot(page, '100-N41-결과창-복원취소-같은결과창-pixel7', "(재검수 RV6) 리허설 1 22박 성공 결과 → '↺ 리허설 복원…' → '취소': 같은 결과 창·'다음 무대 ▶'(1864b0b 는 결과 창이 사라지고 한 박·재생 비활성)");
+      check(
+        "RV6 결과 창에서 연 복원 '취소' → 같은 결과 창",
+        r1.restore && sameResult(r2, r0) && r2.next && !r2.restore && r2.focus === r0.focus && r2.modals.join() === 'result',
+        `처음 「${r0.result}」 다음무대 ${r0.next} 초점 ${r0.focus} → 복원 창 ${r1.restore} → 취소 뒤 결과 「${r2.result}」 다음무대 ${r2.next} 초점 ${r2.focus} 창 [${r2.modals}] 한 박 ${r2.stepEnabled}·재생 ${r2.playEnabled}`,
+      );
+      if (r2.result) {
+        await tap('btn-result-fix');
+        await page.locator('[data-testid=restore-range]').focus();
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        const r3 = await snap();
+        check('RV6 결과 창에서 연 복원 Esc → 같은 결과 창', sameResult(r3, r0) && !r3.restore && r3.focus === r0.focus, `Esc 뒤 결과 「${r3.result}」 다음무대 ${r3.next} 초점 ${r3.focus} 창 [${r3.modals}]`);
+      } else check('RV6 결과 창에서 연 복원 Esc → 같은 결과 창', false, '취소 뒤 결과 창이 없어 Esc 단계를 못 함');
+      const r3b = await snap();
+      if (r3b.result) {
+        await tap('btn-result-fix');
+        await page.waitForSelector('[data-testid=restore-panel]');
+        await page.touchscreen.tap(4, 4);
+        await sleep(250);
+        const r4 = await snap();
+        check('RV6 결과 창에서 연 복원 바깥 탭 → 같은 결과 창', sameResult(r4, r0) && !r4.restore && r4.focus === r0.focus, `바깥 탭 뒤 결과 「${r4.result}」 다음무대 ${r4.next} 초점 ${r4.focus} 창 [${r4.modals}]`);
+      } else check('RV6 결과 창에서 연 복원 바깥 탭 → 같은 결과 창', false, 'Esc 뒤 결과 창이 없어 바깥 탭 단계를 못 함');
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 21);
+      await tap('btn-step');
+      await waitResult();
+      const x0 = await snap();
+      await tap('btn-result-fix');
+      await cancelBtn().tap();
+      await sleep(330);
+      const x1 = await snap();
+      check("RV6 실패 결과 창에서 연 복원 '취소' → 같은 결과 창", x0.result === '✕ 실패' && sameResult(x1, x0) && !x1.restore && x1.focus === x0.focus, `처음 「${x0.result}」 초점 ${x0.focus} → 취소 뒤 「${x1.result}」 초점 ${x1.focus} 창 [${x1.modals}]`);
+    } catch (e) {
+      check('S1 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── S2 결과 창 → 복원 → 마지막 22박 확정 = 결과 창, 21박 확정 = 결과 없이 21박 ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await tap('btn-step');
+      await waitResult();
+      const r0 = await snap();
+      await tap('btn-result-fix');
+      await page.locator('[data-testid=restore-range]').focus();
+      await page.keyboard.press('End');
+      const r1 = await snap();
+      await tap('btn-restore-ok');
+      await sleep(400);
+      const r2 = await snap();
+      check(
+        'RV6 마지막 박(22)으로 복원 확정 → 그 결과 창',
+        r1.restoreValue === '22' && r2.beat === 22 && sameResult(r2, r0) && r2.next && !r2.restore && r2.focus === 'btn-result-next',
+        `고른 값 ${r1.restoreValue} → 확정 뒤 ${r2.beat}박 결과 「${r2.result}」 다음무대 ${r2.next} 초점 ${r2.focus} 창 [${r2.modals}] 한 박 ${r2.stepEnabled}·재생 ${r2.playEnabled}`,
+      );
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await tap('btn-step');
+      await waitResult();
+      await tap('btn-result-fix');
+      await page.locator('[data-testid=restore-range]').focus();
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      await tap('btn-restore-ok');
+      await sleep(400);
+      const r3 = await snap();
+      check('RV6 마지막 박이 아닌 21박으로 확정 → 결과 창 없이 21박', r3.beat === 21 && r3.result === null && !r3.restore && r3.stepEnabled && r3.playEnabled, `${r3.beat}박, 결과 ${r3.result}, 창 [${r3.modals}], 한 박 ${r3.stepEnabled}·재생 ${r3.playEnabled}`);
+      await tap('btn-step');
+      await waitResult();
+      const r4 = await snap();
+      check('RV6 그 뒤 한 박으로 22박 → 결과 창(다음 무대)', r4.beat === 22 && r4.result !== null && r4.next, `${r4.beat}박 결과 「${r4.result}」 다음무대 ${r4.next}`);
+    } catch (e) {
+      check('S2 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── S3 실패 패널 → 복원 → '취소' / Esc = 그 박 실패 패널(진단 캐시 재사용) ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 15);
+      await tap('btn-step');
+      await waitPanelFilled(15000);
+      await sleep(150);
+      const f0 = await snap();
+      const st0 = await g(page, RV6_STATS);
+      await tap('btn-fail-restore');
+      const f1 = await snap();
+      await cancelBtn().tap();
+      await sleep(300);
+      const f2 = await snap();
+      const st1 = await g(page, RV6_STATS);
+      const sameLines = JSON.stringify(f2.failLines) === JSON.stringify(f0.failLines);
+      const noRecalc = !!st0 && !!st1 && st1.calls === st0.calls && st1.syncCalls === st0.syncCalls && st1.workerCalls === st0.workerCalls && st1.deferred === 0;
+      check(
+        "RV6 실패 패널에서 연 복원 '취소' → 그 박 실패 패널(같은 줄·캐시)",
+        f1.restore && f2.failPanel === f0.failPanel && f0.failPanel !== null && sameLines && !f2.failPending && noRecalc && !f2.restore && f2.focus === f0.focus && f2.beat === 16,
+        `처음 「${f0.failPanel}」 줄 ${f0.failLines?.length} 초점 ${f0.focus} → 취소 뒤 「${f2.failPanel}」 줄 ${f2.failLines?.length ?? '-'}(같음 ${sameLines}) 대기 ${f2.failPending} 초점 ${f2.focus} ${f2.beat}박; 진단 계측 전 ${JSON.stringify(st0)} 뒤 ${JSON.stringify(st1)}`,
+      );
+      if (f2.failPanel) {
+        await tap('btn-fail-restore');
+        await page.locator('[data-testid=restore-range]').focus();
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        const f3 = await snap();
+        check('RV6 실패 패널에서 연 복원 Esc → 그 박 실패 패널', f3.failPanel === f0.failPanel && JSON.stringify(f3.failLines) === JSON.stringify(f0.failLines) && !f3.restore && f3.focus === f0.focus, `Esc 뒤 「${f3.failPanel}」 초점 ${f3.focus} 창 [${f3.modals}]`);
+      } else check('RV6 실패 패널에서 연 복원 Esc → 그 박 실패 패널', false, '취소 뒤 실패 패널이 없어 Esc 단계를 못 함');
+      await rvPrep(page, 'main', 'main-double-yawn', 45);
+      await tap('btn-step');
+      await waitPanelFilled(20000);
+      await sleep(150);
+      const y0 = await snap();
+      const sy0 = await g(page, RV6_STATS);
+      await tap('btn-fail-restore');
+      const y1 = await snap();
+      await cancelBtn().tap();
+      await sleep(300);
+      const y2 = await snap();
+      const sy1 = await g(page, RV6_STATS);
+      const ySame = JSON.stringify(y2.failLines) === JSON.stringify(y0.failLines);
+      const yNo = !!sy0 && !!sy1 && sy1.calls === sy0.calls && sy1.syncCalls === sy0.syncCalls && sy1.workerCalls === sy0.workerCalls && sy1.deferred === 0;
+      check(
+        "RV6 잠긴 커서의 46박 실패 패널에서 연 복원 '취소' → 그 박 실패 패널(같은 줄·캐시)",
+        y0.failPanel !== null && y0.locked && y1.restoreValue === '42' && y2.failPanel === y0.failPanel && ySame && yNo && !y2.restore && y2.focus === y0.focus && y2.beat === 46,
+        `처음 「${y0.failPanel}」 잠김 ${y0.locked} 줄 ${y0.failLines?.length} 초점 ${y0.focus} → 복원 창 기본값 ${y1.restoreValue} → 취소 뒤 「${y2.failPanel}」 줄 같음 ${ySame} 초점 ${y2.focus} ${y2.beat}박; 진단 계측 전 ${JSON.stringify(sy0)} 뒤 ${JSON.stringify(sy1)}`,
+      );
+    } catch (e) {
+      check('S3 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── S6 잠금 이유 '↺ 42박으로 복원…' → '취소' = 닫기만(초점 그 버튼) — 수정 전후 같아야 함 ──
+    try {
+      await rvPrep(page, 'main', 'main-A', 42);
+      await tap('btn-step');
+      await page.waitForFunction(() => window.__game.beat() === 43);
+      await tap('portrait-mat');
+      await tap('btn-planbeat-prev');
+      const l0 = await snap();
+      await tap('btn-lock-restore');
+      const l1 = await snap();
+      await cancelBtn().tap();
+      await sleep(250);
+      const l2 = await snap();
+      check(
+        "잠금 이유에서 연 복원 '취소' → 닫기만(초점 연 버튼)",
+        l0.locked && l1.restore && l1.restoreValue === '42' && !l2.restore && l2.modals.length === 0 && l2.focus === 'btn-lock-restore' && l2.beat === 43 && l2.inert === 0,
+        `복원 창 기본값 ${l1.restoreValue} → 취소 뒤 창 [${l2.modals}] 초점 ${l2.focus} ${l2.beat}박 inert ${l2.inert}`,
+      );
+    } catch (e) {
+      check('S6 예외', false, String(e.message).split('\n')[0]);
+    }
+  });
+  record(
+    'N-41',
+    "(재검수 RV6) 리허설 복원 창은 연 화면으로: 결과 창(성공·실패)에서 연 '취소'·Esc·바깥 탭 → 같은 결과 창·'다음 무대', 마지막 박으로 확정 → 결과 창, 실패 패널(잠김 포함)에서 연 '취소'·Esc → 그 박 패널(같은 줄·진단 캐시), 잠금 이유에서 연 '취소' → 닫기만",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
+/**
+ * N-42 (재검수 RV7 — 검수 dragon-rv-boundary.py runmenu, 담당 재현 ui-a/restore.cjs S4·S5 단언 그대로) — Pixel 7·1280×800 터치:
+ *  S4 종합 무대 main-A 108박 '재생' → 메뉴 → '↺ 리허설 복원…' → 3.8초: 메뉴를 연 순간 재생 멈춤, 복원 창 그대로·박 그대로·결과 창이 덮지 않음 →
+ *     '취소' = 닫기만(초점 메뉴 버튼·inert 0), 1.5초 뒤에도 재생 다시 시작 안 함 → 다시 '재생' → 110박 결과 창
+ *  S5 재생 중 메뉴만 열어도 3.8초 동안 박 그대로(결과 창이 메뉴를 덮지 않음), 메뉴를 닫아도 재생 다시 시작 안 함 / 재생 중 메뉴 → 내보내기 창도 연 동안 멈춤.
+ *  1864b0b: 복원 창·메뉴·내보내기를 연 채 시계가 진행해 110박 결과 창이 덮음 → FAIL. (박 진행 시간 판정이 아니라 창을 연 동안 박이 그대로인지만 본다.)
+ *  스크린샷 101(Pixel 7 — 재생 중 메뉴 → 복원 창, 3.8초 뒤에도 108박·복원 창 그대로).
+ */
+async function scenarioPlayModalN42() {
+  console.log('\n[N-42] (재검수 RV7) 재생 중 모달 창(메뉴·복원·내보내기)은 재생을 멈춘다 — Pixel 7·1280×800 터치');
+  const specs = [PIXEL7, W1280_TOUCH];
+  const all = await rvRun(specs, 'n42', async ({ page, check, first }) => {
+    const { tap, tapIf, cancelBtn, waitResult, snap } = rv6Tools(page);
+    // ── S4 main-A 108박 재생 → 메뉴 → 복원: 고르는 동안 시계 멈춤, 취소해도 다시 재생 안 함 ──
+    try {
+      await rvPrep(page, 'main', 'main-A', 108);
+      const b0 = 108;
+      await tap('btn-play');
+      await page.waitForFunction(() => window.__game.playing() === true, null, { timeout: 3000 });
+      await tap('btn-menu');
+      const m1 = await snap();
+      await tapIf(page.locator('[data-testid=menu-restore]'));
+      const m2 = await snap();
+      await sleep(3800);
+      const m3 = await snap();
+      if (first) await shot(page, '101-N42-재생중-메뉴-복원창-멈춤-pixel7', "(재검수 RV7) main-A 108박 '재생' → 메뉴 → '↺ 리허설 복원…' → 3.8초 뒤에도 같은 박·재생 멈춤·복원 창 그대로(1864b0b 는 110박 결과 창이 복원 창을 덮음)");
+      check(
+        'RV7 재생 중 메뉴 → 복원: 고르는 동안 시계 멈춤·결과 창이 덮지 않음',
+        m1.menu && !m1.playing && m2.restore && !m2.playing && m3.restore && !m3.playing && m3.result === null && m3.beat === m2.beat && m2.beat >= b0 && m2.beat < 110,
+        `메뉴 열림 ${m1.beat}박 재생 ${m1.playing} → 복원 창 ${m2.restore} ${m2.beat}박 재생 ${m2.playing} 기본값 ${m2.restoreValue} → 3.8초 뒤 ${m3.beat}박 재생 ${m3.playing} 복원 창 ${m3.restore} 결과 ${m3.result} 창 [${m3.modals}]`,
+      );
+      const hadCancel = await tapIf(cancelBtn());
+      await sleep(300);
+      const m4 = await snap();
+      await sleep(1500);
+      const m5 = await snap();
+      check(
+        "RV7 메뉴에서 연 복원 '취소' → 닫기만(재생 다시 시작 안 함, 초점 메뉴 버튼)",
+        hadCancel && !m4.restore && m4.modals.length === 0 && !m5.playing && m5.beat === m2.beat && m5.result === null && m4.focus === 'btn-menu' && m4.inert === 0,
+        `취소 버튼 ${hadCancel ? '있음' : '없음(창이 이미 바뀜)'} → 창 [${m4.modals}] 초점 ${m4.focus} inert ${m4.inert} → 1.5초 뒤 ${m5.beat}박 재생 ${m5.playing} 결과 ${m5.result}`,
+      );
+      if (m5.result === null && m5.beat < 110) {
+        await tap('btn-play');
+        await waitResult();
+        const m6 = await snap();
+        check("RV7 다시 '재생'을 누르면 이어서 110박 결과 창", m6.beat === 110 && m6.result !== null, `${m6.beat}박 결과 「${m6.result}」`);
+      }
+    } catch (e) {
+      check('S4 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── S5 재생 중 메뉴만 / 메뉴 → 내보내기 창도 연 동안 멈춤 ──
+    try {
+      await rvPrep(page, 'main', 'main-A', 108);
+      await tap('btn-play');
+      await page.waitForFunction(() => window.__game.playing() === true, null, { timeout: 3000 });
+      await tap('btn-menu');
+      const n1 = await snap();
+      await sleep(3800);
+      const n2 = await snap();
+      check('RV7 재생 중 메뉴만 열어도 멈춤(결과 창이 메뉴를 덮지 않음)', n1.menu && !n1.playing && n2.menu && n2.result === null && n2.beat === n1.beat, `메뉴 ${n1.beat}박 재생 ${n1.playing} → 3.8초 뒤 ${n2.beat}박 메뉴 ${n2.menu} 결과 ${n2.result} 창 [${n2.modals}]`);
+      if (n2.menu) {
+        await tap('menu-close');
+        await sleep(250);
+        const n3 = await snap();
+        check('RV7 메뉴를 닫아도 재생을 다시 시작하지 않음(초점 메뉴 버튼)', !n3.playing && n3.modals.length === 0 && n3.focus === 'btn-menu' && n3.beat === n1.beat, `닫은 뒤 ${n3.beat}박 재생 ${n3.playing} 초점 ${n3.focus}`);
+      }
+      await rvPrep(page, 'main', 'main-A', 108);
+      await tap('btn-play');
+      await page.waitForFunction(() => window.__game.playing() === true, null, { timeout: 3000 });
+      await tap('btn-menu');
+      await tapIf(page.locator('[data-testid=menu-export]'));
+      const e1 = await snap();
+      await sleep(3800);
+      const e2 = await snap();
+      check('RV7 재생 중 메뉴 → 내보내기 창도 연 동안 멈춤', e1.exportPanel && e2.exportPanel && e2.result === null && !e2.playing && e2.beat === e1.beat, `내보내기 ${e1.exportPanel} ${e1.beat}박 재생 ${e1.playing} → 3.8초 뒤 ${e2.beat}박 내보내기 ${e2.exportPanel} 결과 ${e2.result}`);
+    } catch (e) {
+      check('S5 예외', false, String(e.message).split('\n')[0]);
+    }
+  });
+  record(
+    'N-42',
+    "(재검수 RV7) 재생 중 모달 창은 재생을 멈춤: 재생 중 메뉴 → '↺ 리허설 복원…' 3.8초 동안 박·복원 창 그대로(결과 창이 덮지 않음)·취소해도 다시 재생 안 함, 메뉴만·내보내기만 열어도 멈춤",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
+/**
+ * N-43 (재검수 RV8 — 검수 stopped-signal.mjs, 56e668a bowSignalFlow) — Pixel 7, 109박 → '한 박' → 110박 인사 실패 패널:
+ *  STOPPED(검수 계획 — 해법 B 9박 맏이 쌍못 턱 바퀴→머리 경첩·12박 맏이 턱 바퀴 정지): 래치 줄 전문 '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의
+ *    쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음', 패널 어느 줄에도 '신호를 받음' 없음, 판정 관측 줄·처방 줄은 1864b0b 그대로
+ *    ('인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — …(세부 자세 1~4 머리 모두 안 숙임)' · '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 …'),
+ *    엔진 기록: 105박 시작 턱 바퀴 멈춤·가동 이력 5~11박 끝·멈춘 박 12(맏이 정지 받아들여짐)·105박 이벤트 0·머리 N·N·N·N·outcome 인사 0·이른 1.
+ *  갈래 대조(같은 검사 rv8CheckLatch — 각 갈래 = 엔진 기록): IDLE(RV8_IDLE_SIGNAL_ITEMS — 해법 B 5박 막내 턱 바퀴 가동·9박 래치 빼고 9박 쌍못 턱 바퀴→머리 경첩:
+ *    '…턱 바퀴가 가동되지 않아 신호가 오지 않음', 0..104박 끝 가동 이력 없음) · QUIET(M6 K5 LOST: '…날개 바퀴에 이어져 있고 날개 바퀴는 가동 중이지만 105박에는 쌍못이
+ *    발화하지 않아 신호가 오지 않음', 날개 바퀴 가동·105박 c = 3 ∉ 쌍못 자리 {0,1}).
+ *  1864b0b: 세 계획 모두 '…신호를 받음'(엔진은 발화 없음) → FAIL. 스크린샷 102(STOPPED 110박 패널).
+ */
+const RV8_LATCH_STOPPED = '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음';
+const RV8_JUDGED_STOPPED = '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)';
+const RV8_FIX_STOPPED = '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)';
+const RV8_CASES = [
+  {
+    id: 'STOPPED',
+    what: '검수 stopped-signal — 해법 B 9박 맏이 쌍못(턱 바퀴→머리 경첩)·12박 맏이 턱 바퀴 정지',
+    sol: 'main-B',
+    ...RV8_STOPPED_EDIT,
+    want: 'stopped',
+    exact: { latch: RV8_LATCH_STOPPED, judged: RV8_JUDGED_STOPPED, fix: RV8_FIX_STOPPED },
+    shot: ['102-N43-멈춘바퀴-래치줄-신호안옴-110박-pixel7', "(재검수 RV8, 검수 stopped-signal 계획) 110박 인사 실패 패널 래치 줄 '…쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음'(1864b0b '…턱 바퀴 신호를 받음')"],
+  },
+  {
+    id: 'IDLE',
+    what: '해법 B 5박 막내 턱 바퀴 가동·9박 래치 빼고 9박 맏이 쌍못(턱 바퀴→머리 경첩) — 가동된 적 없는 바퀴(B:Q113 꼴)',
+    sol: 'main-B',
+    remove: [
+      [5, 'maknae'],
+      [9, 'mat'],
+    ],
+    add: [[9, 'mat', ATT('wingNail', 'jawWheel', 'headHinge')]],
+    want: 'idle',
+  },
+  {
+    id: 'QUIET',
+    what: 'M6 K5 LOST — 9박 맏이 쌍못(날개 바퀴→머리 경첩)·12박 쌍못 꼬리 부채·14박 둘째 꼬리 캠·17박 교대',
+    sol: 'main-B',
+    remove: [
+      [9, 'mat'],
+      [6, 'dul'],
+      [15, 'dul'],
+    ],
+    add: [
+      [9, 'mat', ATT('wingNail', 'wingWheel', 'headHinge')],
+      [12, 'mat', ATT('wingNail', 'wingWheel', 'tailFan')],
+      [14, 'dul', ATT('tailCam', 'tailWheel', 'tailFan')],
+      [17, 'dul', { type: 'handover' }],
+    ],
+    want: 'quiet-wheel',
+  },
+];
+async function scenarioStoppedSignalN43() {
+  console.log('\n[N-43] (재검수 RV8) 인사 래치 줄: 연결과 커튼콜 박 신호 수신을 가름(멈춘 바퀴·가동 안 된 바퀴·가동 중 발화 없음) = 엔진 기록 — Pixel 7');
+  const env = envLabel(PIXEL7);
+  const { ctx, page } = await openPage(PIXEL7, 'n43');
+  const rows = [];
+  try {
+    await fresh(page);
+    await g(page, () => window.__game.load('main'));
+    await settle(page);
+    for (const c of RV8_CASES) {
+      const row = { id: c.id, what: c.what, bad: [], obs: '' };
+      const bad = (m) => row.bad.push(m);
+      try {
+        await closePanel(page);
+        await g(
+          page,
+          (c) => {
+            const p = window.__game.solutions().find((s) => s.id === c.sol).plan;
+            p.entries = p.entries.filter((e) => !c.remove.some(([b, a]) => e.beat === b && e.actor === a));
+            p.entries.push(...c.add.map(([beat, actor, action]) => ({ beat, actor, action })));
+            window.__game.setPlan(p);
+            window.__game.select(null);
+            window.__game.goto(109);
+          },
+          { sol: c.sol, remove: c.remove, add: c.add },
+        );
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await settle(page);
+        await page.tap('[data-testid=btn-step]');
+        await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+        await settle(page);
+        const panel = await g(page, () => {
+          const p = document.querySelector('[data-testid=fail-panel]');
+          return {
+            head: p?.querySelector('h2')?.textContent?.trim() ?? null,
+            lines: [...(p?.querySelectorAll('.diag') ?? [])].map((d) => ({
+              kind: d.classList.contains('fix') ? 'fix' : 'cause',
+              go: d.querySelector('[data-testid^=diag-go-]')?.getAttribute('data-testid') ?? null,
+              text: d.querySelector('.dtext')?.textContent?.trim() ?? '',
+            })),
+            all: p?.textContent ?? '',
+          };
+        });
+        const eng = await g(page, () => {
+          const o = window.__game.outcome();
+          const plan = window.__game.plan();
+          return {
+            beat: window.__game.beat(),
+            bowCount: o.bowCount,
+            earlyBows: o.earlyBows,
+            bowFail: o.failures.some((f) => f.beat === 110 && f.reason === 'BOW'),
+            latch: plan.entries.filter((e) => e.action.type === 'attach' && e.action.tool === 'bowLatch').map((e) => e.beat),
+            hinge: plan.entries.filter((e) => e.action.type === 'attach' && e.action.actuator === 'headHinge').map((e) => ({ beat: e.beat, actor: e.actor, tool: e.action.tool, source: e.action.source })),
+          };
+        });
+        if (c.shot) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await shot(page, c.shot[0], c.shot[1]);
+        }
+        const latchLines = panel.lines.filter((l) => l.text.startsWith('인사 래치 연결 예약이 없음'));
+        const judged = panel.lines.filter((l) => l.text.startsWith('인사 판정:'));
+        if (eng.beat !== 110 || !eng.bowFail) bad(`110박 BOW 실패 아님(${eng.beat}박)`);
+        if (eng.latch.length) bad(`계획에 래치 연결(${eng.latch.join('·')}박)`);
+        if (latchLines.length !== 1) bad(`래치 줄 ${latchLines.length}개(기대 1)`);
+        const received = panel.lines.filter((l) => /신호를 받음/.test(l.text));
+        if (c.want !== 'fires' && received.length) bad(`'신호를 받음' 줄 ${received.length}개 「${received[0].text}」`);
+        if (c.exact) {
+          const fixes = panel.lines.filter((l) => l.kind === 'fix');
+          if (latchLines[0]?.text !== c.exact.latch) bad(`래치 줄 전문 다름 「${latchLines[0]?.text ?? ''}」`);
+          if (judged.length !== 1 || judged[0].text !== c.exact.judged) bad(`판정 관측 줄 다름 「${judged.map((l) => l.text).join(' | ')}」`);
+          if (!fixes.some((l) => l.text === c.exact.fix)) bad(`처방 줄 다름 「${fixes.map((l) => l.text).join(' | ')}」`);
+        }
+        const sr = await bowSignalRecord(page, 105);
+        const exp = rv8Expect(sr);
+        if (exp.kind !== c.want) bad(`엔진 기록 갈래 '${RV8_KIND_WORD[exp.kind]}' ≠ 이 사례 기대 '${RV8_KIND_WORD[c.want]}'(계획 준비 확인)`);
+        let v = { kind: '?', bad: [] };
+        if (latchLines.length === 1) v = rv8CheckLatch(latchLines[0].text, sr, eng.hinge);
+        for (const m of v.bad) bad(`래치 줄 ${m}`);
+        // '신호가 오지 않음'이면 105박 머리 경첩 이벤트 0·네 세부 자세 인사 분류가 하나(이 세 계획 — 일반 성질은 아님, follow 재집계 Y81)
+        if (c.id === 'STOPPED') {
+          if (sr.events.some((e) => /머리 경첩/.test(e))) bad(`105박 머리 경첩 이벤트 「${sr.events.join(' | ')}」`);
+          if (sr.poses.join('') !== 'NNNN') bad(`105박 머리 ${sr.poses.join('·')} ≠ N·N·N·N`);
+          if (eng.bowCount !== 0 || eng.earlyBows !== 1) bad(`outcome 인사 ${eng.bowCount}·이른 ${eng.earlyBows} ≠ 0·1`);
+        }
+        row.obs =
+          `${eng.beat}박 「${panel.head}」 래치 줄 갈래 '${RV8_KIND_WORD[v.kind] ?? v.kind}'(기대 '${RV8_KIND_WORD[c.want]}') / 엔진 ${rv8RecStr(sr, exp)}·105박 이벤트 ${sr.events.length}·머리 ${sr.poses.join('') || '-'}·outcome 인사 ${eng.bowCount}·이른 ${eng.earlyBows} → ` +
+          `패널 ${panel.lines.map((l) => `${l.kind === 'fix' ? '고칠 것' : '원인'}${l.go ? `[${l.go.replace('diag-go-', '')}박]` : ''} 「${l.text}」`).join(' ')}`;
+      } catch (e) {
+        bad(`예외 ${String(e.message).split('\n')[0]}`);
+      }
+      rows.push(row);
+    }
+  } finally {
+    await closePage(ctx, page);
+  }
+  record(
+    'N-43',
+    "(재검수 RV8) 인사 실패 래치 줄은 연결과 커튼콜 박 신호 수신을 가름: 검수 stopped-signal 계획 '…턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음'·'신호를 받음' 없음·판정 관측 줄·처방 줄 그대로, 가동 안 된 바퀴·가동 중 발화 없음 갈래도 엔진 기록과 같음",
+    env,
+    rows.length === RV8_CASES.length && rows.every((r) => !r.bad.length) ? 'PASS' : 'FAIL',
+    rows.map((r) => `${r.id}(${r.what}): ${r.obs}${r.bad.length ? ` ✕ ${r.bad.join(' ✕ ')}` : ''}`).join(' / '),
+  );
+}
+
+/**
+ * N-44 (재검수 RV9 — 검수 webkit-cue.py·webkit-view.json, 담당 재현 ui-b/failpanel.cjs rv9 단언 그대로 + 꼬리 전문) — iPad Pro 11 프로필(Chromium — WebKit 은 이 환경에서
+ *  실행 불가, QA W-1)·Pixel 7: N-43 STOPPED 계획 109박 → '한 박' → 110박(35박 마지막 퇴장 뒤 — 잠김) 실패 패널의 꼬리(fail-tail) =
+ *  '🔒 {L}박 마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 {L−1}박)으로 돌아가 그 박 계획을 고치세요.'(L = 엔진 lastExitBeat 35,
+ *  '바로 고칠 수 있습니다' 없음), 그 '기본 N박' = 패널 '↺ 리허설 복원…' 창 기본값 = L−1(34), '9박 보기' 뒤 잠금 이유 '…35박 마지막 퇴장 …'·행동 바 '…34박으로 복원…'·
+ *  잠금 칩 '↺ 34박으로 복원…' 창 기본값 34.
+ *  1864b0b: 꼬리 '‘N박 보기’를 누르면 … 바로 고칠 수 있습니다.'(잠긴 화면과 어긋남) → FAIL. 스크린샷 103(iPad Pro 11 — 110박 잠긴 실패 패널 꼬리).
+ */
+async function scenarioLockTailN44() {
+  console.log('\n[N-44] (재검수 RV9) 잠긴 실패 패널 꼬리 = 원인 확인 → 복원 → 수정(기본 L−1박) — iPad Pro 11(Chromium)·Pixel 7');
+  const specs = [IPADPRO11, PIXEL7];
+  const all = await rvRun(specs, 'n44', async ({ page, check, first }) => {
+    const tid = (id) => page.locator(`[data-testid="${id}"]`).first();
+    const rd = () =>
+      g(page, () => {
+        const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+        const fp = q('fail-panel');
+        const st = window.__game.state();
+        return {
+          beat: window.__game.beat(),
+          locked: st?.locked ?? null,
+          lastExit: st?.lastExitBeat ?? null,
+          panel: fp ? (fp.querySelector('h2')?.innerText ?? '') : null,
+          tail: fp ? ((fp.querySelector('[data-testid=fail-tail]') ?? [...fp.children].find((x) => x.tagName === 'P'))?.innerText ?? null) : null,
+          diagGo: fp ? [...fp.querySelectorAll('[data-testid^="diag-go-"]')].map((b) => b.dataset.testid) : [],
+          lockReason: q('lock-reason')?.innerText ?? null,
+          entryLine: q('entry-line')?.innerText ?? null,
+          restoreValue: q('restore-range')?.value ?? null,
+        };
+      });
+    const closeRestore = async () => {
+      const c = page.locator('[data-testid="restore-panel"] button', { hasText: '취소' }).first();
+      if (await c.count()) await c.tap().catch(() => {});
+      await sleep(150);
+    };
+    const o = {};
+    try {
+      await rvPrep(page, 'main', 'main-B', 109, RV8_STOPPED_EDIT);
+      await tid('btn-step').tap();
+      await page.waitForSelector('[data-testid=fail-panel]', { timeout: 30000 });
+      await sleep(150);
+      const s110 = await rd();
+      Object.assign(o, { beat: s110.beat, locked: s110.locked, lastExit: s110.lastExit, panel: s110.panel, tail: s110.tail, diagGo: s110.diagGo });
+      if (first) await shot(page, '103-N44-잠긴110박-실패패널-꼬리-복원순서-ipadpro11', "(재검수 RV9) 35박 마지막 퇴장 뒤 잠긴 110박 실패 패널 꼬리 '🔒 35박 마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 34박)으로 …'(1864b0b '…바로 고칠 수 있습니다')");
+      if (!s110.diagGo.includes('diag-go-9')) throw new Error('110박 패널에 diag-go-9 없음');
+      await tid('diag-go-9').tap();
+      await page.waitForSelector('[data-testid="lock-reason"]', { timeout: 8000 });
+      const s9 = await rd();
+      o.afterView9 = { lockReason: s9.lockReason, entryLine: s9.entryLine, panel: s9.panel };
+      const chip = tid('btn-lock-restore');
+      o.lockChip = (await chip.count()) ? await chip.innerText() : null;
+      if (o.lockChip) {
+        await chip.tap();
+        await page.waitForSelector('[data-testid="restore-panel"]');
+        o.restoreFromLockChip = Number((await rd()).restoreValue);
+        await closeRestore();
+      }
+      await rvPrep(page, 'main', 'main-B', 109, RV8_STOPPED_EDIT);
+      await tid('btn-step').tap();
+      await page.waitForSelector('[data-testid="fail-panel"]');
+      await tid('btn-fail-restore').tap();
+      await page.waitForSelector('[data-testid="restore-panel"]');
+      o.restoreFromPanel = Number((await rd()).restoreValue);
+      await closeRestore();
+    } catch (e) {
+      o.err = String(e.message).split('\n')[0];
+    }
+    const L = o.lastExit;
+    const tail = o.tail ?? '';
+    const want = `🔒 ${L}박 마지막 퇴장 뒤라 무대 입력이 잠겨 있습니다. ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 ${L - 1}박)으로 돌아가 그 박 계획을 고치세요.`;
+    const base = `${o.beat}박 「${o.panel}」 잠김 ${o.locked}·L ${L} — 꼬리 「${tail}」`;
+    check('locked110 (110박 잠김·L 35)', o.locked === true && L === 35, base);
+    check('tailLocked (🔒·L박 마지막 퇴장·바로 고칠 수 있습니다 없음)', tail.startsWith('🔒') && tail.includes(`${L}박 마지막 퇴장`) && !tail.includes('바로 고칠 수 있습니다'), `꼬리 「${tail}」`);
+    check("tailOrder ('N박 보기' → 원인 → '↺ 리허설 복원…' → 고치세요)", /‘N박 보기’.*원인.*‘↺ 리허설 복원…’.*고치세요/.test(tail), `꼬리 「${tail}」`);
+    check('tailExact (꼬리 전문 = 계약 문장, L = 엔진 lastExitBeat)', tail === want, `기대 「${want}」`);
+    check("tailDefaultMatchesPanelRestore (꼬리 '기본 N박' = 패널 복원 창 기본값 = L−1)", o.restoreFromPanel === L - 1 && tail.includes(`기본 ${o.restoreFromPanel}박`), `패널 '↺ 리허설 복원…' 창 기본값 ${o.restoreFromPanel}`);
+    check("lockChipDefaultSame ('9박 보기' 뒤 잠금 칩 '↺ L−1박으로 복원…' 창 기본값 L−1)", o.restoreFromLockChip === L - 1 && (o.lockChip ?? '').includes(`${L - 1}박으로 복원`), `칩 「${o.lockChip}」 창 기본값 ${o.restoreFromLockChip}`);
+    check(
+      "view9FlashConsistent ('9박 보기' 뒤 행동 바 '…L−1박으로 복원…'·잠금 이유 'L박 마지막 퇴장')",
+      (o.afterView9?.entryLine ?? '').includes(`${L - 1}박으로 복원`) && (o.afterView9?.lockReason ?? '').includes(`${L}박 마지막 퇴장`),
+      `잠금 이유 「${(o.afterView9?.lockReason ?? '').replace(/\n/g, ' ')}」 행동 바 「${o.afterView9?.entryLine ?? ''}」`,
+    );
+    if (o.err) check('흐름 예외', false, o.err);
+  });
+  record(
+    'N-44',
+    "(재검수 RV9) 잠긴 커서(35박 마지막 퇴장 뒤)의 110박 실패 패널 꼬리 fail-tail = '🔒 … ‘N박 보기’로 원인을 확인한 뒤 ‘↺ 리허설 복원…’(기본 34박)으로 돌아가 …' — 패널·잠금 칩 복원 창 기본값 34·'9박 보기' 뒤 잠금 안내와 일치",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
+/**
+ * N-45 (재검수 RV10 — 검수 dragon-rv-boundary.py partialfail·failed_end, 담당 재현 ui-b/failpanel.cjs rv10 단언 그대로) — 1280×800 터치:
+ *  partial 리허설 1 reh1-small-clamp 15박 → '한 박' → 16박 실패 패널 → 새로고침 → '계속하기' → 같은 16박 패널(같은 diag-go 줄·채움)·잠기지 않은 꼬리 문구 그대로 →
+ *    Esc → 타임라인 16박 → '16박 실패 원인 다시 보기'(btn-fail-reopen) → 16박 패널; 진단 Worker 스크립트를 3초 늦춘 새로고침 → 계속하기도 같은 줄로 채움
+ *  end 21박 → '한 박' → 22박 '✕ 실패' 결과 창의 '✕ 16박 실패 원인 보기'(btn-result-failpanel) → 16박 패널 → '계속 보기' → 결과 창; 새로고침 → 계속하기 뒤 결과 창에도 같은 버튼 →
+ *    16박 패널; 결과 창 Esc → 타임라인 16박 → '16박 실패 원인 다시 보기'.
+ *  1864b0b: 새로고침 뒤 패널·다시 보기 버튼이 사라지고 결과 창에 패널 버튼이 없음 → FAIL. 스크린샷 104(이어하기 뒤 다시 뜬 16박 패널).
+ */
+async function scenarioResumeFailN45() {
+  console.log("\n[N-45] (재검수 RV10) 실패 중 이어하기 — 저장 박 실패 패널 다시·'다시 보기'·결과 창 '✕ 16박 실패 원인 보기' — 1280×800 터치");
+  const UNLOCKED_TAIL = '‘N박 보기’를 누르면 그 박의 세부 자세(누락·돌출·노출 표시)를 보고 그 배우의 그 박 계획을 바로 고칠 수 있습니다.';
+  const specs = [W1280_TOUCH];
+  const all = await rvRun(specs, 'n45', async ({ page, check, first }) => {
+    const tid = (id) => page.locator(`[data-testid="${id}"]`).first();
+    const rd = () =>
+      g(page, () => {
+        const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+        const fp = q('fail-panel');
+        const res = q('result');
+        return {
+          beat: window.__game.beat(),
+          failPanel: fp ? (fp.querySelector('h2')?.innerText ?? '') : null,
+          failTail: fp ? ([...fp.children].find((x) => x.tagName === 'P')?.innerText ?? null) : null,
+          failDiagGo: fp ? [...fp.querySelectorAll('[data-testid^="diag-go-"]')].map((b) => b.dataset.testid) : [],
+          failReopen: q('btn-fail-reopen')?.getAttribute('aria-label') ?? null,
+          result: res ? (res.querySelector('h2')?.innerText ?? '') : null,
+          resultFailPanelBtn: q('btn-result-failpanel')?.innerText ?? null,
+          resultDiagGo: res ? [...res.querySelectorAll('[data-testid^="diag-go-"]')].map((b) => b.dataset.testid) : [],
+        };
+      });
+    const waitFilled = (ms = 30000) =>
+      page
+        .waitForFunction(
+          () => {
+            const fp = document.querySelector('[data-testid="fail-panel"]');
+            return !!fp && !fp.querySelector('[data-testid="diag-pending"]');
+          },
+          null,
+          { timeout: ms },
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+    const resume = async (n) => {
+      await sleep(400); // 저장(persist) 여유
+      await page.reload();
+      await page.waitForSelector('[data-testid="btn-continue"]', { timeout: 15000 });
+      await tid('btn-continue').tap();
+      await page.waitForFunction((n) => window.__game && window.__game.beat() === n, n, { timeout: 20000 });
+      await sleep(600);
+    };
+    const p = {};
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 15);
+      await tid('btn-step').tap();
+      await waitFilled();
+      p.inSession = await rd();
+      await resume(16);
+      p.filled = await waitFilled(20000);
+      p.resumed = await rd();
+      if (first) await shot(page, '104-N45-새로고침-계속하기-16박-실패패널-1280x800', "(재검수 RV10) 리허설 1 작은 집게 16박 실패 직후 새로고침 → '계속하기': 그 박 실패 원인 패널이 다시 뜸(1864b0b 는 패널·다시 보기 버튼이 사라짐)");
+      if (p.resumed.failPanel !== null) await page.keyboard.press('Escape');
+      await sleep(200);
+      await tid('tl-head-16')
+        .tap({ timeout: 5000 })
+        .catch((e) => (p.tlTapErr = String(e.message).split('\n')[0]));
+      await sleep(250);
+      p.inspect16 = await rd();
+      const reopen = tid('btn-fail-reopen');
+      if (await reopen.count()) {
+        await reopen.tap();
+        await page.waitForSelector('[data-testid="fail-panel"]');
+        p.reopened = await rd();
+      }
+      let workerReqs = 0;
+      await page.route('**/diagWorker*.js', async (route) => {
+        workerReqs++;
+        await sleep(3000);
+        await route.continue();
+      });
+      await resume(16);
+      p.slowWorkerFilled = await waitFilled(20000);
+      p.slowWorker = await rd();
+      p.slowWorkerReqs = workerReqs;
+      await page.unroute('**/diagWorker*.js');
+    } catch (e) {
+      p.err = String(e.message).split('\n')[0];
+    }
+    const ps = (x) => (x ? `${x.beat}박 패널 「${x.failPanel}」 줄 [${x.failDiagGo.map((d) => d.replace('diag-go-', '')).join(',')}] 다시 보기 「${x.failReopen}」` : '-');
+    check('partial inSessionPanel16 (세션 안 16박 패널·다시 보기)', p.inSession?.failPanel === '16박에서 멈춤 — 실패' && !!p.inSession?.failReopen, ps(p.inSession));
+    check("partial resumedPanel16 (새로고침 → '계속하기' → 16박 패널)", p.resumed?.beat === 16 && p.resumed?.failPanel === '16박에서 멈춤 — 실패', ps(p.resumed));
+    check('partial resumedPanelFilled (줄 채움)', p.filled === true && (p.resumed?.failDiagGo ?? []).length > 0, `채움 ${p.filled}`);
+    check('partial resumedDiagSameAsSession (세션 안과 같은 줄)', JSON.stringify(p.resumed?.failDiagGo ?? null) === JSON.stringify(p.inSession?.failDiagGo ?? []), `세션 [${(p.inSession?.failDiagGo ?? []).join(',')}] / 이어하기 [${(p.resumed?.failDiagGo ?? []).join(',')}]`);
+    check('partial unlockedTailUnchanged (잠기지 않은 꼬리 문구 그대로)', p.resumed?.failTail === UNLOCKED_TAIL && p.inSession?.failTail === UNLOCKED_TAIL, `꼬리 「${p.resumed?.failTail ?? '-'}」`);
+    check("partial reopenButton16 (타임라인 16박 → '16박 실패 원인 다시 보기')", p.inspect16?.failReopen === '16박 실패 원인 다시 보기', `${p.tlTapErr ? `타임라인 탭 오류 ${p.tlTapErr} · ` : ''}${ps(p.inspect16)}`);
+    check('partial reopenOpensPanel16 (다시 보기 → 16박 패널)', p.reopened?.failPanel === '16박에서 멈춤 — 실패', ps(p.reopened));
+    check('partial slowWorkerPanel16 (진단 Worker 3초 늦춤 → 16박 패널·채움)', p.slowWorker?.failPanel === '16박에서 멈춤 — 실패' && p.slowWorkerFilled === true, `${ps(p.slowWorker)} 채움 ${p.slowWorkerFilled} Worker 요청 ${p.slowWorkerReqs}`);
+    check('partial slowWorkerSameDiag (같은 줄)', JSON.stringify(p.slowWorker?.failDiagGo ?? null) === JSON.stringify(p.inSession?.failDiagGo ?? []), `[${(p.slowWorker?.failDiagGo ?? []).join(',')}]`);
+    if (p.err) check('partial 흐름 예외', false, p.err);
+
+    const e = {};
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 21);
+      await tid('btn-step').tap();
+      await page.waitForSelector('[data-testid="result"]');
+      e.inSession = await rd();
+      const b = tid('btn-result-failpanel');
+      if (await b.count()) {
+        await b.tap();
+        await waitFilled();
+        e.panelFromResult = await rd();
+        await tid('btn-fail-continue').tap();
+        await page.waitForSelector('[data-testid="result"]');
+        e.backToResult = await rd();
+      }
+      await resume(22);
+      await page.waitForSelector('[data-testid="result"]', { timeout: 8000 }).catch(() => {});
+      e.resumed = await rd();
+      const b2 = tid('btn-result-failpanel');
+      if (await b2.count()) {
+        await b2.tap();
+        await waitFilled();
+        e.panelFromResumedResult = await rd();
+        await tid('btn-fail-continue').tap();
+        await page.waitForSelector('[data-testid="result"]');
+      }
+      await page.keyboard.press('Escape');
+      await sleep(200);
+      await tid('tl-head-16')
+        .tap({ timeout: 5000 })
+        .catch((x) => (e.tlTapErr = String(x.message).split('\n')[0]));
+      await sleep(250);
+      e.inspect16 = await rd();
+    } catch (x) {
+      e.err = String(x.message).split('\n')[0];
+    }
+    const rs = (x) => (x ? `${x.beat}박 결과 「${x.result}」 패널 버튼 「${x.resultFailPanelBtn}」 결과 줄 [${x.resultDiagGo.map((d) => d.replace('diag-go-', '')).join(',')}] 패널 「${x.failPanel}」` : '-');
+    check("end resultInSession (22박 '✕ 실패' 결과 창 '✕ 16박 실패 원인 보기')", e.inSession?.result === '✕ 실패' && e.inSession?.resultFailPanelBtn === '✕ 16박 실패 원인 보기', rs(e.inSession));
+    check('end resultDiagKept (결과 창 첫 실패 원인 줄 그대로)', (e.inSession?.resultDiagGo ?? []).length > 0, rs(e.inSession));
+    check('end panelFromResult16 (그 버튼 → 16박 패널·줄)', e.panelFromResult?.failPanel === '16박에서 멈춤 — 실패' && (e.panelFromResult?.failDiagGo ?? []).length > 0, ps(e.panelFromResult));
+    check("end continueBackToResult (패널 '계속 보기' → 결과 창)", e.backToResult?.result === '✕ 실패', rs(e.backToResult));
+    check("end resumedResultButton (새로고침 → '계속하기' 결과 창에도 같은 버튼)", e.resumed?.result === '✕ 실패' && e.resumed?.resultFailPanelBtn === '✕ 16박 실패 원인 보기', rs(e.resumed));
+    check('end panelFromResumedResult16 (그 버튼 → 16박 패널)', e.panelFromResumedResult?.failPanel === '16박에서 멈춤 — 실패', ps(e.panelFromResumedResult));
+    check("end reopenAfterResume22 (결과 창 Esc → 타임라인 16박 → '16박 실패 원인 다시 보기')", e.inspect16?.failReopen === '16박 실패 원인 다시 보기', `${e.tlTapErr ? `타임라인 탭 오류 ${e.tlTapErr} · ` : ''}${ps(e.inspect16)}`);
+    if (e.err) check('end 흐름 예외', false, e.err);
+  });
+  record(
+    'N-45',
+    "(재검수 RV10) 실패 중 이어하기: 16박 실패 직후 새로고침 → '계속하기'에 그 박 실패 패널·'16박 실패 원인 다시 보기'(Worker 늦어도 같은 줄), 22박 실패 결과 창 '✕ 16박 실패 원인 보기' → 16박 패널 → '계속 보기' → 결과 창(이어하기 뒤에도)",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
+  );
+}
+
+/** result-reopen.cjs SNAP — 결과 창·'다음 무대'·실패 패널·한 박/재생·'🏁 결과'(보임·화면 안·가운데 점·크기·이름·inert)·초점·스크롤 */
+const RR_SNAP = () => {
+  const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+  const G = window.__game;
+  const ae = document.activeElement;
+  const rb = q('btn-result-reopen');
+  const r = rb ? rb.getBoundingClientRect() : null;
+  const vis = !!rb && !!r && r.width > 0 && r.height > 0 && !rb.closest('[hidden]') && getComputedStyle(rb).visibility !== 'hidden';
+  let hit = null;
+  if (vis) {
+    const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    hit = !!t && (t === rb || rb.contains(t));
+  }
+  const de = document.documentElement;
+  const card = q('result');
+  return {
+    lv: G.levelId(),
+    beat: G.beat(),
+    result: card?.querySelector('h2')?.innerText ?? null,
+    next: !!q('btn-result-next'),
+    failpanelBtn: q('btn-result-failpanel')?.innerText ?? null,
+    firstFail: card?.querySelector('.fail-list li div')?.textContent ?? null,
+    failPanel: q('fail-panel')?.querySelector('h2')?.innerText ?? null,
+    stepEnabled: !q('btn-step')?.disabled,
+    playEnabled: !q('btn-play')?.disabled,
+    playShown: !!q('btn-play') && q('btn-play').getClientRects().length > 0 && !q('btn-play').closest('[hidden]'),
+    ctlRight: Math.round(
+      Math.max(...[...document.querySelectorAll('nav.controls > button, nav.controls .seg-btn')].filter((b) => b.getClientRects().length && !b.closest('[hidden]')).map((b) => b.getBoundingClientRect().right)),
+    ),
+    innerW: innerWidth,
+    reopen: rb
+      ? {
+          visible: vis,
+          inView: vis && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+          hit,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          name: rb.getAttribute('aria-label'),
+          text: rb.innerText.replace(/\s+/g, ' ').trim(),
+          disabled: rb.disabled,
+          inert: !!rb.closest('[inert]'),
+        }
+      : null,
+    focus: ae && ae !== document.body ? (ae.dataset?.testid ?? ae.tagName) : 'BODY',
+    firstBtn: card ? (card.querySelector('button')?.dataset?.testid ?? null) : null,
+    modals: [...document.querySelectorAll('[role=dialog]')].map((x) => x.dataset.testid),
+    scrollY: Math.round(window.scrollY),
+    hScroll: Math.max(de.scrollWidth, document.body.scrollWidth) > innerWidth,
+    vScroll: de.scrollHeight > innerHeight + 1,
+  };
+};
+
+/**
+ * N-46 (재검수 RV6 보강 — ui-c, 담당 재현 ui-c/result-reopen.cjs A0~A3·B1~B4·C1~C2·D1~D3·E 단언 그대로) — Pixel 7 세로·Pixel 7 가로·1280×800 터치:
+ *  결과 창을 Esc·바깥 탭으로 닫으면 마지막 박 진행 조작 줄('재생' 자리)에 '🏁 결과'(btn-result-reopen — 스크롤 없이 화면 안·44px 이상·이름·가운데 점이 그 버튼·inert 아님·
+ *  가로 스크롤 없음·조작 줄 오른끝 ≤ 화면 폭) → 누르면 같은 결과 창(성공이면 '다음 무대'·실패면 첫 실패 줄·'✕ 16박 실패 원인 보기', 초점 처음과 같은 첫 버튼) →
+ *  그 창 Esc 면 초점 '🏁 결과'. A 리허설 1 22박 바깥 탭 / B Esc → Tab 으로 닿음 → Enter → '다음 무대' 터치 → 리허설 2 0박 / C 종합 무대 110박 / D 22박 '✕ 실패'
+ *  (결과 창 '✕ 16박 실패 원인 보기' → 비모달 16박 패널 중에도 '🏁 결과') / E 21박·메뉴(모달) 열림·결과 창 열림에서는 숨김, 메뉴 닫으면 다시, 되감으면 사라지고 '재생' 돌아옴.
+ *  1864b0b·1ba1c57: 버튼이 없어 결과·'다음 무대'로 돌아갈 화면 길이 없음(갇힘) → FAIL. 스크린샷 105(Pixel 7 — 바깥 탭 뒤 '🏁 결과').
+ */
+async function scenarioResultReopenN46() {
+  console.log("\n[N-46] (재검수 RV6 보강) 결과 창을 Esc·바깥 탭으로 닫은 뒤 '🏁 결과'로 다시 — Pixel 7 세로·가로·1280×800 터치");
+  const specs = [PIXEL7, PIXEL7_LAND, W1280_TOUCH];
+  const all = await rvRun(specs, 'n46', async ({ page, check, first }) => {
+    const snap = () => g(page, RR_SNAP);
+    const tap = (id) => page.locator(`[data-testid="${id}"]`).first().tap({ timeout: 3000 });
+    const has = async (id) => (await page.locator(`[data-testid="${id}"]:visible`).count()) > 0;
+    const stepToResult = async () => {
+      await tap('btn-step');
+      await page.waitForSelector('[data-testid=result]', { timeout: 15000 }).catch(() => null);
+      await sleep(250);
+    };
+    const tapOutside = async () => {
+      const pt = await g(page, () => {
+        const wrap = document.querySelector('.overlay.modal');
+        const card = document.querySelector('[data-testid=result]');
+        if (!wrap || !card) return null;
+        const c = card.getBoundingClientRect();
+        const cands = [
+          [6, 6],
+          [innerWidth - 6, 6],
+          [6, innerHeight - 6],
+          [innerWidth - 6, innerHeight - 6],
+          [c.left / 2, innerHeight / 2],
+          [innerWidth / 2, c.top / 2],
+        ];
+        for (const [x, y] of cands) if (document.elementFromPoint(x, y) === wrap) return { x, y };
+        return null;
+      });
+      if (!pt) return false;
+      await page.touchscreen.tap(pt.x, pt.y);
+      await sleep(300);
+      return true;
+    };
+    const reopenOk = (s) =>
+      !!s.reopen && s.reopen.visible && s.reopen.inView && s.reopen.hit && s.reopen.w >= 44 && s.reopen.h >= 44 && !!s.reopen.name && !s.reopen.disabled && !s.reopen.inert && !s.hScroll && s.ctlRight <= s.innerW;
+    const reopenStr = (s) =>
+      (s.reopen ? `보임 ${s.reopen.visible}·화면 안 ${s.reopen.inView}·가운데 점 ${s.reopen.hit}·${s.reopen.w}×${s.reopen.h}·이름 「${s.reopen.name}」·글 「${s.reopen.text}」` : '없음') +
+      ` · '재생' ${s.playShown ? '보임' : '숨김'} · 조작 줄 오른끝 ${s.ctlRight}/${s.innerW}`;
+    // ── A 리허설 1 reh1-A 22박 성공 결과 → 바깥 탭 ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await stepToResult();
+      const a0 = await snap();
+      check("A0 결과 창이 떠 있는 동안 '🏁 결과' 없음", a0.result && (!a0.reopen || !a0.reopen.visible), `결과 「${a0.result}」 다음무대 ${a0.next} 초점 ${a0.focus} · 버튼 ${reopenStr(a0)}`);
+      const tapped = await tapOutside();
+      const a1 = await snap();
+      if (first) await shot(page, '105-N46-결과창-바깥탭뒤-결과버튼-pixel7', "(재검수 RV6 보강) 리허설 1 22박 결과 창을 바깥 탭으로 닫은 뒤: 진행 조작 줄 '재생' 자리에 '🏁 결과'(1864b0b·1ba1c57 은 한 박·재생 비활성 — 결과·'다음 무대'로 돌아갈 길 없음)");
+      check(
+        "A1 바깥 탭으로 닫은 뒤 마지막 박에 '🏁 결과'(스크롤 없이·44px·이름)",
+        tapped && a1.beat === 22 && !a1.result && !a1.stepEnabled && !a1.playEnabled && reopenOk(a1) && a1.scrollY === 0,
+        `바깥 탭 ${tapped} → ${a1.beat}박 결과 ${a1.result ? '있음' : '없음'} 다음무대 ${a1.next} 한 박 ${a1.stepEnabled}·재생 ${a1.playEnabled} 초점 ${a1.focus} 스크롤 ${a1.scrollY}·가로 ${a1.hScroll} · 버튼 ${reopenStr(a1)}`,
+      );
+      if (a1.reopen?.visible) {
+        await tap('btn-result-reopen');
+        await sleep(300);
+        const a2 = await snap();
+        check(
+          "A2 '🏁 결과' → 같은 결과 창·'다음 무대'·초점 첫 버튼",
+          a2.result === a0.result && a2.next && a2.focus === a2.firstBtn && a2.focus === a0.focus && a2.modals.join() === 'result' && (!a2.reopen || !a2.reopen.visible),
+          `결과 「${a2.result}」 다음무대 ${a2.next} 초점 ${a2.focus}(첫 버튼 ${a2.firstBtn}, 처음 ${a0.focus}) 창 [${a2.modals}] 버튼 ${a2.reopen?.visible ? '보임' : '숨김'}`,
+        );
+        await page.keyboard.press('Escape');
+        await sleep(250);
+        const a3 = await snap();
+        check("A3 다시 연 결과 창을 Esc 로 닫으면 초점은 '🏁 결과'(연 요소)", !a3.result && reopenOk(a3) && a3.focus === 'btn-result-reopen', `결과 ${a3.result ? '있음' : '없음'} 초점 ${a3.focus} · 버튼 ${reopenStr(a3)}`);
+      } else {
+        check("A2 '🏁 결과' → 같은 결과 창·'다음 무대'·초점 첫 버튼", false, "버튼 없음 — 결과·'다음 무대'로 돌아갈 화면 길 없음(갇힘)");
+        check("A3 다시 연 결과 창을 Esc 로 닫으면 초점은 '🏁 결과'(연 요소)", false, '버튼 없음');
+      }
+    } catch (e) {
+      check('A 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── B 같은 결과 → Esc → 키보드로 '🏁 결과' → Enter → '다음 무대' 터치 → 리허설 2 0박 ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await stepToResult();
+      await page.keyboard.press('Escape');
+      await sleep(250);
+      const b1 = await snap();
+      check("B1 Esc 로 닫은 뒤 '🏁 결과'(스크롤 없이·44px·이름)", b1.beat === 22 && !b1.result && reopenOk(b1), `${b1.beat}박 결과 ${b1.result ? '있음' : '없음'} 초점 ${b1.focus} · 버튼 ${reopenStr(b1)}`);
+      let n = null;
+      for (let i = 1; i <= 12; i++) {
+        await page.keyboard.press('Tab');
+        const f = await g(page, () => document.activeElement?.dataset?.testid ?? document.activeElement?.tagName);
+        if (f === 'btn-result-reopen') {
+          n = i;
+          break;
+        }
+      }
+      check("B2 키보드(Tab)로 '🏁 결과'에 닿음", n !== null, `${b1.focus}에서 Tab ${n ?? '12회 안에 못 닿음'}`);
+      if (n !== null) {
+        await page.keyboard.press('Enter');
+        await sleep(300);
+        const b3 = await snap();
+        check("B3 Enter → 결과 창·'다음 무대'·초점 첫 버튼", !!b3.result && b3.next && b3.focus === b3.firstBtn, `결과 「${b3.result}」 다음무대 ${b3.next} 초점 ${b3.focus}`);
+      } else check("B3 Enter → 결과 창·'다음 무대'·초점 첫 버튼", false, '버튼에 못 닿음');
+      if (await has('btn-result-next')) {
+        await tap('btn-result-next');
+        await page.waitForFunction(() => window.__game.levelId() === 'rehearsal2', null, { timeout: 8000 }).catch(() => null);
+        await sleep(300);
+        const b4 = await snap();
+        check("B4 '다음 무대' 터치 → 리허설 2 0박", b4.lv === 'rehearsal2' && b4.beat === 0, `레벨 ${b4.lv} ${b4.beat}박`);
+      } else {
+        const b4 = await snap();
+        check("B4 '다음 무대' 터치 → 리허설 2 0박", false, `'다음 무대' 버튼 없음 — 레벨 ${b4.lv} ${b4.beat}박에 남음`);
+      }
+    } catch (e) {
+      check('B 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── C 종합 무대 main-A 109 → 110 결과 → 바깥 탭 → '🏁 결과' ──
+    try {
+      await rvPrep(page, 'main', 'main-A', 109);
+      await stepToResult();
+      const c0 = await snap();
+      const tapped = await tapOutside();
+      const c1 = await snap();
+      check("C1 110박 결과 바깥 탭 뒤 '🏁 결과'", tapped && c1.beat === 110 && !c1.result && reopenOk(c1), `「${c0.result}」 → 바깥 탭 ${tapped} → ${c1.beat}박 결과 ${c1.result ? '있음' : '없음'} 초점 ${c1.focus} · 버튼 ${reopenStr(c1)}`);
+      if (c1.reopen?.visible) {
+        await tap('btn-result-reopen');
+        await sleep(300);
+        const c2 = await snap();
+        check("C2 '🏁 결과' → 같은 110박 결과 창(초점 첫 버튼)", c2.result === c0.result && c2.next === c0.next && c2.focus === c2.firstBtn && c2.focus === c0.focus, `결과 「${c2.result}」 다음무대 ${c2.next} 초점 ${c2.focus}(처음 ${c0.focus})`);
+      } else check("C2 '🏁 결과' → 같은 110박 결과 창(초점 첫 버튼)", false, '버튼 없음(갇힘)');
+    } catch (e) {
+      check('C 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── D 실패로 끝난 reh1-small-clamp 22박 '✕ 실패' → Esc → '🏁 결과' ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-small-clamp', 21);
+      await stepToResult();
+      const d0 = await snap();
+      await page.keyboard.press('Escape');
+      await sleep(250);
+      const d1 = await snap();
+      check("D1 실패 결과 Esc 뒤 '🏁 결과'", d1.beat === 22 && !d1.result && reopenOk(d1), `「${d0.result}」 → ${d1.beat}박 결과 ${d1.result ? '있음' : '없음'} 초점 ${d1.focus} · 버튼 ${reopenStr(d1)}`);
+      if (d1.reopen?.visible) {
+        await tap('btn-result-reopen');
+        await sleep(400);
+        const d2 = await snap();
+        check(
+          "D2 '🏁 결과' → '✕ 실패'·첫 실패 원인·'✕ 16박 실패 원인 보기'·초점 첫 버튼",
+          d2.result === d0.result && /^✕ 16박/.test(d2.firstFail ?? '') && /16박 실패 원인 보기/.test(d2.failpanelBtn ?? '') && d2.focus === d2.firstBtn && d2.focus === d0.focus,
+          `결과 「${d2.result}」 첫 실패 「${(d2.firstFail ?? '').slice(0, 60)}」 패널 버튼 「${d2.failpanelBtn}」 초점 ${d2.focus}(처음 ${d0.focus})`,
+        );
+        if (await has('btn-result-failpanel')) {
+          await tap('btn-result-failpanel');
+          await page.waitForSelector('[data-testid=fail-panel]', { timeout: 6000 }).catch(() => null);
+          await sleep(300);
+          const d3 = await snap();
+          check("D3 결과 창 '✕ 16박 실패 원인 보기' → 16박 패널(비모달) 중에도 '🏁 결과' 보임", !!d3.failPanel && !d3.result && d3.reopen?.visible === true && !d3.reopen.inert, `패널 「${d3.failPanel}」 · 버튼 ${reopenStr(d3)}`);
+        } else check("D3 결과 창 '✕ 16박 실패 원인 보기' → 16박 패널(비모달) 중에도 '🏁 결과' 보임", false, "'✕ 16박 실패 원인 보기' 없음");
+      } else {
+        check("D2 '🏁 결과' → '✕ 실패'·첫 실패 원인·'✕ 16박 실패 원인 보기'·초점 첫 버튼", false, '버튼 없음(갇힘)');
+        check("D3 결과 창 '✕ 16박 실패 원인 보기' → 16박 패널(비모달) 중에도 '🏁 결과' 보임", false, '버튼 없음');
+      }
+    } catch (e) {
+      check('D 예외', false, String(e.message).split('\n')[0]);
+    }
+    // ── E 보이지 않아야 하는 화면 ──
+    try {
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      const e0 = await snap();
+      await rvPrep(page, 'rehearsal1', 'reh1-A', 21);
+      await stepToResult();
+      await page.keyboard.press('Escape');
+      await sleep(200);
+      const e1 = await snap();
+      await tap('btn-menu');
+      await page.waitForSelector('[data-testid=menu]', { timeout: 4000 }).catch(() => null);
+      await sleep(200);
+      const e2 = await snap();
+      await page.keyboard.press('Escape');
+      await sleep(200);
+      const e3 = await snap();
+      await tap('btn-rewind');
+      await sleep(300);
+      const e4 = await snap();
+      await stepToResult();
+      const e5 = await snap();
+      const hidden = (s) => !s.reopen || !s.reopen.visible;
+      check(
+        "E '🏁 결과'는 마지막 박 전·메뉴(모달) 열림·결과 창 열림에서 숨김, 메뉴 닫으면 다시, 되감으면 사라짐",
+        hidden(e0) && e0.playShown && e1.reopen?.visible === true && hidden(e2) && e3.reopen?.visible === true && e4.beat === 21 && hidden(e4) && e4.playShown && e4.playEnabled && !!e5.result && hidden(e5),
+        `21박 ${hidden(e0) ? '숨김' : '보임'}·'재생' ${e0.playShown ? '보임' : '숨김'} / 22박 결과 닫음 ${e1.reopen?.visible ? '보임' : '숨김'} / 메뉴 ${hidden(e2) ? '숨김' : '보임'}(창 [${e2.modals}]) / 메뉴 닫음 ${e3.reopen?.visible ? '보임' : '숨김'} / 되감기 ${e4.beat}박 ${hidden(e4) ? '숨김' : '보임'}·'재생' ${e4.playShown ? '보임' : '숨김'}(활성 ${e4.playEnabled}) / 다시 한 박 결과 「${e5.result}」 ${hidden(e5) ? '숨김' : '보임'}`,
+      );
+    } catch (e) {
+      check('E 예외', false, String(e.message).split('\n')[0]);
+    }
+  });
+  record(
+    'N-46',
+    "(재검수 RV6 보강) 결과 창을 Esc·바깥 탭으로 닫은 뒤 마지막 박 진행 조작 줄의 '🏁 결과'(btn-result-reopen — 화면 안·44px·키보드로 닿음) → 같은 결과 창 → '다음 무대'(리허설 2 0박); 실패 결과·비모달 실패 패널 중에도 있고, 마지막 박 전·모달 열림·결과 창 열림에서는 숨김",
+    specs.map(envLabel).join(' · '),
+    rvVerdict(all),
+    rvObs(all),
   );
 }
 
@@ -10033,6 +11262,12 @@ async function main() {
     if (want('d5') || want('rv')) await scenarioResultN39(); // 독립 검수 수정 RV5
     if (want('hold') || want('blame') || want('rv')) await scenarioBowN40(); // 독립 검수 수정 RV3(인사 래치 꼴 — N-30·N-31·N-34 와 같은 hold 묶음)
     if (want('judge') || want('rv')) await scenarioCoverD3UI4(); // 독립 검수 수정 RV1(D3-UI-1·2 와 같은 judge 묶음)
+    if (want('d5') || want('rv')) await scenarioRestoreN41(); // 재검수 RV6(복원 창 — N-37·N-39 와 같은 d5 묶음)
+    if (want('d5') || want('rv')) await scenarioPlayModalN42(); // 재검수 RV7(재생 중 모달)
+    if (want('hold') || want('blame') || want('rv')) await scenarioStoppedSignalN43(); // 재검수 RV8(인사 래치 줄 — N-40 과 같은 hold 묶음)
+    if (want('d5') || want('rv')) await scenarioLockTailN44(); // 재검수 RV9(잠긴 실패 패널 꼬리)
+    if (want('d5') || want('rv')) await scenarioResumeFailN45(); // 재검수 RV10(실패 중 이어하기)
+    if (want('d5') || want('rv')) await scenarioResultReopenN46(); // 재검수 RV6 보강 ui-c('🏁 결과')
     if (want('layout')) await scenarioLayouts();
     if (want('keys')) {
       await scenarioKeys();
