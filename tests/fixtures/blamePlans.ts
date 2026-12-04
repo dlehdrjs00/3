@@ -3673,3 +3673,21 @@ export const RV3_NAIL_BOW_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[9, 'mat']], 
   [9, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' }],
   [12, 'mat', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 3 }],
 ]);
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 재검수 RV8(1864b0b 외부 재검수 '진단에서 연결과 신호 수신을 혼동'): 인사 래치 연결 예약이 없을 때 래치 줄은 머리 경첩에 걸린 연결(계획 사실)과
+// 커튼콜 박(105박)에 그 연결이 실제로 신호를 주는지(엔진이 그 박에 발화·구동했나)를 가른다(src/ui/diagnose.ts bowSignalFlow·bowDeviceSignalText).
+// 출처: 검수 자료 stopped-signal.mjs. 해법 B 의 9박 맏이 인사 래치 연결을 쌍못 연결(턱 바퀴 → 머리 경첩)로 바꾸고 12박 맏이가 턱 바퀴를 정지한다
+// (둘 다 계획 점검 거부 없음 — RV3_NAIL_BOW_ITEMS 의 12박 조정 자리에 정지). 정지는 12박 끝에 효력이라(R-6.2 다음 박부터) 12박엔 쌍못이 발화해
+// 이른 인사 1회(12박 시작), 13박부터 턱 바퀴가 멈춰 105박엔 바퀴 정지·이벤트 0·머리 네 자세 N(엔진 기록 — 테스트가 다시 확인).
+// 1864b0b 패널은 '…105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 턱 바퀴 신호를 받음'이라고 썼다.
+// ═════════════════════════════════════════════════════════════════════════════
+export const RV8_STOPPED_SIGNAL_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[9, 'mat']], [
+  [9, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' }],
+  [12, 'mat', { type: 'stop', wheel: 'jawWheel' }],
+]);
+// RV8 대조 — 한 번도 가동되지 않은 바퀴(말뭉치 B:Q113 꼴): 해법 B 에서 5박 막내 턱 바퀴 가동을 빼고 9박 맏이 쌍못 연결(턱 바퀴 → 머리 경첩).
+// 턱 바퀴는 레벨 시작부터 멈춰 있어(running: false) 105박까지 한 번도 돌지 않는다.
+export const RV8_IDLE_SIGNAL_ITEMS: Item[] = editItems(MAIN_B_ITEMS, [[5, 'maknae'], [9, 'mat']], [
+  [9, 'mat', { type: 'attach', tool: 'wingNail', source: 'jawWheel', actuator: 'headHinge' }],
+]);

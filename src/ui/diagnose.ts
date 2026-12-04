@@ -149,6 +149,11 @@
  *    인사 누적(replayBowTrack)을 엔진 bowCounts 로 나눈 값이라 outcome.bowCount·earlyBows 와 같다. '{커튼콜}박 커튼콜에 머리가 숙여지지 않음'은 그 박 네 세부 자세에
  *    숙임(B)이 없을 때만(15단계는 래치 예약이 없으면 늘 이 말을 붙여, 다른 신호로 인사가 난 계획(검수 bow.mjs — 105박 X·X·B·B)에서 관측과 어긋남).
  *    받아들여진 래치의 엔진 메시지 줄('…인사 판정 실패: …' — 헤더와 같은 말)은 이 줄로 바뀐다. 처방 줄(J5·K5·N1·V3·일반 문구)은 그대로다.
+ * 재검수 RV8(1864b0b 외부 재검수 — 연결과 신호 수신 혼동): 래치 줄의 '…연결로 {동력원} 신호를 받음'은 엔진이 커튼콜 박에 그 연결을 실제로 발화·구동했을 때만
+ *  (bowSignalFlow — 엔진 resolveBeat 의 그 박 fired·camDriven). 연결은 있는데 신호가 오지 않으면 '…연결로 {동력원}에 이어져 있지만 {바퀴}가 {s}박 {배우}의 정지로
+ *  멈춰 있어 신호가 오지 않음'(멈춘 바퀴) · '…가동되지 않아 …'(한 번도 가동 안 됨) · '…이어져 있고 {바퀴}는 가동 중이지만 {C}박에는 {도구}가 발화하지 않아 …'(못 자리·
+ *  캠 주기) · 계산할 수 없으면 '…에 이어져 있음'까지만. 검수 stopped-signal.mjs(B + 9박 맏이 쌍못 턱 바퀴→머리 경첩 + 12박 맏이 턱 바퀴 정지)는 15단계·RV3 가
+ *  '…턱 바퀴 신호를 받음'(105박 바퀴 멈춤·이벤트 0·머리 N·N·N·N). 판정 관측 줄·처방 줄(K5 '…이미 신호를 걸어 …' — R-5.5 연결 사실)은 그대로다.
  */
 import {
   actionsForBeat,
@@ -227,6 +232,8 @@ import {
 import type { Action, ActorId, BeatReport, BowTrack, CueCheck, FailRecord, LevelData, Plan, PlanIssue, RoleId, SimResult, ToolId } from '../core/types';
 // 독립 검수 RV3: 판정 보고서로 인사 누적을 다시 쌓는 엔진 도우미(engine stepBeat 인사 분류열과 같은 규칙 — core.rules8 이 판정 진행 states 와 대조)
 import { replayBowTrack } from '../core/blame';
+// 재검수 RV8: 커튼콜 박에 인사 장치 연결이 실제로 신호를 주는지 — 엔진 박 풀이(R-6.2·R-6.3 신호 계산, 판정 경로 그대로)의 그 박 발화·캠 구동
+import { resolveBeat } from '../core/resolve';
 import { failLabel } from './labels';
 import { diagDisplayOrder } from './a11y';
 
@@ -2567,9 +2574,66 @@ export function bowJudgedLine(level: LevelData, ctx: { reports: readonly BeatRep
 }
 
 /**
- * 독립 검수 RV3: 인사 래치 연결 예약이 없을 때 래치 줄 꼬리 — 커튼콜 박 시작에 인사 장치(두 박 인사 bow2 작동기 — 머리 경첩)가 받는 신호(구조 진행 signalLinkOf,
- * 계획 사실 — 관측 아님): ' — {cue}박 커튼콜에 머리 경첩은 {b}박 {배우}의 {도구} 연결로 {동력원} 신호를 받음' · 사전 연결이면 '… 처음부터 걸린 {도구}로 …' ·
- * 신호가 없으면 ' — {cue}박 커튼콜에 머리 경첩에 걸린 신호가 없음'. 인사 장치·커튼콜 박 상태가 없으면 ''.
+ * 재검수 RV8(1864b0b 외부 재검수 '진단에서 연결과 신호 수신을 혼동'): 박 beat 에 작동기에 걸린 연결 sl(signalLinkOf — 계획 사실)이 그 박에 실제로 신호를 주는가.
+ * 판정은 엔진 resolveBeat(판정 경로 그대로 — R-6.2·R-6.3: 그 박 시작 상태 prev 의 바퀴·큐·신호로 못·래치 발화 fired, 캠 구동 camDriven)의 그 박 결과로 하고
+ * 규칙을 여기서 다시 쓰지 않는다. 신호가 오지 않으면 그 까닭을 구조 진행 기록으로:
+ *  - 'fires'   : 그 박에 그 도구가 발화(못·래치)·구동(캠)함 — 엔진이 그 작동기에 신호를 줌(bow2 진행 중 재발화 무시·캠이 같은 자세로 구동함은 R-6.4 대로 여기 듦)
+ *  - 'stopped' : 동력원이 바퀴이고 그 박 시작에 멈춰 있음 — 마지막으로 가동 → 멈춤으로 바뀐 박 s(states[s−1] 가동·states[s] 멈춤)와 그 박에 받아들여진
+ *                그 바퀴 '정지'의 배우(구조 보고서 actions). 기록에서 찾지 못하면 beat·actor null
+ *  - 'idle'    : 동력원이 바퀴이고 0..beat−1 박 끝 상태 어디에서도 가동된 적 없음(R-6.2 — 가동 안 된 바퀴는 아무 신호도 없음)
+ *  - 'quiet'   : 동력원은 살아 있지만(가동 중인 바퀴 · 늘 동력이 있는 기계식 큐) 그 박에 그 도구가 발화·구동하지 않음(못 자리·캠 주기·큐 박·쓴 래치)
+ *  - 'unknown' : 그 박 시작 상태가 없거나 엔진 계산이 실패함 — 단정하지 않는다(문구는 '이어져 있음'까지만)
+ * 비용: 한 박 resolveBeat(장면·판정 없음) + 바퀴 상태 한 번 훑기 — 패널 예산을 쓰지 않는다. 결정적.
+ */
+export type BowSignalFlow =
+  | { kind: 'fires' }
+  | { kind: 'stopped'; beat: number | null; actor: ActorId | null }
+  | { kind: 'idle' }
+  | { kind: 'quiet'; source: 'wheel' | 'cue' }
+  | { kind: 'unknown' };
+
+export function bowSignalFlow(
+  level: LevelData,
+  ctx: { struct: SimResult; plan: Plan },
+  sl: Pick<NonNullable<ReturnType<typeof signalLinkOf>>, 'tool' | 'source'>,
+  beat: number,
+): BowSignalFlow {
+  const prev = ctx.struct.states[beat - 1];
+  if (!prev || !Number.isInteger(beat) || beat < 1) return { kind: 'unknown' };
+  let fires: boolean;
+  try {
+    const rb = resolveBeat(level, prev, actionsForBeat(ctx.plan, beat), beat);
+    fires = rb.fired.includes(sl.tool) || rb.camDriven.includes(sl.tool);
+  } catch {
+    return { kind: 'unknown' };
+  }
+  if (fires) return { kind: 'fires' };
+  const w = prev.wheels[sl.source];
+  if (w) {
+    if (w.running) return { kind: 'quiet', source: 'wheel' };
+    // 마지막으로 가동 → 멈춤이 된 박(그 박 끝에 정지가 효력 — R-6.2 '다음 박부터')
+    let s = 0;
+    for (let b = beat - 1; b >= 1 && !s; b--) if (ctx.struct.states[b - 1]?.wheels[sl.source]?.running && !ctx.struct.states[b]?.wheels[sl.source]?.running) s = b;
+    if (!s) return ctx.struct.states[0]?.wheels[sl.source]?.running ? { kind: 'stopped', beat: null, actor: null } : { kind: 'idle' };
+    const by = ctx.struct.reports[s - 1]?.actions.find((r) => r.ok && !r.auto && r.action.type === 'stop' && r.action.wheel === sl.source);
+    return { kind: 'stopped', beat: by ? s : null, actor: by?.actorId ?? null };
+  }
+  if (level.cues.some((q) => q.id === sl.source)) return { kind: 'quiet', source: 'cue' };
+  return { kind: 'unknown' };
+}
+
+/**
+ * 독립 검수 RV3: 인사 래치 연결 예약이 없을 때 래치 줄 꼬리 — 커튼콜 박 시작에 인사 장치(두 박 인사 bow2 작동기 — 머리 경첩)에 걸린 연결(구조 진행 signalLinkOf,
+ * 계획 사실 — 관측 아님). 신호가 없으면 ' — {cue}박 커튼콜에 머리 경첩에 걸린 신호가 없음'. 인사 장치·커튼콜 박 상태가 없으면 ''.
+ * 재검수 RV8: 연결(계획 사실)과 커튼콜 박의 신호 수신(엔진이 그 박에 실제로 발화·구동했나 — bowSignalFlow)을 가른다. '{연결}' = '{b}박 {배우}의 {도구} 연결로'
+ * (사전 연결이면 '처음부터 걸린 {도구}로'):
+ *  - fires   : ' — {cue}박 커튼콜에 머리 경첩은 {연결} {동력원} 신호를 받음'(RV3 문구 그대로)
+ *  - stopped : ' — … {연결} {바퀴}에 이어져 있지만 {바퀴}가 {s}박 {배우}의 정지로 멈춰 있어 신호가 오지 않음'(정지 기록을 못 찾으면 '{바퀴}가 멈춰 있어 …')
+ *  - idle    : ' — … {연결} {바퀴}에 이어져 있지만 {바퀴}가 가동되지 않아 신호가 오지 않음'
+ *  - quiet   : 바퀴면 ' — … {연결} {바퀴}에 이어져 있고 {바퀴}는 가동 중이지만 {cue}박에는 {도구}가 발화하지 않아(캠이면 구동하지 않아) 신호가 오지 않음',
+ *              큐면 ' — … {연결} {큐}에 이어져 있지만 {cue}박에는 {도구}가 발화하지 않아 신호가 오지 않음'
+ *  - unknown : ' — … {연결} {동력원}에 이어져 있음'(신호 수신은 단정하지 않음)
+ * 처방 줄(K5 latchStealFix '…이미 신호를 걸어 인사 래치를 걸 수 없음')은 R-5.5(작동기 하나에 신호 연결 하나) 용어라 바퀴가 멈춰도 참 — 그대로 둔다.
  */
 function bowDeviceSignalText(level: LevelData, ctx: { struct: SimResult; plan: Plan }): string {
   const bw = level.bow;
@@ -2587,9 +2651,26 @@ function bowDeviceSignalText(level: LevelData, ctx: { struct: SimResult; plan: P
   if (!sl) return ` — ${at}박 커튼콜에 ${hn}에 걸린 신호가 없음`;
   const tool = toolNameOf(level, sl.tool);
   const src = sourceNameOf(level, sl.source);
-  if (sl.kind === 'preinstalled') return ` — ${at}박 커튼콜에 ${josa(hn, '은/는')} 처음부터 걸린 ${josa(tool, '(으)로')} ${src} 신호를 받음`;
   const who = sl.actor ? `${sl.beat}박 ${nameOf(level, sl.actor)}의` : `${sl.beat}박에 걸린`;
-  return ` — ${at}박 커튼콜에 ${josa(hn, '은/는')} ${who} ${tool} 연결로 ${src} 신호를 받음`;
+  const link = sl.kind === 'preinstalled' ? `${josa(hn, '은/는')} 처음부터 걸린 ${josa(tool, '(으)로')}` : `${josa(hn, '은/는')} ${who} ${tool} 연결로`;
+  const head = ` — ${at}박 커튼콜에 ${link}`;
+  const flow = bowSignalFlow(level, ctx, sl, at);
+  switch (flow.kind) {
+    case 'fires':
+      return `${head} ${src} 신호를 받음`;
+    case 'stopped':
+      return `${head} ${src}에 이어져 있지만 ${josa(src, '이/가')} ${flow.beat !== null && flow.actor ? `${flow.beat}박 ${nameOf(level, flow.actor)}의 정지로 ` : ''}멈춰 있어 신호가 오지 않음`;
+    case 'idle':
+      return `${head} ${src}에 이어져 있지만 ${josa(src, '이/가')} 가동되지 않아 신호가 오지 않음`;
+    case 'quiet': {
+      const verb = sl.type === 'cam' ? '구동하지 않아' : '발화하지 않아';
+      return flow.source === 'wheel'
+        ? `${head} ${src}에 이어져 있고 ${josa(src, '은/는')} 가동 중이지만 ${at}박에는 ${josa(tool, '이/가')} ${verb} 신호가 오지 않음`
+        : `${head} ${src}에 이어져 있지만 ${at}박에는 ${josa(tool, '이/가')} ${verb} 신호가 오지 않음`;
+    }
+    default:
+      return `${head} ${src}에 이어져 있음`;
+  }
 }
 
 /**

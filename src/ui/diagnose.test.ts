@@ -91,6 +91,8 @@ import {
   Q15_LOST_CASES,
   RESTORE_CASES,
   RV3_NAIL_BOW_ITEMS,
+  RV8_IDLE_SIGNAL_ITEMS,
+  RV8_STOPPED_SIGNAL_ITEMS,
   blamePlan,
 } from '../../tests/fixtures/blamePlans';
 import { O12_CASES, o12Plan } from '../../tests/fixtures/o12Plans';
@@ -143,6 +145,7 @@ import {
   hintKeepCount,
   exposureFixText,
   EXPOSURE_FIX_TEXT,
+  bowSignalFlow,
   type DiagLine,
 } from './diagnose';
 import { diagReadyText } from './a11y';
@@ -3466,7 +3469,8 @@ describe('13단계 M6: 말뭉치에 한 번도 나오지 않던 꼴 — 엔진 �
     const b = panel10('main', lost);
     expect(b.items.map((x) => rows(x.lines)), panelSeen(b.items)).toEqual([
       [
-        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴 신호를 받음', null, 'mat'],
+        // 재검수 RV8(바뀐 단언): 날개 바퀴는 가동 중이지만 105박 카운터 (105+2) mod 4 = 3 은 쌍못 자리(0·1)가 아니라 그 박엔 신호가 없음(머리 N·N·N·N·이벤트 0)
+        ['cause', '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴에 이어져 있고 날개 바퀴는 가동 중이지만 105박에는 쌍못이 발화하지 않아 신호가 오지 않음', null, 'mat'],
         RV3_OBS_WING(10),
         ['fix', '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸면 9박 인사 래치 연결은 받아들여지지만 17박 꼬리 교대를 잃음(계산해 봄)', 9, 'mat'],
       ],
@@ -4691,7 +4695,8 @@ describe('독립 검수 RV3 인사 관측 일치: 인사 실패 설명은 인사
       ],
       [
         M6_K5_LOST_ITEMS,
-        '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴 신호를 받음',
+        // 재검수 RV8(바뀐 단언): 연결은 있지만 105박엔 쌍못이 발화하지 않음(가동 중인 날개 바퀴 4·2 — 카운터 3)
+        '인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 날개 바퀴에 이어져 있고 날개 바퀴는 가동 중이지만 105박에는 쌍못이 발화하지 않아 신호가 오지 않음',
         '인사 판정: 103~110박 창 안 인사 1회(106~107박) · 이른 인사 24회(첫 시작 10박) · 110박에 시작한 인사는 끝나지 않음 — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)',
       ],
     ];
@@ -4720,5 +4725,107 @@ describe('독립 검수 RV3 인사 관측 일치: 인사 실패 설명은 인사
       ['cause', '인사 판정: 103~110박 창 안 인사 2회(105~106박·108~109박) · 이른 인사 0회 — 105박 커튼콜 세부 자세 1~4 머리: 안 숙임·어긋남·숙임·숙임', 105, null],
     ]);
     expect(rv3Mismatch(MAIN, plan, rec, lines, struct)).toEqual([]);
+  });
+});
+
+// ───────────── 재검수 RV8: 인사 래치 줄은 연결(계획 사실)과 커튼콜 박의 신호 수신(엔진이 그 박에 실제로 발화·구동했나)을 가른다 ─────────────
+
+/**
+ * RV8: 커튼콜 박 C 에 머리 경첩 신호가 실제로 오는가 — 진단 코드·엔진 resolveBeat 와 따로 R-6.2·R-6.3 으로 다시 셈(C 박 시작 상태 = 구조 진행 states[C − 1]):
+ * 바퀴는 가동(running·주기 ≥ 1)일 때만 카운터 c = (C + 위상) mod 주기, 못은 c ∈ pins(mod 주기)면 발화, 캠은 가동 중이고 profile[c] 가 있으면 구동,
+ * 래치는 쓰지 않았고 (큐: C ∈ 박 · 바퀴: 가동 중이고 c = 0)이면 발화.
+ */
+function rv8Fires(level: LevelData, state: { wheels: Record<string, { running: boolean; period: number; phase: number }> }, sig: { toolId: string; type: string; sourceId: string; spent: boolean }, C: number): boolean {
+  const tool = level.tools.find((t) => t.id === sig.toolId)!;
+  const w = state.wheels[sig.sourceId];
+  const cue = level.cues.find((q) => q.id === sig.sourceId);
+  const on = !!w && w.running && w.period >= 1;
+  const c = on ? (((C + w!.phase) % w!.period) + w!.period) % w!.period : -1;
+  if (sig.type === 'nail') return on && tool.type === 'nail' && tool.pins.some((p) => ((p % w!.period) + w!.period) % w!.period === c);
+  if (sig.type === 'cam') return on && tool.type === 'cam' && !!tool.profile[c];
+  if (sig.spent) return false;
+  return w ? on && c === 0 : !!cue && cue.beats.includes(C);
+}
+
+describe('재검수 RV8: 인사 실패 래치 줄은 머리 경첩에 걸린 연결과 커튼콜 박에 실제로 오는 신호를 가른다 — 멈춘 바퀴는 \'신호를 받음\'이라고 쓰지 않음', () => {
+  const C = MAIN.bow!.cueBeat;
+  /** 110박 패널의 BOW 항목(play.ts 와 같은 입력)과 커튼콜 박 엔진 기록 */
+  const bowPanel = (plan: Plan) => {
+    const full = simulate(MAIN, plan);
+    const struct = simulate(MAIN, plan, { judge: false });
+    const f = full.reports[MAIN.totalBeats - 1]!.failures.find((x) => x.reason === 'BOW')!;
+    clearBlameCache();
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct, plan, issues: planIssues(MAIN, plan) });
+    const st = struct.states[C - 1]!;
+    const sig = Object.values(st.signals).find((s) => s.actuatorId === 'headHinge')!;
+    const rep = full.reports[C - 1]!;
+    return { full, struct, f, lines, sig, st, rep, cue: rep.subposes.map((sp) => sp.bowClass).join(''), fires: rv8Fires(MAIN, st, sig, C) };
+  };
+  const LATCH = (tail: string): Row => ['cause', `인사 래치 연결 예약이 없음 — 105박 커튼콜에 머리 경첩은 ${tail}`, null, 'mat'];
+  const STEAL_OK = '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)';
+
+  it("RV8 검수 stopped-signal.mjs(해법 B + 9박 맏이 쌍못 턱 바퀴→머리 경첩 + 12박 맏이 턱 바퀴 정지): 105박 턱 바퀴 멈춤·이벤트 0·머리 N·N·N·N — '…턱 바퀴 신호를 받음'(1864b0b) 대신 '…턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음' · 판정 관측 줄·처방 줄은 그대로", () => {
+    const plan = blamePlan(RV8_STOPPED_SIGNAL_ITEMS);
+    expect(planIssues(MAIN, plan)).toEqual([]);
+    const p = bowPanel(plan);
+    // 엔진 기록(검수 stopped-signal.json 과 같음): 9박 쌍못 연결은 105박에도 머리 경첩에 걸려 있지만 턱 바퀴는 12박 정지(12박 끝 효력)로 멈춤
+    expect([p.sig.toolId, p.sig.sourceId, p.sig.attachedAtBeat, p.st.wheels.jawWheel!.running, p.rep.events, p.cue, p.fires]).toEqual(['wingNail', 'jawWheel', 9, false, [], 'NNNN', false]);
+    expect([p.struct.states[11]!.wheels.jawWheel!.running, p.struct.states[12]!.wheels.jawWheel!.running]).toEqual([true, false]);
+    expect(p.struct.reports[11]!.actions.find((a) => a.actorId === 'mat' && !a.auto)).toMatchObject({ ok: true, action: { type: 'stop', wheel: 'jawWheel' } });
+    expect([p.full.outcome.bowCount, p.full.outcome.earlyBows]).toEqual([0, 1]);
+    expect(rows(p.lines), seenOf(p.lines)).toEqual([
+      LATCH('9박 맏이의 쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음'),
+      ['cause', '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)', 105, null],
+      // 처방(R-5.5 — 작동기 하나에 신호 연결 하나: 바퀴가 멈춰도 그 연결이 머리 경첩 자리를 차지)은 팀장 결정으로 그대로 — 원인 줄도 '이어져 있지만'으로 연결을 인정해 모순 없음
+      ['fix', STEAL_OK, 9, 'mat'],
+    ]);
+    expect(p.lines.some((l) => l.text.includes('신호를 받음')), seenOf(p.lines)).toBe(false);
+    expect(bowSignalFlow(MAIN, { struct: p.struct, plan }, { tool: 'wingNail', source: 'jawWheel' }, C)).toEqual({ kind: 'stopped', beat: 12, actor: 'mat' });
+    // 처방을 따르면(9박 쌍못 → 인사 래치) 래치 연결이 받아들여짐 — 원인 줄의 '이어져 있음'(연결 사실)과 처방의 '이미 신호를 걸어'(R-5.5)가 같은 사실
+    const fixed = setAction(plan, 9, 'mat', M6_LATCH_ACTION);
+    expect(simulate(MAIN, fixed).reports[8]!.actions.find((a) => a.actorId === 'mat' && !a.auto)!.ok).toBe(true);
+  });
+
+  it("RV8 대조 — RV3 bow.mjs(같은 쌍못 연결 + 12박 턱 바퀴 4·3 조정 — 바퀴 가동): 105박에 쌍못 발화(카운터 (105+3) mod 4 = 0 ∈ 못 자리 0·1)·머리 X·X·B·B 라 문구 그대로 '…쌍못 연결로 턱 바퀴 신호를 받음'", () => {
+    const plan = blamePlan(RV3_NAIL_BOW_ITEMS);
+    const p = bowPanel(plan);
+    expect([p.st.wheels.jawWheel!.running, p.st.wheels.jawWheel!.period, p.st.wheels.jawWheel!.phase, p.cue, p.fires]).toEqual([true, 4, 3, 'XXBB', true]);
+    expect(rows(p.lines)[0], seenOf(p.lines)).toEqual(LATCH('9박 맏이의 쌍못 연결로 턱 바퀴 신호를 받음'));
+    expect(rows(p.lines)[2], seenOf(p.lines)).toEqual(['fix', STEAL_OK, 9, 'mat']);
+    expect(bowSignalFlow(MAIN, { struct: p.struct, plan }, { tool: 'wingNail', source: 'jawWheel' }, C)).toEqual({ kind: 'fires' });
+  });
+
+  it("RV8 한 번도 가동되지 않은 바퀴(해법 B 에서 5박 막내 턱 바퀴 가동을 빼고 9박 쌍못 턱 바퀴→머리 경첩 — 말뭉치 B:Q113 꼴): '…턱 바퀴에 이어져 있지만 턱 바퀴가 가동되지 않아 신호가 오지 않음'", () => {
+    const plan = blamePlan(RV8_IDLE_SIGNAL_ITEMS);
+    const p = bowPanel(plan);
+    expect(p.struct.states.slice(0, C).some((s) => s.wheels.jawWheel!.running)).toBe(false);
+    expect([p.sig.toolId, p.sig.sourceId, p.rep.events, p.cue, p.fires]).toEqual(['wingNail', 'jawWheel', [], 'NNNN', false]);
+    expect(rows(p.lines)[0], seenOf(p.lines)).toEqual(LATCH('9박 맏이의 쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 가동되지 않아 신호가 오지 않음'));
+    expect(rows(p.lines).slice(1), seenOf(p.lines)).toEqual([RV3_OBS0, ['fix', STEAL_OK, 9, 'mat']]);
+    expect(bowSignalFlow(MAIN, { struct: p.struct, plan }, { tool: 'wingNail', source: 'jawWheel' }, C)).toEqual({ kind: 'idle' });
+  });
+
+  it("RV8 가동 중인 바퀴지만 105박엔 못이 발화하지 않음(K5 LOST — 날개 바퀴 4·2, 카운터 (105+2) mod 4 = 3 ∉ 못 자리 0·1): 머리 N·N·N·N·이벤트 0 이라 '신호를 받음' 대신 '…가동 중이지만 105박에는 쌍못이 발화하지 않아 신호가 오지 않음' · 캠(K5 REJECT — 가동 중인 날개 바퀴의 하품 캠이 그 박 자세를 구동)은 그대로 '신호를 받음'", () => {
+    const lost = bowPanel(blamePlan(M6_K5_LOST_ITEMS));
+    expect([lost.sig.toolId, lost.sig.sourceId, lost.st.wheels.wingWheel!.running, lost.st.wheels.wingWheel!.period, lost.st.wheels.wingWheel!.phase, lost.rep.events, lost.cue, lost.fires]).toEqual(['wingNail', 'wingWheel', true, 4, 2, [], 'NNNN', false]);
+    expect(rows(lost.lines)[0], seenOf(lost.lines)).toEqual(LATCH('9박 맏이의 쌍못 연결로 날개 바퀴에 이어져 있고 날개 바퀴는 가동 중이지만 105박에는 쌍못이 발화하지 않아 신호가 오지 않음'));
+    expect(bowSignalFlow(MAIN, { struct: lost.struct, plan: blamePlan(M6_K5_LOST_ITEMS) }, { tool: 'wingNail', source: 'wingWheel' }, C)).toEqual({ kind: 'quiet', source: 'wheel' });
+    const rej = bowPanel(blamePlan(M6_K5_REJECT_ITEMS));
+    expect([rej.sig.toolId, rej.sig.type, rej.st.wheels.wingWheel!.running, rej.fires]).toEqual(['jawCam', 'cam', true, true]);
+    expect(rows(rej.lines)[0], seenOf(rej.lines)).toEqual(LATCH('7박 막내의 하품 캠 연결로 날개 바퀴 신호를 받음'));
+  });
+
+  it('RV8 bowSignalFlow 직접: 기계식 큐의 래치(해법 A — 9박 인사 래치 커튼콜 큐→머리 경첩)는 105박에 발화(fires)·큐 박이 아닌 104박엔 quiet(cue) · 상태 없는 박은 unknown — 진단 밖 다시 셈(rv8Fires)과 같음', () => {
+    const plan = SOLUTIONS.find((s) => s.id === 'main-A')!.plan;
+    const struct = simulate(MAIN, plan, { judge: false });
+    const sl = { tool: 'bowLatch', source: 'curtainCue' };
+    for (const [beat, want] of [
+      [C, { kind: 'fires' }],
+      [C - 1, { kind: 'quiet', source: 'cue' }],
+    ] as const) {
+      const sig = struct.states[beat - 1]!.signals.bowLatch!;
+      expect([bowSignalFlow(MAIN, { struct, plan }, sl, beat), rv8Fires(MAIN, struct.states[beat - 1]!, sig, beat)]).toEqual([want, want.kind === 'fires']);
+    }
+    expect([bowSignalFlow(MAIN, { struct, plan }, sl, 0), bowSignalFlow(MAIN, { struct, plan }, sl, MAIN.totalBeats + 2)]).toEqual([{ kind: 'unknown' }, { kind: 'unknown' }]);
   });
 });

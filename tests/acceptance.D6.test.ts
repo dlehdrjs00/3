@@ -3040,3 +3040,106 @@ describe('D6 (15단계 V2·V3·V4·V5·V6) 처방 [배우, 박]과 그 줄이 �
     }
   });
 });
+
+/**
+ * 재검수 RV8(1864b0b 외부 재검수 '진단에서 연결과 신호 수신을 혼동' — 검수 stopped-signal.mjs): 인사 래치 연결 예약이 없는 110박 인사 실패 패널의 래치 줄은
+ * 머리 경첩에 걸린 연결(계획 사실)과 105박 커튼콜에 그 연결이 실제로 신호를 주는지를 가른다. 기대는 엔진 기록만으로 만든다(진단 코드를 쓰지 않음 —
+ * 계획은 테스트 안에 다시 적음): 커튼콜 박 시작 상태(구조 진행 states[104])의 머리 경첩 신호·그 바퀴 running, 판정 보고서 105박 events·세부 자세 머리 분류,
+ * 마지막으로 가동 → 멈춤이 된 박과 그 박 보고서의 받아들여진 정지.
+ */
+describe('D6 (재검수 RV8) 인사 실패 래치 줄의 신호 수신은 엔진 기록과 같다 — 멈춘 바퀴·가동 안 된 바퀴엔 \'신호를 받음\'이 없고, 받음이라 쓰면 그 박 바퀴가 가동 중', () => {
+  const MAIN = getLevel('main');
+  const C = MAIN.bow!.cueBeat;
+  const att = (tool: string, source: string, actuator: string): Action => ({ type: 'attach', tool, source, actuator });
+  /** 엔진 기록과 110박 BOW 항목 줄 */
+  const record = (items: Item[]) => {
+    const plan = planOf('main', items);
+    const full = simulate(MAIN, plan);
+    const struct = simulate(MAIN, plan, { judge: false });
+    const f = full.reports[MAIN.totalBeats - 1]!.failures.find((x) => x.reason === 'BOW')!;
+    clearBlameCache();
+    const lines = diagnoseFailure(MAIN, f, { reports: full.reports, struct, plan, issues: planIssues(MAIN, plan) });
+    const sig = Object.values(struct.states[C - 1]!.signals).find((s) => s.actuatorId === 'headHinge') ?? null;
+    const w = sig ? struct.states[C - 1]!.wheels[sig.sourceId] : undefined;
+    // 마지막으로 가동 → 멈춤이 된 박(그 박 끝 효력)과 그 박에 받아들여진 그 바퀴 정지의 배우(엔진 보고서)
+    let stopBeat: number | null = null;
+    if (sig && w)
+      for (let b = C - 1; b >= 1 && stopBeat === null; b--) if (struct.states[b - 1]!.wheels[sig.sourceId]!.running && !struct.states[b]!.wheels[sig.sourceId]!.running) stopBeat = b;
+    const stopper = stopBeat === null ? null : struct.reports[stopBeat - 1]!.actions.find((a) => a.ok && !a.auto && a.action.type === 'stop' && a.action.wheel === sig!.sourceId)?.actorId ?? null;
+    const rep = full.reports[C - 1]!;
+    return {
+      plan,
+      full,
+      lines,
+      latch: lines.find((l) => l.kind === 'cause' && l.text.startsWith('인사 래치 연결 예약이 없음'))?.text ?? null,
+      sig,
+      running: w ? w.running : null,
+      ever: sig && w ? struct.states.slice(0, C).some((s) => s.wheels[sig.sourceId]!.running) : null,
+      stopBeat,
+      stopper,
+      events: rep.events,
+      cls: rep.subposes.map((sp) => sp.bowClass).join(''),
+      bowStage: struct.states[C - 1]!.actuators.headHinge?.bowStage ?? 0,
+    };
+  };
+  const NAME: Record<string, string> = { maknae: '막내', dul: '둘째', mat: '맏이' };
+
+  it("D6-RV8 검수 stopped-signal.mjs 계획(해법 B + 9박 맏이 쌍못 턱 바퀴→머리 경첩 + 12박 맏이 턱 바퀴 정지): 엔진 기록 105박 턱 바퀴 멈춤(12박 맏이 정지)·이벤트 0·머리 N·N·N·N·창 안 0·이른 1 — 래치 줄은 '…턱 바퀴에 이어져 있지만 턱 바퀴가 12박 맏이의 정지로 멈춰 있어 신호가 오지 않음'(1864b0b '…턱 바퀴 신호를 받음'), 처방 줄은 그대로", () => {
+    const items = editItems(MAIN_B_ITEMS, [[9, 'mat']], [
+      [9, 'mat', att('wingNail', 'jawWheel', 'headHinge')],
+      [12, 'mat', { type: 'stop', wheel: 'jawWheel' }],
+    ]);
+    const r = record(items);
+    expect(planIssues(MAIN, r.plan)).toEqual([]);
+    expect([r.sig?.toolId, r.sig?.sourceId, r.sig?.attachedAtBeat, r.running, r.ever, r.stopBeat, r.stopper, r.events, r.cls, r.bowStage]).toEqual(['wingNail', 'jawWheel', 9, false, true, 12, 'mat', [], 'NNNN', 0]);
+    expect([r.full.outcome.bowCount, r.full.outcome.earlyBows]).toEqual([0, 1]);
+    expect(r.latch).toBe(`인사 래치 연결 예약이 없음 — ${C}박 커튼콜에 머리 경첩은 9박 맏이의 쌍못 연결로 턱 바퀴에 이어져 있지만 턱 바퀴가 ${r.stopBeat}박 ${NAME[r.stopper!]}의 정지로 멈춰 있어 신호가 오지 않음`);
+    expect(r.lines.some((l) => l.text.includes('신호를 받음'))).toBe(false);
+    // 처방 줄(R-5.5 연결 사실 — 팀장 결정으로 그대로)과 판정 관측 줄
+    expect(r.lines.map((l) => [l.kind, l.actorId, l.beat, l.text]).slice(1)).toEqual([
+      ['cause', null, 105, '인사 판정: 103~110박 창 안 인사 0회 · 이른 인사 1회(12박 시작) — 105박 커튼콜에 머리가 숙여지지 않음(세부 자세 1~4 머리 모두 안 숙임)'],
+      ['fix', 'mat', 9, '9박 맏이의 쌍못 연결이 머리 경첩에 이미 신호를 걸어 인사 래치를 걸 수 없음 — 그 연결을 래치로 바꾸기(그러면 9박 인사 래치 연결이 받아들여짐 — 다시 계산해 확인)'],
+    ]);
+  });
+
+  it("D6-RV8 일치 여섯 계획(멈춘 바퀴·가동 안 된 바퀴·가동 중 못 발화(RV3)·가동 중 못 자리 어긋남(K5 LOST)·캠(K5 REJECT)·신호 없음(main-no-latch)): '신호를 받음'은 105박 시작에 그 바퀴가 가동 중일 때만, '멈춰 있어'·'가동되지 않아'는 바퀴가 멈췄을 때만(멈춘 박·배우 = 엔진 보고서), '신호가 오지 않음'이면 105박 머리 네 자세가 한 분류·이벤트 0", () => {
+    const cases: Array<[string, Item[], string]> = [
+      ['멈춘 바퀴', editItems(MAIN_B_ITEMS, [[9, 'mat']], [[9, 'mat', att('wingNail', 'jawWheel', 'headHinge')], [12, 'mat', { type: 'stop', wheel: 'jawWheel' }]]), 'stopped'],
+      ['가동 안 된 바퀴', editItems(MAIN_B_ITEMS, [[5, 'maknae'], [9, 'mat']], [[9, 'mat', att('wingNail', 'jawWheel', 'headHinge')]]), 'idle'],
+      ['가동 중 못 발화(RV3)', editItems(MAIN_B_ITEMS, [[9, 'mat']], [[9, 'mat', att('wingNail', 'jawWheel', 'headHinge')], [12, 'mat', { type: 'tune', wheel: 'jawWheel', period: 4, phase: 3 }]]), 'fires'],
+      [
+        '가동 중 못 자리 어긋남(K5 LOST)',
+        editItems(MAIN_B_ITEMS, [[9, 'mat'], [6, 'dul'], [15, 'dul']], [
+          [9, 'mat', att('wingNail', 'wingWheel', 'headHinge')],
+          [12, 'mat', att('wingNail', 'wingWheel', 'tailFan')],
+          [14, 'dul', att('tailCam', 'tailWheel', 'tailFan')],
+          [17, 'dul', { type: 'handover' }],
+        ]),
+        'quiet',
+      ],
+      ['캠(K5 REJECT)', editItems(MAIN_A_ITEMS, [[9, 'mat']], [[7, 'maknae', att('jawCam', 'wingWheel', 'headHinge')]]), 'fires'],
+      ['신호 없음(main-no-latch)', editItems(MAIN_A_ITEMS, [[9, 'mat']]), 'none'],
+    ];
+    const seen: string[] = [];
+    for (const [label, items, want] of cases) {
+      const r = record(items);
+      const t = r.latch ?? '';
+      const kind = !r.sig ? 'none' : t.endsWith('신호를 받음') ? 'fires' : t.includes('멈춰 있어') ? 'stopped' : t.includes('가동되지 않아') ? 'idle' : t.includes('가동 중이지만') ? 'quiet' : '?';
+      seen.push(`${label}: ${kind} 「${t}」 바퀴 ${r.running} 이벤트 ${r.events.length} 머리 ${r.cls}`);
+      expect(kind, seen.join('\n')).toBe(want);
+      if (kind === 'none') expect(t).toBe(`인사 래치 연결 예약이 없음 — ${C}박 커튼콜에 머리 경첩에 걸린 신호가 없음`);
+      if (kind === 'fires') expect(r.running, seen.join('\n')).toBe(true);
+      if (kind === 'stopped') {
+        expect([r.running, r.stopBeat !== null], seen.join('\n')).toEqual([false, true]);
+        expect(t).toContain(`${r.stopBeat}박 ${NAME[r.stopper!]}의 정지로 멈춰 있어 신호가 오지 않음`);
+      }
+      if (kind === 'idle') expect([r.running, r.ever], seen.join('\n')).toEqual([false, false]);
+      if (kind === 'quiet') expect(r.running, seen.join('\n')).toBe(true);
+      if (kind === 'stopped' || kind === 'idle' || kind === 'quiet') {
+        // 신호가 오지 않으면 그 박에 머리 경첩은 걸쇠대로 제자리(인사 2단계 복귀 중이 아님) — 네 자세가 한 분류·발화 이벤트 없음
+        expect([r.bowStage, new Set(r.cls).size, r.events.filter((e) => e.includes('머리 경첩')).length], seen.join('\n')).toEqual([0, 1, 0]);
+        expect(t.includes('신호를 받음')).toBe(false);
+      }
+    }
+  });
+});
